@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunny-azu-red/stock-items/internal/store"
+	"github.com/sunny-azu-red/pitbox-app/internal/store"
 )
 
 // TestPageHeads keeps the page header in one place (docs/design.md#7-page-headers):

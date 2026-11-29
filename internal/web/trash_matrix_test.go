@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunny-azu-red/stock-items/internal/stock"
-	"github.com/sunny-azu-red/stock-items/internal/store"
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
+	"github.com/sunny-azu-red/pitbox-app/internal/store"
 )
 
 // The trash round trip for every kind of record that goes there, all over

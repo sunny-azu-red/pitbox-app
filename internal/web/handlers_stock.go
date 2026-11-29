@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sunny-azu-red/stock-items/internal/stock"
-	"github.com/sunny-azu-red/stock-items/internal/store"
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
+	"github.com/sunny-azu-red/pitbox-app/internal/store"
 )
 
 // stockFilter is the stock page filter, kept in the URL, so every view is

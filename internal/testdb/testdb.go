@@ -13,8 +13,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/sunny-azu-red/stock-items/internal/config"
-	"github.com/sunny-azu-red/stock-items/internal/db"
+	"github.com/sunny-azu-red/pitbox-app/internal/config"
+	"github.com/sunny-azu-red/pitbox-app/internal/db"
 )
 
 // New returns a pool bound to a fresh, migrated schema. The test is

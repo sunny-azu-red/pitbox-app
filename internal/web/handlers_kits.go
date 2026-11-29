@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sunny-azu-red/stock-items/internal/stock"
-	"github.com/sunny-azu-red/stock-items/internal/store"
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
+	"github.com/sunny-azu-red/pitbox-app/internal/store"
 )
 
 // lineRow is one item + quantity row of a kit or service form: the item

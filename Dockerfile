@@ -31,7 +31,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
 LABEL org.opencontainers.image.title="Pitbox" \
       org.opencontainers.image.description="Pitbox, a Parts & Inventory Tracker: garage stock, service kits and shopping list for your vehicles" \
-      org.opencontainers.image.source="https://github.com/sunny-azu-red/stock-items" \
+      org.opencontainers.image.source="https://github.com/sunny-azu-red/pitbox-app" \
       org.opencontainers.image.licenses="MIT"
 # CI sets this to a new value on every run. A RUN after a changed ARG misses
 # the build cache, so the apt-get upgrade below really runs and the image

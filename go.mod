@@ -1,4 +1,4 @@
-module github.com/sunny-azu-red/stock-items
+module github.com/sunny-azu-red/pitbox-app
 
 go 1.27.4
 

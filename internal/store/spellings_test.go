@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunny-azu-red/stock-items/internal/stock"
-	"github.com/sunny-azu-red/stock-items/internal/store"
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
+	"github.com/sunny-azu-red/pitbox-app/internal/store"
 )
 
 // TestSpellings: text that differs from a spelling in use only in case is

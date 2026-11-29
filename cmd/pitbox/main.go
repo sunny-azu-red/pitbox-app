@@ -16,11 +16,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/sunny-azu-red/stock-items/internal/config"
-	"github.com/sunny-azu-red/stock-items/internal/db"
-	"github.com/sunny-azu-red/stock-items/internal/stock"
-	"github.com/sunny-azu-red/stock-items/internal/store"
-	"github.com/sunny-azu-red/stock-items/internal/web"
+	"github.com/sunny-azu-red/pitbox-app/internal/config"
+	"github.com/sunny-azu-red/pitbox-app/internal/db"
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
+	"github.com/sunny-azu-red/pitbox-app/internal/store"
+	"github.com/sunny-azu-red/pitbox-app/internal/web"
 )
 
 // version is set at build time with -ldflags "-X main.version=v1.2.3".

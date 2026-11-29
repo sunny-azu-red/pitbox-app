@@ -67,7 +67,7 @@ func Load() (Config, error) {
 		DB: DB{
 			Host:     env("DB_HOST", "127.0.0.1"),
 			Port:     env("DB_PORT", "5432"),
-			Database: env("DB_DATABASE", "stock_items"),
+			Database: env("DB_DATABASE", "pitbox_app"),
 			Schema:   schema(os.Getenv("DB_SCHEMA")),
 			Username: env("DB_USERNAME", "postgres"),
 			Password: os.Getenv("DB_PASSWORD"),

@@ -5,7 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/sunny-azu-red/stock-items/internal/stock"
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 )
 
 // WhatSettings is the settings row, for StaleError and form keys. It has a

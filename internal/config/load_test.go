@@ -55,7 +55,7 @@ DB_PASSWORD=" p@ss w0rd "
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := DB{Host: "db.lan", Port: "5433", Database: "stock_items", Schema: "", Username: "pitbox", Password: " p@ss w0rd "}
+	want := DB{Host: "db.lan", Port: "5433", Database: "pitbox_app", Schema: "", Username: "pitbox", Password: " p@ss w0rd "}
 	if cfg.DB != want {
 		t.Errorf("DB = %+v, want %+v", cfg.DB, want)
 	}
@@ -149,7 +149,7 @@ func samePath(a, b string) bool {
 // A password with URL syntax in it reaches Postgres as it is.
 func TestDBURL(t *testing.T) {
 	for _, d := range []DB{
-		{Host: "db.lan", Port: "5432", Database: "stock_items", Username: "pitbox", Password: "p@ss:/w?rd#%20&x=y "},
+		{Host: "db.lan", Port: "5432", Database: "pitbox_app", Username: "pitbox", Password: "p@ss:/w?rd#%20&x=y "},
 		{Host: "::1", Port: "5433", Database: "my db", Username: "user@corp", Password: ""},
 	} {
 		cfg, err := pgxpool.ParseConfig(d.URL())

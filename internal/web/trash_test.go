@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunny-azu-red/stock-items/internal/stock"
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 )
 
 func TestUndoAndRecentlyDeleted(t *testing.T) {

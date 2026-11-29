@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunny-azu-red/stock-items/internal/stock"
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 )
 
 // optionOf is the <option> of item id in a page's item list.

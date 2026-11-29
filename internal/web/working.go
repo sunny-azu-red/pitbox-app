@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sunny-azu-red/stock-items/internal/stock"
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 )
 
 // Working on a vehicle is a cookie, like the theme: it belongs to the

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/sunny-azu-red/stock-items/internal/stock"
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 )
 
 // stockBadge is what the "stock-badge" partial shows for an item: its

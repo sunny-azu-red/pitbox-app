@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunny-azu-red/stock-items/internal/stock"
-	"github.com/sunny-azu-red/stock-items/internal/store"
-	"github.com/sunny-azu-red/stock-items/internal/testdb"
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
+	"github.com/sunny-azu-red/pitbox-app/internal/store"
+	"github.com/sunny-azu-red/pitbox-app/internal/testdb"
 )
 
 func TestKitsAndServices(t *testing.T) {

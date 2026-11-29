@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/sunny-azu-red/stock-items/internal/store"
+	"github.com/sunny-azu-red/pitbox-app/internal/store"
 )
 
 const (

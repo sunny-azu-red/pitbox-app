@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunny-azu-red/stock-items/internal/stock"
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 )
 
 // warrantyToday is the clock of the warranty tests: 23 Nov 2026.

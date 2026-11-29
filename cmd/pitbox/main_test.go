@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sunny-azu-red/stock-items/internal/config"
+	"github.com/sunny-azu-red/pitbox-app/internal/config"
 )
 
 func TestCheckSchema(t *testing.T) {

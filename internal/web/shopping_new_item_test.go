@@ -6,8 +6,8 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/sunny-azu-red/stock-items/internal/stock"
-	"github.com/sunny-azu-red/stock-items/internal/store"
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
+	"github.com/sunny-azu-red/pitbox-app/internal/store"
 )
 
 // Adding a free-text shopping entry to stock as a new item ticks the

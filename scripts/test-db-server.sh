@@ -14,7 +14,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PORT="${TEST_PG_PORT:-55432}"
 NAME="pitbox-db-server-test-$$"
 WORK="$(mktemp -d)"
-export SYNC_PG_HOST=127.0.0.1 SYNC_PG_PORT="${PORT}" SYNC_PG_USER=postgres SYNC_DB=stock_items SYNC_APP_USER=stock
+export SYNC_PG_HOST=127.0.0.1 SYNC_PG_PORT="${PORT}" SYNC_PG_USER=postgres SYNC_DB=pitbox_app SYNC_APP_USER=stock
 export SYNC_BACKUP_DIR="${WORK}/backups" SYNC_LOCK_TIMEOUT=2s
 # The container's data directory isn't on this machine.
 export SYNC_SKIP_DATA_DIR_CHECK=1
@@ -43,9 +43,9 @@ ok() { echo "  ok   $*"; pass=$((pass + 1)); }
 bad() { echo "  FAIL $*"; fail=$((fail + 1)); }
 check() { local what="$1"; shift; if "$@"; then ok "${what}"; else bad "${what}"; fi; }
 
-q() { "${REAL_PSQL}" -X -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "${PORT}" -U postgres -d stock_items "$@"; }
+q() { "${REAL_PSQL}" -X -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "${PORT}" -U postgres -d pitbox_app "$@"; }
 qa() { q -At "$@"; }
-as_stock() { "${REAL_PSQL}" -X -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "${PORT}" -U stock -d stock_items "$@"; }
+as_stock() { "${REAL_PSQL}" -X -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "${PORT}" -U stock -d pitbox_app "$@"; }
 
 # fingerprint SCHEMA: each table's row count and a hash of its rows, the
 # routines, and the sequences; equal fingerprints mean equal schemas.
@@ -70,8 +70,8 @@ SQL
 }
 owner() { qa -c "SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid = '$1'::regclass"; }
 superuser() { qa -c "SELECT rolsuper FROM pg_roles WHERE rolname = 'stock'"; }
-backups() { find "${SYNC_BACKUP_DIR}" -maxdepth 1 -name "stock_items-$1-*.dump" | wc -l; }
-latest_backup() { find "${SYNC_BACKUP_DIR}" -maxdepth 1 -name "stock_items-$1-*.dump" | sort | tail -n 1; }
+backups() { find "${SYNC_BACKUP_DIR}" -maxdepth 1 -name "pitbox_app-$1-*.dump" | wc -l; }
+latest_backup() { find "${SYNC_BACKUP_DIR}" -maxdepth 1 -name "pitbox_app-$1-*.dump" | sort | tail -n 1; }
 
 # run_sync SOURCE TARGET answers the prompt (OVERWRITE public for public).
 run_sync() {
@@ -92,7 +92,7 @@ mark_target() {
 # block_target SECONDS holds a lock on scrap_dst.items that the sync's
 # transaction waits for (pg_dump and reads don't).
 block_target() {
-  ("${REAL_PSQL}" -X -q -h 127.0.0.1 -p "${PORT}" -U postgres -d stock_items \
+  ("${REAL_PSQL}" -X -q -h 127.0.0.1 -p "${PORT}" -U postgres -d pitbox_app \
      -c "BEGIN; LOCK TABLE scrap_dst.items IN ROW EXCLUSIVE MODE; SELECT pg_sleep($1); COMMIT;" >/dev/null 2>&1 &)
   sleep 1
 }
@@ -120,7 +120,7 @@ EOF
   chmod +x "${WORK}/shim/$1"
 }
 # The SQL a shim runs to write into the target behind the sync's back.
-late_write() { echo "${REAL_PSQL} -X -q -h 127.0.0.1 -p ${PORT} -U postgres -d stock_items -c \"INSERT INTO scrap_dst.shopping_entries (free_text) VALUES ('$1')\""; }
+late_write() { echo "${REAL_PSQL} -X -q -h 127.0.0.1 -p ${PORT} -U postgres -d pitbox_app -c \"INSERT INTO scrap_dst.shopping_entries (free_text) VALUES ('$1')\""; }
 
 echo "==> Starting Postgres 18 in Docker on port ${PORT}..."
 docker run -d --name "${NAME}" -e POSTGRES_HOST_AUTH_METHOD=trust -p "127.0.0.1:${PORT}:5432" postgres:18 >/dev/null
@@ -132,16 +132,16 @@ done
 CREATE ROLE stock LOGIN;
 CREATE ROLE reader;
 CREATE ROLE no_login;
-CREATE DATABASE stock_items;
-GRANT CREATE ON DATABASE stock_items TO stock;
-\c stock_items
+CREATE DATABASE pitbox_app;
+GRANT CREATE ON DATABASE pitbox_app TO stock;
+\c pitbox_app
 -- As on the server: the app user owns public.
 ALTER SCHEMA public OWNER TO stock;
 SQL
 
 echo "==> Migrating a scrap schema with the app and filling it..."
 (cd "${ROOT}" && go build -o "${WORK}/pitbox" ./cmd/pitbox)
-(cd "${WORK}" && env -i PATH="${PATH}" HOME="${WORK}" DB_HOST=127.0.0.1 DB_PORT="${PORT}" DB_DATABASE=stock_items \
+(cd "${WORK}" && env -i PATH="${PATH}" HOME="${WORK}" DB_HOST=127.0.0.1 DB_PORT="${PORT}" DB_DATABASE=pitbox_app \
   DB_USERNAME=stock DB_PASSWORD=x DB_SCHEMA=scrap_src ./pitbox -migrate-only >"${WORK}/migrate.log" 2>&1) || { cat "${WORK}/migrate.log"; exit 1; }
 q <<'SQL'
 SET search_path = scrap_src;
@@ -258,7 +258,7 @@ sleep 7
 check "the target is unchanged" [ "$(fingerprint scrap_dst)" = "${DST_BEFORE}" ]
 
 echo "==> 7. A lock on the source (the app on public) doesn't hold it up"
-("${REAL_PSQL}" -X -q -h 127.0.0.1 -p "${PORT}" -U postgres -d stock_items -c "BEGIN; LOCK TABLE scrap_src.postgres_owned IN ROW EXCLUSIVE MODE; SELECT pg_sleep(6); COMMIT;" >/dev/null 2>&1 &)
+("${REAL_PSQL}" -X -q -h 127.0.0.1 -p "${PORT}" -U postgres -d pitbox_app -c "BEGIN; LOCK TABLE scrap_src.postgres_owned IN ROW EXCLUSIVE MODE; SELECT pg_sleep(6); COMMIT;" >/dev/null 2>&1 &)
 sleep 1
 START=$(date +%s)
 run_sync scrap_src scrap_dst || true
@@ -288,7 +288,7 @@ exec 8>&-
 # A failing query about the target (here: too many connections) must stop
 # it before asking, not skip the backup and the checks.
 BACKUPS_BEFORE="$(backups scrap_dst)"
-shim psql 'case "${args}" in *" -d stock_items "*" info_schema=scrap_dst "*) echo "psql: FATAL:  sorry, too many clients already" >&2; exit 2 ;; esac'
+shim psql 'case "${args}" in *" -d pitbox_app "*" info_schema=scrap_dst "*) echo "psql: FATAL:  sorry, too many clients already" >&2; exit 2 ;; esac'
 if PATH="${WORK}/shim:${PATH}" run_sync scrap_src scrap_dst; then bad "a failing check should stop it"; else check "a failing query about the target stops it" said "could not read schema scrap_dst"; fi
 check "before asking anything" not_said "CRITICAL ACTION"
 # Objects in another schema that depend on the target (CASCADE would drop
@@ -406,12 +406,12 @@ sleep 8
 check "a failed terminate: the target is unchanged" [ "$(fingerprint scrap_dst)" = "${DST_BEFORE}" ]
 
 echo "==> 12. Settings that change how values print don't matter"
-q -c "ALTER DATABASE stock_items SET timezone = 'Pacific/Chatham'" -c "ALTER DATABASE stock_items SET bytea_output = 'escape'" -c "ALTER DATABASE stock_items SET DateStyle = 'SQL, DMY'"
+q -c "ALTER DATABASE pitbox_app SET timezone = 'Pacific/Chatham'" -c "ALTER DATABASE pitbox_app SET bytea_output = 'escape'" -c "ALTER DATABASE pitbox_app SET DateStyle = 'SQL, DMY'"
 PGHOSTADDR=10.255.255.1 PGOPTIONS='-c statement_timeout=1ms' PGDATABASE=postgres run_sync scrap_src scrap_dst || true
 check "database settings and PG* variables in the environment don't change it" said "Done. scrap_dst is now a copy of scrap_src"
-q -c "ALTER DATABASE stock_items RESET ALL"
+q -c "ALTER DATABASE pitbox_app RESET ALL"
 q -d postgres -c "CREATE DATABASE pitbox_sync_staging_424242"
-mkdir -p "${SYNC_BACKUP_DIR}/pitbox-sync-work.leftover"; touch "${SYNC_BACKUP_DIR}/stock_items-scrap_dst-x.dump.partial" "${SYNC_BACKUP_DIR}/work.someone-elses"
+mkdir -p "${SYNC_BACKUP_DIR}/pitbox-sync-work.leftover"; touch "${SYNC_BACKUP_DIR}/pitbox_app-scrap_dst-x.dump.partial" "${SYNC_BACKUP_DIR}/work.someone-elses"
 run_sync scrap_src scrap_dst || true
 check "a leftover staging database is dropped" said "Dropping pitbox_sync_staging_424242"
 check "leftover work files are removed" [ -z "$(find "${SYNC_BACKUP_DIR}" -name 'pitbox-sync-work.leftover' -o -name '*.partial')" ]
@@ -424,7 +424,7 @@ run_sync scrap_src dev || true
 DEV_BEFORE="$(fingerprint dev)"
 # public gains a table dev's backup won't have (with a foreign key to items).
 as_stock -c "CREATE TABLE public.extra (item_id bigint REFERENCES public.items (id))" -c "INSERT INTO public.extra VALUES (1)" -c "INSERT INTO public.goose_db_version (version_id, is_applied) VALUES (${EXTRA}, true)"
-wrapper sync_stock_items_public_to_dev.sh OVERWRITE || true
+wrapper sync_pitbox_app_public_to_dev.sh OVERWRITE || true
 check "public -> dev commits" said "Done. dev is now a copy of public"
 check "dev holds public's rows" [ "$(fingerprint dev)" = "$(fingerprint public | sed 's/\bpublic\b/dev/g')" ]
 DEV_BACKUP="$(latest_backup dev)"
@@ -433,25 +433,25 @@ check "restoring dev's backup over it works (the new table and all)" said "Done.
 check "dev is back as it was" [ "$(fingerprint dev)" = "${DEV_BEFORE}" ]
 echo OVERWRITE | "${SYNC}" --from-backup "${DEV_BACKUP}" scrap_dst >"${WORK}/out.log" 2>&1 && bad "a backup of another schema should be refused" || true
 check "a backup of another schema is refused" said "holds schema(s) 'dev', not scrap_dst"
-wrapper sync_stock_items_public_to_dev.sh OVERWRITE || true
+wrapper sync_pitbox_app_public_to_dev.sh OVERWRITE || true
 as_stock -c "UPDATE dev.items SET notes = 'changed in dev', version = version + 1 WHERE id = 1"
 PUB_BEFORE="$(fingerprint public)"
-wrapper sync_stock_items_dev_to_public.sh OVERWRITE || true
+wrapper sync_pitbox_app_dev_to_public.sh OVERWRITE || true
 check "public needs 'OVERWRITE public'" said "Aborted. No changes were made"
-("${REAL_PSQL}" -X -q -h 127.0.0.1 -p "${PORT}" -U stock -d stock_items -c "SELECT pg_sleep(5)" >/dev/null 2>&1 &)
+("${REAL_PSQL}" -X -q -h 127.0.0.1 -p "${PORT}" -U stock -d pitbox_app -c "SELECT pg_sleep(5)" >/dev/null 2>&1 &)
 sleep 1
-wrapper sync_stock_items_dev_to_public.sh "OVERWRITE public" && bad "public should be refused while the app is connected" || true
-check "public is refused while the app user is connected" said "stock is connected to stock_items"
+wrapper sync_pitbox_app_dev_to_public.sh "OVERWRITE public" && bad "public should be refused while the app is connected" || true
+check "public is refused while the app user is connected" said "stock is connected to pitbox_app"
 sleep 5
 check "public is unchanged" [ "$(fingerprint public)" = "${PUB_BEFORE}" ]
-wrapper sync_stock_items_dev_to_public.sh "OVERWRITE public" || true
+wrapper sync_pitbox_app_dev_to_public.sh "OVERWRITE public" || true
 check "dev -> public commits" said "Done. public is now a copy of dev"
 check "public has dev's change" [ "$(qa -c "SELECT notes FROM public.items WHERE id = 1")" = "changed in dev" ]
 check "public's old state was backed up" [ "$(backups public)" -ge 1 ]
 # Changes to the source while the prompt waits don't reach the target: the
 # copy shown is the copy made.
 mkfifo "${WORK}/answer"
-"${ROOT}/scripts/db-server/sync_stock_items_dev_to_public.sh" <"${WORK}/answer" >"${WORK}/out.log" 2>&1 &
+"${ROOT}/scripts/db-server/sync_pitbox_app_dev_to_public.sh" <"${WORK}/answer" >"${WORK}/out.log" 2>&1 &
 SPID=$!
 exec 7>"${WORK}/answer"
 for _ in $(seq 1 150); do grep -q "CRITICAL ACTION" "${WORK}/out.log" && break; sleep 0.2; done
@@ -462,10 +462,10 @@ wait "${SPID}" || true
 check "a sync confirmed after the source changed commits what was shown" said "Done. public is now a copy of dev"
 check "without the later migration or column" [ "$(qa -c "SELECT count(*) FROM pg_attribute WHERE attrelid = 'public.items'::regclass AND attname = 'sneaked'")-$(qa -c "SELECT max(version_id) FROM public.goose_db_version")" = "0-${EXTRA}" ]
 PUB_BEFORE="$(fingerprint public)"
-wrapper sync_stock_items_dev_to_public.sh "OVERWRITE public" && bad "a dev with unreleased migrations over public should be refused" || true
+wrapper sync_pitbox_app_dev_to_public.sh "OVERWRITE public" && bad "a dev with unreleased migrations over public should be refused" || true
 check "a migration public doesn't have is refused" said "different migrations applied"
 as_stock -c "DELETE FROM dev.goose_db_version WHERE version_id IN (999, ${EXTRA})" -c "ALTER TABLE dev.items DROP COLUMN sneaked"
-wrapper sync_stock_items_dev_to_public.sh "OVERWRITE public" && bad "an older dev over public should be refused" || true
+wrapper sync_pitbox_app_dev_to_public.sh "OVERWRITE public" && bad "an older dev over public should be refused" || true
 check "an older migration set over public is refused" said "different migrations applied"
 check "public is unchanged" [ "$(fingerprint public)" = "${PUB_BEFORE}" ]
 as_stock -c "INSERT INTO scrap_dst.goose_db_version (version_id, is_applied) VALUES (${AHEAD}, true)"

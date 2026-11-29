@@ -10,7 +10,7 @@ Push to `master`. CI tests the commit (unit, integration and browser tests, lint
 
 To stay on a version, set `PITBOX_TAG=sha-<commit>`. Going back to an older one is only safe if no migration came in between; otherwise restore a [backup](#backups).
 
-Tags are optional. If you want a named version, push one (`git tag -a v1.2.3 -m v1.2.3 && git push origin v1.2.3`): CI publishes `1.2.3` and `1.2` images (never `latest`) and a [GitHub Release](https://github.com/sunny-azu-red/stock-items/releases) with static `linux-amd64` and `linux-arm64` binaries and `SHA256SUMS`, for running without Docker.
+Tags are optional. If you want a named version, push one (`git tag -a v1.2.3 -m v1.2.3 && git push origin v1.2.3`): CI publishes `1.2.3` and `1.2` images (never `latest`) and a [GitHub Release](https://github.com/sunny-azu-red/pitbox-app/releases) with static `linux-amd64` and `linux-arm64` binaries and `SHA256SUMS`, for running without Docker.
 
 ## Build
 
@@ -78,7 +78,7 @@ CI publishes it as `ghcr.io/sunny-azu-red/pitbox` for `linux/amd64` only (see [U
 
 1. **Stacks → Add stack**, name it `pitbox`.
 2. Choose one:
-   - **Repository**: URL `https://github.com/sunny-azu-red/stock-items`, reference `refs/heads/master`, compose path `compose.yaml`. Portainer reads the file from GitHub, so changes to it arrive with the next update.
+   - **Repository**: URL `https://github.com/sunny-azu-red/pitbox-app`, reference `refs/heads/master`, compose path `compose.yaml`. Portainer reads the file from GitHub, so changes to it arrive with the next update.
    - **Web editor**: paste the contents of `compose.yaml`.
 3. Under **Environment variables**, add:
 
@@ -86,7 +86,7 @@ CI publishes it as `ghcr.io/sunny-azu-red/pitbox` for `linux/amd64` only (see [U
    |---|---|---|
    | `DB_HOST` | `192.168.1.10` | required: the Postgres server's LAN address |
    | `DB_PASSWORD` | | required |
-   | `DB_PORT`, `DB_DATABASE`, `DB_SCHEMA`, `DB_USERNAME` | | default `5432`, `stock_items`, `public`, `postgres` |
+   | `DB_PORT`, `DB_DATABASE`, `DB_SCHEMA`, `DB_USERNAME` | | default `5432`, `pitbox_app`, `public`, `postgres` |
    | `TZ` | `Europe/Berlin` | the app's zone: when "today" starts (form dates, date checks, expiring, reminders, spending, "Deleted today"), and the times pages show. Default the Docker host's zone (`compose.yaml` mounts its `/etc/localtime`); empty or unknown also means that. The database's own zone doesn't matter: the app's sessions are in UTC and timestamps are stored in UTC |
    | `PITBOX_PORT` | `3002` | port on the Docker host; default `3002` |
    | `PITBOX_TAG` | `sha-7e8f96f` | default `latest`, the newest `master` that passed CI; pin `sha-<commit>` (or a tagged version) to stay on it |
@@ -131,7 +131,7 @@ New migrations are applied automatically on start; to apply them separately, run
 
 **00010 (settings).** The preferences move from the environment to a `settings` table, set on the Settings page, and `APP_ALLOWED_HOSTS` is gone (Pitbox is reached over the VPN). The table starts at the defaults (EUR, km, Google, no prefix, and the reminder and warranty thresholds as they were), so after deploying, open **Settings** and set what the stack's `APP_CURRENCY`, `APP_DISTANCE`, `APP_SKU_SEARCH_URL` and `APP_SKU_SEARCH_PREFIX` said (LEI and `site:ro` here), then remove those and `APP_ALLOWED_HOSTS` from the stack. Left there, they're ignored.
 
-**The squash.** Every migration up to 21 Nov 2026 is in `00001_init.sql` (goose version 1); later ones follow it from 00002. **Never start an image from before `a756c20`:** it would run its old migrations 00002–00022 again on the existing tables, and those before the first failure would stay applied. To go back to such an image, restore the backup taken before the move (`stock_items-public-20261121-122205.dump` in the sync backups) with it.
+**The squash.** Every migration up to 21 Nov 2026 is in `00001_init.sql` (goose version 1); later ones follow it from 00002. **Never start an image from before `a756c20`:** it would run its old migrations 00002–00022 again on the existing tables, and those before the first failure would stay applied. To go back to such an image, restore a backup taken before the move with it.
 
 **00003 (vehicle warranty).** It adds two empty warranty columns, so nothing changes until a warranty is entered, with one exception: a kit with an intermediate schedule whose Intermediate months is empty used to count as under warranty (the full service keeping its own deadline), and now the vehicle's warranty decides. Right after deploying it, open each vehicle under warranty and enter its end (Under warranty, Warranty ends on); until then its kits count as alternating.
 
@@ -166,8 +166,8 @@ The running build's version shows when you hover the Pitbox logo at the top of t
 Everything, photos and the trash included, lives in the database:
 
 ```bash
-pg_dump -h <db-host> -U <db-user> -Fc --no-owner stock_items > stock_items-$(date +%F).dump
-# restore: pg_restore -h <db-host> -U <db-user> -d stock_items --clean --no-owner stock_items-YYYY-MM-DD.dump
+pg_dump -h <db-host> -U <db-user> -Fc --no-owner pitbox_app > pitbox_app-$(date +%F).dump
+# restore: pg_restore -h <db-host> -U <db-user> -d pitbox_app --clean --no-owner pitbox_app-YYYY-MM-DD.dump
 ```
 
 You can also download the current stock as CSV from the Stock page.

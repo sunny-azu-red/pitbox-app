@@ -7,7 +7,7 @@
 #        sync_schema.sh --from-backup FILE TARGET
 #   Replaces schema TARGET of the Pitbox database with a copy of schema
 #   SOURCE, or with a backup this script made of TARGET earlier.
-#   sync_stock_items_public_to_dev.sh and sync_stock_items_dev_to_public.sh
+#   sync_pitbox_app_public_to_dev.sh and sync_pitbox_app_dev_to_public.sh
 #   call it. Run it inside tmux or screen.
 #
 #   Needs the superuser (postgres) and the app user (stock) in ~/.pgpass:
@@ -44,7 +44,7 @@
 #     script), two runs can't overlap, and the end reports from the
 #     transaction's own status whether it committed.
 #
-#   Backups, logs and work files go to ~/backups/stock-items/sync.
+#   Backups, logs and work files go to ~/backups/pitbox-app/sync.
 #
 # Settings (environment, only for scripts/test-db-server.sh; the defaults
 # are the server's and need nothing set):
@@ -55,14 +55,14 @@ set -euo pipefail
 umask 077
 trap '' PIPE
 
-DB_NAME="${SYNC_DB:-stock_items}"
+DB_NAME="${SYNC_DB:-pitbox_app}"
 PG_HOST="${SYNC_PG_HOST:-localhost}"
 PG_PORT="${SYNC_PG_PORT:-5432}"
 PG_USER="${SYNC_PG_USER:-postgres}"
 APP_USER="${SYNC_APP_USER:-stock}"
-# Next to the nightly dumps in ~/backups/stock-items, whose cron job also
-# prunes stock_items-*.dump files older than 14 days in this folder.
-BACKUP_DIR="${SYNC_BACKUP_DIR:-${HOME}/backups/stock-items/sync}"
+# Next to the nightly dumps in ~/backups/pitbox-app, whose cron job also
+# prunes pitbox_app-*.dump files older than 14 days in this folder.
+BACKUP_DIR="${SYNC_BACKUP_DIR:-${HOME}/backups/pitbox-app/sync}"
 LOCK_TIMEOUT="${SYNC_LOCK_TIMEOUT:-10s}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 STAGING_DB="pitbox_sync_staging_$$"

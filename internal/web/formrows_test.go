@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sunny-azu-red/stock-items/internal/store"
+	"github.com/sunny-azu-red/pitbox-app/internal/store"
 )
 
 // templateTags matches <template> elements: their rows are copies to add,

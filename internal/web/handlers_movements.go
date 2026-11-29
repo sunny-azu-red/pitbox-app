@@ -7,8 +7,8 @@ import (
 	"math"
 	"net/http"
 
-	"github.com/sunny-azu-red/stock-items/internal/stock"
-	"github.com/sunny-azu-red/stock-items/internal/store"
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
+	"github.com/sunny-azu-red/pitbox-app/internal/store"
 )
 
 // movementEditForm holds the edit form for a recorded stock change.

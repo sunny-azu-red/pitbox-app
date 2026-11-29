@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sunny-azu-red/stock-items/internal/store"
+	"github.com/sunny-azu-red/pitbox-app/internal/store"
 )
 
 // Options configure the web server. What a user sets (currency, part

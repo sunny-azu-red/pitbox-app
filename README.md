@@ -67,7 +67,7 @@ The environment (or a `.env` file; real environment variables win) holds only wh
 | Variable | Default | Meaning |
 |---|---|---|
 | `DB_HOST`, `DB_PORT` | `127.0.0.1`, `5432` | Postgres server |
-| `DB_DATABASE` | `stock_items` | Database name |
+| `DB_DATABASE` | `pitbox_app` | Database name |
 | `DB_SCHEMA` | `public` | Postgres schema. The real data lives in `public`; develop on a copy (`dev`): development builds refuse `public` unless `APP_ALLOW_PUBLIC_SCHEMA=1` |
 | `DB_USERNAME`, `DB_PASSWORD` | `postgres`, empty | Credentials |
 | `HOST`, `PORT` | `0.0.0.0`, `8080` | Where the web server listens |
