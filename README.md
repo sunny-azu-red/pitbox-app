@@ -1,4 +1,4 @@
-# Pitbox
+# Pitbox App
 
 A small, private **P**arts & **I**nventory **T**racker (the Pit in Pitbox) for your garage: the parts and fluids on the shelf, the service jobs they need and when they are due, and what to buy before the next one.
 
