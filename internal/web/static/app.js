@@ -179,35 +179,49 @@
   }
 
   // ---- Unit pickers -------------------------------------------------------
-  // In the item form, the base unit radio decides which sub units
-  // (pcs / ml, L / g, kg) the quantity selects offer.
-  function syncUnits(form) {
+  // In the item form, Counted in (pieces, a volume or a weight: the radio's
+  // value is its metric base unit, its kind) decides which sub units the
+  // quantity selects offer: pcs; ml, L, then fl oz, qt, gal; g, kg, then
+  // oz, lb (the <hr> between them shows when both systems do). The unit
+  // picked says the system (stock.Unit.Kind): picking one of the other
+  // system in one select switches the form's other selects to it, as an
+  // item keeps to one.
+  function syncUnits(form, changed) {
     if (!form) return;
     var checked = form.querySelector('input[name="unit"]:checked');
     if (!checked) return;
-    var base = checked.value;
+    var kind = checked.value;
     var price = form.querySelector("#total_price");
     if (price) {
-      if (base === "piece") price.setAttribute("aria-describedby", "price-tip");
+      if (kind === "piece") price.setAttribute("aria-describedby", "price-tip");
       else price.removeAttribute("aria-describedby");
     }
+    var system = changed && changed.options[changed.selectedIndex] ?
+      changed.options[changed.selectedIndex].getAttribute("data-base") : null;
     form.querySelectorAll("select[data-subunit]").forEach(function (sel) {
-      var firstValid = null;
+      var firstValid = null, firstOfSystem = null, metric = false, imperial = false;
       Array.prototype.forEach.call(sel.options, function (o) {
-        var ok = o.getAttribute("data-base") === base;
+        var ok = o.getAttribute("data-kind") === kind;
         o.hidden = !ok;
         o.disabled = !ok;
-        if (ok && !firstValid) firstValid = o;
+        if (!ok) return;
+        if (!firstValid) firstValid = o;
+        if (system && !firstOfSystem && o.getAttribute("data-base") === system) firstOfSystem = o;
+        if (o.hasAttribute("data-imperial")) imperial = true;
+        else metric = true;
       });
+      sel.querySelectorAll("hr").forEach(function (hr) { hr.hidden = !(metric && imperial); });
       var cur = sel.options[sel.selectedIndex];
       if (!cur || cur.disabled) {
-        // Prefer the larger unit for volumes/weights in pack sizes.
         sel.value = firstValid ? firstValid.value : "";
+      } else if (system && sel !== changed && cur.getAttribute("data-base") !== system && firstOfSystem) {
+        sel.value = firstOfSystem.value;
       }
     });
   }
   document.addEventListener("change", function (e) {
     if (e.target.matches('input[name="unit"]')) syncUnits(e.target.form);
+    if (e.target.matches("select[data-subunit]")) syncUnits(e.target.form, e.target);
     if (e.target.matches("select[data-part-unit]")) {
       delete e.target.dataset.before; // picked by hand: it stays (followItemUnits)
       updateStockBadges(e.target);
@@ -508,7 +522,8 @@
   // readAmount is the amount in the base unit, or null.
   function readAmount(text, subUnit, base) {
     var cfg = stockConfig();
-    var m = /^([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\s*([a-z]*)\.?$/.exec(text.trim().toLowerCase().replace(/,/g, "."));
+    // "12 fl oz" is read as "12 floz" (stock.normalizeSuffix).
+    var m = /^([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\s*([a-z]*)\.?$/.exec(text.trim().toLowerCase().replace(/fl\.?\s*oz/g, "floz").replace(/,/g, "."));
     if (!m || !Object.prototype.hasOwnProperty.call(cfg.suffixes, m[2])) return null;
     var sub = cfg.suffixes[m[2]] || subUnit;
     var factor = 1;
@@ -521,19 +536,26 @@
     if (factor === 1 && /^[1-9][0-9]{0,2}\.[0-9]{3}$/.test(m[1])) return null;
     return Math.round(parseFloat(m[1]) * factor * 100) / 100;
   }
-  // formatQty is stock.FormatQuantity: "1.7 L", "1 525 ml", "3 pcs".
+  // formatQty is stock.FormatQuantity: "1.7 L", "1 525 ml", "3 pcs",
+  // "1.25 qt": the largest unit that shows it exactly in two decimals.
   function formatQty(q, base) {
     var cfg = stockConfig();
-    var small = base, large = "";
+    var small = base, large = [];
     Object.keys(cfg.units).forEach(function (k) {
       var u = cfg.units[k];
       if (u.base !== base) return;
       if (u.factor === 1) small = u.label;
-      else large = u.label;
+      else large.push(u);
     });
+    large.sort(function (a, b) { return b.factor - a.factor; });
     var r = Math.round(q * 100) / 100;
     var dec = cfg.dec || ".";
-    if (large && r >= 1000 && r % 10 === 0) return String(Math.round(r) / 1000).replace(".", dec) + " " + large;
+    for (var i = 0; i < large.length; i++) {
+      var c = r / large[i].factor * 100;
+      if (r >= large[i].factor && Math.abs(c - Math.round(c)) < 1e-6) {
+        return String(Math.round(c) / 100).replace(".", dec) + " " + large[i].label;
+      }
+    }
     var parts = String(r).split(".");
     parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, cfg.sep);
     return parts.join(dec) + " " + small;
@@ -600,7 +622,7 @@
 
   // Next to an item picker, the quantity's hint and unit select follow the
   // chosen item's <option> (null for none): only its units are offered,
-  // preferring the larger one (L, kg). A unit the item chose goes back to
+  // preferring the first above the base (L, kg, qt, lb). A unit the item chose goes back to
   // the one before it once no item is chosen; one picked by hand stays
   // (data-before holds the unit to go back to while the item's applies).
   function followItemUnits(opt, scope) {
@@ -614,17 +636,21 @@
     var unit = scope.querySelector("select[data-part-unit]");
     if (!unit) return;
     var base = (opt && opt.getAttribute("data-unit")) || "";
-    var last = null;
+    var shown = [];
     Array.prototype.forEach.call(unit.options, function (o) {
       var ok = base ? o.getAttribute("data-base") === base : true;
       o.hidden = !ok;
       o.disabled = !ok;
-      if (ok && o.value) last = o;
+      if (ok && o.value) shown.push(o);
     });
+    // One item is one system: no separator then.
+    unit.querySelectorAll("hr").forEach(function (hr) { hr.hidden = !!base; });
     var cur = unit.options[unit.selectedIndex];
     if (base && (!cur || cur.disabled || !cur.value)) {
       if (unit.dataset.before === undefined) unit.dataset.before = unit.value;
-      unit.value = last ? last.value : "";
+      // The first unit above the base (L, kg, qt, lb), else the base.
+      var pick = shown[1] || shown[0];
+      unit.value = pick ? pick.value : "";
     } else if (!base && unit.dataset.before !== undefined) {
       unit.value = unit.dataset.before;
     }

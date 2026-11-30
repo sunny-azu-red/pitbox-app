@@ -190,13 +190,18 @@ type LastPurchase struct {
 }
 
 // PricePer scales a price per base unit to the unit shops quote prices in
-// (per piece, per litre or per kilogram) and names that unit.
+// (per piece, per litre or per kilogram, per quart or per pound) and names
+// that unit.
 func PricePer(p float64, u Unit) (float64, string) {
 	switch u {
 	case UnitML:
 		return p * 1000, "L"
 	case UnitGram:
 		return p * 1000, "kg"
+	case UnitFlOz:
+		return p * 32, "qt"
+	case UnitOz:
+		return p * 16, "lb"
 	}
 	return p, "piece"
 }

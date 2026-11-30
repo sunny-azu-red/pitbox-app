@@ -232,6 +232,24 @@ func localPath(u *url.URL, fallback string) string {
 	return p
 }
 
+// itemUnit is the base unit an item form asks for: Counted in posts the
+// kind (pieces, or the metric base unit of a volume or weight), and the
+// unit picked beside In stock says the system: fl oz, qt or gal make a
+// volume counted in fl oz, oz or lb a weight in oz. An unknown kind is
+// returned as it is, for Validate to refuse.
+func itemUnit(kind, subUnit string) stock.Unit {
+	k := stock.Unit(kind)
+	if !k.Valid() {
+		return k
+	}
+	for _, su := range stock.SubUnits {
+		if su.Value == subUnit && su.Base.Kind() == k.Kind() {
+			return su.Base
+		}
+	}
+	return k.Kind()
+}
+
 // unitOrDefault returns u when valid, otherwise pieces.
 func unitOrDefault(u string) stock.Unit {
 	if stock.Unit(u).Valid() {

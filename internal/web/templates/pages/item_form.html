@@ -50,7 +50,7 @@
       <fieldset class="field span-2{{if index $e "unit"}} has-error{{end}}"{{with index $e "unit"}} aria-describedby="unit-err"{{end}}>
         <legend>Counted in</legend>
         <span class="segmented">
-          {{range $d.Units}}<label title="{{.Label}}"><input type="radio" name="unit" value="{{.}}" {{if eq (print .) $f.Unit}}checked{{end}}><span class="seg-text">{{.Label}}</span></label>{{end}}
+          {{range $d.Units}}<label title="{{.Label}}"><input type="radio" name="unit" value="{{.}}" {{if eq (print .) $f.UnitKind}}checked{{end}}><span class="seg-text">{{.Label}}</span></label>{{end}}
         </span>
         {{template "field-err" (fieldErr (index $e "unit") "unit")}}
       </fieldset>
@@ -61,7 +61,7 @@
         <div class="qty-input">
           <input class="input" id="quantity" name="quantity" value="{{$f.Quantity}}" inputmode="decimal" placeholder="0" {{invalid (index $e "quantity") "quantity"}}>
           <select class="input" name="quantity_unit" data-subunit aria-label="Unit">
-            {{range $d.SubUnits}}<option value="{{.Value}}" data-base="{{.Base}}" {{if eq .Value $f.QuantityUnit}}selected{{end}}>{{.Label}}</option>{{end}}
+            {{range $d.SubUnits}}{{if .SepBefore}}<hr>{{end}}<option value="{{.Value}}" data-base="{{.Base}}" data-kind="{{.Base.Kind}}"{{if .Base.Imperial}} data-imperial{{end}} {{if eq .Value $f.QuantityUnit}}selected{{end}}>{{.Label}}</option>{{end}}
           </select>
         </div>
         {{template "field-err" (fieldErr (index $e "quantity") "quantity")}}
@@ -71,7 +71,7 @@
         <div class="qty-input">
           <input class="input" id="min_quantity" name="min_quantity" value="{{$f.MinQuantity}}" inputmode="decimal" placeholder="e.g. 1" {{invalid (index $e "min_quantity") "min_quantity" "min-tip"}}>
           <select class="input" name="min_unit" data-subunit aria-label="Unit">
-            {{range $d.SubUnits}}<option value="{{.Value}}" data-base="{{.Base}}" {{if eq .Value $f.MinUnit}}selected{{end}}>{{.Label}}</option>{{end}}
+            {{range $d.SubUnits}}{{if .SepBefore}}<hr>{{end}}<option value="{{.Value}}" data-base="{{.Base}}" data-kind="{{.Base.Kind}}"{{if .Base.Imperial}} data-imperial{{end}} {{if eq .Value $f.MinUnit}}selected{{end}}>{{.Label}}</option>{{end}}
           </select>
         </div>
         {{template "field-err" (fieldErr (index $e "min_quantity") "min_quantity")}}
@@ -160,7 +160,7 @@
   <div class="qty-input">
     <input class="input" name="sku_pack" value="{{if $r}}{{$r.Pack}}{{end}}" inputmode="decimal" placeholder="e.g. 1" aria-label="Pack size">
     <select class="input" name="sku_pack_unit" data-subunit aria-label="Pack unit">
-      {{range .SubUnits}}<option value="{{.Value}}" data-base="{{.Base}}" {{if and $r (eq .Value $r.PackUnit)}}selected{{end}}>{{.Label}}</option>{{end}}
+      {{range .SubUnits}}{{if .SepBefore}}<hr>{{end}}<option value="{{.Value}}" data-base="{{.Base}}" data-kind="{{.Base.Kind}}"{{if .Base.Imperial}} data-imperial{{end}} {{if and $r (eq .Value $r.PackUnit)}}selected{{end}}>{{.Label}}</option>{{end}}
     </select>
   </div>
   <button class="icon-btn row-remove" type="button" data-remove-row aria-label="Remove SKU">{{icon "x"}}</button>

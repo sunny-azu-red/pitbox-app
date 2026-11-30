@@ -172,3 +172,35 @@ func shoppingQty(t *testing.T, a *testApp, item int64) float64 {
 	}
 	return 0
 }
+
+// An item counted in US imperial units: In stock in qt makes it a volume
+// in fl oz, stored as such (2 qt is 64 fl oz), shown in the largest unit
+// that reads exactly, bought and used in its own system and never in the
+// other's; Counted in shows Volume. A free-text shopping entry in qt is in
+// fl oz too.
+func TestImperialItem(t *testing.T) {
+	a := newApp(t)
+	rec := a.post("/items", url.Values{"name": {"Motul 7100"}, "unit": {"ml"}, "quantity": {"2"}, "quantity_unit": {"qt"},
+		"min_quantity": {"16"}, "min_unit": {"floz"}, "total_price": {"30"}, "bought_on": {"2026-10-29"}})
+	expect(t, rec, http.StatusSeeOther)
+	path := rec.Header().Get("Location")
+	id := mustID(t, path)
+	it, err := a.store.GetItem(context.Background(), id)
+	if err != nil || it.Unit != stock.UnitFlOz || it.Quantity != 64 || it.MinQuantity == nil || *it.MinQuantity != 16 {
+		t.Fatalf("item = %s %v min %v (%v), want 64 fl oz, min 16", it.Unit, it.Quantity, it.MinQuantity, err)
+	}
+	expect(t, a.get(path), http.StatusOK, "2 qt", "15.00 EUR / qt")
+	expect(t, a.post(path+"/movements", url.Values{"kind": {"bought"}, "amount": {"12 fl oz"}}), http.StatusSeeOther)
+	expect(t, a.get(path), http.StatusOK, "76 fl oz")
+	expect(t, a.post(path+"/movements", url.Values{"kind": {"used"}, "amount": {"1"}, "amount_unit": {"l"}}),
+		http.StatusUnprocessableEntity, "use L for an item counted in fl oz")
+	it, _ = a.store.GetItem(context.Background(), id)
+	if it.Quantity != 76 {
+		t.Errorf("after using 1 L of an fl oz item: %v fl oz, want 76 (refused)", it.Quantity)
+	}
+	edit := a.get(path + "/edit")
+	expect(t, edit, http.StatusOK, `name="unit" value="ml" checked`, `<option value="floz" data-base="fl_oz" data-kind="ml" data-imperial selected>fl oz</option>`, "<hr>")
+	rec = a.post("/shopping", url.Values{"item": {"Coolant"}, "quantity": {"1 gal"}})
+	expect(t, rec, http.StatusSeeOther)
+	expect(t, a.get("/shopping"), http.StatusOK, "1 gal")
+}

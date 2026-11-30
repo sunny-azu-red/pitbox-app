@@ -47,6 +47,10 @@ type itemForm struct {
 	FormKey string // the form's one-time key, kept when it comes back with errors
 }
 
+// UnitKind is what Counted in shows checked: the item's unit as its kind
+// (a volume in fl oz is Volume, as one in ml).
+func (f itemForm) UnitKind() string { return string(stock.Unit(f.Unit).Kind()) }
+
 type itemFormPage struct {
 	Form            itemForm
 	IsNew           bool
@@ -102,12 +106,12 @@ func parseItemForm(r *http.Request, isNew bool, today time.Time) (itemForm, stoc
 		Version: parseVersion(r), FormKey: parseFormKey(r), Errors: stock.Errors{},
 	}
 	checkFormKey(f.Errors, f.FormKey)
-	unit := unitOrDefault(f.Unit)
 	in := stock.ItemInput{
-		Name: f.Name, Brand: f.Brand, Category: f.Category, Unit: stock.Unit(f.Unit),
+		Name: f.Name, Brand: f.Brand, Category: f.Category, Unit: itemUnit(f.Unit, f.QuantityUnit),
 		Location: f.Location, Notes: f.Notes, VehicleIDs: append([]int64(nil), f.VehicleIDs...), Version: f.Version,
 		FormKey: f.FormKey,
 	}
+	unit := unitOrDefault(string(in.Unit))
 	if q, err := parseOptAmount(f.Quantity, unit, f.QuantityUnit); err != nil {
 		f.Errors.Add("quantity", err.Error())
 	} else if q != nil {
@@ -833,6 +837,10 @@ func examplesFor(u stock.Unit) string {
 		return "500 ml or " + stock.DecimalExample("1.5") + " L"
 	case stock.UnitGram:
 		return "400 g or 1 kg"
+	case stock.UnitFlOz:
+		return "16 fl oz or 1 qt"
+	case stock.UnitOz:
+		return "8 oz or 1 lb"
 	}
 	return "2"
 }
@@ -845,7 +853,7 @@ func numberExampleFor(u stock.Unit) string {
 	switch u {
 	case stock.UnitML:
 		return stock.DecimalExample("1.5")
-	case stock.UnitGram:
+	case stock.UnitGram, stock.UnitFlOz, stock.UnitOz:
 		return "1"
 	}
 	return "2"

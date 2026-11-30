@@ -96,7 +96,7 @@ async function addItem(page: Page, it: ItemSpec) {
   await page.goto("/items/new");
   await page.getByLabel("Name", { exact: true }).fill(it.name);
   if (it.brand) await page.getByLabel("Brand", { exact: true }).fill(it.brand);
-  if (it.volume) await page.locator("label", { hasText: "Volume (ml / L)" }).click();
+  if (it.volume) await page.locator("label", { hasText: exact("Volume") }).click();
   await page.getByLabel("In stock").fill(it.qty);
   if (it.qtyUnit) await page.locator('select[name="quantity_unit"]').selectOption(it.qtyUnit);
   if (it.min) await field(page, "Keep at least").fill(it.min);
@@ -185,6 +185,24 @@ test("a vehicle's distance unit relabels its form as it changes", async ({ page 
   await expect(page.getByRole("textbox", { name: "Odometer", exact: true })).toBeVisible();
   await page.locator("#vehicle_id label.chip-toggle").first().click();
   await expect(page.getByRole("textbox", { name: "Odometer (km)", exact: true })).toBeVisible();
+});
+
+// A volume or weight is metric or US imperial, as the unit picked beside
+// In stock says; the form's other unit pickers follow it, so an item keeps
+// to one system (nothing is converted between them).
+test("an item's units keep to one system", async ({ page }) => {
+  await page.goto("/items/new");
+  await page.locator("label", { hasText: exact("Volume") }).click();
+  const qty = page.locator('select[name="quantity_unit"]');
+  const min = page.locator('select[name="min_unit"]');
+  await expect(qty.locator("option:not([hidden])")).toHaveText(["ml", "L", "fl oz", "qt", "gal"]);
+  await qty.selectOption("qt");
+  await expect(min).toHaveValue("floz");
+  await min.selectOption("l");
+  await expect(qty).toHaveValue("ml");
+  await page.locator("label", { hasText: exact("Pieces") }).click();
+  await expect(qty.locator("option:not([hidden])")).toHaveText(["pcs"]);
+  await expect(qty.locator("hr")).toBeHidden();
 });
 
 // Bought decides what the purchase holds: nothing is picked to start, New

@@ -11,30 +11,60 @@ import (
 )
 
 // Unit is the base unit an item is counted in. Quantities are always
-// stored in the base unit: pieces, millilitres or grams.
+// stored in the base unit: pieces, millilitres or grams, or for an item
+// counted in US imperial units, fluid ounces or ounces. An item keeps to
+// its own system: within one, every unit converts exactly (1 L is
+// 1000 ml, 1 qt 32 fl oz, 1 lb 16 oz), so nothing is ever rounded, and
+// metric and imperial never mix on an item (1 fl oz is 29.5735… ml).
 type Unit string
 
 const (
 	UnitPiece Unit = "piece"
 	UnitML    Unit = "ml"
 	UnitGram  Unit = "g"
+	UnitFlOz  Unit = "fl_oz" // a US fluid ounce
+	UnitOz    Unit = "oz"    // an avoirdupois ounce
 )
 
-// Units lists the valid units in display order.
+// Units lists the kinds an item can be counted in, as the item form
+// offers them: pieces, a volume or a weight (each as its metric base
+// unit; the unit picked beside the amount says which system, Kind).
 var Units = []Unit{UnitPiece, UnitML, UnitGram}
+
+// AllUnits lists every base unit, metric then imperial.
+var AllUnits = []Unit{UnitPiece, UnitML, UnitGram, UnitFlOz, UnitOz}
 
 // Valid reports whether u is a known unit.
 func (u Unit) Valid() bool {
-	return u == UnitPiece || u == UnitML || u == UnitGram
+	switch u {
+	case UnitPiece, UnitML, UnitGram, UnitFlOz, UnitOz:
+		return true
+	}
+	return false
 }
 
-// Label is a human readable name for the unit.
-func (u Unit) Label() string {
+// Kind is what the unit counts, as its metric base unit: a volume (ml,
+// also for fl oz), a weight (g, also for oz) or pieces.
+func (u Unit) Kind() Unit {
 	switch u {
+	case UnitFlOz:
+		return UnitML
+	case UnitOz:
+		return UnitGram
+	}
+	return u
+}
+
+// Imperial reports whether u is a US imperial unit (fl oz, oz).
+func (u Unit) Imperial() bool { return u == UnitFlOz || u == UnitOz }
+
+// Label is a human readable name for what the unit counts.
+func (u Unit) Label() string {
+	switch u.Kind() {
 	case UnitML:
-		return "Volume (ml / L)"
+		return "Volume"
 	case UnitGram:
-		return "Weight (g / kg)"
+		return "Weight"
 	default:
 		return "Pieces"
 	}
@@ -55,23 +85,55 @@ type SubUnit struct {
 	Value  string // form value, e.g. "l"
 	Label  string // display, e.g. "L"
 	Base   Unit
-	Factor float64
+	Factor float64 // a whole number of base units: conversions are exact
+	// SepBefore marks the first imperial unit of a list that has metric
+	// ones before it: a picker draws a separator there.
+	SepBefore bool
 }
 
-// SubUnits are all input units, grouped by base unit.
+// SubUnits are all input units, grouped by base unit: metric first, then
+// imperial.
 var SubUnits = []SubUnit{
-	{"pcs", "pcs", UnitPiece, 1},
-	{"ml", "ml", UnitML, 1},
-	{"l", "L", UnitML, 1000},
-	{"g", "g", UnitGram, 1},
-	{"kg", "kg", UnitGram, 1000},
+	{"pcs", "pcs", UnitPiece, 1, false},
+	{"ml", "ml", UnitML, 1, false},
+	{"l", "L", UnitML, 1000, false},
+	{"g", "g", UnitGram, 1, false},
+	{"kg", "kg", UnitGram, 1000, false},
+	{"floz", "fl oz", UnitFlOz, 1, true},
+	{"qt", "qt", UnitFlOz, 32, false},
+	{"gal", "gal", UnitFlOz, 128, false},
+	{"oz", "oz", UnitOz, 1, false},
+	{"lb", "lb", UnitOz, 16, false},
 }
 
-// suffixes maps typed suffixes to sub unit values.
+// suffixes maps typed suffixes to sub unit values ("fl oz" is read as
+// "floz", normalizeSuffix).
 var suffixes = map[string]string{
 	"": "", "x": "pcs", "pc": "pcs", "pcs": "pcs", "piece": "pcs", "pieces": "pcs", "buc": "pcs",
 	"ml": "ml", "l": "l", "lt": "l", "ltr": "l", "litre": "l", "liter": "l", "liters": "l", "litres": "l",
 	"g": "g", "gr": "g", "kg": "kg",
+	"floz": "floz", "qt": "qt", "quart": "qt", "quarts": "qt", "gal": "gal", "gallon": "gal", "gallons": "gal",
+	"oz": "oz", "lb": "lb", "lbs": "lb", "pound": "lb", "pounds": "lb",
+}
+
+// fluidOunce is "fl oz" as people type it ("12 fl oz", "12 fl. oz",
+// "12fl.oz"), read as the suffix "floz".
+var fluidOunce = regexp.MustCompile(`fl\.?\s*oz`)
+
+// normalizeSuffix lowers s and writes a fluid ounce as "floz", so the
+// suffix is one word (amountRe).
+func normalizeSuffix(s string) string {
+	return fluidOunce.ReplaceAllString(strings.ToLower(s), "floz")
+}
+
+// unitList is how a message names the units: "pcs, ml, L, g, kg, fl oz,
+// qt, gal, oz or lb".
+func unitList() string {
+	labels := make([]string, len(SubUnits))
+	for i, su := range SubUnits {
+		labels[i] = su.Label
+	}
+	return strings.Join(labels[:len(labels)-1], ", ") + " or " + labels[len(labels)-1]
 }
 
 // Suffixes returns a copy of the unit suffixes ParseAmount reads after a
@@ -79,11 +141,25 @@ var suffixes = map[string]string{
 // script can read amounts the same way.
 func Suffixes() map[string]string { return maps.Clone(suffixes) }
 
-// SubUnitsFor returns the sub units valid for base unit u.
+// SubUnitsFor returns the sub units valid for base unit u (one system,
+// so with no separator).
 func SubUnitsFor(u Unit) []SubUnit {
 	var out []SubUnit
 	for _, s := range SubUnits {
 		if s.Base == u {
+			s.SepBefore = false
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// largeUnits are u's sub units above its base, largest first: the units
+// a quantity reads in when it fits them exactly (gal, then qt).
+func largeUnits(u Unit) []SubUnit {
+	var out []SubUnit
+	for i := len(SubUnits) - 1; i >= 0; i-- {
+		if s := SubUnits[i]; s.Base == u && s.Factor > 1 {
 			out = append(out, s)
 		}
 	}
@@ -109,16 +185,19 @@ const MaxQuantity = 100_000_000
 var amountRe = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\s*([a-z]*)\.?$`)
 
 // ParseAmount parses a user typed amount such as "2", "525 ml", "1,5 L" or
-// "400g" into the base unit of u. A suffix in the text wins over subUnit
-// (the value of a unit selector next to the input); with neither, the base
-// unit is assumed. Pieces must be whole numbers, and ml and g take at most
-// two decimals (see CheckQuantity), also when typed in L or kg: "1.2345 L"
-// is 1234.5 ml, "1.234567 L" is refused. Nothing is rounded away. In
-// pieces, ml and g a number like "1,500" is refused as ambiguous (see
-// CheckAmbiguous); in L and kg it is read as a decimal.
+// "400g" (or "12 fl oz", "2 qt", "1.5 lb") into the base unit of u. A
+// suffix in the text wins over subUnit (the value of a unit selector next
+// to the input); with neither, the base unit is assumed. Pieces must be
+// whole numbers, and the others take at most two decimals of the base unit
+// (see CheckQuantity), also when typed in a larger unit: "1.2345 L" is
+// 1234.5 ml, "1.234567 L" is refused, "0.333 qt" (10.656 fl oz) too.
+// Nothing is rounded away. A unit of the other system is refused (an item
+// counted in ml takes no fl oz). In a base unit a number like "1,500" is
+// refused as ambiguous (see CheckAmbiguous); in a larger one it is read as
+// a decimal.
 func ParseAmount(s string, u Unit, subUnit string) (float64, error) {
 	typed := strings.TrimSpace(s) // quoted in errors as typed
-	s = strings.ToLower(typed)
+	s = normalizeSuffix(typed)
 	if s == "" {
 		return 0, ErrEmpty
 	}
@@ -133,7 +212,7 @@ func ParseAmount(s string, u Unit, subUnit string) (float64, error) {
 	}
 	sub, ok := suffixes[m[2]]
 	if !ok {
-		return 0, fmt.Errorf("unknown unit %q: use pcs, ml, L, g or kg", m[2])
+		return 0, fmt.Errorf("unknown unit %q: use %s", m[2], unitList())
 	}
 	if sub == "" {
 		sub = strings.ToLower(strings.TrimSpace(subUnit))
@@ -142,7 +221,7 @@ func ParseAmount(s string, u Unit, subUnit string) (float64, error) {
 	if sub != "" {
 		su, ok := findSubUnit(sub)
 		if !ok {
-			return 0, fmt.Errorf("unknown unit %q: use pcs, ml, L, g or kg", sub)
+			return 0, fmt.Errorf("unknown unit %q: use %s", sub, unitList())
 		}
 		if su.Base != u {
 			return 0, fmt.Errorf("can't use %s for an item counted in %s", su.Label, u.Short())
@@ -161,7 +240,7 @@ func ParseAmount(s string, u Unit, subUnit string) (float64, error) {
 	// Checked before rounding, so "1.0004" pieces is refused, not read as 1.
 	if err := CheckQuantity(v, u); err != nil {
 		if factor != 1 && u != UnitPiece {
-			return 0, fmt.Errorf("%s %s is %s %s: %w", m[1], findLabel(sub), shiftPoint(m[1], factor), u, err)
+			return 0, fmt.Errorf("%s %s is %s %s: %w", m[1], findLabel(sub), convertedText(m[1], factor, v), u.Short(), err)
 		}
 		return 0, err
 	}
@@ -178,9 +257,18 @@ func CheckQuantity(q float64, u Unit) error {
 	// q*100 is a whole number, give or take float noise (far below 0.0001
 	// up to MaxQuantity).
 	if c := q * 100; math.Abs(c-math.Round(c)) > 1e-4 {
-		return fmt.Errorf("use at most two decimals of %s", u)
+		return fmt.Errorf("use at most two decimals of %s", u.Short())
 	}
 	return nil
+}
+
+// convertedText is num times factor for a message: exact for a power of
+// ten (shiftPoint), else to three decimals ("10.656").
+func convertedText(num string, factor, v float64) string {
+	if p := math.Log10(factor); p == math.Round(p) {
+		return shiftPoint(num, factor)
+	}
+	return FormatNumber(v)
 }
 
 // RoundQty rounds an amount in base units to the two decimals it is
@@ -240,7 +328,7 @@ func ParseAmountAnyUnit(s, subUnit string) (float64, Unit, error) {
 	if su, ok := findSubUnit(strings.ToLower(strings.TrimSpace(subUnit))); ok {
 		u = su.Base
 	}
-	clean := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(s)), ",", ".")
+	clean := strings.ReplaceAll(normalizeSuffix(strings.TrimSpace(s)), ",", ".")
 	if m := amountRe.FindStringSubmatch(clean); m != nil {
 		if su, ok := findSubUnit(suffixes[m[2]]); ok {
 			u = su.Base
@@ -251,24 +339,18 @@ func ParseAmountAnyUnit(s, subUnit string) (float64, Unit, error) {
 }
 
 // FormatQuantity renders a base unit quantity for people:
-// "6 pcs", "525 ml", "1.5 L", "1 475 ml", "400 g", "1.2 kg". Like L and kg,
-// ml and g show at most two decimals, as stored ("1.234 g" would read as
-// 1234 g).
+// "6 pcs", "525 ml", "1.5 L", "1 475 ml", "400 g", "1.2 kg", "40 fl oz",
+// "1.25 gal", "1.5 lb". A quantity reads in its largest unit that shows it
+// exactly in two decimals (largeUnit), else in the base unit, which shows
+// at most two decimals, as stored ("1.234 g" would read as 1234 g).
 func FormatQuantity(q float64, u Unit) string {
-	switch u {
-	case UnitML:
-		if useLargeUnit(RoundQty(q)) {
-			return decimalMark(FormatNumber(RoundQty(q)/1000)) + " L"
-		}
-		return formatSmall(q) + " ml"
-	case UnitGram:
-		if useLargeUnit(RoundQty(q)) {
-			return decimalMark(FormatNumber(RoundQty(q)/1000)) + " kg"
-		}
-		return formatSmall(q) + " g"
-	default:
+	if u == UnitPiece || !u.Valid() {
 		return formatGrouped(q) + " pcs"
 	}
+	if su, ok := largeUnit(RoundQty(q), u); ok {
+		return decimalMark(FormatNumber(RoundQty(q)/su.Factor)) + " " + su.Label
+	}
+	return formatSmall(q) + " " + u.Short()
 }
 
 // formatSmall is formatGrouped to two decimals; a little that would show
@@ -308,20 +390,13 @@ func FormatDelta(q float64, u Unit) string {
 // The value parses back to exactly q (a stored amount, so with at most
 // two decimals, which never read as a thousands group).
 func SplitForInput(q float64, u Unit) (string, string) {
-	switch u {
-	case UnitML:
-		if useLargeUnit(q) {
-			return FormatNumber(q / 1000), "l"
-		}
-		return FormatNumber(q), "ml"
-	case UnitGram:
-		if useLargeUnit(q) {
-			return FormatNumber(q / 1000), "kg"
-		}
-		return FormatNumber(q), "g"
-	default:
+	if u == UnitPiece || !u.Valid() {
 		return FormatNumber(q), "pcs"
 	}
+	if su, ok := largeUnit(q, u); ok {
+		return FormatNumber(q / su.Factor), su.Value
+	}
+	return FormatNumber(q), SubUnitsFor(u)[0].Value
 }
 
 // FormatNumber prints up to three decimals without trailing zeros. Stored
@@ -342,17 +417,28 @@ func DefaultStep(u Unit) float64 {
 		return 100
 	case UnitGram:
 		return 50
+	case UnitFlOz:
+		return 4
+	case UnitOz:
+		return 2
 	default:
 		return 1
 	}
 }
 
-// useLargeUnit reports whether q (ml or g) reads better as L or kg: it must
-// be at least 1000 and a multiple of 10, so it takes at most two decimals.
-// Three ("1.475 L") would read as 1475 L where a point groups thousands.
-func useLargeUnit(q float64) bool {
+// largeUnit is the largest unit above u's base that q reads in: q is at
+// least one of it and shows exactly in at most two decimals of it (1000 ml
+// is 1 L, 1010 ml 1.01 L, but 1475 ml stays 1 475 ml: "1.475 L" would read
+// as 1475 L where a point groups thousands; 40 fl oz is 1.25 qt, 33 stays
+// 33 fl oz).
+func largeUnit(q float64, u Unit) (SubUnit, bool) {
 	q = math.Abs(RoundQty(q))
-	return q >= 1000 && math.Mod(q, 10) == 0
+	for _, su := range largeUnits(u) {
+		if c := q / su.Factor * 100; q >= su.Factor && math.Abs(c-math.Round(c)) < 1e-6 {
+			return su, true
+		}
+	}
+	return SubUnit{}, false
 }
 
 // round3 is FormatNumber's rounding, not an amount's (see RoundQty).

@@ -2,6 +2,7 @@ package stock
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -329,5 +330,83 @@ func TestSentenceAndShort(t *testing.T) {
 		if got := u.Short(); got != want {
 			t.Errorf("%s.Short() = %q, want %q", u, got, want)
 		}
+	}
+}
+
+// An item counted in US imperial units stores fl oz or oz, and its larger
+// units convert exactly (32, 128, 16): nothing is rounded, a third decimal
+// is refused as for L, and the other system's units are refused.
+func TestImperialUnits(t *testing.T) {
+	for _, tt := range []struct {
+		in   string
+		unit Unit
+		sub  string
+		want float64
+	}{
+		{"12 fl oz", UnitFlOz, "", 12},
+		{"12 fl. oz", UnitFlOz, "", 12},
+		{"12floz", UnitFlOz, "", 12},
+		{"33", UnitFlOz, "floz", 33},
+		{"1.5", UnitFlOz, "qt", 48},
+		{"2 quarts", UnitFlOz, "", 64},
+		{"1.25 gal", UnitFlOz, "", 160},
+		{"0.1 qt", UnitFlOz, "", 3.2},
+		{"8 oz", UnitOz, "", 8},
+		{"1.5 lb", UnitOz, "", 24},
+		{"2 lbs", UnitOz, "", 32},
+	} {
+		got, err := ParseAmount(tt.in, tt.unit, tt.sub)
+		if err != nil || got != tt.want {
+			t.Errorf("ParseAmount(%q, %s, %q) = %v, %v; want %v", tt.in, tt.unit, tt.sub, got, err, tt.want)
+		}
+	}
+	for _, tt := range []struct {
+		in   string
+		unit Unit
+		sub  string
+		want string // in the error
+	}{
+		{"0.333 qt", UnitFlOz, "", "0.333 qt is 10.656 fl oz: use at most two decimals of fl oz"},
+		{"12 fl oz", UnitML, "", "can't use fl oz for an item counted in ml"},
+		{"1 L", UnitFlOz, "", "can't use L for an item counted in fl oz"},
+		{"8 oz", UnitGram, "", "can't use oz for an item counted in g"},
+		{"2", UnitOz, "kg", "can't use kg for an item counted in oz"},
+		{"2 cups", UnitFlOz, "", "use pcs, ml, L, g, kg, fl oz, qt, gal, oz or lb"},
+	} {
+		if _, err := ParseAmount(tt.in, tt.unit, tt.sub); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("ParseAmount(%q, %s, %q): %v, want %q", tt.in, tt.unit, tt.sub, err, tt.want)
+		}
+	}
+	// Shown in the largest unit that reads it exactly in two decimals.
+	for q, want := range map[float64]string{
+		12: "12 fl oz", 33: "33 fl oz", 32: "1 qt", 40: "1.25 qt", 64: "2 qt", 100: "100 fl oz", // 3.125 qt would take three decimals
+		128: "1 gal", 160: "1.25 gal", 0.5: "0.5 fl oz",
+	} {
+		if got := FormatQuantity(q, UnitFlOz); got != want {
+			t.Errorf("FormatQuantity(%v fl oz) = %q, want %q", q, got, want)
+		}
+	}
+	for q, want := range map[float64]string{8: "8 oz", 16: "1 lb", 24: "1.5 lb", 20: "1.25 lb", 17: "17 oz"} {
+		if got := FormatQuantity(q, UnitOz); got != want {
+			t.Errorf("FormatQuantity(%v oz) = %q, want %q", q, got, want)
+		}
+	}
+	if v, u := SplitForInput(40, UnitFlOz); v != "1.25" || u != "qt" {
+		t.Errorf("SplitForInput(40 fl oz) = %s %s", v, u)
+	}
+	if v, u := SplitForInput(33, UnitFlOz); v != "33" || u != "floz" {
+		t.Errorf("SplitForInput(33 fl oz) = %s %s", v, u)
+	}
+	if p, per := PricePer(0.5, UnitFlOz); p != 16 || per != "qt" {
+		t.Errorf("PricePer(fl oz) = %v per %s", p, per)
+	}
+	if p, per := PricePer(0.5, UnitOz); p != 8 || per != "lb" {
+		t.Errorf("PricePer(oz) = %v per %s", p, per)
+	}
+	if got := SubUnitsFor(UnitFlOz); len(got) != 3 || got[0].SepBefore {
+		t.Errorf("SubUnitsFor(fl oz) = %+v, want fl oz, qt, gal and no separator", got)
+	}
+	if !UnitFlOz.Valid() || UnitFlOz.Kind() != UnitML || UnitOz.Kind() != UnitGram || UnitFlOz.Label() != "Volume" {
+		t.Error("fl oz is a volume and oz a weight")
 	}
 }
