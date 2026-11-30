@@ -997,11 +997,14 @@
     & select.input { width: auto; min-width: 72px; }
   }
 
-  /* Selects and suggestion inputs share one chevron. */
+  /* Selects and suggestion inputs share one chevron. Only the inputs drop
+     their appearance here: :is() takes its most specific selector's weight
+     (.item-box.combo), which would beat the select's base-select below. */
   :is(select.input, .combo .input, .item-box.combo) {
-    appearance: none; padding-right: 32px;
+    padding-right: 32px;
     background: var(--surface) var(--chevron) no-repeat right 9px center / 16px;
   }
+  :is(.combo .input, .item-box.combo) { appearance: none; }
   select.input {
     cursor: pointer;
     /* The select's own list matches the theme (customizable select). */
@@ -1017,6 +1020,8 @@
     & option { padding: 7px 10px; border-radius: var(--radius-xs); gap: 6px; }
     & option:is(:hover, :focus-visible) { background: var(--surface-2); outline: none; }
     & option:checked { color: var(--accent-strong); font-weight: 600; }
+    /* Between metric and imperial units: the card's hairline. */
+    & hr { margin: 4px 10px; border-top-color: var(--border); }
   }
   /* <input list> enhanced by app.js: a dropdown like the selects', in a
      popover so a card's overflow doesn't cut it off. */

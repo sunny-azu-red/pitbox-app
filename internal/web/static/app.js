@@ -1438,7 +1438,8 @@
 
   // ---- Init ---------------------------------------------------------------
   function init(root) {
-    root.querySelectorAll("form").forEach(syncUnits);
+    // Not forEach(syncUnits): its index would be taken for the select changed.
+    root.querySelectorAll("form").forEach(function (f) { syncUnits(f); });
     root.querySelectorAll("form").forEach(syncDistanceExamples);
     root.querySelectorAll('input[list]:not([type="color"])').forEach(enhanceCombo);
     root.querySelectorAll("input[data-item-pick]").forEach(followItem);

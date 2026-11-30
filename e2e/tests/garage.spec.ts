@@ -203,6 +203,22 @@ test("an item's units keep to one system", async ({ page }) => {
   await page.locator("label", { hasText: exact("Pieces") }).click();
   await expect(qty.locator("option:not([hidden])")).toHaveText(["pcs"]);
   await expect(qty.locator("hr")).toBeHidden();
+
+  // A saved volume item's edit form offers its units from the start, not
+  // only after Counted in is clicked.
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/stock?q=15W50");
+  await page.locator(".item-row a.item-name").first().click();
+  await (await headAction(page, "link", "Edit", true)).click();
+  await expect(qty.locator("option:not([hidden])")).toHaveText(["ml", "L", "fl oz", "qt", "gal"]);
+  await expect(min.locator("option:not([hidden])")).toHaveText(["ml", "L", "fl oz", "qt", "gal"]);
+  // Its lists are the themed ones (customizable select), not Chrome's own,
+  // whose separator ignores the page's hairline.
+  for (const sel of await page.locator("select.input").all()) {
+    expect(await sel.evaluate((e) => getComputedStyle(e).appearance)).toBe("base-select");
+  }
+  expect(errors).toEqual([]);
 });
 
 // Bought decides what the purchase holds: nothing is picked to start, New
