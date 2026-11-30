@@ -160,11 +160,19 @@ func (s *Server) funcs() template.FuncMap {
 			return template.HTML(`<svg class="` + template.HTMLEscapeString(c) + `" aria-hidden="true"><use href="#i-` +
 				template.HTMLEscapeString(name) + `"></use></svg>`)
 		},
-		"qty":        stock.FormatQuantity,
-		"delta":      stock.FormatDelta,
-		"num":        stock.FormatNumber,
-		"distance":   formatDistance,
-		"distNum":    stock.FormatInt, // a distance's figure, without its unit
+		"qty":      stock.FormatQuantity,
+		"delta":    stock.FormatDelta,
+		"num":      stock.FormatNumber,
+		"distance": formatDistance,
+		"distNum":  stock.FormatInt, // a distance's figure, without its unit
+		// perUnit picks a distance box's example for its vehicle's unit
+		// (a stock.DistanceUnit or its string): {{perUnit 12500 7800 $unit}}.
+		"perUnit": func(km, mi int, u any) int {
+			if fmt.Sprint(u) == string(stock.UnitMi) {
+				return mi
+			}
+			return km
+		},
 		"money":      s.formatMoney,
 		"date":       formatDate,
 		"longDate":   stock.FormatLongDate, // a heading's: "Friday, 27 November 2026"

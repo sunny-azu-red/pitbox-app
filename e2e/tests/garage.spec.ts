@@ -169,8 +169,12 @@ test("a vehicle's distance unit relabels its form as it changes", async ({ page 
   await page.getByLabel("Has a warranty").check();
   const labels = (unit: string) => [`Odometer (${unit})`, `Odometer at purchase (${unit})`, `Warranty ends at (${unit})`];
   for (const name of labels("km")) await expect(page.getByRole("textbox", { name, exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Odometer (km)", exact: true })).toHaveAttribute("placeholder", "e.g. 12500");
   await page.locator("label", { hasText: exact("mi") }).click();
   for (const name of labels("mi")) await expect(page.getByRole("textbox", { name, exact: true })).toBeVisible();
+  // The examples follow: 7 800 mi, not 12 500.
+  await expect(page.getByRole("textbox", { name: "Odometer (mi)", exact: true })).toHaveAttribute("placeholder", "e.g. 7800");
+  await expect(page.getByRole("textbox", { name: "Warranty ends at (mi)", exact: true })).toHaveAttribute("placeholder", "e.g. 60000");
   // The section's note says it too ("from 0 mi"): the unit is generated text.
   const noteUnit = page.locator(".hint .unit").first();
   await expect.poll(() => noteUnit.evaluate((e) => getComputedStyle(e, "::before").content)).toBe('"mi"');

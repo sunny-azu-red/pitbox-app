@@ -194,12 +194,15 @@ func TestDistanceUnit(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	vPath := rec.Header().Get("Location")
 	vID := itoa(mustID(t, vPath))
-	expect(t, a.get(vPath), http.StatusOK, `aria-label="Odometer in mi"`, "<dt>Distance unit</dt><dd>mi</dd>")
+	expect(t, a.get(vPath), http.StatusOK, `aria-label="Odometer in mi"`, "<dt>Distance unit</dt><dd>mi</dd>", `placeholder="e.g. 7800"`)
+	// Its edit form's examples are in mi too, with km's for a switch.
+	expect(t, a.get(vPath+"/edit"), http.StatusOK, `placeholder="e.g. 1335" data-example-km="e.g. 2148" data-example-mi="e.g. 1335"`)
 	list := a.get("/vehicles")
 	// A card shows the figure, then its unit under it: each vehicle its own.
 	expect(t, list, http.StatusOK, "12\u202f000</strong><span>mi</span>", "8\u202f000</strong><span>km</span>")
 	// The kit and service forms carry the vehicle's unit for their labels.
-	expect(t, a.get("/kits/new?vehicle="+vID), http.StatusOK, `data-unit="mi"`, `Distance (<span class="unit"></span>)`)
+	expect(t, a.get("/kits/new?vehicle="+vID), http.StatusOK, `data-unit="mi"`, `Distance (<span class="unit"></span>)`,
+		`placeholder="e.g. 4500"`, `placeholder="e.g. 600"`)
 	expect(t, a.get("/services/new"), http.StatusOK, "data-odometer=\"12\u202f000 mi\" data-unit=\"mi\"", "data-odometer=\"8\u202f000 km\" data-unit=\"km\"")
 	// Its kit's interval and due are in mi, and so is a message about it.
 	rec = a.post("/kits", url.Values{"vehicle_id": {vID}, "name": {"Oil service"}, "interval_distance": {"10000"}})

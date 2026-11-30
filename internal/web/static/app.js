@@ -213,7 +213,9 @@
       updateStockBadges(e.target);
     }
     if (e.target.matches("input[data-kit-tier]")) switchKitTier(e.target);
+    if (e.target.matches('input[name="distance_unit"]')) syncDistanceExamples(e.target.form);
     if (e.target.matches('input[name="vehicle_id"]')) {
+      syncDistanceExamples(e.target.form);
       showKitStarts(e.target.form);
       followVehicle(e.target.form);
     }
@@ -221,6 +223,27 @@
     // A picker that filters the page (Activity's year).
     if (e.target.matches("select[data-submit-on-change]")) e.target.form.requestSubmit();
   });
+
+  // ---- Distance examples ----------------------------------------------------
+  // A distance box's example (its placeholder) is in its vehicle's unit, as
+  // its label is (the "unit" partial, app.css): the Distance unit ticked on
+  // the vehicle form, or the vehicle picked or fixed on a kit or service
+  // form; km until there is one. The boxes carry both (data-example-km,
+  // data-example-mi); the server writes the one it knows.
+  function formUnit(form) {
+    var v = form.querySelector('input[name="distance_unit"]:checked, input[name="vehicle_id"]:checked, input[type="hidden"][name="vehicle_id"]');
+    if (!v) return "km";
+    return (v.name === "distance_unit" ? v.value : v.getAttribute("data-unit")) || "km";
+  }
+  function syncDistanceExamples(form) {
+    if (!form) return;
+    var unit = formUnit(form);
+    // The service form's odometer shows the vehicle's last reading instead
+    // once one is picked (showKitStarts).
+    form.querySelectorAll("[data-example-km]:not([data-last-reading])").forEach(function (box) {
+      box.placeholder = box.getAttribute("data-example-" + unit) || box.getAttribute("data-example-km");
+    });
+  }
 
   // On a new service form without a kit, "Start from a kit" lists the
   // chosen vehicle's kits, and the odometer's placeholder shows the
@@ -232,7 +255,7 @@
     var odo = form && form.elements.odometer;
     if (odo) {
       var last = picked && picked.getAttribute("data-odometer");
-      odo.placeholder = last ? "Last reading " + last : "e.g. 15000";
+      odo.placeholder = last ? "Last reading " + last : odo.getAttribute("data-example-" + formUnit(form)) || "e.g. 15000";
     }
     var sec = document.getElementById("kit-starts");
     if (!sec) return;
@@ -1390,6 +1413,7 @@
   // ---- Init ---------------------------------------------------------------
   function init(root) {
     root.querySelectorAll("form").forEach(syncUnits);
+    root.querySelectorAll("form").forEach(syncDistanceExamples);
     root.querySelectorAll('input[list]:not([type="color"])').forEach(enhanceCombo);
     root.querySelectorAll("input[data-item-pick]").forEach(followItem);
     watchHeads(root);
