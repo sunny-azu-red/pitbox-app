@@ -281,7 +281,8 @@ func (in *VehicleInput) Normalize() {
 	in.Make = strings.TrimSpace(in.Make)
 	in.Model = strings.TrimSpace(in.Model)
 	in.Plate = strings.TrimSpace(in.Plate)
-	in.VIN = strings.ToUpper(strings.TrimSpace(in.VIN))
+	// A VIN is read off a plate or a paper in groups: the spaces go.
+	in.VIN = strings.ToUpper(strings.Join(strings.Fields(in.VIN), ""))
 	in.Notes = strings.TrimSpace(in.Notes)
 	in.Color = strings.ToLower(strings.TrimSpace(in.Color))
 	if in.Color == "" {
@@ -289,10 +290,16 @@ func (in *VehicleInput) Normalize() {
 	}
 }
 
+// vinPattern is a VIN (ISO 3779, every car and motorcycle since 1981):
+// 17 letters and digits, without I, O or Q, which read as 1 and 0. The
+// vehicles table's CHECK is the same (00014).
+var vinPattern = regexp.MustCompile(`^[A-HJ-NPR-Z0-9]{17}$`)
+
 // Validate checks the fields of both vehicle forms (the odometer is
 // ValidateNew's). Call Normalize first. The name is required, and what the
 // schedules count from (the purchase); make, model, year, VIN and plate
-// are only shown, so they are optional.
+// are only shown, so they are optional. A VIN entered must be one
+// (vinPattern); that no other vehicle has it is the store's to check.
 func (in VehicleInput) Validate() Errors {
 	errs := Errors{}
 	if in.Name == "" {
@@ -382,7 +389,9 @@ func (in VehicleInput) Validate() Errors {
 	limitText(errs, maxShortText, "Make", in.Make)
 	limitText(errs, maxShortText, "Model", in.Model)
 	limitText(errs, maxShortText, "Plate", in.Plate)
-	limitText(errs, maxShortText, "VIN", in.VIN)
+	if in.VIN != "" && !vinPattern.MatchString(in.VIN) {
+		errs.Add("vin", "A VIN is 17 letters and digits, without I, O or Q")
+	}
 	limitText(errs, maxLongText, "Notes", in.Notes)
 	return errs
 }

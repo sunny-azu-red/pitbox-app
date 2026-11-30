@@ -70,6 +70,9 @@ func withWarrantyKits(ctx context.Context, q querier, vehicles []stock.Vehicle) 
 
 func vehicleConflict(err error) error {
 	switch {
+	case isUniqueViolationOf(err, "vehicles_vin_key"):
+		// Another save took it since checkVIN looked.
+		return &ConflictError{Field: "vin", Message: "Another vehicle has this VIN"}
 	case isUniqueViolation(err):
 		return &ConflictError{Field: "name", Message: "A vehicle with this name already exists"}
 	case isCheckViolation(err, "vehicles_bought_new_at_0_check"):
@@ -79,10 +82,31 @@ func vehicleConflict(err error) error {
 	return err
 }
 
+// checkVIN refuses a VIN another vehicle has, archived or not, naming it:
+// a VIN finds one vehicle (Pitbox Tap's readings go by it). The unique
+// index vehicles_vin_key catches two saves at once (vehicleConflict).
+func checkVIN(ctx context.Context, tx pgx.Tx, id int64, vin string) error {
+	if vin == "" {
+		return nil
+	}
+	var name string
+	err := tx.QueryRow(ctx, `SELECT name FROM vehicles WHERE vin = $1 AND id <> $2 ORDER BY id LIMIT 1`, vin, id).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return &ConflictError{Field: "vin", Message: name + " has this VIN already"}
+}
+
 // CreateVehicle stores a new vehicle and returns its id.
 func (s *Store) CreateVehicle(ctx context.Context, in stock.VehicleInput) (int64, error) {
 	var id int64
 	err := s.inFormTx(ctx, in.FormKey, WhatVehicle, &id, func(tx pgx.Tx) error {
+		if err := checkVIN(ctx, tx, 0, in.VIN); err != nil {
+			return err
+		}
 		if err := spellFields(ctx, tx, 0, spelledField{&in.Make, makeSpellings, ""}, spelledField{&in.Model, modelSpellings, ""}); err != nil {
 			return err
 		}
@@ -123,6 +147,9 @@ func (s *Store) UpdateVehicle(ctx context.Context, id int64, in stock.VehicleInp
 			return err
 		}
 		if err := checkVehiclePurchasedOn(ctx, tx, id, *in.PurchasedOn); err != nil {
+			return err
+		}
+		if err := checkVIN(ctx, tx, id, in.VIN); err != nil {
 			return err
 		}
 		if err := spellFields(ctx, tx, id, spelledField{&in.Make, makeSpellings, makeWas}, spelledField{&in.Model, modelSpellings, modelWas}); err != nil {

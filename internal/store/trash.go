@@ -721,7 +721,21 @@ func restoreVehicle(ctx context.Context, tx pgx.Tx, p trashPayload, dropped *int
 	if err != nil {
 		return 0, err
 	}
+	// A VIN another vehicle has taken since it was deleted: say which.
+	if vin, _ := v["vin"].(string); vin != "" {
+		var name string
+		err := tx.QueryRow(ctx, `SELECT name FROM vehicles WHERE vin = $1`, vin).Scan(&name)
+		if err == nil {
+			return 0, &ConflictError{Field: "form", Message: fmt.Sprintf("%s has its VIN %s now; change it there first.", name, vin)}
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return 0, err
+		}
+	}
 	if err := restoreRows(ctx, tx, "vehicles", encodeRows([]snapshotRow{v})); err != nil {
+		if isUniqueViolationOf(err, "vehicles_vin_key") {
+			return 0, &ConflictError{Field: "form", Message: fmt.Sprintf("Another vehicle has its VIN %v now; change it there first.", v["vin"])}
+		}
 		if isUniqueViolation(err) {
 			return 0, &ConflictError{Field: "form", Message: fmt.Sprintf("A vehicle named %v exists now; rename it first.", v["name"])}
 		}

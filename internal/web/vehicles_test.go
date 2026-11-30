@@ -107,6 +107,19 @@ func TestVehicleTypeIsChosen(t *testing.T) {
 	expect(t, a.post("/vehicles", url.Values{"name": {"KillJoy"}, "kind": {"car"}}), http.StatusSeeOther)
 }
 
+// A VIN entered is a real one and no other vehicle's: the form comes back
+// with the error under VIN, keeping what was typed.
+func TestVehicleVIN(t *testing.T) {
+	a := newApp(t)
+	expect(t, a.post("/vehicles", url.Values{"name": {"GreyJoy"}, "vin": {"vbkt est0123 456789"}}), http.StatusSeeOther)
+	expect(t, a.post("/vehicles", url.Values{"name": {"LittleJoy"}, "vin": {"VBK1"}}), http.StatusUnprocessableEntity,
+		`id="vin-err"`, "A VIN is 17 letters and digits, without I, O or Q", `value="VBK1"`)
+	expect(t, a.post("/vehicles", url.Values{"name": {"LittleJoy"}, "vin": {"VBKTEST0123456789"}}), http.StatusUnprocessableEntity,
+		`id="vin-err"`, "GreyJoy has this VIN already", `value="VBKTEST0123456789"`)
+	expect(t, a.post("/vehicles", url.Values{"name": {"LittleJoy"}, "vin": {""}}), http.StatusSeeOther)
+	expect(t, a.get("/vehicles"), http.StatusOK, "GreyJoy", "LittleJoy")
+}
+
 func TestVehicleDisplayFieldsAreOptional(t *testing.T) {
 	a := newApp(t)
 	form := a.get("/vehicles/new")

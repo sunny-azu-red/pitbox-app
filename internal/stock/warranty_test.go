@@ -70,7 +70,7 @@ func TestWarrantyLabels(t *testing.T) {
 func TestVehicleWarrantyValidate(t *testing.T) {
 	day := func(y int, m time.Month, d int) *time.Time { t := time.Date(y, m, d, 0, 0, 0, 0, time.UTC); return &t }
 	base := func(edit func(*VehicleInput)) Errors {
-		in := VehicleInput{Name: "A", Kind: KindMotorcycle, DistanceUnit: UnitKm, Color: "#ffffff", Make: "KTM", Model: "390", Year: ptr(2024), VIN: "VBK1",
+		in := VehicleInput{Name: "A", Kind: KindMotorcycle, DistanceUnit: UnitKm, Color: "#ffffff", Make: "KTM", Model: "390", Year: ptr(2024), VIN: "VBKTEST0123456789",
 			Odometer: ptr(10000), Bought: BoughtNew, PurchasedOn: day(2024, 1, 1), OdometerAtPurchase: ptr(0)}
 		edit(&in)
 		return in.Validate()

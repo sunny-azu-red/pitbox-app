@@ -208,6 +208,13 @@ func isUniqueViolation(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
+// isUniqueViolationOf reports whether err is the unique constraint or
+// index named constraint refusing a row.
+func isUniqueViolationOf(err error, constraint string) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == constraint
+}
+
 // isCheckViolation reports whether err is the CHECK constraint named
 // constraint refusing a row.
 func isCheckViolation(err error, constraint string) bool {

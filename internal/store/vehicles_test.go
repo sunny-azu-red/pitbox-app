@@ -351,3 +351,87 @@ func TestVehiclePurchaseBaseline(t *testing.T) {
 		t.Errorf("restored vehicle = %+v", vStand)
 	}
 }
+
+// A VIN finds one vehicle: one another vehicle has, archived or not, is
+// refused, naming it; two saves at once can't both take it; empty VINs are
+// many. A deleted vehicle whose VIN was taken since doesn't restore.
+func TestVehicleVINUnique(t *testing.T) {
+	s, ctx := newStore(t)
+	withVIN := func(name, vin string) stock.VehicleInput {
+		in := stock.VehicleInput{Name: name, VIN: vin}
+		in.Normalize()
+		return anchored(in)
+	}
+	grey, err := s.CreateVehicle(ctx, withVIN("GreyJoy", "VBKTEST0123456789"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustVehicle(t, s, "Pedal")
+	mustVehicle(t, s, "Bike") // a second one without a VIN
+	conflict := func(what string, err error, want string) {
+		t.Helper()
+		var c *store.ConflictError
+		if !errors.As(err, &c) || c.Field != "vin" || c.Message != want {
+			t.Errorf("%s: %v, want %q on vin", what, err, want)
+		}
+	}
+	_, err = s.CreateVehicle(ctx, withVIN("LittleJoy", "vbktest0123456789"))
+	conflict("a new vehicle", err, "GreyJoy has this VIN already")
+	little, err := s.CreateVehicle(ctx, withVIN("LittleJoy", "VBKTEST1234567890"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conflict("an edit", s.UpdateVehicle(ctx, little, vehicleV(t, s, little, withVIN("LittleJoy", "VBKTEST0123456789"))),
+		"GreyJoy has this VIN already")
+	if err := s.UpdateVehicle(ctx, little, vehicleV(t, s, little, withVIN("LittleJoy", "VBKTEST1234567890"))); err != nil {
+		t.Errorf("saving its own VIN again: %v", err)
+	}
+	if err := s.ArchiveVehicle(ctx, grey, cur(t, s, store.WhatVehicle, grey)); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.CreateVehicle(ctx, withVIN("KillJoy", "VBKTEST0123456789"))
+	conflict("an archived vehicle's VIN", err, "GreyJoy has this VIN already")
+
+	// Two at once: one saves, the other is refused by the index.
+	errs := make(chan error, 2)
+	for _, name := range []string{"Twin A", "Twin B"} {
+		go func() {
+			_, err := s.CreateVehicle(ctx, withVIN(name, "VBKTEST2345678901"))
+			errs <- err
+		}()
+	}
+	var saved int
+	for range 2 {
+		var c *store.ConflictError
+		switch err := <-errs; {
+		case err == nil:
+			saved++
+		case errors.As(err, &c) && c.Field == "vin":
+		default:
+			t.Errorf("two at once: %v", err)
+		}
+	}
+	if saved != 1 {
+		t.Errorf("two at once: %d saved, want 1", saved)
+	}
+
+	// Deleted, its VIN taken, it doesn't come back until that changes.
+	trashID, err := s.DeleteVehicle(ctx, little, cur(t, s, store.WhatVehicle, little))
+	if err != nil {
+		t.Fatal(err)
+	}
+	taker, err := s.CreateVehicle(ctx, withVIN("NewJoy", "VBKTEST1234567890"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c *store.ConflictError
+	if _, err := s.RestoreTrash(ctx, trashID); !errors.As(err, &c) || !strings.Contains(c.Message, "NewJoy has its VIN VBKTEST1234567890 now") {
+		t.Errorf("restore into a taken VIN: %v", err)
+	}
+	if err := s.UpdateVehicle(ctx, taker, vehicleV(t, s, taker, withVIN("NewJoy", ""))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RestoreTrash(ctx, trashID); err != nil {
+		t.Errorf("restore once the VIN is free: %v", err)
+	}
+}

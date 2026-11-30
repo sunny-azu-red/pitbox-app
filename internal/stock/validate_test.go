@@ -157,7 +157,7 @@ func TestItemInputBarcodeSKU(t *testing.T) {
 
 func TestVehicleInputValidate(t *testing.T) {
 	bought := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
-	in := VehicleInput{Name: " KTM 390 ", Kind: KindMotorcycle, DistanceUnit: UnitKm, VIN: " vbk123 ", Make: "KTM", Model: "390 Duke", Year: ptr(2021),
+	in := VehicleInput{Name: " KTM 390 ", Kind: KindMotorcycle, DistanceUnit: UnitKm, VIN: " vbkte st0123 456789 ", Make: "KTM", Model: "390 Duke", Year: ptr(2021),
 		Odometer: ptr(12000), Bought: BoughtNew, PurchasedOn: &bought, OdometerAtPurchase: ptr(0)}
 	in.Normalize()
 	if errs := in.ValidateNew(); errs.Any() {
@@ -180,8 +180,23 @@ func TestVehicleInputValidate(t *testing.T) {
 	if errs := (VehicleInput{Name: "KTM", Kind: KindMotorcycle, Color: "#ffffff"}).Validate(); errs["odometer"] != "" {
 		t.Errorf("an edit has no odometer, got %v", errs)
 	}
-	if in.Color != "#f97316" || in.VIN != "VBK123" {
+	if in.Color != "#f97316" || in.VIN != "VBKTEST0123456789" {
 		t.Errorf("defaults not applied: %+v", in)
+	}
+	// A VIN entered is 17 letters and digits without I, O or Q; spaces
+	// and case don't matter.
+	for vin, ok := range map[string]bool{
+		"": true, "VBKTEST0123456789": true, "vbktest0123456789": true, "VBKT EST0 1234 56789": true,
+		"VBKTEST012345678": false, "VBKTEST01234567890": false, "VBKTESTI12345678X": false,
+		"VBKTESTO12345678X": false, "VBKTESTQ12345678X": false, "VBK-TEST012345678": false,
+	} {
+		k := VehicleInput{Name: "KTM", Kind: KindMotorcycle, DistanceUnit: UnitKm, VIN: vin}
+		k.Normalize()
+		if got := k.Validate()["vin"]; (got == "") != ok {
+			t.Errorf("VIN %q: error %q, want ok=%v", vin, got, ok)
+		} else if !ok && got != "A VIN is 17 letters and digits, without I, O or Q" {
+			t.Errorf("VIN %q: error %q", vin, got)
+		}
 	}
 	// The unit is km or mi, nothing else and not nothing.
 	for _, u := range []DistanceUnit{"", "miles", "KM"} {
@@ -221,7 +236,7 @@ func TestVehicleInputValidate(t *testing.T) {
 	validDate := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
 	zeroOdo := 0
 	currOdo := 1000
-	good := VehicleInput{Name: "GreyJoy", Kind: KindMotorcycle, DistanceUnit: UnitKm, Color: "#ffffff", Make: "KTM", Model: "1290 Super Adventure S", Year: ptr(2024), VIN: "VBKV1",
+	good := VehicleInput{Name: "GreyJoy", Kind: KindMotorcycle, DistanceUnit: UnitKm, Color: "#ffffff", Make: "KTM", Model: "1290 Super Adventure S", Year: ptr(2024), VIN: "VBKTEST1234567890",
 		Bought: BoughtNew, PurchasedOn: &validDate, OdometerAtPurchase: &zeroOdo, Odometer: &currOdo}
 	if errs := good.ValidateNew(); errs.Any() {
 		t.Errorf("unexpected error on valid input: %v", errs)

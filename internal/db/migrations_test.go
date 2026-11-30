@@ -564,3 +564,122 @@ func TestBoughtNewMigration(t *testing.T) {
 		t.Errorf("after Down: LittleJoy's date %q (%v), want it kept", lj, err)
 	}
 }
+
+// 00013: the distance unit moves from the settings to each vehicle, and to
+// each vehicle in the trash; a setting that is neither km nor mi stops it.
+// The two distance thresholds become one per unit, the km ones keeping
+// their values.
+func TestDistanceUnitMigration(t *testing.T) {
+	pool, provider := migrationDB(t)
+	ctx := context.Background()
+	if _, err := provider.UpTo(ctx, 12); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		UPDATE settings SET distance_unit = 'miles', due_soon_min_distance = 700, warranty_soon_distance = 1500;
+		INSERT INTO vehicles (name, odometer, purchased_on, odometer_at_purchase) VALUES ('GreyJoy', 12000, '2024-03-01', 0);
+		INSERT INTO trash (kind, label, payload) VALUES ('vehicle', 'Vehicle: Sold',
+			'{"vehicles": [{"id": 60, "name": "Sold", "odometer": 9000, "purchased_on": "2023-05-01", "odometer_at_purchase": 0}]}')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(ctx, 13); err == nil || !strings.Contains(err.Error(), "the Distance unit setting is miles") {
+		t.Errorf("a setting of miles: %v, want it stopped", err)
+	}
+	if v, err := provider.GetDBVersion(ctx); err != nil || v != 12 {
+		t.Errorf("version %d (%v), want 12", v, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE settings SET distance_unit = ' MI '`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(ctx, 13); err != nil {
+		t.Fatal(err)
+	}
+	var unit, snap string
+	var version, minKm, minMi, soonKm, soonMi int
+	if err := pool.QueryRow(ctx, `SELECT distance_unit, version FROM vehicles WHERE name = 'GreyJoy'`).Scan(&unit, &version); err != nil || unit != "mi" || version != 2 {
+		t.Errorf("GreyJoy: %q v%d (%v), want mi v2", unit, version, err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT payload -> 'vehicles' -> 0 ->> 'distance_unit' FROM trash`).Scan(&snap); err != nil || snap != "mi" {
+		t.Errorf("the snapshot: %q (%v), want mi", snap, err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT due_soon_min_km, due_soon_min_mi, warranty_soon_km, warranty_soon_mi FROM settings`).
+		Scan(&minKm, &minMi, &soonKm, &soonMi); err != nil || minKm != 700 || minMi != 300 || soonKm != 1500 || soonMi != 600 {
+		t.Errorf("thresholds %d %d %d %d (%v), want 700 300 1500 600", minKm, minMi, soonKm, soonMi, err)
+	}
+	if err := refused(t, pool, `UPDATE vehicles SET distance_unit = 'miles'`); err == nil {
+		t.Error("after Up: a unit of miles was taken")
+	}
+	if _, err := provider.DownTo(ctx, 12); err != nil {
+		t.Fatal(err)
+	}
+	var minDist int
+	if err := pool.QueryRow(ctx, `SELECT distance_unit, due_soon_min_distance FROM settings`).Scan(&unit, &minDist); err != nil || unit != "mi" || minDist != 700 {
+		t.Errorf("after Down: setting %q, at least %d (%v), want mi, 700", unit, minDist, err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT COALESCE(payload -> 'vehicles' -> 0 ->> 'distance_unit', '') FROM trash`).Scan(&snap); err != nil || snap != "" {
+		t.Errorf("after Down: the snapshot's unit %q (%v), want none", snap, err)
+	}
+}
+
+// 00014: a VIN entered is 17 letters and digits without I, O or Q, and no
+// two vehicles share one; empty ones are many. It stops on a vehicle, or a
+// vehicle in the trash, that breaks either.
+func TestVINMigration(t *testing.T) {
+	pool, provider := migrationDB(t)
+	ctx := context.Background()
+	if _, err := provider.UpTo(ctx, 13); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO vehicles (name, vin, odometer, purchased_on, odometer_at_purchase) VALUES
+			('GreyJoy', 'VBKTEST0123456789', 0, '2024-03-01', 0), ('Pedal', '', 0, '2024-03-01', 0),
+			('Bike', '', 0, '2024-03-01', 0), ('LittleJoy', 'VBK1', 0, '2024-03-01', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	stopped := func(when, want string) {
+		t.Helper()
+		_, err := provider.UpTo(ctx, 14)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want it stopped with %q", when, err, want)
+		}
+		if v, err := provider.GetDBVersion(ctx); err != nil || v != 13 {
+			t.Errorf("%s: version %d (%v), want 13", when, v, err)
+		}
+	}
+	stopped("a short VIN", "vehicles LittleJoy (VBK1) have")
+	if _, err := pool.Exec(ctx, `UPDATE vehicles SET vin = 'VBKTEST0123456789' WHERE name = 'LittleJoy'`); err != nil {
+		t.Fatal(err)
+	}
+	stopped("a VIN two vehicles share", "GreyJoy (VBKTEST0123456789), LittleJoy (VBKTEST0123456789)")
+	if _, err := pool.Exec(ctx, `
+		UPDATE vehicles SET vin = 'VBKTEST1234567890' WHERE name = 'LittleJoy';
+		INSERT INTO trash (kind, label, payload) VALUES ('vehicle', 'Vehicle: Sold',
+			'{"vehicles": [{"id": 60, "name": "Sold", "vin": "VBKTESTOOOO123456", "odometer": 0, "purchased_on": "2023-05-01", "odometer_at_purchase": 0}]}')`); err != nil {
+		t.Fatal(err)
+	}
+	stopped("a snapshot with an O in its VIN", "trash entries 1 hold a vehicle")
+	if _, err := pool.Exec(ctx, `UPDATE trash SET payload = jsonb_set(payload, '{vehicles,0,vin}', '"VBKTEST2345678901"')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(ctx, 14); err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{
+		`UPDATE vehicles SET vin = 'VBKTEST0123456789' WHERE name = 'LittleJoy'`,
+		`UPDATE vehicles SET vin = 'vbktest0123456780' WHERE name = 'LittleJoy'`,
+		`UPDATE vehicles SET vin = 'VBKTESTI12345678' WHERE name = 'LittleJoy'`,
+	} {
+		if err := refused(t, pool, sql); err == nil {
+			t.Errorf("after Up: %s was taken", sql)
+		}
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO vehicles (name, vin, odometer, purchased_on, odometer_at_purchase) VALUES ('Trailer', '', 0, '2024-03-01', 0)`); err != nil {
+		t.Errorf("after Up: a third vehicle without a VIN: %v", err)
+	}
+	if _, err := provider.DownTo(ctx, 13); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE vehicles SET vin = 'VBK1' WHERE name = 'LittleJoy'`); err != nil {
+		t.Errorf("after Down: %v", err)
+	}
+}

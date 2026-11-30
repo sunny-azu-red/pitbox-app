@@ -75,7 +75,8 @@ async function addVehicle(page: Page, name: string, odometer: string, warrantyEn
   await field(page, "Make").fill(make);
   await field(page, "Model").fill(model.join(" "));
   await field(page, "Year").fill("2023");
-  await field(page, "VIN").fill("VBKE2E" + model.join(""));
+  // A made-up VIN of 17, one per model (no I, O or Q).
+  await field(page, "VIN").fill(("VBKE2E" + model.join("").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/[IOQ]/g, "X")).padEnd(17, "0").slice(0, 17));
   await page.getByRole("textbox", { name: "Odometer (km)", exact: true }).fill(odometer);
   await field(page, "Purchased on").fill("2024-03-01");
   await page.locator("label", { hasText: exact("Used or demo") }).click();
