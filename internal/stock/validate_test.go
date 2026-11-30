@@ -157,7 +157,7 @@ func TestItemInputBarcodeSKU(t *testing.T) {
 
 func TestVehicleInputValidate(t *testing.T) {
 	bought := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
-	in := VehicleInput{Name: " KTM 390 ", VIN: " vbk123 ", Make: "KTM", Model: "390 Duke", Year: ptr(2021),
+	in := VehicleInput{Name: " KTM 390 ", Kind: KindMotorcycle, VIN: " vbk123 ", Make: "KTM", Model: "390 Duke", Year: ptr(2021),
 		Odometer: ptr(12000), Bought: BoughtNew, PurchasedOn: &bought, OdometerAtPurchase: ptr(0)}
 	in.Normalize()
 	if errs := in.ValidateNew(); errs.Any() {
@@ -180,8 +180,16 @@ func TestVehicleInputValidate(t *testing.T) {
 	if errs := (VehicleInput{Name: "KTM", Kind: KindMotorcycle, Color: "#ffffff"}).Validate(); errs["odometer"] != "" {
 		t.Errorf("an edit has no odometer, got %v", errs)
 	}
-	if in.Kind != KindMotorcycle || in.Color != "#f97316" || in.VIN != "VBK123" {
+	if in.Color != "#f97316" || in.VIN != "VBK123" {
 		t.Errorf("defaults not applied: %+v", in)
+	}
+	// No type is picked for you: none is asked for, an unknown one refused.
+	for kind, want := range map[VehicleKind]string{"": "Choose Motorcycle, Car or Other", "boat": "Unknown vehicle type"} {
+		k := VehicleInput{Name: "KTM", Kind: kind}
+		k.Normalize()
+		if got := k.Validate()["kind"]; got != want {
+			t.Errorf("kind %q: error %q, want %q", kind, got, want)
+		}
 	}
 	year := 1800
 	badDate := time.Date(1850, 1, 1, 0, 0, 0, 0, time.UTC)

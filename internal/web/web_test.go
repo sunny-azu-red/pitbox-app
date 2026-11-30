@@ -155,7 +155,7 @@ func ptr[T any](v T) *T { return &v }
 // edit form ignores the odometer.
 var (
 	vehicleFormPath = regexp.MustCompile(`^/vehicles(/\d+)?$`)
-	vehicleDefaults = url.Values{"odometer": {"0"}, "purchased_on": {"2020-01-01"}, "odometer_at_purchase": {"0"}}
+	vehicleDefaults = url.Values{"kind": {"motorcycle"}, "odometer": {"0"}, "purchased_on": {"2020-01-01"}, "odometer_at_purchase": {"0"}}
 )
 
 // vehicleFormDefaults adds the vehicle form's required fields a test
@@ -195,6 +195,10 @@ func vehicleFormDefaults(path string, form url.Values) url.Values {
 // before anything a test logs, at its current reading. So a kit never
 // done is overdue by months and on track by distance, whatever the day.
 func anchored(in stock.VehicleInput) stock.VehicleInput {
+	// A type is required (no default since Add vehicle picks none).
+	if in.Kind == "" {
+		in.Kind = stock.KindMotorcycle
+	}
 	if in.Odometer == nil {
 		in.Odometer = ptr(0)
 	}

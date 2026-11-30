@@ -237,7 +237,8 @@ func (s *Server) vehicleNew(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	f := vehicleForm{Kind: string(stock.KindMotorcycle), Color: palette[len(vehicles)%len(palette)]}
+	// No type is picked: it is required, and a guess would go unnoticed.
+	f := vehicleForm{Color: palette[len(vehicles)%len(palette)]}
 	return s.renderVehicleForm(w, r, http.StatusOK, f, true)
 }
 

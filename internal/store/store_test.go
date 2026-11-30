@@ -18,6 +18,10 @@ func ptr[T any](v T) *T { return &v }
 // migration 00004) for a test that doesn't care: bought new on 1 Jan 2020,
 // before anything a test logs.
 func anchored(in stock.VehicleInput) stock.VehicleInput {
+	// A type is required (no default since Add vehicle picks none).
+	if in.Kind == "" {
+		in.Kind = stock.KindMotorcycle
+	}
 	if in.Odometer == nil {
 		in.Odometer = ptr(0)
 	}

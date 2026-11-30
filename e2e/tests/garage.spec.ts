@@ -70,6 +70,7 @@ const listGroups = (page: Page) => page.getByRole("listbox").locator(".combo-gro
 async function addVehicle(page: Page, name: string, odometer: string, warrantyEndsOn?: string) {
   await page.goto("/vehicles/new");
   await field(page, "Name").fill(name);
+  await page.locator("label", { hasText: exact("Motorcycle") }).click();
   const [make, ...model] = name.split(" ");
   await field(page, "Make").fill(make);
   await field(page, "Model").fill(model.join(" "));
@@ -166,11 +167,14 @@ test("a vehicle's Bought shows the purchase reading and registration only when u
   const at = page.getByLabel("Odometer at purchase (km)");
   const reg = field(page, "First registered on");
   await expect(page.locator('input[name="bought"]:checked')).toHaveCount(0);
+  // Nor is a type: it is required, and a guess would go unnoticed.
+  await expect(page.locator('input[name="kind"]:checked')).toHaveCount(0);
   await expect(at).toBeHidden();
   await expect(reg).toBeHidden();
   await field(page, "Name").fill("Bought test");
   await page.getByRole("button", { name: "Save vehicle" }).click();
   await expect(page.locator("#bought-err")).toHaveText("Choose New or Used or demo");
+  await expect(page.locator("#kind-err")).toHaveText("Choose Motorcycle, Car or Other");
 
   await page.locator("label", { hasText: exact("Used or demo") }).click();
   await expect(at).toBeVisible();

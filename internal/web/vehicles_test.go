@@ -97,6 +97,18 @@ func TestVehicleEditFormHasNoOdometer(t *testing.T) {
 // What is only shown (make, model, year, VIN, plate) is optional: a
 // vehicle saves without, and its page shows a dash for each. What the
 // schedules count from is required.
+// Add vehicle picks no type: it is required, and a guess would go
+// unnoticed. Saving without one says so under Type, keeping what was typed.
+func TestVehicleTypeIsChosen(t *testing.T) {
+	a := newApp(t)
+	form := a.get("/vehicles/new")
+	expect(t, form, http.StatusOK, `name="kind" value="motorcycle"`)
+	expectNot(t, form, `name="kind" value="motorcycle" checked`, `name="kind" value="car" checked`, `name="kind" value="other" checked`)
+	rec := a.post("/vehicles", url.Values{"name": {"KillJoy"}, "kind": {""}})
+	expect(t, rec, http.StatusUnprocessableEntity, `value="KillJoy"`, `id="kind-err"`, "Choose Motorcycle, Car or Other")
+	expect(t, a.post("/vehicles", url.Values{"name": {"KillJoy"}, "kind": {"car"}}), http.StatusSeeOther)
+}
+
 func TestVehicleDisplayFieldsAreOptional(t *testing.T) {
 	a := newApp(t)
 	form := a.get("/vehicles/new")

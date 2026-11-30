@@ -284,9 +284,6 @@ func (in *VehicleInput) Normalize() {
 	if in.Color == "" {
 		in.Color = "#f97316"
 	}
-	if in.Kind == "" {
-		in.Kind = KindMotorcycle
-	}
 }
 
 // Validate checks the fields of both vehicle forms (the odometer is
@@ -300,7 +297,11 @@ func (in VehicleInput) Validate() Errors {
 	} else if utf8.RuneCountInString(in.Name) > 80 {
 		errs.Add("name", "Name is too long (max 80 characters)")
 	}
-	if in.Kind != KindMotorcycle && in.Kind != KindCar && in.Kind != KindOther {
+	switch in.Kind {
+	case KindMotorcycle, KindCar, KindOther:
+	case "":
+		errs.Add("kind", "Choose Motorcycle, Car or Other")
+	default:
 		errs.Add("kind", "Unknown vehicle type")
 	}
 	if in.Year != nil && (*in.Year < 1900 || *in.Year > 2100) {
