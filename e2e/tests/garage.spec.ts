@@ -200,9 +200,26 @@ test("an item's units keep to one system", async ({ page }) => {
   await expect(min).toHaveValue("floz");
   await min.selectOption("l");
   await expect(qty).toHaveValue("ml");
+  // A new SKU's pack unit is the one above it.
+  const packs = page.locator('select[name="sku_pack_unit"]');
+  await packs.first().selectOption("qt");
+  await page.getByRole("button", { name: "Add SKU" }).click();
+  await expect(packs.nth(1)).toHaveValue("qt");
+  // Pieces: one unit, so each box is locked: no chevron, nothing opens it,
+  // out of the tab order, and still posted.
   await page.locator("label", { hasText: exact("Pieces") }).click();
   await expect(qty.locator("option:not([hidden])")).toHaveText(["pcs"]);
   await expect(qty.locator("hr")).toBeHidden();
+  for (const sel of [qty, min, packs.first(), packs.nth(1)]) {
+    await expect(sel).toHaveValue("pcs");
+    await expect(sel).toHaveAttribute("aria-disabled", "true");
+    await expect(sel).toHaveAttribute("tabindex", "-1");
+    await expect(sel).toHaveCSS("background-image", "none");
+    await expect(sel).toHaveCSS("pointer-events", "none");
+  }
+  await page.locator("label", { hasText: exact("Volume") }).click();
+  await expect(qty).not.toHaveAttribute("aria-disabled");
+  await expect(qty).not.toHaveAttribute("tabindex");
 
   // A saved volume item's edit form offers its units from the start, not
   // only after Counted in is clicked.
@@ -495,7 +512,10 @@ test("Shopping's Item suggests your stock, and the units and the badge follow it
   await expect(itemID).toHaveValue("");
   await isNew();
   await expect(unit.locator('option[value="pcs"]')).toBeEnabled();
-  await expect(unit).toHaveValue("");
+  // Something new may be counted in any unit; there is no "unit" entry.
+  await expect(unit).toHaveValue("pcs");
+  await expect(unit.locator('option[value=""]')).toHaveCount(0);
+  await expect(unit).not.toHaveAttribute("aria-disabled");
   // A unit picked by hand stays.
   await item.fill("Silkolene 15W50 PRO 4 XP");
   await expect(unit).toHaveValue("l");
@@ -535,6 +555,8 @@ test("Shopping's Item suggests your stock, and the units and the badge follow it
   await item.fill("ktm fuel filter");
   await expect(itemID).not.toHaveValue("");
   await expect(unit).toHaveValue("pcs");
+  // Pieces: nothing to choose, so the unit is locked.
+  await expect(unit).toHaveAttribute("aria-disabled", "true");
   await expect(status.locator("[data-stock-level]")).toBeVisible();
   await expect(list.getByRole("option", { name: /^Something new/ })).toHaveCount(0);
   await page.getByLabel("Quantity").fill("1");
@@ -678,11 +700,33 @@ test("part rows offer the chosen item's units", async ({ page }) => {
   await page.goto("/services/new");
   const row = page.locator(".part-line:not(.row-head)").first();
   const unit = row.locator('select[name="part_unit"]');
+  // Before an item, nothing to choose: a locked, muted "unit".
+  const locked = async (value: string) => {
+    await expect(unit).toHaveValue(value);
+    await expect(unit).toHaveAttribute("aria-disabled", "true");
+    await expect(unit).toHaveCSS("background-image", "none");
+  };
+  await locked("");
+  await expect(unit.locator("option:not([hidden])")).toHaveText(["unit"]);
+  expect(await unit.evaluate((e) => getComputedStyle(e).color)).toBe(await page.evaluate(() => {
+    const p = document.createElement("p");
+    p.style.color = "var(--muted)";
+    document.body.append(p);
+    const c = getComputedStyle(p).color;
+    p.remove();
+    return c;
+  }));
   await pickPart(row.locator('input[name="part_item_text"]'), "KTM Oil Filter");
-  await expect(unit).toHaveValue("pcs");
+  await locked("pcs");
   await pickPart(row.locator('input[name="part_item_text"]'), "Silkolene 15W50 PRO 4 XP");
   await expect(unit).toHaveValue("l");
+  await expect(unit).not.toHaveAttribute("aria-disabled");
+  await expect(unit.locator("option:not([hidden])")).toHaveText(["ml", "L"]);
   await expect(row.locator("[data-stock-badge] .badge")).toContainText("in stock");
+  // A unit picked by hand that no longer applies goes with the item.
+  await unit.selectOption("ml");
+  await row.locator('input[name="part_item_text"]').fill("");
+  await locked("");
 });
 
 test("part rows find an item by typing, and refuse a name that is none", async ({ page }) => {

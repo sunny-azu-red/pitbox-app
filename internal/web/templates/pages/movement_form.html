@@ -30,7 +30,7 @@
       <div class="label-row"><label for="amount">{{if eq $m.Kind "used"}}Amount used{{else if eq $m.Kind "adjusted"}}Amount{{else if eq $m.Kind "bought"}}Amount bought{{else}}Amount{{end}}</label>{{template "req"}}</div>
       <div class="qty-input">
         <input class="input" id="amount" name="amount" value="{{$f.Amount}}" inputmode="decimal" placeholder="{{placeholderFor $m.ItemUnit}}" required autofocus {{invalid (index $e "amount") "amount"}}>
-        <select class="input" name="amount_unit" aria-label="Unit">{{range $d.Units}}<option value="{{.Value}}" {{if eq .Value $f.AmountUnit}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+        {{template "unit-select" (dict "Name" "amount_unit" "Label" "Unit" "Units" $d.Units "Value" $f.AmountUnit)}}
       </div>
       {{template "field-err" (fieldErr (index $e "amount") "amount")}}
     </div>

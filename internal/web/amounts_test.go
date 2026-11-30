@@ -204,3 +204,33 @@ func TestImperialItem(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	expect(t, a.get("/shopping"), http.StatusOK, "1 gal")
 }
+
+// TestUnitBoxesLock checks the unit beside an amount: locked (posted, but
+// no chevron and nothing opens it) with one unit to offer or none yet, a
+// dropdown otherwise (the "unit-select" partial; app.js keeps it so).
+func TestUnitBoxesLock(t *testing.T) {
+	a := newApp(t)
+	rec := a.post("/items", url.Values{"name": {"Filter"}, "unit": {"piece"}, "quantity": {"3"}})
+	expect(t, rec, http.StatusSeeOther)
+	filter := rec.Header().Get("Location")
+	rec = a.post("/items", url.Values{"name": {"Oil"}, "unit": {"ml"}, "quantity": {"2"}, "quantity_unit": {"l"}})
+	expect(t, rec, http.StatusSeeOther)
+	oil := rec.Header().Get("Location")
+	const locked = `aria-disabled="true" tabindex="-1"`
+
+	// The item page's Bought, Used and Adjusted: pcs alone is locked.
+	expect(t, a.get(filter), http.StatusOK, `name="amount_unit" aria-label="Unit" `+locked+`>`)
+	expect(t, a.get(oil), http.StatusOK, `name="amount_unit" aria-label="Unit">`)
+	expectNot(t, a.get(oil), `name="amount_unit" aria-label="Unit" `+locked)
+	// A part row before its item: the locked "unit".
+	a.seed()
+	expect(t, a.get("/services/new"), http.StatusOK, `name="part_unit" aria-label="Unit" data-part-unit `+locked+`>`,
+		`<option value="" data-base="">unit</option>`)
+	// Shopping's Item may be something new, counted in any unit: no "unit".
+	shopping := a.get("/shopping")
+	expect(t, shopping, http.StatusOK, `name="quantity_unit" aria-label="Unit" data-part-unit>`)
+	expectNot(t, shopping, `<option value="" data-base="">unit</option>`)
+	// A locked unit is posted like any other.
+	expect(t, a.post(filter+"/movements", url.Values{"kind": {"used"}, "amount": {"1"}, "amount_unit": {"pcs"}}), http.StatusSeeOther)
+	expect(t, a.get(filter), http.StatusOK, "2 pcs")
+}

@@ -145,7 +145,7 @@
       <div class="label-row"><label for="amount-{{.Kind}}">{{if eq .Kind "used"}}Amount used{{else}}In stock now{{end}}</label>{{template "req"}}</div>
       <div class="qty-input">
         <input class="input" id="amount-{{.Kind}}" name="amount" value="{{if $active}}{{$m.Amount}}{{end}}" inputmode="decimal" placeholder="{{placeholderFor .Item.Unit}}" required {{invalid (index $e "amount") (print "amount-" .Kind)}}>
-        <select class="input" name="amount_unit" aria-label="Unit">{{range .Units}}<option value="{{.Value}}" {{if eq .Value $m.AmountUnit}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+        {{template "unit-select" (dict "Name" "amount_unit" "Label" "Unit" "Units" .Units "Value" $m.AmountUnit)}}
       </div>
       {{if $active}}{{template "field-err" (fieldErr (index $e "amount") (print "amount-" .Kind))}}{{end}}
     </div>

@@ -155,7 +155,7 @@
     <div class="label-row"><label for="amount{{$id}}">Amount bought</label>{{template "req"}}</div>
     <div class="qty-input">
       <input class="input" id="amount{{$id}}" name="amount" value="{{if $s}}{{$m.Amount}}{{end}}" inputmode="decimal" placeholder="{{placeholderFor .Unit}}" required{{if .Autofocus}} autofocus{{end}} {{invalid (and $s (index $e "amount")) (print "amount" $id)}}>
-      <select class="input" name="amount_unit" aria-label="Unit">{{range .Units}}<option value="{{.Value}}" {{if eq .Value $m.AmountUnit}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+      {{template "unit-select" (dict "Name" "amount_unit" "Label" "Unit" "Units" .Units "Value" $m.AmountUnit)}}
     </div>
     {{if $s}}{{template "field-err" (fieldErr (index $e "amount") (print "amount" $id))}}{{end}}
   </div>
@@ -322,6 +322,21 @@
   {{range .Options}}<option value="{{.DisplayName}}" data-id="{{.ID}}" data-name="{{.Name}}" data-brand="{{.Brand}}" data-unit="{{.Unit}}" data-placeholder="{{if $.Rows}}{{rowPlaceholderFor .Unit}}{{else}}{{placeholderFor .Unit}}{{end}}" data-have="{{qty .Quantity .Unit}}" data-have-base="{{num .Quantity}}"{{if .IsLow}} data-low data-min="{{qty (deref .MinQuantity) .Unit}}"{{end}}{{if .Archived}} data-archived{{end}} data-vehicles="{{.Vehicles}}" data-group="{{.Group}}"></option>{{end}}
 </datalist>{{end}}
 
+{{/* The unit beside an amount: only the units that apply (docs/design.md,
+     Unit boxes). With one (pieces), or none yet (a part row before its
+     item: the muted "unit"), it is locked: the same box without its
+     chevron, which can't be opened or tabbed to but still posts its value
+     (not disabled: SKU rows post their packs and units as lists that must
+     line up). app.js (lockUnits) keeps that as the units change.
+     dict "Name" "Label" (its aria-label) "Units" []stock.SubUnit "Value"
+     "Sub" bool (follows Counted in: data-subunit) "Part" bool (follows the
+     item picked: data-part-unit) "Placeholder" bool (the "unit" entry) */}}
+{{define "unit-select"}}{{$v := print .Value}}
+<select class="input" name="{{.Name}}" aria-label="{{.Label}}"{{if .Sub}} data-subunit{{end}}{{if .Part}} data-part-unit{{end}}{{if or (eq (len .Units) 1) (and .Placeholder (not .Value))}} aria-disabled="true" tabindex="-1"{{end}}>
+  {{if .Placeholder}}<option value="" data-base="">unit</option>{{end}}
+  {{range .Units}}{{if .SepBefore}}<hr>{{end}}<option value="{{.Value}}" data-base="{{.Base}}" data-kind="{{.Base.Kind}}"{{if .Base.Imperial}} data-imperial{{end}}{{if eq .Value $v}} selected{{end}}>{{.Label}}</option>{{end}}
+</select>{{end}}
+
 {{/* Item + quantity row for kit / service forms, with the chosen item's
      stock badge at the end of its box (app.js keeps it up to date; the page renders
      "stock-badge-templates" and "part-items" once). The item is picked
@@ -341,10 +356,7 @@
   <div class="row-end">
     <div class="qty-input">
       <input class="input" name="{{.Prefix}}_qty" value="{{$row.Qty}}" placeholder="e.g. 2" aria-label="Quantity" data-part-qty>
-      <select class="input" name="{{.Prefix}}_unit" aria-label="Unit" data-part-unit>
-        <option value="" data-base="">unit</option>
-        {{range subUnits}}{{if .SepBefore}}<hr>{{end}}<option value="{{.Value}}" data-base="{{.Base}}" {{if eq .Value $row.Unit}}selected{{end}}>{{.Label}}</option>{{end}}
-      </select>
+      {{template "unit-select" (dict "Name" (print .Prefix "_unit") "Label" "Unit" "Units" subUnits "Value" $row.Unit "Part" true "Placeholder" true)}}
     </div>
     <button class="icon-btn row-remove" type="button" data-remove-row aria-label="Remove row">{{icon "x"}}</button>
   </div>

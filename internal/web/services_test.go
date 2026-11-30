@@ -166,7 +166,7 @@ func TestPartRowsHaveUnits(t *testing.T) {
 
 	// Prefilled rows come with their unit and what is in stock.
 	edit := a.get(kit + "/edit")
-	expect(t, edit, http.StatusOK, `name="line_qty" value="1.7"`, `<option value="l" data-base="ml" selected>L</option>`, haveBadge("525 ml"))
+	expect(t, edit, http.StatusOK, `name="line_qty" value="1.7"`, `<option value="l" data-base="ml" data-kind="ml" selected>L</option>`, haveBadge("525 ml"))
 	noShortRow(t, edit) // a kit takes nothing from stock
 
 	// Every short part is marked at once.

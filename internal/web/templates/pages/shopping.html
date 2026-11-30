@@ -65,10 +65,7 @@
             <label for="quantity">Quantity</label>
             <div class="qty-input">
               <input class="input" id="quantity" name="quantity" value="{{$f.Quantity}}" placeholder="e.g. 2 or 4 L" data-part-qty {{invalid (index $e "quantity") "quantity"}}>
-              <select class="input" name="quantity_unit" aria-label="Unit" data-part-unit>
-                <option value="" data-base="">unit</option>
-                {{range subUnits}}{{if .SepBefore}}<hr>{{end}}<option value="{{.Value}}" data-base="{{.Base}}" {{if eq .Value $f.Unit}}selected{{end}}>{{.Label}}</option>{{end}}
-              </select>
+              {{template "unit-select" (dict "Name" "quantity_unit" "Label" "Unit" "Units" subUnits "Value" $f.Unit "Part" true)}}
             </div>
             {{template "field-err" (fieldErr (index $e "quantity") "quantity")}}
           </div>

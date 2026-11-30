@@ -1022,6 +1022,11 @@
     & option:checked { color: var(--accent-strong); font-weight: 600; }
     /* Between metric and imperial units: the card's hairline. */
     & hr { margin: 4px 10px; border-top-color: var(--border); }
+    /* A unit with nothing to choose (pieces, or a part row's "unit" before
+       its item; app.js lockUnits): the same box, its text where it was,
+       without the chevron, and nothing opens it. */
+    &[aria-disabled="true"] { pointer-events: none; background-image: none; }
+    &[aria-disabled="true"]:has(option[value=""]:checked) { color: var(--muted); }
   }
   /* <input list> enhanced by app.js: a dropdown like the selects', in a
      popover so a card's overflow doesn't cut it off. */

@@ -185,7 +185,10 @@
   // oz, lb (the <hr> between them shows when both systems do). The unit
   // picked says the system (stock.Unit.Kind): picking one of the other
   // system in one select switches the form's other selects to it, as an
-  // item keeps to one.
+  // item keeps to one. A select whose unit no longer applies (a new SKU
+  // row's, or all of them when Counted in changes) takes the unit of the
+  // one of its name above it, else of the first (In stock's), as packs are
+  // usually alike: a new SKU under a 1 qt one is in qt too.
   function syncUnits(form, changed) {
     if (!form) return;
     var checked = form.querySelector('input[name="unit"]:checked');
@@ -198,6 +201,7 @@
     }
     var system = changed && changed.options[changed.selectedIndex] ?
       changed.options[changed.selectedIndex].getAttribute("data-base") : null;
+    var lead = null, above = {};
     form.querySelectorAll("select[data-subunit]").forEach(function (sel) {
       var firstValid = null, firstOfSystem = null, metric = false, imperial = false;
       Array.prototype.forEach.call(sel.options, function (o) {
@@ -213,11 +217,33 @@
       sel.querySelectorAll("hr").forEach(function (hr) { hr.hidden = !(metric && imperial); });
       var cur = sel.options[sel.selectedIndex];
       if (!cur || cur.disabled) {
-        sel.value = firstValid ? firstValid.value : "";
+        var like = above[sel.name] || lead;
+        var likeOpt = like && like.options[like.selectedIndex];
+        sel.value = likeOpt && !likeOpt.disabled ? likeOpt.value : (firstValid ? firstValid.value : "");
       } else if (system && sel !== changed && cur.getAttribute("data-base") !== system && firstOfSystem) {
         sel.value = firstOfSystem.value;
       }
+      if (!lead) lead = sel;
+      above[sel.name] = sel;
+      lockUnits(sel);
     });
+  }
+
+  // A unit select with one unit to offer (pieces), or none yet (a part
+  // row's "unit" before its item), is locked: app.css draws it without its
+  // chevron and lets no click open it, and it leaves the tab order. It
+  // isn't disabled, so it still posts its value (the "unit-select" partial,
+  // which renders the same for the units it is given).
+  function lockUnits(sel) {
+    var n = 0;
+    Array.prototype.forEach.call(sel.options, function (o) { if (!o.disabled && o.value) n++; });
+    if (n <= 1) {
+      sel.setAttribute("aria-disabled", "true");
+      sel.tabIndex = -1;
+    } else {
+      sel.removeAttribute("aria-disabled");
+      sel.removeAttribute("tabindex");
+    }
   }
   document.addEventListener("change", function (e) {
     if (e.target.matches('input[name="unit"]')) syncUnits(e.target.form);
@@ -636,15 +662,19 @@
     var unit = scope.querySelector("select[data-part-unit]");
     if (!unit) return;
     var base = (opt && opt.getAttribute("data-unit")) || "";
+    // Without an item, a part row's unit is its "unit" alone, as there is
+    // nothing to choose yet; Shopping's (no "unit": something new is
+    // counted in any unit) offers them all.
+    var placeholder = unit.querySelector('option[value=""]');
     var shown = [];
     Array.prototype.forEach.call(unit.options, function (o) {
-      var ok = base ? o.getAttribute("data-base") === base : true;
+      var ok = base ? o.getAttribute("data-base") === base : !placeholder || o === placeholder;
       o.hidden = !ok;
       o.disabled = !ok;
       if (ok && o.value) shown.push(o);
     });
     // One item is one system: no separator then.
-    unit.querySelectorAll("hr").forEach(function (hr) { hr.hidden = !!base; });
+    unit.querySelectorAll("hr").forEach(function (hr) { hr.hidden = !!base || !!placeholder; });
     var cur = unit.options[unit.selectedIndex];
     if (base && (!cur || cur.disabled || !cur.value)) {
       if (unit.dataset.before === undefined) unit.dataset.before = unit.value;
@@ -655,6 +685,10 @@
       unit.value = unit.dataset.before;
     }
     if (!base) delete unit.dataset.before;
+    // One picked by hand for the item before goes too once it doesn't apply.
+    cur = unit.options[unit.selectedIndex];
+    if (!cur || cur.disabled) unit.value = placeholder ? "" : shown[0] ? shown[0].value : "";
+    lockUnits(unit);
   }
 
   // ---- Suggestion lists ---------------------------------------------------

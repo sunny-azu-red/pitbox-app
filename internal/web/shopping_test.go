@@ -308,7 +308,7 @@ func TestBuyingSomethingYouAlreadyHave(t *testing.T) {
 	if l := rec.Header().Get("Location"); l != page+"/bought" {
 		t.Fatalf("location = %q", l)
 	}
-	expect(t, a.get(page+"/bought"), http.StatusOK, `name="amount" value="1"`, `value="l" selected`)
+	expect(t, a.get(page+"/bought"), http.StatusOK, `name="amount" value="1"`, `value="l" data-base="ml" data-kind="ml" selected`)
 	expect(t, a.postV(page+"/bought", url.Values{"amount": {"1"}, "amount_unit": {"l"}, "total_price": {"20"}}), http.StatusSeeOther)
 	if it, _ := a.store.GetItem(ctx, oil); it.Quantity != 1525 {
 		t.Errorf("oil = %v, want 1525", it.Quantity)

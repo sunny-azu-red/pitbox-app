@@ -60,9 +60,7 @@
         <label for="quantity">In stock</label>
         <div class="qty-input">
           <input class="input" id="quantity" name="quantity" value="{{$f.Quantity}}" inputmode="decimal" placeholder="0" {{invalid (index $e "quantity") "quantity"}}>
-          <select class="input" name="quantity_unit" data-subunit aria-label="Unit">
-            {{range $d.SubUnits}}{{if .SepBefore}}<hr>{{end}}<option value="{{.Value}}" data-base="{{.Base}}" data-kind="{{.Base.Kind}}"{{if .Base.Imperial}} data-imperial{{end}} {{if eq .Value $f.QuantityUnit}}selected{{end}}>{{.Label}}</option>{{end}}
-          </select>
+          {{template "unit-select" (dict "Name" "quantity_unit" "Label" "Unit" "Units" $d.SubUnits "Value" $f.QuantityUnit "Sub" true)}}
         </div>
         {{template "field-err" (fieldErr (index $e "quantity") "quantity")}}
       </div>
@@ -70,9 +68,7 @@
         <div class="label-row"><label for="min_quantity">Keep at least</label>{{template "tip" (dict "For" "Keep at least" "ID" "min-tip" "Text" "You get a low-stock warning below this.")}}</div>
         <div class="qty-input">
           <input class="input" id="min_quantity" name="min_quantity" value="{{$f.MinQuantity}}" inputmode="decimal" placeholder="e.g. 1" {{invalid (index $e "min_quantity") "min_quantity" "min-tip"}}>
-          <select class="input" name="min_unit" data-subunit aria-label="Unit">
-            {{range $d.SubUnits}}{{if .SepBefore}}<hr>{{end}}<option value="{{.Value}}" data-base="{{.Base}}" data-kind="{{.Base.Kind}}"{{if .Base.Imperial}} data-imperial{{end}} {{if eq .Value $f.MinUnit}}selected{{end}}>{{.Label}}</option>{{end}}
-          </select>
+          {{template "unit-select" (dict "Name" "min_unit" "Label" "Unit" "Units" $d.SubUnits "Value" $f.MinUnit "Sub" true)}}
         </div>
         {{template "field-err" (fieldErr (index $e "min_quantity") "min_quantity")}}
       </div>
@@ -159,9 +155,7 @@
   <div class="row-end">
   <div class="qty-input">
     <input class="input" name="sku_pack" value="{{if $r}}{{$r.Pack}}{{end}}" inputmode="decimal" placeholder="e.g. 1" aria-label="Pack size">
-    <select class="input" name="sku_pack_unit" data-subunit aria-label="Pack unit">
-      {{range .SubUnits}}{{if .SepBefore}}<hr>{{end}}<option value="{{.Value}}" data-base="{{.Base}}" data-kind="{{.Base.Kind}}"{{if .Base.Imperial}} data-imperial{{end}} {{if and $r (eq .Value $r.PackUnit)}}selected{{end}}>{{.Label}}</option>{{end}}
-    </select>
+    {{template "unit-select" (dict "Name" "sku_pack_unit" "Label" "Pack unit" "Units" .SubUnits "Value" (and $r $r.PackUnit) "Sub" true)}}
   </div>
   <button class="icon-btn row-remove" type="button" data-remove-row aria-label="Remove SKU">{{icon "x"}}</button>
   </div>
