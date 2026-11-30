@@ -557,8 +557,10 @@ func pluralOnly(n int, word string) string {
 	if n == 1 {
 		return word
 	}
-	if strings.HasSuffix(word, "y") && !strings.HasSuffix(word, "ey") {
-		return strings.TrimSuffix(word, "y") + "ies"
+	// A y after a consonant turns into ies (entry, entries); after a vowel
+	// it just takes an s (day, days; key, keys).
+	if stem, ok := strings.CutSuffix(word, "y"); ok && stem != "" && !strings.ContainsAny(stem[len(stem)-1:], "aeiou") {
+		return stem + "ies"
 	}
 	return word + "s"
 }

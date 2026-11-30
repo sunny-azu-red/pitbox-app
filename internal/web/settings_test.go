@@ -114,7 +114,7 @@ func TestSaveSettings(t *testing.T) {
 	}
 
 	rec := a.get("/settings")
-	expect(t, rec, http.StatusOK, `value="LEI"`, `title="Reset to EUR"`, `title="Reset to none"`,
+	expect(t, rec, http.StatusOK, `value="LEI"`, `title="Reset to EUR"`, `title="Reset to none"`, `title="Reset to 30 days"`,
 		`title="Reset to the 14 built-in categories"`, `title="Reset to 1`+" "+`500.50"`,
 		"5 settings differ from their defaults", `data-changed-count>2 changed</span>`,
 		`<option value="dot_comma" selected>1.500,50</option>`, `<option value="space_dot">1`+" "+`500.50 (default)</option>`,

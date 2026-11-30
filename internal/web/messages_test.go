@@ -57,3 +57,24 @@ func TestMessagesNameWhatTheyActedOn(t *testing.T) {
 	flash(a.post("/vehicles/"+itoa(k390)+"/odometer", url.Values{"odometer": {"12500"}}), "Set KTM 390's odometer to 12 500 km")
 	flash(a.post("/trash/empty", nil), "Emptied the trash")
 }
+
+// A y after a consonant turns into ies, after a vowel it takes an s: the
+// Settings page once said "Reset to 30 daies".
+func TestPlural(t *testing.T) {
+	for _, c := range []struct {
+		n          int
+		word, want string
+	}{
+		{1, "day", "1 day"},
+		{30, "day", "30 days"},
+		{2, "key", "2 keys"},
+		{2, "entry", "2 entries"},
+		{3, "category", "3 categories"},
+		{2, "part", "2 parts"},
+		{0, "archived vehicle", "0 archived vehicles"},
+	} {
+		if got := plural(c.n, c.word); got != c.want {
+			t.Errorf("plural(%d, %q) = %q, want %q", c.n, c.word, got, c.want)
+		}
+	}
+}
