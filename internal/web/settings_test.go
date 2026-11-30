@@ -305,3 +305,46 @@ func TestDaysAgo(t *testing.T) {
 		}
 	}
 }
+
+// The quick + and − steps are settings, one for each base unit: saved over
+// HTTP, a stock row's buttons say and do the new step, US items theirs.
+func TestQuickStepSettings(t *testing.T) {
+	keepSettings(t)
+	a := newApp(t)
+	rec := a.post("/items", url.Values{"name": {"Motor oil"}, "unit": {"ml"}, "quantity": {"5"}, "quantity_unit": {"qt"}})
+	expect(t, rec, http.StatusSeeOther)
+	oil := rec.Header().Get("Location")
+	rec = a.post("/items", url.Values{"name": {"Fork oil"}, "unit": {"ml"}, "quantity": {"1"}, "quantity_unit": {"l"}})
+	expect(t, rec, http.StatusSeeOther)
+	fork := rec.Header().Get("Location")
+	qty := func(path string) float64 {
+		it, err := a.store.GetItem(context.Background(), mustID(t, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return it.Quantity
+	}
+
+	// The defaults: 8 fl oz (a quarter of a qt) and 100 ml.
+	expect(t, a.get("/stock"), http.StatusOK, `title="Use 8 fl oz"`, `title="Use 100 ml"`)
+	expect(t, a.post(oil+"/adjust", url.Values{"dir": {"down"}}), http.StatusSeeOther)
+	if q := qty(oil); q != 152 {
+		t.Errorf("after −: %v fl oz, want 152", q)
+	}
+
+	saveSettings(t, a, func(s *stock.Settings) { s.StepFlOz = 16; s.StepML = 250 })
+	expect(t, a.get("/stock"), http.StatusOK, `title="Use 16 fl oz"`, `title="Use 250 ml"`)
+	expect(t, a.post(oil+"/adjust", url.Values{"dir": {"up"}}), http.StatusSeeOther)
+	if q := qty(oil); q != 168 {
+		t.Errorf("after + of 16: %v fl oz, want 168", q)
+	}
+	expect(t, a.post(fork+"/adjust", url.Values{"dir": {"down"}}), http.StatusSeeOther)
+	if q := qty(fork); q != 750 {
+		t.Errorf("after − of 250: %v ml, want 750", q)
+	}
+	// Out of range is refused at its field.
+	form := settingsForm(stock.Current())
+	form.Set("quick_step_fl_oz", "0")
+	expect(t, submit(a, "/settings", openForm(t, a, "/settings", "/settings"), form), http.StatusUnprocessableEntity,
+		`id="quick_step_fl_oz-err"`, "Enter a number from 1 to 1")
+}

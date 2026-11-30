@@ -19,6 +19,7 @@ var SettingsColumns = []string{
 	"currency", "number_format", "date_format", "days_ago", "dashboard_recent",
 	"item_history", "services_page_size", "vehicle_services", "activity_page_size",
 	"sku_search_url", "sku_search_prefix", "expiring_days", "categories",
+	"quick_step_piece", "quick_step_ml", "quick_step_g", "quick_step_fl_oz", "quick_step_oz",
 	"due_soon_days", "due_soon_percent", "due_soon_min_km", "due_soon_min_mi", "work_names",
 	"warranty_soon_km", "warranty_soon_mi", "warranty_soon_days", "warranty_grace_percent", "warranty_grace_days",
 }
@@ -26,6 +27,7 @@ var SettingsColumns = []string{
 const settingsSelect = `version, currency, number_format, date_format, days_ago, dashboard_recent,
 	item_history, services_page_size, vehicle_services, activity_page_size,
 	sku_search_url, sku_search_prefix, expiring_days, categories,
+	quick_step_piece, quick_step_ml, quick_step_g, quick_step_fl_oz, quick_step_oz,
 	due_soon_days, due_soon_percent, due_soon_min_km, due_soon_min_mi, work_names,
 	warranty_soon_km, warranty_soon_mi, warranty_soon_days, warranty_grace_percent, warranty_grace_days`
 
@@ -34,6 +36,7 @@ func scanSettings(row pgx.Row) (stock.Settings, error) {
 	err := row.Scan(&s.Version, &s.Currency, &s.NumberFormat, &s.DateFormat, &s.DaysAgo, &s.DashboardRecent,
 		&s.ItemHistory, &s.ServicesPageSize, &s.VehicleServices, &s.ActivityPageSize,
 		&s.SKUSearchURL, &s.SKUSearchPrefix, &s.ExpiringDays, &s.Categories,
+		&s.StepPiece, &s.StepML, &s.StepGram, &s.StepFlOz, &s.StepOz,
 		&s.DueSoonDays, &s.DueSoonPercent, &s.DueSoonMinKm, &s.DueSoonMinMi, &s.WorkNames,
 		&s.WarrantySoonKm, &s.WarrantySoonMi, &s.WarrantySoonDays, &s.GracePercent, &s.GraceDays)
 	return s, err
@@ -76,15 +79,17 @@ func writeSettings(ctx context.Context, tx pgx.Tx, set stock.Settings) (stock.Se
 		       currency = $1, number_format = $2, date_format = $3, days_ago = $4, dashboard_recent = $5,
 		       item_history = $6, services_page_size = $7, vehicle_services = $8, activity_page_size = $9,
 		       sku_search_url = $10, sku_search_prefix = $11, expiring_days = $12, categories = $13,
-		       due_soon_days = $14, due_soon_percent = $15, due_soon_min_km = $16, due_soon_min_mi = $17, work_names = $18,
-		       warranty_soon_km = $19, warranty_soon_mi = $20, warranty_soon_days = $21, warranty_grace_percent = $22,
-		       warranty_grace_days = $23,
+		       quick_step_piece = $14, quick_step_ml = $15, quick_step_g = $16, quick_step_fl_oz = $17, quick_step_oz = $18,
+		       due_soon_days = $19, due_soon_percent = $20, due_soon_min_km = $21, due_soon_min_mi = $22, work_names = $23,
+		       warranty_soon_km = $24, warranty_soon_mi = $25, warranty_soon_days = $26, warranty_grace_percent = $27,
+		       warranty_grace_days = $28,
 		       updated_at = now()
 		 WHERE id = 1
 		 RETURNING `+settingsSelect,
 		set.Currency, set.NumberFormat, set.DateFormat, set.DaysAgo, set.DashboardRecent,
 		set.ItemHistory, set.ServicesPageSize, set.VehicleServices, set.ActivityPageSize,
 		set.SKUSearchURL, set.SKUSearchPrefix, set.ExpiringDays, nonNil(set.Categories),
+		set.StepPiece, set.StepML, set.StepGram, set.StepFlOz, set.StepOz,
 		set.DueSoonDays, set.DueSoonPercent, set.DueSoonMinKm, set.DueSoonMinMi, nonNil(set.WorkNames),
 		set.WarrantySoonKm, set.WarrantySoonMi, set.WarrantySoonDays, set.GracePercent, set.GraceDays))
 }

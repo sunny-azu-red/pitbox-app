@@ -49,6 +49,14 @@ type Settings struct {
 	// Categories are offered for an item's category, after those in use.
 	Categories []string
 
+	// Quick steps: what a stock row's + and - add or take, in the base
+	// unit of what the item is counted in (QuickStep).
+	StepPiece int
+	StepML    int
+	StepGram  int
+	StepFlOz  int
+	StepOz    int
+
 	// A service is due soon DueSoonDays before its date, and within
 	// DueSoonPercent of its interval's distance (at least DueSoonMin in
 	// its vehicle's unit) before its reading; never more than half the
@@ -138,6 +146,9 @@ func DefaultSettings() Settings {
 		Categories: []string{"Oil & Fluids", "Filters", "Brakes", "Gaskets & O-Rings", "Chain & Sprockets",
 			"Electrical", "Tyres", "Cleaning & Care", "Hardware", "Tools",
 			"Maintenance Kits", "Bearings & Seals", "Controls & Cables", "Suspension"},
+		// 8 fl oz and 4 oz are a quarter of a qt and of a lb (migration
+		// 00016): the code had 4 and 2.
+		StepPiece: 1, StepML: 100, StepGram: 50, StepFlOz: 8, StepOz: 4,
 		DueSoonDays: 30, DueSoonPercent: 10, DueSoonMinKm: 500, DueSoonMinMi: 300,
 		WorkNames: []string{"Oil Service", "Air Filter", "Brake Pads (Front)", "Brake Pads (Rear)",
 			"Brake Fluid", "Cabin Filter", "Clutch Fluid", "Coolant",
@@ -266,6 +277,11 @@ func (in *SettingsInput) Validate() Errors {
 	}
 	between("expiring_days", in.ExpiringDays, 1, 365)
 	in.Categories = tidyList(errs, "categories", in.Categories)
+	between("quick_step_piece", in.StepPiece, 1, 1000)
+	between("quick_step_ml", in.StepML, 1, 10000)
+	between("quick_step_g", in.StepGram, 1, 10000)
+	between("quick_step_fl_oz", in.StepFlOz, 1, 1000)
+	between("quick_step_oz", in.StepOz, 1, 1000)
 	between("due_soon_days", in.DueSoonDays, 0, 365)
 	between("due_soon_percent", in.DueSoonPercent, 0, 50)
 	between("due_soon_min_km", in.DueSoonMinKm, 0, 100000)

@@ -878,7 +878,7 @@ func (s *Server) itemAdjust(w http.ResponseWriter, r *http.Request) error {
 	if it.Archived() {
 		return s.adjustDone(w, r, it, "error", "Restore "+it.DisplayName()+" to record stock changes")
 	}
-	step := stock.DefaultStep(it.Unit)
+	step := stock.QuickStep(it.Unit)
 	var in stock.MovementInput
 	if r.PostFormValue("dir") == "down" {
 		if it.Quantity <= 0 {

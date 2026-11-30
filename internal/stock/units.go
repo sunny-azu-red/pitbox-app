@@ -480,19 +480,21 @@ func FormatNumber(f float64) string {
 	return strconv.FormatFloat(r, 'f', -1, 64)
 }
 
-// DefaultStep is the amount the quick +/- buttons change for a unit.
-func DefaultStep(u Unit) float64 {
+// QuickStep is the amount a stock row's quick + and - change for an item
+// counted in u: a setting for each base unit (Settings.StepML, …).
+func QuickStep(u Unit) float64 {
+	s := Current()
 	switch u {
 	case UnitML:
-		return 100
+		return float64(s.StepML)
 	case UnitGram:
-		return 50
+		return float64(s.StepGram)
 	case UnitFlOz:
-		return 4
+		return float64(s.StepFlOz)
 	case UnitOz:
-		return 2
+		return float64(s.StepOz)
 	default:
-		return 1
+		return float64(s.StepPiece)
 	}
 }
 

@@ -238,7 +238,7 @@ func (s *Server) funcs() template.FuncMap {
 		// toList counts a kit's lines missing more than the shopping list asks for.
 		"toList": stock.ToList,
 		// step is how much quick -/+ changes an item's stock, e.g. "100 ml".
-		"step":          func(u stock.Unit) string { return stock.FormatQuantity(stock.DefaultStep(u), u) },
+		"step":          func(u stock.Unit) string { return stock.FormatQuantity(stock.QuickStep(u), u) },
 		"join":          strings.Join,
 		"plural":        plural,
 		"pluralOnly":    pluralOnly,
