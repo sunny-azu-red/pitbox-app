@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 	"github.com/sunny-azu-red/pitbox-app/internal/store"
 )
 
@@ -113,8 +112,8 @@ func (s *Server) trashRestore(w http.ResponseWriter, r *http.Request) error {
 		case errors.As(err, &conflict):
 			s.setFlash(w, "error", "Can't restore: "+conflict.Message)
 		case errors.As(err, &short):
-			s.setFlash(w, "error", "Can't restore: only "+stock.FormatQuantity(short.Have, short.Unit)+" of "+short.ItemName+
-				" in stock, and it needs "+stock.FormatQuantity(short.Need, short.Unit))
+			s.setFlash(w, "error", "Can't restore: only "+short.Qty(short.Have)+" of "+short.ItemName+
+				" in stock, and it needs "+short.Qty(short.Need))
 		default:
 			return err
 		}

@@ -24,7 +24,7 @@
             <span class="title-row">{{if .ItemID}}<a class="title" href="/items/{{.ItemID}}">{{.Title}}</a>{{else}}<span class="title">{{.Title}}</span>{{end}}{{range $d.Chips .VehicleIDs}}{{template "chip" .}}{{end}}</span>
             {{with .Note}}<span class="meta">{{.}}</span>{{end}}
           </span>
-          <span class="end qty">{{with .Quantity}}{{qty . $entry.ItemUnit}}{{end}}</span>
+          <span class="end qty">{{with .Quantity}}{{$entry.Qty .}}{{end}}</span>
           <a class="btn btn-sm btn-primary" href="/shopping/{{.ID}}/bought{{with $d.VehicleID}}?v={{.}}{{end}}">{{icon "package-plus"}} Bought</a>
           <form class="inline-form" method="post" action="/shopping/{{.ID}}/delete"><input type="hidden" name="version" value="{{.Version}}">{{with $d.VehicleID}}<input type="hidden" name="v" value="{{.}}">{{end}}<button class="icon-btn" type="submit" aria-label="Remove {{.Title}}" title="Remove">{{icon "x"}}</button></form>
         </li>
@@ -89,9 +89,9 @@
         <span class="grow">
           <span class="title-row"><a class="title" href="/items/{{.Item.ID}}">{{.Item.DisplayName}}</a>{{range $d.Chips .VehicleIDs}}{{template "chip" .}}{{end}}</span>
           <span class="stock-line">{{template "stock-badge" (stockBadge .Item true)}}</span>
-          <span class="meta">{{join .Reasons " · "}}{{if .Listed}} · {{qty .Listed .Item.Unit}} already listed{{end}}</span>
+          <span class="meta">{{join .Reasons " · "}}{{if .Listed}} · {{.Item.Qty .Listed}} already listed{{end}}</span>
         </span>
-        <span class="end qty">{{qty .Quantity .Item.Unit}}</span>
+        <span class="end qty">{{.Item.Qty .Quantity}}</span>
         <form class="inline-form" method="post" action="/shopping/suggestions">
           {{with $d.VehicleID}}<input type="hidden" name="v" value="{{.}}">{{end}}
           <input type="hidden" name="item_id" value="{{.Item.ID}}"><input type="hidden" name="qty" value="{{num .Quantity}}"><input type="hidden" name="note" value="{{join .Reasons "; "}}">

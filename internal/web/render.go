@@ -160,8 +160,8 @@ func (s *Server) funcs() template.FuncMap {
 			return template.HTML(`<svg class="` + template.HTMLEscapeString(c) + `" aria-hidden="true"><use href="#i-` +
 				template.HTMLEscapeString(name) + `"></use></svg>`)
 		},
-		"qty":      stock.FormatQuantity,
-		"delta":    stock.FormatDelta,
+		// An item's amounts read in its own unit: its Qty method (and a
+		// record's: KitLine.Qty, Movement.DeltaText, …), not a bare func.
 		"num":      stock.FormatNumber,
 		"distance": formatDistance,
 		"distNum":  stock.FormatInt, // a distance's figure, without its unit
@@ -197,7 +197,7 @@ func (s *Server) funcs() template.FuncMap {
 		"placeholderFor": func(u stock.Unit) string { return "e.g. " + examplesFor(u) },
 		// rowPlaceholderFor is a part row's: the number alone, as the unit
 		// picker beside it says the unit (and a phone has room for little).
-		"rowPlaceholderFor": func(u stock.Unit) string { return "e.g. " + numberExampleFor(u) },
+		"rowPlaceholderFor": func(it stock.Item) string { return "e.g. " + numberExampleFor(it) },
 		"unitPrice":         s.formatUnitPrice,
 		// withQuery joins a path and an already encoded query string
 		// (from url.Values.Encode), so html/template does not escape it again.
@@ -238,7 +238,7 @@ func (s *Server) funcs() template.FuncMap {
 		// toList counts a kit's lines missing more than the shopping list asks for.
 		"toList": stock.ToList,
 		// step is how much quick -/+ changes an item's stock, e.g. "100 ml".
-		"step":          func(u stock.Unit) string { return stock.FormatQuantity(stock.QuickStep(u), u) },
+		"step":          func(it stock.Item) string { return it.Qty(stock.QuickStep(it.Unit)) },
 		"join":          strings.Join,
 		"plural":        plural,
 		"pluralOnly":    pluralOnly,
@@ -462,13 +462,14 @@ func (s *Server) formatMoney(v any) string {
 	return stock.FormatDecimal(f) + " " + stock.Current().Currency
 }
 
-// formatUnitPrice shows a price per base unit the way shops do:
-// per piece, per litre or per kilogram.
-func (s *Server) formatUnitPrice(p *float64, u stock.Unit) string {
+// formatUnitPrice shows a price per base unit of it the way shops do: per
+// piece, per litre or per kilogram, per qt or lb, or per the unit the item
+// is shown in when that is a larger one (per gal for coolant in gal).
+func (s *Server) formatUnitPrice(p *float64, it stock.Item) string {
 	if p == nil {
 		return "—"
 	}
-	price, per := stock.PricePer(*p, u)
+	price, per := stock.PriceIn(*p, it.Unit, it.ShownIn)
 	return s.formatMoney(price) + " / " + per
 }
 

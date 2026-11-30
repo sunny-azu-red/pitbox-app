@@ -326,3 +326,57 @@ func TestSystemChangeRefusedAtInStock(t *testing.T) {
 	form.Set("quantity_unit", "g")
 	expect(t, a.postV(path, form), http.StatusUnprocessableEntity, `id="unit-err"`, "The unit cannot be changed")
 }
+
+// TestItemsShownInTheirUnit checks that an item's amounts read in the unit
+// picked beside In stock on every page, and that an edit keeps it unless
+// that select changes: oil set up in qt reads 5 qt, not 1.25 gal, and
+// brake fluid in fl oz reads 32 fl oz, not 1 qt.
+func TestItemsShownInTheirUnit(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	rec := a.post("/items", url.Values{"name": {"Motor oil"}, "unit": {"ml"}, "quantity": {"5 qt"}, "quantity_unit": {"ml"},
+		"vehicle": {itoa(k390)}, "total_price": {"23.99"}})
+	expect(t, rec, http.StatusSeeOther)
+	oil := rec.Header().Get("Location")
+	rec = a.post("/items", url.Values{"name": {"Brake fluid"}, "unit": {"ml"}, "quantity": {"32"}, "quantity_unit": {"floz"}})
+	expect(t, rec, http.StatusSeeOther)
+	fluid := rec.Header().Get("Location")
+
+	expect(t, a.get(oil), http.StatusOK, `id="item-qty">5 qt<`, "4.80 EUR / qt")
+	expect(t, a.get(fluid), http.StatusOK, `id="item-qty">32 fl oz<`)
+	stockPage := a.get("/stock?view=list")
+	expect(t, stockPage, http.StatusOK, ">5 qt<", ">32 fl oz<", `title="Use 8 fl oz"`)
+	expectNot(t, stockPage, "1.25 gal", ">1 qt<")
+	expect(t, a.get("/stock/export.csv"), http.StatusOK, "5 qt", "32 fl oz")
+
+	// A kit line and the shopping list read in the item's unit too.
+	rec = a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Oil service"}, "interval_months": {"12"},
+		"line_item": {itoa(mustID(t, oil))}, "line_qty": {"192"}, "line_unit": {"floz"}})
+	expect(t, rec, http.StatusSeeOther)
+	expect(t, a.get(rec.Header().Get("Location")), http.StatusOK, ">6 qt<", ">5 qt<", ">1 qt<")
+	expect(t, a.post("/shopping", url.Values{"item": {"Coolant"}, "quantity": {"5 qt"}}), http.StatusSeeOther)
+	expect(t, a.get("/shopping"), http.StatusOK, ">5 qt<")
+
+	// − leaves 152 fl oz, still in qt: 4.75 qt.
+	expect(t, a.post(oil+"/adjust", url.Values{"dir": {"down"}}), http.StatusSeeOther)
+	expect(t, a.get(oil), http.StatusOK, `id="item-qty">4.75 qt<`)
+
+	// 150 fl oz doesn't fit qt in two decimals: it reads, and the edit box
+	// opens, in fl oz, and saving the form as it opened keeps qt.
+	expect(t, a.post(oil+"/movements", url.Values{"kind": {"used"}, "amount": {"2 fl oz"}}), http.StatusSeeOther)
+	expect(t, a.get(oil), http.StatusOK, `id="item-qty">150 fl oz<`)
+	edit := a.get(oil + "/edit")
+	expect(t, edit, http.StatusOK, `name="shown_in" value="qt"`, `name="quantity_unit_was" value="floz"`, `name="quantity" value="150"`)
+	form := url.Values{"name": {"Motor oil"}, "unit": {"ml"}, "quantity": {"150"}, "quantity_unit": {"floz"}, "quantity_was": {"150"},
+		"shown_in": {"qt"}, "quantity_unit_was": {"floz"}, "vehicle": {itoa(k390)}}
+	expect(t, a.postV(oil, form), http.StatusSeeOther)
+	if it, _ := a.store.GetItem(context.Background(), mustID(t, oil)); it.ShownIn != "qt" {
+		t.Errorf("after an edit as it opened: shown in %q, want qt", it.ShownIn)
+	}
+	// A form that opened on qt, with fl oz picked: shown in fl oz now.
+	form.Set("quantity_unit_was", "qt")
+	expect(t, a.postV(oil, form), http.StatusSeeOther)
+	if it, _ := a.store.GetItem(context.Background(), mustID(t, oil)); it.ShownIn != "floz" {
+		t.Errorf("after picking fl oz: shown in %q, want floz", it.ShownIn)
+	}
+}

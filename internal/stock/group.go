@@ -132,7 +132,7 @@ func ExportText(sections []Section) string {
 		}
 		writeHeading(&b, s.Title)
 		for _, it := range s.Items {
-			b.WriteString(FormatQuantity(it.Quantity, it.Unit))
+			b.WriteString(it.Qty(it.Quantity))
 			b.WriteString(" - ")
 			b.WriteString(it.DisplayName())
 			b.WriteByte('\n')
@@ -152,7 +152,7 @@ func ExportShoppingText(entries []ShoppingEntry, names map[int64]string) string 
 	writeHeading(&b, "Shopping list")
 	for _, e := range entries {
 		if e.Quantity != nil {
-			b.WriteString(FormatQuantity(*e.Quantity, e.ItemUnit))
+			b.WriteString(e.Qty(*e.Quantity))
 			b.WriteString(" - ")
 		} else {
 			b.WriteString("- ")
@@ -206,18 +206,29 @@ func PricePer(p float64, u Unit) (float64, string) {
 	return p, "piece"
 }
 
+// PriceIn is PricePer for an item shown in shown: per that unit when it is
+// above the base (per gal for coolant shown in gal, per L, per qt), else
+// the unit shops quote (PricePer: per qt for brake fluid in fl oz).
+func PriceIn(p float64, u Unit, shown string) (float64, string) {
+	if su, ok := shownSub(u, shown); ok && su.Factor > 1 {
+		return p * su.Factor, su.Label
+	}
+	return PricePer(p, u)
+}
+
 // FormatMoney renders an amount with two decimals and no separators, for
 // files read by other programs.
 func FormatMoney(v float64) string { return strconv.FormatFloat(v, 'f', 2, 64) }
 
-// skuCell describes one SKU for the CSV: "Manufacturer:308100 (Motorex, pack 1 L)".
-func skuCell(s SKU, u Unit) string {
+// skuCell describes one SKU of it for the CSV: "Manufacturer:308100
+// (Motorex, pack 1 L)", the pack in the unit the item is shown in.
+func skuCell(s SKU, it Item) string {
 	var extra []string
 	if s.Brand != "" {
 		extra = append(extra, s.Brand)
 	}
 	if s.PackSize != nil {
-		extra = append(extra, "pack "+FormatQuantity(*s.PackSize, u))
+		extra = append(extra, "pack "+it.Qty(*s.PackSize))
 	}
 	out := s.Kind.Label() + ":" + s.Code
 	if len(extra) > 0 {
@@ -250,7 +261,7 @@ func WriteCSV(w io.Writer, items []Item, vehicles []Vehicle, last map[int64]Last
 		}
 		var skus []string
 		for _, s := range it.DisplaySKUs() { // in the order the pages show
-			skus = append(skus, skuCell(s, it.Unit))
+			skus = append(skus, skuCell(s, it))
 		}
 		minQ, exp := "", ""
 		if it.MinQuantity != nil {
@@ -261,11 +272,11 @@ func WriteCSV(w io.Writer, items []Item, vehicles []Vehicle, last map[int64]Last
 		}
 		row := []string{
 			strconv.FormatInt(it.ID, 10), csvSafe(it.Brand), csvSafe(it.Name), csvSafe(it.Category), string(it.Unit),
-			FormatNumber(it.Quantity), FormatQuantity(it.Quantity, it.Unit), minQ, exp,
+			FormatNumber(it.Quantity), it.Qty(it.Quantity), minQ, exp,
 			csvSafe(it.Location), csvSafe(strings.Join(vs, "; ")), csvSafe(strings.Join(skus, "; ")), csvSafe(it.Notes),
 		}
 		if lp, ok := last[it.ID]; ok {
-			price, per := PricePer(lp.UnitPrice, it.Unit)
+			price, per := PriceIn(lp.UnitPrice, it.Unit, it.ShownIn)
 			row = append(row, FormatMoney(price), per, FormatMoney(lp.UnitPrice*it.Quantity),
 				lp.On.Format("2006-01-02"), csvSafe(lp.Supplier))
 		} else {
@@ -293,7 +304,7 @@ func WriteMovementsCSV(w io.Writer, moves []Movement) error {
 		if m.TotalPrice != nil {
 			total = FormatMoney(*m.TotalPrice)
 			if m.Delta > 0 {
-				p, u := PricePer(*m.TotalPrice/m.Delta, m.ItemUnit)
+				p, u := PriceIn(*m.TotalPrice/m.Delta, m.ItemUnit, m.ItemShown)
 				unitPrice, per = FormatMoney(p), u
 			}
 		}
@@ -303,7 +314,7 @@ func WriteMovementsCSV(w io.Writer, moves []Movement) error {
 		}
 		row := []string{
 			m.OccurredOn.Format("2006-01-02"), strconv.FormatInt(m.ItemID, 10), csvSafe(m.ItemName), string(m.Kind),
-			FormatNumber(m.Delta), csvSafe(FormatDelta(m.Delta, m.ItemUnit)), string(m.ItemUnit),
+			FormatNumber(m.Delta), csvSafe(m.DeltaText()), string(m.ItemUnit),
 			total, unitPrice, per, csvSafe(m.Supplier), csvSafe(note), csvSafe(m.ServiceTitle),
 		}
 		if err := cw.Write(row); err != nil {

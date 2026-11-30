@@ -212,14 +212,14 @@ func TestFormatQuantity(t *testing.T) {
 	}
 }
 
-func TestFormatDelta(t *testing.T) {
-	if got := FormatDelta(-500, UnitML); got != "−500 ml" {
+func TestDeltaIn(t *testing.T) {
+	if got := DeltaIn(-500, UnitML, ""); got != "−500 ml" {
 		t.Errorf("got %q", got)
 	}
-	if got := FormatDelta(-1475, UnitML); got != "−1 475 ml" {
+	if got := DeltaIn(-1475, UnitML, ""); got != "−1 475 ml" {
 		t.Errorf("got %q", got)
 	}
-	if got := FormatDelta(2, UnitPiece); got != "+2 pcs" {
+	if got := DeltaIn(2, UnitPiece, ""); got != "+2 pcs" {
 		t.Errorf("got %q", got)
 	}
 }
@@ -545,5 +545,80 @@ func TestUnitOf(t *testing.T) {
 		if got := UnitOf(tt.kind, tt.text, tt.sub); got != tt.want {
 			t.Errorf("UnitOf(%s, %q, %q) = %s, want %s", tt.kind, tt.text, tt.sub, got, tt.want)
 		}
+	}
+}
+
+// TestFormatIn checks amounts read in the unit an item is shown in: in it
+// when at least one of it and exact in two decimals, else in the base
+// unit; none is the largest unit that fits, as before.
+func TestFormatIn(t *testing.T) {
+	for _, tt := range []struct {
+		q     float64
+		u     Unit
+		shown string
+		want  string
+	}{
+		{160, UnitFlOz, "qt", "5 qt"}, // not 1.25 gal
+		{152, UnitFlOz, "qt", "4.75 qt"},
+		{204, UnitFlOz, "qt", "204 fl oz"}, // 6.375 qt takes three decimals
+		{24, UnitFlOz, "qt", "24 fl oz"},   // less than one qt
+		{160, UnitFlOz, "gal", "1.25 gal"},
+		{32, UnitFlOz, "floz", "32 fl oz"}, // not 1 qt
+		{160, UnitFlOz, "", "1.25 gal"},    // none: the largest that fits
+		{1500, UnitML, "l", "1.5 L"},
+		{1475, UnitML, "l", "1\u202f475 ml"},
+		{1000, UnitML, "ml", "1\u202f000 ml"},
+		{24, UnitOz, "lb", "1.5 lb"},
+		{14, UnitOz, "lb", "14 oz"},
+		{3, UnitPiece, "pcs", "3 pcs"},
+		{160, UnitFlOz, "kg", "1.25 gal"}, // another kind's unit: as none
+	} {
+		if got := FormatIn(tt.q, tt.u, tt.shown); got != tt.want {
+			t.Errorf("FormatIn(%v %s, %q) = %q, want %q", tt.q, tt.u, tt.shown, got, tt.want)
+		}
+	}
+	if got := DeltaIn(-32, UnitFlOz, "qt"); got != "−1 qt" {
+		t.Errorf("DeltaIn = %q", got)
+	}
+	for _, tt := range []struct {
+		q          float64
+		u          Unit
+		shown      string
+		value, sub string
+	}{
+		{160, UnitFlOz, "qt", "5", "qt"},
+		{24, UnitFlOz, "qt", "0.75", "qt"}, // a box takes less than one
+		{204, UnitFlOz, "qt", "204", "floz"},
+		{0, UnitFlOz, "gal", "0", "gal"}, // a new amount starts in the item's unit
+		{1475, UnitML, "l", "1475", "ml"},
+		{160, UnitFlOz, "", "1.25", "gal"},
+	} {
+		if v, sub := SplitIn(tt.q, tt.u, tt.shown); v != tt.value || sub != tt.sub {
+			t.Errorf("SplitIn(%v %s, %q) = %s %s, want %s %s", tt.q, tt.u, tt.shown, v, sub, tt.value, tt.sub)
+		}
+	}
+	for _, tt := range []struct {
+		kind            Unit
+		text, sub, want string
+	}{
+		{UnitML, "5 qt", "ml", "qt"},
+		{UnitML, "5", "l", "l"},
+		{UnitML, "12 oz", "ml", "floz"},
+		{UnitGram, "", "lb", "lb"},
+		{UnitPiece, "", "pcs", "pcs"},
+		{UnitML, "", "", "ml"},
+	} {
+		if got := ShownOf(tt.kind, tt.text, tt.sub); got != tt.want {
+			t.Errorf("ShownOf(%s, %q, %q) = %q, want %q", tt.kind, tt.text, tt.sub, got, tt.want)
+		}
+	}
+	if p, per := PriceIn(0.5, UnitFlOz, "gal"); p != 64 || per != "gal" {
+		t.Errorf("PriceIn(gal) = %v per %s", p, per)
+	}
+	if p, per := PriceIn(0.5, UnitFlOz, "floz"); p != 16 || per != "qt" {
+		t.Errorf("PriceIn(fl oz) = %v per %s, want per qt as shops quote it", p, per)
+	}
+	if ValidShown(UnitML, "qt") || !ValidShown(UnitML, "") || !ValidShown(UnitFlOz, "gal") {
+		t.Error("ValidShown")
 	}
 }

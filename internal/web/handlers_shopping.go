@@ -265,7 +265,8 @@ func (s *Server) shoppingAdd(w http.ResponseWriter, r *http.Request) error {
 		if q, u, err := stock.ParseAmountAnyUnit(f.Quantity, f.Unit); err != nil {
 			f.Errors.Add("quantity", err.Error())
 		} else {
-			in.Quantity, in.Unit = &q, u
+			// It reads in the unit it was typed or picked in ("5 qt").
+			in.Quantity, in.Unit, in.Shown = &q, u, stock.ShownOf(u, f.Quantity, f.Unit)
 		}
 	}
 	in.Normalize()
@@ -408,9 +409,9 @@ func (s *Server) shoppingBoughtForm(w http.ResponseWriter, r *http.Request) erro
 	}
 	f := movementForm{OccurredOn: s.now().Format("2006-01-02"), Version: e.Version}
 	if e.Quantity != nil {
-		f.Amount, f.AmountUnit = stock.SplitForInput(*e.Quantity, e.ItemUnit)
+		f.Amount, f.AmountUnit = stock.SplitIn(*e.Quantity, e.ItemUnit, e.ItemShown)
 	} else {
-		_, f.AmountUnit = stock.SplitForInput(0, e.ItemUnit)
+		_, f.AmountUnit = stock.SplitIn(0, e.ItemUnit, e.ItemShown)
 	}
 	var matches []matchRow
 	vehicles, err := s.store.ListVehicles(r.Context())
@@ -572,9 +573,9 @@ func (s *Server) shoppingBought(w http.ResponseWriter, r *http.Request) error {
 	}
 	if !f.Errors.Any() {
 		if left, trashID, err := s.store.MarkBought(r.Context(), id, f.Version, &in); err == nil {
-			msg := "Bought " + stock.FormatQuantity(in.Delta, e.ItemUnit) + " of " + e.Title()
+			msg := "Bought " + e.Qty(in.Delta) + " of " + e.Title()
 			if left > 0 {
-				msg += ". " + stock.FormatQuantity(left, e.ItemUnit) + " still on the list."
+				msg += ". " + e.Qty(left) + " still on the list."
 			}
 			s.redirectUndo(w, r, shoppingListPath(r), msg, trashID)
 			return nil

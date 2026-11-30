@@ -29,11 +29,11 @@ func applyMovement(ctx context.Context, tx pgx.Tx, in stock.MovementInput) (int6
 		return 0, stock.Errors{"amount": "Amount must not be zero"}
 	}
 	var qty float64
-	var name, brand string
+	var name, brand, shown string
 	var unit stock.Unit
 	var archived bool
-	err := tx.QueryRow(ctx, `SELECT name, brand, unit, quantity, archived_at IS NOT NULL FROM items WHERE id = $1 FOR NO KEY UPDATE`, in.ItemID).
-		Scan(&name, &brand, &unit, &qty, &archived)
+	err := tx.QueryRow(ctx, `SELECT name, brand, unit, COALESCE(shown_in, ''), quantity, archived_at IS NOT NULL FROM items WHERE id = $1 FOR NO KEY UPDATE`, in.ItemID).
+		Scan(&name, &brand, &unit, &shown, &qty, &archived)
 	if err != nil {
 		return 0, notFound(err)
 	}
@@ -43,7 +43,7 @@ func applyMovement(ctx context.Context, tx pgx.Tx, in stock.MovementInput) (int6
 		return 0, archivedError(brand, name)
 	}
 	if qty+in.Delta < -0.005 { // below zero, not just float noise
-		return 0, &InsufficientStockError{ItemID: in.ItemID, ItemName: displayName(brand, name), Unit: unit, Have: qty, Need: -in.Delta}
+		return 0, &InsufficientStockError{ItemID: in.ItemID, ItemName: displayName(brand, name), Unit: unit, Shown: shown, Have: qty, Need: -in.Delta}
 	}
 	if qty+in.Delta > stock.MaxQuantity {
 		return 0, stock.Errors{"amount": "That would be more than " + stock.FormatQuantity(stock.MaxQuantity, unit) + " in stock"}
@@ -258,7 +258,8 @@ func untaggedSQL(col string) string {
 func (s *Store) ListMovements(ctx context.Context, f MovementFilter) ([]stock.Movement, error) {
 	var args sqlArgs
 	sql := `
-		SELECT m.id, m.version, m.item_id, i.brand, i.name, i.unit, m.kind, m.delta, m.total_price, m.supplier, m.note,
+		SELECT m.id, m.version, m.item_id, i.brand, i.name, i.unit, COALESCE(i.shown_in, ''), m.kind, m.delta,
+		       m.total_price, m.supplier, m.note,
 		       m.occurred_on, m.service_record_id, COALESCE(sr.title, ''), COALESCE(sr.vehicle_id, 0), m.created_at
 		FROM stock_movements m
 		JOIN items i ON i.id = m.item_id
@@ -278,7 +279,7 @@ func (s *Store) ListMovements(ctx context.Context, f MovementFilter) ([]stock.Mo
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (stock.Movement, error) {
 		var m stock.Movement
 		var brand, name string
-		err := r.Scan(&m.ID, &m.Version, &m.ItemID, &brand, &name, &m.ItemUnit, &m.Kind, &m.Delta, &m.TotalPrice, &m.Supplier,
+		err := r.Scan(&m.ID, &m.Version, &m.ItemID, &brand, &name, &m.ItemUnit, &m.ItemShown, &m.Kind, &m.Delta, &m.TotalPrice, &m.Supplier,
 			&m.Note, &m.OccurredOn, &m.ServiceRecordID, &m.ServiceTitle, &m.ServiceVehicleID, &m.CreatedAt)
 		m.ItemName = displayName(brand, name)
 		return m, err
@@ -320,8 +321,8 @@ func lockMovement(ctx context.Context, tx pgx.Tx, id int64) (lockedMovement, err
 	}
 	var brand, name string
 	var archived bool
-	err := tx.QueryRow(ctx, `SELECT brand, name, unit, quantity, archived_at IS NOT NULL FROM items WHERE id = $1 FOR NO KEY UPDATE`, itemID).
-		Scan(&brand, &name, &m.ItemUnit, &m.qty, &archived)
+	err := tx.QueryRow(ctx, `SELECT brand, name, unit, COALESCE(shown_in, ''), quantity, archived_at IS NOT NULL FROM items WHERE id = $1 FOR NO KEY UPDATE`, itemID).
+		Scan(&brand, &name, &m.ItemUnit, &m.ItemShown, &m.qty, &archived)
 	if err != nil {
 		return m, notFound(err)
 	}
@@ -426,7 +427,7 @@ func (s *Store) DeleteMovement(ctx context.Context, id int64, version int) (dele
 		if err != nil {
 			return err
 		}
-		label := trashLabel(m.Kind.Label(), m.ItemName, stock.FormatDelta(m.Delta, m.ItemUnit), stock.FormatDate(m.OccurredOn))
+		label := trashLabel(m.Kind.Label(), m.ItemName, m.DeltaText(), stock.FormatDate(m.OccurredOn))
 		if trashID, err = putTrash(ctx, tx, TrashMovement, label, p); err != nil {
 			return err
 		}

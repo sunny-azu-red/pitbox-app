@@ -81,7 +81,7 @@ func (s *Store) GetService(ctx context.Context, id int64) (stock.ServiceRecord, 
 		return r, notFound(err)
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT m.item_id, i.brand, i.name, i.unit, -m.delta
+		SELECT m.item_id, i.brand, i.name, i.unit, COALESCE(i.shown_in, ''), -m.delta
 		FROM stock_movements m JOIN items i ON i.id = m.item_id
 		WHERE m.service_record_id = $1 ORDER BY m.id`, id)
 	if err != nil {
@@ -90,7 +90,7 @@ func (s *Store) GetService(ctx context.Context, id int64) (stock.ServiceRecord, 
 	r.Parts, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (stock.ServicePart, error) {
 		var p stock.ServicePart
 		var brand, name string
-		err := row.Scan(&p.ItemID, &brand, &name, &p.Unit, &p.Quantity)
+		err := row.Scan(&p.ItemID, &brand, &name, &p.Unit, &p.Shown, &p.Quantity)
 		p.ItemName = displayName(brand, name)
 		return p, err
 	})

@@ -116,14 +116,14 @@ var oldOrder = []struct {
 		"notes", "created_at", "updated_at", "archived_at", "version", "purchased_on", "odometer_at_purchase",
 		"warranty_ends_on", "warranty_ends_at", "first_registered_on", "distance_unit"}},
 	{"items", []string{"id", "name", "brand", "category", "unit", "quantity", "min_quantity", "expires_on",
-		"location", "notes", "created_at", "updated_at", "archived_at", "version"}},
+		"location", "notes", "created_at", "updated_at", "archived_at", "version", "shown_in"}},
 	{"service_kits", []string{"id", "vehicle_id", "name", "interval_distance", "interval_months", "notes",
 		"created_at", "updated_at", "archived_at", "version", "intermediate", "break_in_at", "warranty_required"}},
 	{"service_records", []string{"id", "vehicle_id", "kit_id", "performed_on", "odometer", "title", "notes",
 		"labor_cost", "created_at", "odometer_before", "version", "kit_tier"}},
 	{"stock_movements", []string{"id", "item_id", "kind", "delta", "total_price", "supplier", "note",
 		"occurred_on", "service_record_id", "created_at", "version"}},
-	{"shopping_entries", []string{"id", "item_id", "free_text", "quantity", "note", "created_at", "unit", "version"}},
+	{"shopping_entries", []string{"id", "item_id", "free_text", "quantity", "note", "created_at", "unit", "version", "shown_in"}},
 }
 
 // reorder rebuilds each table in the order given, in one transaction, and

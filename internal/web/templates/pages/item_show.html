@@ -28,8 +28,8 @@
       <div class="card-body">
         <div class="flex between">
           <div>
-            <div class="big-qty{{if $it.IsOut}} zero{{else if $it.IsLow}} low{{end}}" id="item-qty">{{qty $it.Quantity $it.Unit}}</div>
-            <div class="muted small">{{with $it.MinQuantity}}keep at least {{qty . $it.Unit}}{{else}}no minimum set{{end}}{{with $d.StockValue}} · worth about {{money .}}{{end}}</div>
+            <div class="big-qty{{if $it.IsOut}} zero{{else if $it.IsLow}} low{{end}}" id="item-qty">{{$it.Qty $it.Quantity}}</div>
+            <div class="muted small">{{with $it.MinQuantity}}keep at least {{$it.Qty .}}{{else}}no minimum set{{end}}{{with $d.StockValue}} · worth about {{money .}}{{end}}</div>
           </div>
           {{if not (or $d.OnShopping $it.Archived)}}
           <form method="post" action="/items/{{$it.ID}}/shopping">{{template "form-key" ""}}<button class="btn" type="submit">{{icon "shopping-cart"}} Add to shopping list</button></form>
@@ -92,7 +92,7 @@
       <table class="table sku-table">
         <thead><tr><th>Part number</th><th>Type</th><th class="num">Pack</th></tr></thead>
         <tbody>
-        {{range $it.DisplaySKUs}}<tr><td><a class="sku-link" href="{{skuSearch .Code .Brand}}" target="_blank" rel="noopener noreferrer" title="{{skuSearchTitle}}">{{.Code}}</a></td><td>{{.Kind.Label}}{{with .Brand}} · {{.}}{{end}}</td><td class="num">{{with .PackSize}}{{qty . $it.Unit}}{{end}}</td></tr>{{end}}
+        {{range $it.DisplaySKUs}}<tr><td><a class="sku-link" href="{{skuSearch .Code .Brand}}" target="_blank" rel="noopener noreferrer" title="{{skuSearchTitle}}">{{.Code}}</a></td><td>{{.Kind.Label}}{{with .Brand}} · {{.}}{{end}}</td><td class="num">{{with .PackSize}}{{$it.Qty .}}{{end}}</td></tr>{{end}}
         </tbody>
       </table>
       {{else}}<div class="card-body muted small">No part numbers yet. <a href="/items/{{$it.ID}}/edit">Add some</a> to find this item by SKU.</div>{{end}}
@@ -102,7 +102,7 @@
       <dl class="facts">
         <div><dt>Location</dt><dd>{{or $it.Location "—"}}</dd></div>
         <div><dt>Best before</dt><dd>{{date $it.ExpiresOn}}</dd></div>
-        <div><dt>Last price</dt><dd>{{with $d.UnitPrice}}{{unitPrice . $it.Unit}}{{else}}—{{end}}</dd></div>
+        <div><dt>Last price</dt><dd>{{with $d.UnitPrice}}{{unitPrice . $it}}{{else}}—{{end}}</dd></div>
         <div><dt>Purchases</dt><dd>{{$d.PurchaseCount}}</dd></div>
         <div><dt>Added</dt><dd>{{date $it.CreatedAt}}</dd></div>
         <div><dt>Updated</dt><dd title="{{ago $it.UpdatedAt}}">{{date $it.UpdatedAt}}</dd></div>

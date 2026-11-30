@@ -217,15 +217,15 @@ func linked(ctx context.Context, tx pgx.Tx, rows []snapshotRow, col, table strin
 // and records the matching movement, so the ledger adds up.
 func adjustStock(ctx context.Context, tx pgx.Tx, itemID int64, delta float64) error {
 	var qty float64
-	var name, brand string
+	var name, brand, shown string
 	var unit stock.Unit
-	if err := tx.QueryRow(ctx, `SELECT name, brand, unit, quantity FROM items WHERE id = $1 FOR NO KEY UPDATE`, itemID).
-		Scan(&name, &brand, &unit, &qty); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT name, brand, unit, COALESCE(shown_in, ''), quantity FROM items WHERE id = $1 FOR NO KEY UPDATE`, itemID).
+		Scan(&name, &brand, &unit, &shown, &qty); err != nil {
 		return notFound(err)
 	}
 	next := stock.RoundQty(qty + delta)
 	if next < 0 {
-		return &InsufficientStockError{ItemID: itemID, ItemName: displayName(brand, name), Unit: unit, Have: qty, Need: -delta}
+		return &InsufficientStockError{ItemID: itemID, ItemName: displayName(brand, name), Unit: unit, Shown: shown, Have: qty, Need: -delta}
 	}
 	if next > stock.MaxQuantity {
 		return &ConflictError{Field: "form", Message: displayName(brand, name) + " would have more than " + stock.FormatQuantity(stock.MaxQuantity, unit)}

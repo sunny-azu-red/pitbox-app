@@ -212,7 +212,7 @@
 {{/* rowData: one stock row with quick -/+ */}}
 {{define "item-row"}}{{$it := .Item}}
 <li class="item-row{{if .Flash}} flash-ok{{end}}" id="item-{{$it.ID}}">
-  <div class="qty{{if $it.IsOut}} zero{{else if $it.IsLow}} low{{end}}">{{qty $it.Quantity $it.Unit}}</div>
+  <div class="qty{{if $it.IsOut}} zero{{else if $it.IsLow}} low{{end}}">{{$it.Qty $it.Quantity}}</div>
   <div class="item-main">
     <a class="item-name" href="/items/{{$it.ID}}">{{if $it.HasPhoto}}<img class="thumb" src="/items/{{$it.ID}}/photo?size=thumb" alt="" loading="lazy" width="36" height="36">{{end}}<span>{{if $it.Brand}}<span class="brand">{{$it.Brand}}</span> {{end}}{{$it.Name}}</span></a>
     <div class="item-meta">
@@ -231,11 +231,11 @@
   <div class="item-actions">
     <form class="inline-form" method="post" action="/items/{{$it.ID}}/adjust" hx-post="/items/{{$it.ID}}/adjust" hx-target="#item-{{$it.ID}}" hx-swap="outerHTML">
       <input type="hidden" name="dir" value="down">{{if .HideChips}}<input type="hidden" name="hide_chips" value="1">{{end}}{{with .Here}}<input type="hidden" name="here" value="{{.}}">{{end}}
-      <button class="icon-btn" type="submit" title="Use {{step $it.Unit}}" aria-label="Use {{step $it.Unit}} of {{$it.DisplayName}}" {{if $it.IsOut}}disabled{{end}}>{{icon "minus"}}</button>
+      <button class="icon-btn" type="submit" title="Use {{step $it}}" aria-label="Use {{step $it}} of {{$it.DisplayName}}" {{if $it.IsOut}}disabled{{end}}>{{icon "minus"}}</button>
     </form>
     <form class="inline-form" method="post" action="/items/{{$it.ID}}/adjust" hx-post="/items/{{$it.ID}}/adjust" hx-target="#item-{{$it.ID}}" hx-swap="outerHTML">
       <input type="hidden" name="dir" value="up">{{if .HideChips}}<input type="hidden" name="hide_chips" value="1">{{end}}{{with .Here}}<input type="hidden" name="here" value="{{.}}">{{end}}
-      <button class="icon-btn" type="submit" title="Add {{step $it.Unit}} (Adjusted)" aria-label="Add {{step $it.Unit}} of {{$it.DisplayName}} (Adjusted)">{{icon "plus"}}</button>
+      <button class="icon-btn" type="submit" title="Add {{step $it}} (Adjusted)" aria-label="Add {{step $it}} of {{$it.DisplayName}} (Adjusted)">{{icon "plus"}}</button>
     </form>
   </div>
   {{end}}
@@ -288,7 +288,7 @@
       {{if $.ShowItem}}<td><a href="/items/{{.ItemID}}">{{.ItemName}}</a></td>{{end}}
       {{$link := or (not $.Working) (eq .ServiceVehicleID $.Working)}}
       <td class="nowrap">{{if .ServiceRecordID}}{{if $link}}<a href="/services/{{.ServiceRecordID}}">{{icon "wrench"}} {{.ServiceTitle}}</a>{{else}}{{icon "wrench"}} {{.ServiceTitle}}{{end}}{{else}}{{.Kind.Label}}{{with .Supplier}} <span class="muted small">· {{.}}</span>{{end}}{{end}}</td>
-      <td class="num {{if lt .Delta 0.0}}delta-neg{{else}}delta-pos{{end}}">{{delta .Delta .ItemUnit}}</td>
+      <td class="num {{if lt .Delta 0.0}}delta-neg{{else}}delta-pos{{end}}">{{.DeltaText}}</td>
       <td class="num">{{with .TotalPrice}}{{money .}}{{end}}</td>
       <td class="muted small">{{if .ServiceRecordID}}Used in this service{{else}}{{.Note}}{{end}}</td>
       <td class="num">{{if .Editable}}<a class="icon-btn" href="/movements/{{.ID}}/edit" aria-label="Edit the {{changeName .Kind}} of {{date .OccurredOn}}" title="Edit or delete">{{icon "pencil"}}</a>{{else if and .ServiceRecordID $link}}<a class="icon-btn" href="/services/{{.ServiceRecordID}}" aria-label="View service {{.ServiceTitle}}" title="View service">{{icon "eye"}}</a>{{end}}</td>
@@ -323,7 +323,7 @@
      (For the vehicle, then General); with none, by data-group.
      docs/design.md, Item lists. */}}
 {{define "item-picker"}}<datalist id="{{.ID}}"{{with .For}} data-for="{{.ID}}" data-for-name="{{.Name}}"{{end}}>
-  {{range .Options}}<option value="{{.DisplayName}}" data-id="{{.ID}}" data-name="{{.Name}}" data-brand="{{.Brand}}" data-unit="{{.Unit}}" data-placeholder="{{if $.Rows}}{{rowPlaceholderFor .Unit}}{{else}}{{placeholderFor .Unit}}{{end}}" data-have="{{qty .Quantity .Unit}}" data-have-base="{{num .Quantity}}"{{if .IsLow}} data-low data-min="{{qty (deref .MinQuantity) .Unit}}"{{end}}{{if .Archived}} data-archived{{end}} data-vehicles="{{.Vehicles}}" data-group="{{.Group}}"></option>{{end}}
+  {{range .Options}}<option value="{{.DisplayName}}" data-id="{{.ID}}" data-name="{{.Name}}" data-brand="{{.Brand}}" data-unit="{{.Unit}}" data-shown="{{.ShownIn}}" data-placeholder="{{if $.Rows}}{{rowPlaceholderFor .Item}}{{else}}{{placeholderFor .Unit}}{{end}}" data-have="{{.Qty .Quantity}}" data-have-base="{{num .Quantity}}"{{if .IsLow}} data-low data-min="{{.Qty (deref .MinQuantity)}}"{{end}}{{if .Archived}} data-archived{{end}} data-vehicles="{{.Vehicles}}" data-group="{{.Group}}"></option>{{end}}
 </datalist>{{end}}
 
 {{/* The unit beside an amount: only the units that apply (docs/design.md,
@@ -395,7 +395,7 @@
       <a class="title" href="/items/{{.ItemID}}">{{.ItemName}}</a>
       <span class="meta">{{if .ServiceRecordID}}{{.ServiceTitle}}{{else}}{{.Kind.Label}}{{end}} · {{ago .OccurredOn}}{{with .TotalPrice}} · {{money .}}{{end}}</span>
     </span>
-    <span class="end {{if lt .Delta 0.0}}delta-neg{{else}}delta-pos{{end}}">{{delta .Delta .ItemUnit}}</span>
+    <span class="end {{if lt .Delta 0.0}}delta-neg{{else}}delta-pos{{end}}">{{.DeltaText}}</span>
   </li>
 {{end}}
 </ul>

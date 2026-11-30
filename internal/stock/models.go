@@ -283,11 +283,15 @@ type Item struct {
 	// Version counts the changes to what the item's edit form and page
 	// show; forms carry it, so one opened before a change is refused
 	// (store.StaleError). Stock changes don't count: they are deltas.
-	Version     int
-	Name        string
-	Brand       string
-	Category    string
-	Unit        Unit
+	Version  int
+	Name     string
+	Brand    string
+	Category string
+	Unit     Unit
+	// ShownIn is the unit its amounts read in, picked beside In stock (a
+	// sub unit value: "qt", "l", "floz"); "" reads in the largest unit
+	// that fits (FormatIn).
+	ShownIn     string
 	Quantity    float64
 	MinQuantity *float64
 	ExpiresOn   *time.Time
@@ -468,6 +472,7 @@ type Movement struct {
 	ItemID          int64
 	ItemName        string
 	ItemUnit        Unit
+	ItemShown       string // the item's ShownIn
 	Kind            MovementKind
 	Delta           float64
 	TotalPrice      *float64
@@ -639,6 +644,7 @@ type KitLine struct {
 	ItemID     int64
 	ItemName   string
 	Unit       Unit
+	Shown      string // the item's ShownIn
 	Need       float64
 	Have       float64
 	Archived   bool // the item is archived; the kit should be edited
@@ -685,6 +691,7 @@ type ServicePart struct {
 	ItemID   int64
 	ItemName string
 	Unit     Unit
+	Shown    string // the item's ShownIn
 	Quantity float64
 }
 
@@ -696,6 +703,9 @@ type ShoppingEntry struct {
 	ItemID   *int64
 	ItemName string
 	ItemUnit Unit
+	// ItemShown is the item's ShownIn, or a free-text entry's own: the
+	// unit it was typed in.
+	ItemShown string
 	// ItemVehicleIDs are the vehicles the item is tagged with, and
 	// KitVehicleIDs the active vehicles whose active kits use it: together,
 	// the vehicles the entry is for (VehicleIDs). Both are empty for free
@@ -766,3 +776,19 @@ type TrashEntry struct {
 	Label     string
 	DeletedAt time.Time
 }
+
+// Qty renders q of the item in the unit it is shown in (FormatIn).
+func (it Item) Qty(q float64) string { return FormatIn(q, it.Unit, it.ShownIn) }
+
+// DeltaText renders the change in its item's shown unit: "−1 qt".
+func (m Movement) DeltaText() string { return DeltaIn(m.Delta, m.ItemUnit, m.ItemShown) }
+
+// Qty renders q of the line's item in its shown unit.
+func (l KitLine) Qty(q float64) string { return FormatIn(q, l.Unit, l.Shown) }
+
+// QuantityText renders the part's quantity in its item's shown unit.
+func (p ServicePart) QuantityText() string { return FormatIn(p.Quantity, p.Unit, p.Shown) }
+
+// Qty renders q of the entry in its item's shown unit (a free-text
+// entry's own).
+func (e ShoppingEntry) Qty(q float64) string { return FormatIn(q, e.ItemUnit, e.ItemShown) }

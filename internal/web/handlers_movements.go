@@ -90,7 +90,7 @@ func (s *Server) renderMovementForm(w http.ResponseWriter, r *http.Request, stat
 		return err
 	}
 	s.render(w, r, status, "movement_form", View{Title: "Edit " + changeName(m.Kind), Nav: "stock",
-		Data: movementPage{Movement: m, Name: changeName(m.Kind), Undo: stock.FormatDelta(-m.Delta, m.ItemUnit),
+		Data: movementPage{Movement: m, Name: changeName(m.Kind), Undo: stock.DeltaIn(-m.Delta, m.ItemUnit, m.ItemShown),
 			Form: f, Back: f.Back, Units: stock.SubUnitsFor(m.ItemUnit), Suppliers: suppliers, Item: it}})
 	return nil
 }
@@ -142,7 +142,7 @@ func (s *Server) movementEdit(w http.ResponseWriter, r *http.Request) error {
 	}
 	f := movementEditForm{Supplier: m.Supplier, Note: m.Note, OccurredOn: m.OccurredOn.Format("2006-01-02"),
 		Removed: m.Delta < 0, Back: s.back(r, itemPath(m.ItemID)), Version: m.Version}
-	f.Amount, f.AmountUnit = stock.SplitForInput(math.Abs(m.Delta), m.ItemUnit)
+	f.Amount, f.AmountUnit = stock.SplitIn(math.Abs(m.Delta), m.ItemUnit, m.ItemShown)
 	if m.TotalPrice != nil {
 		f.TotalPrice = stock.FormatMoney(*m.TotalPrice)
 	}
@@ -241,12 +241,12 @@ func (s *Server) movementDelete(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		s.redirectUndo(w, r, back,
-			"Deleted the "+changeName(m.Kind)+" of "+it.DisplayName()+": "+stock.FormatQuantity(it.Quantity, it.Unit)+" in stock", trashID)
+			"Deleted the "+changeName(m.Kind)+" of "+it.DisplayName()+": "+it.Qty(it.Quantity)+" in stock", trashID)
 		return nil
 	}
 	f := movementEditForm{Supplier: m.Supplier, Note: m.Note, OccurredOn: m.OccurredOn.Format("2006-01-02"),
 		Removed: m.Delta < 0, Back: back, Version: m.Version, Errors: stock.Errors{}}
-	f.Amount, f.AmountUnit = stock.SplitForInput(math.Abs(m.Delta), m.ItemUnit)
+	f.Amount, f.AmountUnit = stock.SplitIn(math.Abs(m.Delta), m.ItemUnit, m.ItemShown)
 	if m.TotalPrice != nil {
 		f.TotalPrice = stock.FormatMoney(*m.TotalPrice)
 	}
@@ -287,8 +287,8 @@ func changeName(k stock.MovementKind) string {
 func movementConflict(errs stock.Errors, err error) bool {
 	var short *store.InsufficientStockError
 	if errors.As(err, &short) {
-		errs.Add("amount", "Only "+stock.FormatQuantity(short.Have, short.Unit)+
-			" left in stock, so this change can't take away "+stock.FormatQuantity(short.Need, short.Unit)+
+		errs.Add("amount", "Only "+short.Qty(short.Have)+
+			" left in stock, so this change can't take away "+short.Qty(short.Need)+
 			". Record what was used first, or adjust the stock.")
 		return true
 	}

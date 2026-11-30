@@ -16,6 +16,7 @@ import (
 // lists them by default). stock.ShoppingEntry.For decides from them.
 const shoppingSelect = `
 SELECT e.id, e.version, e.item_id, COALESCE(i.brand, ''), COALESCE(i.name, ''), COALESCE(i.unit, e.unit),
+       COALESCE(CASE WHEN e.item_id IS NULL THEN e.shown_in ELSE i.shown_in END, ''),
        ARRAY(SELECT iv.vehicle_id FROM item_vehicles iv WHERE iv.item_id = e.item_id ORDER BY 1),
        ARRAY(SELECT DISTINCT k.vehicle_id FROM service_kit_lines kl
              JOIN service_kits k ON k.id = kl.kit_id
@@ -28,7 +29,7 @@ LEFT JOIN items i ON i.id = e.item_id`
 func scanShopping(row pgx.Row) (stock.ShoppingEntry, error) {
 	var e stock.ShoppingEntry
 	var brand, name string
-	err := row.Scan(&e.ID, &e.Version, &e.ItemID, &brand, &name, &e.ItemUnit, &e.ItemVehicleIDs, &e.KitVehicleIDs,
+	err := row.Scan(&e.ID, &e.Version, &e.ItemID, &brand, &name, &e.ItemUnit, &e.ItemShown, &e.ItemVehicleIDs, &e.KitVehicleIDs,
 		&e.FreeText, &e.Quantity, &e.Note, &e.CreatedAt)
 	if name != "" {
 		e.ItemName = displayName(brand, name)
@@ -89,12 +90,13 @@ func (s *Store) AddShopping(ctx context.Context, in stock.ShoppingInput) (int64,
 				}
 			}
 			in.Unit = unit
+			in.Shown = "" // it reads in its item's unit
 		} else if in.Unit == "" {
 			in.Unit = stock.UnitPiece
 		}
 		// Adding to an entry changes what its Bought form shows: a new version.
 		return tx.QueryRow(ctx, `
-			INSERT INTO shopping_entries (item_id, free_text, quantity, unit, note) VALUES ($1, $2, $3, $4, $5)
+			INSERT INTO shopping_entries (item_id, free_text, quantity, unit, shown_in, note) VALUES ($1, $2, $3, $4, NULLIF($7, ''), $5)
 			ON CONFLICT (item_id) WHERE item_id IS NOT NULL DO UPDATE
 			SET version = shopping_entries.version + 1,
 			    quantity = CASE WHEN shopping_entries.quantity IS NULL OR excluded.quantity IS NULL
@@ -104,7 +106,7 @@ func (s *Store) AddShopping(ctx context.Context, in stock.ShoppingInput) (int64,
 			                WHEN shopping_entries.note = '' THEN excluded.note
 			                ELSE shopping_entries.note || '; ' || excluded.note END
 			RETURNING id`,
-			in.ItemID, in.FreeText, in.Quantity, in.Unit, in.Note, stock.MaxQuantity).Scan(&id)
+			in.ItemID, in.FreeText, in.Quantity, in.Unit, in.Note, stock.MaxQuantity, in.Shown).Scan(&id)
 	})
 	return id, err
 }
@@ -354,7 +356,9 @@ func (s *Store) LinkShopping(ctx context.Context, entryID int64, version int, it
 		if !merge {
 			id = entryID
 			// It is another entry now: a new version.
-			_, err = tx.Exec(ctx, `UPDATE shopping_entries SET version = version + 1, item_id = $2, free_text = '', quantity = $3, unit = $4, note = $5
+			// Linked, it reads in its item's unit: its own goes.
+			_, err = tx.Exec(ctx, `UPDATE shopping_entries SET version = version + 1, item_id = $2, free_text = '', quantity = $3, unit = $4,
+				shown_in = NULL, note = $5
 				WHERE id = $1`, entryID, itemID, qty, itemUnit, note)
 			return err
 		}

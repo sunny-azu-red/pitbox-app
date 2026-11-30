@@ -58,7 +58,8 @@ const (
 )
 
 const itemSelect = `
-SELECT i.id, i.version, i.name, i.brand, i.category, i.unit, i.quantity, i.min_quantity, i.expires_on, i.location,
+SELECT i.id, i.version, i.name, i.brand, i.category, i.unit, COALESCE(i.shown_in, ''), i.quantity, i.min_quantity,
+       i.expires_on, i.location,
        i.notes,
        COALESCE((SELECT json_agg(json_build_object('id', s.id, 'code', s.code, 'kind', s.kind, 'brand', s.brand,
                                                    'pack_size', s.pack_size) ORDER BY s.id)
@@ -70,7 +71,7 @@ FROM items i`
 
 func scanItem(row pgx.CollectableRow) (stock.Item, error) {
 	var it stock.Item
-	err := row.Scan(&it.ID, &it.Version, &it.Name, &it.Brand, &it.Category, &it.Unit, &it.Quantity, &it.MinQuantity,
+	err := row.Scan(&it.ID, &it.Version, &it.Name, &it.Brand, &it.Category, &it.Unit, &it.ShownIn, &it.Quantity, &it.MinQuantity,
 		&it.ExpiresOn, &it.Location, &it.Notes, &it.SKUs, &it.VehicleIDs, &it.HasPhoto, &it.CreatedAt, &it.UpdatedAt, &it.ArchivedAt)
 	return it, err
 }
@@ -249,9 +250,9 @@ func createItem(ctx context.Context, tx pgx.Tx, in stock.ItemInput) (int64, erro
 	}
 	var id int64
 	err := tx.QueryRow(ctx, `
-		INSERT INTO items (name, brand, category, unit, min_quantity, expires_on, location, notes)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-		in.Name, in.Brand, in.Category, in.Unit, in.MinQuantity, in.ExpiresOn, in.Location, in.Notes,
+		INSERT INTO items (name, brand, category, unit, shown_in, min_quantity, expires_on, location, notes)
+		VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, $7, $8, $9) RETURNING id`,
+		in.Name, in.Brand, in.Category, in.Unit, in.ShownIn, in.MinQuantity, in.ExpiresOn, in.Location, in.Notes,
 	).Scan(&id)
 	if err != nil {
 		return 0, err
@@ -324,10 +325,10 @@ func (s *Store) UpdateItem(ctx context.Context, id int64, in stock.ItemInput, on
 		}
 		// A new version: a form opened before this save is stale now.
 		_, err = tx.Exec(ctx, `
-			UPDATE items SET version = version + 1, name = $2, brand = $3, category = $4, unit = $5, min_quantity = $6,
-			       expires_on = $7, location = $8, notes = $9, updated_at = now()
+			UPDATE items SET version = version + 1, name = $2, brand = $3, category = $4, unit = $5,
+			       shown_in = NULLIF($6, ''), min_quantity = $7, expires_on = $8, location = $9, notes = $10, updated_at = now()
 			WHERE id = $1`,
-			id, in.Name, in.Brand, in.Category, in.Unit, in.MinQuantity, in.ExpiresOn, in.Location, in.Notes)
+			id, in.Name, in.Brand, in.Category, in.Unit, in.ShownIn, in.MinQuantity, in.ExpiresOn, in.Location, in.Notes)
 		if err != nil {
 			return err
 		}

@@ -5,7 +5,7 @@
   <tbody>
   {{range .Lines}}
   <tr>
-    <td class="status-col">{{if .Archived}}<span class="status-icon status-muted" role="img" title="Archived item" aria-label="Archived item">{{icon "archive"}}</span>{{else if .Listed $.Listed}}{{$t := print (qty .Short .Unit) " missing, on the shopping list"}}<span class="status-icon status-listed" role="img" title="{{$t}}" aria-label="{{$t}}">{{icon "shopping-cart"}}</span>{{else if .Short}}{{$t := print (qty .Short .Unit) " missing"}}<span class="status-icon status-short" role="img" title="{{$t}}" aria-label="{{$t}}">{{icon "x"}}</span>{{else}}<span class="status-icon status-ok" role="img" title="Enough in stock" aria-label="Enough in stock">{{icon "check"}}</span>{{end}}</td>
+    <td class="status-col">{{if .Archived}}<span class="status-icon status-muted" role="img" title="Archived item" aria-label="Archived item">{{icon "archive"}}</span>{{else if .Listed $.Listed}}{{$t := print (.Qty .Short) " missing, on the shopping list"}}<span class="status-icon status-listed" role="img" title="{{$t}}" aria-label="{{$t}}">{{icon "shopping-cart"}}</span>{{else if .Short}}{{$t := print (.Qty .Short) " missing"}}<span class="status-icon status-short" role="img" title="{{$t}}" aria-label="{{$t}}">{{icon "x"}}</span>{{else}}<span class="status-icon status-ok" role="img" title="Enough in stock" aria-label="Enough in stock">{{icon "check"}}</span>{{end}}</td>
     <td>
       <div class="title-row">
         <a href="/items/{{.ItemID}}">{{.ItemName}}</a>
@@ -13,9 +13,9 @@
       </div>
       {{/* What is in stock against what the kit needs; the row says it in words. */}}<meter class="meter{{if .Short}} short{{end}}" min="0" max="{{if gt .Need 0.0}}{{num .Need}}{{else}}1{{end}}" value="{{if gt .Need 0.0}}{{num .Have}}{{else}}1{{end}}" aria-hidden="true"></meter>
     </td>
-    <td class="num">{{qty .Need .Unit}}</td>
-    <td class="num">{{qty .Have .Unit}}</td>
-    <td class="num">{{if and .Short (not .Archived)}}<span class="delta-neg">{{qty .Short .Unit}}</span>{{else}}—{{end}}</td>
+    <td class="num">{{.Qty .Need}}</td>
+    <td class="num">{{.Qty .Have}}</td>
+    <td class="num">{{if and .Short (not .Archived)}}<span class="delta-neg">{{.Qty .Short}}</span>{{else}}—{{end}}</td>
   </tr>
   {{end}}
   </tbody>

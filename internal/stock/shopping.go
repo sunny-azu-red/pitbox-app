@@ -77,7 +77,7 @@ func SuggestPurchases(items []Item, kits []Kit, listed map[int64]*float64, today
 	}
 	for _, it := range items {
 		if it.IsLow() && (vehicleID == 0 || it.Fits(vehicleID)) {
-			add(it, *it.MinQuantity-it.Quantity, "Below the minimum of "+FormatQuantity(*it.MinQuantity, it.Unit), it.VehicleIDs...)
+			add(it, *it.MinQuantity-it.Quantity, "Below the minimum of "+it.Qty(*it.MinQuantity), it.VehicleIDs...)
 		}
 	}
 	for _, k := range kits {
@@ -138,7 +138,7 @@ func SuggestForItem(it Item, kits []Kit, today time.Time) (Suggestion, bool) {
 		}
 	}
 	if it.IsLow() {
-		add(*it.MinQuantity-it.Quantity, "Below the minimum of "+FormatQuantity(*it.MinQuantity, it.Unit))
+		add(*it.MinQuantity-it.Quantity, "Below the minimum of "+it.Qty(*it.MinQuantity))
 	}
 	for _, k := range kits {
 		if k.Archived() {

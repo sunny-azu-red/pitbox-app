@@ -362,17 +362,11 @@ func typedSubUnit(s string) string {
 // UnitOf is the base unit an amount box says for a new item of kind
 // (pieces, ml or g, from Counted in): the unit typed after the number ("5
 // qt" makes a volume counted in fl oz; "12 oz" on a volume is fl oz), else
-// the one picked beside it (subUnit), when of that kind; else kind.
+// the one picked beside it (subUnit), when of that kind; else kind. It is
+// the base of the unit the item is shown in (ShownOf).
 func UnitOf(kind Unit, text, subUnit string) Unit {
-	for _, v := range []string{typedSubUnit(text), subUnit} {
-		if v == "oz" && kind.Kind() == UnitML {
-			v = "floz"
-		}
-		if su, ok := findSubUnit(v); ok && su.Base.Kind() == kind.Kind() {
-			return su.Base
-		}
-	}
-	return kind.Kind()
+	su, _ := findSubUnit(ShownOf(kind, text, subUnit))
+	return su.Base
 }
 
 // groupedRe matches a number that reads as a whole number with a thousands
@@ -445,14 +439,6 @@ func formatGrouped(f float64) string { return grouped(FormatNumber(f), Current()
 func decimalMark(s string) string {
 	_, dec := Current().NumberFormat.Separators()
 	return strings.Replace(s, ".", dec, 1)
-}
-
-// FormatDelta renders a signed quantity change: "+2 pcs", "−500 ml".
-func FormatDelta(q float64, u Unit) string {
-	if q < 0 {
-		return "−" + FormatQuantity(-q, u)
-	}
-	return "+" + FormatQuantity(q, u)
 }
 
 // SplitForInput turns a base quantity into an input value and sub unit,
@@ -532,13 +518,93 @@ func QuickStep(u Unit) float64 {
 // as 1475 L where a point groups thousands; 40 fl oz is 1.25 qt, 33 stays
 // 33 fl oz).
 func largeUnit(q float64, u Unit) (SubUnit, bool) {
-	q = math.Abs(RoundQty(q))
 	for _, su := range largeUnits(u) {
-		if c := q / su.Factor * 100; q >= su.Factor && math.Abs(c-math.Round(c)) < 1e-6 {
+		if readsIn(q, su) {
 			return su, true
 		}
 	}
 	return SubUnit{}, false
+}
+
+// readsIn reports whether q (base units) reads in su, a unit above its
+// base: at least one of it, and exact in two decimals of it.
+func readsIn(q float64, su SubUnit) bool {
+	q = math.Abs(RoundQty(q))
+	c := q / su.Factor * 100
+	return q >= su.Factor && math.Abs(c-math.Round(c)) < 1e-6
+}
+
+// shownSub is the sub unit shown names (Item.ShownIn: "qt", "l", "floz"),
+// when it is one of u's units.
+func shownSub(u Unit, shown string) (SubUnit, bool) {
+	su, ok := findSubUnit(shown)
+	return su, ok && su.Base == u
+}
+
+// ValidShown reports whether shown can be the unit an item counted in u
+// is shown in: "" (the largest unit that fits) or one of u's sub units.
+func ValidShown(u Unit, shown string) bool {
+	_, ok := shownSub(u, shown)
+	return shown == "" || ok
+}
+
+// FormatIn renders q of an item counted in u and shown in shown (the unit
+// picked beside In stock, Item.ShownIn): in that unit when q is at least
+// one of it and exact in two decimals of it ("5 qt", "1.5 L"), else in the
+// base unit ("204 fl oz", "24 fl oz", "1 475 ml"), never rounded. An item
+// shown in its base unit always reads in it ("32 fl oz", "1 000 ml"). An
+// empty shown is FormatQuantity's rule: the largest unit that fits.
+func FormatIn(q float64, u Unit, shown string) string {
+	su, ok := shownSub(u, shown)
+	if !ok || u == UnitPiece {
+		return FormatQuantity(q, u)
+	}
+	if su.Factor > 1 && readsIn(q, su) {
+		return decimalMark(FormatNumber(RoundQty(q)/su.Factor)) + " " + su.Label
+	}
+	return formatSmall(q) + " " + u.Short()
+}
+
+// DeltaIn renders a signed change of an item counted in u and shown in
+// shown (FormatIn): "+2 pcs", "−500 ml", "−1 qt".
+func DeltaIn(q float64, u Unit, shown string) string {
+	if q < 0 {
+		return "−" + FormatIn(-q, u, shown)
+	}
+	return "+" + FormatIn(q, u, shown)
+}
+
+// SplitIn is SplitForInput for an item shown in shown: the value in that
+// unit when it is exact in two decimals of it, also below one of it ("0.75"
+// qt in an edit box), else in the base unit; 0 is "0" in shown, so a new
+// amount's box starts on the item's unit. An empty shown is
+// SplitForInput's rule.
+func SplitIn(q float64, u Unit, shown string) (string, string) {
+	su, ok := shownSub(u, shown)
+	if !ok || u == UnitPiece {
+		return SplitForInput(q, u)
+	}
+	r := RoundQty(q)
+	if c := r / su.Factor * 100; math.Abs(c-math.Round(c)) < 1e-6 {
+		return FormatNumber(r / su.Factor), su.Value
+	}
+	return FormatNumber(q), SubUnitsFor(u)[0].Value
+}
+
+// ShownOf is the unit a new item of kind (pieces, ml or g, from the
+// form's Counted in) is shown in: the sub unit In stock says, as UnitOf
+// reads it ("5 qt" is "qt", "12 oz" on a volume "floz", else the one
+// picked beside it).
+func ShownOf(kind Unit, text, subUnit string) string {
+	for _, v := range []string{typedSubUnit(text), subUnit} {
+		if v == "oz" && kind.Kind() == UnitML {
+			v = "floz"
+		}
+		if su, ok := findSubUnit(v); ok && su.Base.Kind() == kind.Kind() {
+			return su.Value
+		}
+	}
+	return SubUnitsFor(kind.Kind())[0].Value
 }
 
 // round3 is FormatNumber's rounding, not an amount's (see RoundQty).

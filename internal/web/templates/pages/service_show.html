@@ -18,7 +18,7 @@
     {{if $s.Parts}}
     <table class="table">
       <thead><tr><th>Item</th><th class="num">Amount</th></tr></thead>
-      <tbody>{{range $s.Parts}}<tr><td><a href="/items/{{.ItemID}}">{{.ItemName}}</a></td><td class="num qty-col">{{qty .Quantity .Unit}}</td></tr>{{end}}</tbody>
+      <tbody>{{range $s.Parts}}<tr><td><a href="/items/{{.ItemID}}">{{.ItemName}}</a></td><td class="num qty-col">{{.QuantityText}}</td></tr>{{end}}</tbody>
     </table>
     {{else}}<div class="card-body muted small">No parts were taken from stock.</div>{{end}}
   </section>

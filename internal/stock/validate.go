@@ -77,6 +77,7 @@ type ItemInput struct {
 	Brand       string
 	Category    string
 	Unit        Unit
+	ShownIn     string // see Item.ShownIn
 	Quantity    float64
 	MinQuantity *float64
 	ExpiresOn   *time.Time
@@ -153,6 +154,8 @@ func (in ItemInput) Validate() Errors {
 	}
 	if !in.Unit.Valid() {
 		errs.Add("unit", "Choose how this item is counted")
+	} else if !ValidShown(in.Unit, in.ShownIn) {
+		errs.Add("quantity", "Choose a unit of what the item is counted in")
 	}
 	if in.Quantity < 0 {
 		errs.Add("quantity", "Quantity cannot be negative")
@@ -747,8 +750,11 @@ type ShoppingInput struct {
 	FreeText string
 	Quantity *float64
 	Unit     Unit // of Quantity; for a linked item, the item's unit
-	Note     string
-	FormKey  string // see ItemInput.FormKey
+	// Shown is the unit a free-text entry was typed in, which it reads in
+	// (Item.ShownIn); "" for a linked item, which reads in the item's.
+	Shown   string
+	Note    string
+	FormKey string // see ItemInput.FormKey
 }
 
 // Normalize trims text fields and defaults the unit to pieces.
@@ -770,6 +776,8 @@ func (in ShoppingInput) Validate() Errors {
 		errs.Add("quantity", "Quantity must be greater than zero")
 	}
 	if in.Unit != "" && !in.Unit.Valid() {
+		errs.Add("quantity", "Unknown unit")
+	} else if !ValidShown(in.Unit, in.Shown) {
 		errs.Add("quantity", "Unknown unit")
 	}
 	if utf8.RuneCountInString(in.FreeText) > maxShortText {

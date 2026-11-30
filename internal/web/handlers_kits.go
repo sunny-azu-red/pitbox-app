@@ -32,10 +32,11 @@ func withEmptyRow(rows []lineRow) []lineRow {
 	return append(rows, lineRow{})
 }
 
-// partRow is a prefilled row for qty (base units) of an item.
-func partRow(itemID int64, qty float64, u stock.Unit) lineRow {
+// partRow is a prefilled row for qty (base units) of an item counted in u
+// and shown in shown.
+func partRow(itemID int64, qty float64, u stock.Unit, shown string) lineRow {
 	row := lineRow{ItemID: itemID}
-	row.Qty, row.Unit = stock.SplitForInput(qty, u)
+	row.Qty, row.Unit = stock.SplitIn(qty, u, shown)
 	return row
 }
 
@@ -318,10 +319,10 @@ func kitFormFrom(k stock.Kit) kitForm {
 		WarrantyRequired: k.WarrantyRequired, Notes: k.Notes, Version: k.Version,
 	}
 	for _, l := range k.Lines {
-		f.Lines = append(f.Lines, partRow(l.ItemID, l.Need, l.Unit))
+		f.Lines = append(f.Lines, partRow(l.ItemID, l.Need, l.Unit, l.Shown))
 	}
 	for _, l := range k.InterLines {
-		f.InterLines = append(f.InterLines, partRow(l.ItemID, l.Need, l.Unit))
+		f.InterLines = append(f.InterLines, partRow(l.ItemID, l.Need, l.Unit, l.Shown))
 	}
 	return f
 }
@@ -386,12 +387,12 @@ func duplicateKitForm(k stock.Kit, vehicleID int64) kitForm {
 	f.Lines, f.InterLines = nil, nil
 	for _, l := range k.Lines {
 		if !l.Archived {
-			f.Lines = append(f.Lines, partRow(l.ItemID, l.Need, l.Unit))
+			f.Lines = append(f.Lines, partRow(l.ItemID, l.Need, l.Unit, l.Shown))
 		}
 	}
 	for _, l := range k.InterLines {
 		if !l.Archived {
-			f.InterLines = append(f.InterLines, partRow(l.ItemID, l.Need, l.Unit))
+			f.InterLines = append(f.InterLines, partRow(l.ItemID, l.Need, l.Unit, l.Shown))
 		}
 	}
 	return f

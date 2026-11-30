@@ -630,16 +630,20 @@
     if (!m) return "";
     return stockConfig().suffixes[m[2]] || "";
   }
-  // formatQty is stock.FormatQuantity: "1.7 L", "1 525 ml", "3 pcs",
-  // "1.25 qt": the largest unit that shows it exactly in two decimals.
-  function formatQty(q, base) {
+  // formatQty is stock.FormatIn: q of an item counted in base and shown
+  // in shown (its data-shown: "qt", "l", "floz"): in that unit when q is
+  // at least one of it and exact in two decimals of it, else in the base
+  // unit ("5 qt", "204 fl oz"); with no shown, the largest unit that shows
+  // it exactly ("1.7 L", "1 525 ml", "1.25 qt"). Pieces are "3 pcs".
+  function formatQty(q, base, shown) {
     var cfg = stockConfig();
     var small = base, large = [];
+    var own = shown && cfg.units[shown] && cfg.units[shown].base === base ? cfg.units[shown] : null;
     Object.keys(cfg.units).forEach(function (k) {
       var u = cfg.units[k];
       if (u.base !== base) return;
       if (u.factor === 1) small = u.label;
-      else large.push(u);
+      else if (!own || u === own) large.push(u);
     });
     large.sort(function (a, b) { return b.factor - a.factor; });
     var r = Math.round(q * 100) / 100;
@@ -667,7 +671,7 @@
     badge = badge.cloneNode(true);
     var fill = function (s) {
       return s.replace("{have}", opt.getAttribute("data-have"))
-        .replace("{need}", formatQty(need, opt.getAttribute("data-unit")))
+        .replace("{need}", formatQty(need, opt.getAttribute("data-unit"), opt.getAttribute("data-shown")))
         .replace("{min}", opt.getAttribute("data-min") || "");
     };
     var last = badge.lastChild;
@@ -764,8 +768,10 @@
     }
     if (base && (!cur || cur.disabled || !cur.value)) {
       if (unit.dataset.before === undefined) unit.dataset.before = unit.value;
-      // The first unit above the base (L, kg, qt, lb), else the base.
-      var pick = shown[1] || shown[0];
+      // The unit the item is shown in (data-shown), else the first above
+      // the base (L, kg, qt, lb), else the base.
+      var own = opt && unit.querySelector('option[value="' + opt.getAttribute("data-shown") + '"]');
+      var pick = own && !own.disabled ? own : shown[1] || shown[0];
       unit.value = pick ? pick.value : "";
     } else if (!base && unit.dataset.before !== undefined) {
       unit.value = unit.dataset.before;

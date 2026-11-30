@@ -111,7 +111,7 @@ func kitPartRows(lines []stock.KitLine) []lineRow {
 		if l.Archived {
 			continue // no longer kept; the kit should be edited
 		}
-		rows = append(rows, partRow(l.ItemID, l.Need, l.Unit))
+		rows = append(rows, partRow(l.ItemID, l.Need, l.Unit, l.Shown))
 	}
 	return rows
 }
@@ -445,7 +445,7 @@ func (s *Server) serviceEdit(w http.ResponseWriter, r *http.Request) error {
 		f.LaborCost = stock.FormatMoney(*rec.LaborCost)
 	}
 	for _, p := range rec.Parts {
-		f.Parts = append(f.Parts, partRow(p.ItemID, p.Quantity, p.Unit))
+		f.Parts = append(f.Parts, partRow(p.ItemID, p.Quantity, p.Unit, p.Shown))
 	}
 	return s.renderServiceForm(w, r, http.StatusOK, f)
 }

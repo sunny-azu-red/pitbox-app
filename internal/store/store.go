@@ -148,13 +148,16 @@ type InsufficientStockError struct {
 	ItemID   int64
 	ItemName string
 	Unit     stock.Unit
+	Shown    string // the item's ShownIn
 	Have     float64
 	Need     float64
 }
 
+// Qty renders q of the item in the unit it is shown in.
+func (e *InsufficientStockError) Qty(q float64) string { return stock.FormatIn(q, e.Unit, e.Shown) }
+
 func (e *InsufficientStockError) Error() string {
-	return fmt.Sprintf("Not enough %s in stock: %s left, %s needed", e.ItemName,
-		stock.FormatQuantity(e.Have, e.Unit), stock.FormatQuantity(e.Need, e.Unit))
+	return fmt.Sprintf("Not enough %s in stock: %s left, %s needed", e.ItemName, e.Qty(e.Have), e.Qty(e.Need))
 }
 
 // ShortPartsError lists every part of a service that is short, so the

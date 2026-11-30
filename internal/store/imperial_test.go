@@ -119,3 +119,60 @@ func TestQuantitySortAcrossSystems(t *testing.T) {
 		}
 	}
 }
+
+// TestItemShownIn checks the unit an item is shown in: saved on create and
+// edit, refused by the table for another unit's item, and an item restored
+// from a snapshot taken before there was one reads as before (NULL, the
+// largest unit that fits). A free-text shopping entry keeps the unit it
+// was typed in until it is linked.
+func TestItemShownIn(t *testing.T) {
+	s, pool, ctx := newStorePool(t)
+	oil := mustItem(t, s, stock.ItemInput{Name: "Motor oil", Unit: stock.UnitFlOz, ShownIn: "qt", Quantity: 160})
+	if it := mustGet(t, s, oil); it.ShownIn != "qt" || it.Qty(it.Quantity) != "5 qt" {
+		t.Errorf("oil = %q, %s; want shown in qt, 5 qt", it.ShownIn, it.Qty(it.Quantity))
+	}
+	in := itemV(t, s, oil, stock.ItemInput{Name: "Motor oil", Unit: stock.UnitFlOz, ShownIn: "floz", Quantity: 160, QuantityWas: ptr(160.0)})
+	in.Normalize()
+	if err := s.UpdateItem(ctx, oil, in, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if it := mustGet(t, s, oil); it.ShownIn != "floz" || it.Qty(it.Quantity) != "160 fl oz" {
+		t.Errorf("after the edit: %q, %s; want 160 fl oz", it.ShownIn, it.Qty(it.Quantity))
+	}
+	// The table refuses a unit of another item's kind or system.
+	if _, err := s.CreateItem(ctx, stock.ItemInput{Name: "Fork oil", Unit: stock.UnitML, ShownIn: "qt"}); err == nil {
+		t.Error("an ml item shown in qt was saved")
+	}
+
+	// An item deleted before there was a unit to show it in comes back
+	// with none.
+	old := mustItem(t, s, stock.ItemInput{Name: "Coolant", Unit: stock.UnitML, ShownIn: "ml", Quantity: 2000})
+	trashID, err := s.DeleteItem(ctx, old, cur(t, s, store.WhatItem, old))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE trash SET payload = jsonb_set(payload, '{items,0}', (payload #> '{items,0}') - 'shown_in') WHERE id = $1`, trashID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RestoreTrash(ctx, trashID); err != nil {
+		t.Fatal(err)
+	}
+	if it := mustGet(t, s, old); it.ShownIn != "" || it.Qty(it.Quantity) != "2 L" {
+		t.Errorf("restored = %q, %s; want none, 2 L", it.ShownIn, it.Qty(it.Quantity))
+	}
+
+	free, err := s.AddShopping(ctx, stock.ShoppingInput{FreeText: "coolant", Quantity: ptr(160.0), Unit: stock.UnitFlOz, Shown: "qt"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e, _ := s.GetShopping(ctx, free); e.Qty(*e.Quantity) != "5 qt" {
+		t.Errorf("free-text entry reads %s, want 5 qt", e.Qty(*e.Quantity))
+	}
+	entry, _, err := s.LinkShopping(ctx, free, cur(t, s, store.WhatShopping, free), oil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e, _ := s.GetShopping(ctx, entry); e.Qty(*e.Quantity) != "160 fl oz" {
+		t.Errorf("linked entry reads %s, want 160 fl oz (its item's unit)", e.Qty(*e.Quantity))
+	}
+}

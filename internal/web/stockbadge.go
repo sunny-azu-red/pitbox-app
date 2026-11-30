@@ -56,9 +56,9 @@ const (
 func newStockBadge(it stock.Item, need float64, withQty bool) stockBadge {
 	b := stockBadge{Level: it.LevelFor(need)}
 	r := strings.NewReplacer(
-		"{have}", stock.FormatQuantity(it.Quantity, it.Unit),
-		"{need}", stock.FormatQuantity(need, it.Unit),
-		"{min}", stock.FormatQuantity(derefFloat(it.MinQuantity), it.Unit))
+		"{have}", it.Qty(it.Quantity),
+		"{need}", it.Qty(need),
+		"{min}", it.Qty(derefFloat(it.MinQuantity)))
 	switch {
 	case b.Level == stock.LevelOut:
 		b.Text = stockOutText
