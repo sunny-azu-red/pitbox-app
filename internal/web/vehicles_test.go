@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -92,9 +93,6 @@ func TestVehicleEditFormHasNoOdometer(t *testing.T) {
 	expect(t, a.get("/vehicles?archived=1"), http.StatusOK, "<strong>1</strong> kit")
 }
 
-// What is only shown (make, model, year, VIN, plate) is optional: a
-// vehicle saves without, and its page shows a dash for each. What the
-// schedules count from is required.
 // Add vehicle picks no type: it is required, and a guess would go
 // unnoticed. Saving without one says so under Type, keeping what was typed.
 func TestVehicleTypeIsChosen(t *testing.T) {
@@ -120,6 +118,9 @@ func TestVehicleVIN(t *testing.T) {
 	expect(t, a.get("/vehicles"), http.StatusOK, "GreyJoy", "LittleJoy")
 }
 
+// What is only shown (make, model, year, VIN, plate) is optional: a
+// vehicle saves without, and its page shows a dash for each. What the
+// schedules count from is required.
 func TestVehicleDisplayFieldsAreOptional(t *testing.T) {
 	a := newApp(t)
 	form := a.get("/vehicles/new")
@@ -209,7 +210,7 @@ func TestDistanceUnit(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	expect(t, a.get(rec.Header().Get("Location")), http.StatusOK, "10\u202f000 mi", "Odometer now</dt><dd>12\u202f000 mi")
 	expect(t, a.post("/kits", url.Values{"vehicle_id": {vID}, "name": {"Long"}, "interval_distance": {"9999999"}}),
-		http.StatusUnprocessableEntity, " mi")
+		http.StatusUnprocessableEntity, "That is more than 1 000 000 mi")
 	rec = a.post(vPath+"/odometer", url.Values{"odometer": {"12500"}})
 	if f := flashOf(t, rec); f.Message != "Set GreyJoy's odometer to 12\u202f500 mi" {
 		t.Errorf("flash = %q", f.Message)
@@ -265,4 +266,49 @@ func TestVehiclePurchaseBaselineFlow(t *testing.T) {
 	// Dashboard includes the kit in upcoming
 	dash := a.get("/")
 	expect(t, dash, http.StatusOK, "Valve check", "On track")
+}
+
+// An edit form opened before vehicles had a unit (00013 moved every
+// version on) sends none: it is stale, and says so, rather than asking
+// for a unit with nothing ticked.
+func TestVehicleEditFormFromBeforeTheUnit(t *testing.T) {
+	a := newApp(t)
+	rec := a.post("/vehicles", url.Values{"name": {"GreyJoy"}, "distance_unit": {"mi"}})
+	expect(t, rec, http.StatusSeeOther)
+	path := rec.Header().Get("Location")
+	old := a.versionOf(path)
+	// The migration's bump, as another save makes it.
+	expect(t, a.postV(path, url.Values{"name": {"GreyJoy"}, "distance_unit": {"mi"}}), http.StatusSeeOther)
+	form := url.Values{"form_key": {newFormKey()}, "version": {old}, "name": {"GreyJoy 1290"}, "kind": {"motorcycle"},
+		"color": {"#2563eb"}, "bought": {"new"}, "purchased_on": {"2020-01-01"}, "odometer_at_purchase": {"0"}}
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec = a.do(req)
+	expect(t, rec, http.StatusUnprocessableEntity, "was changed since you opened", `value="GreyJoy 1290"`)
+	expectNot(t, rec, "Choose km or mi")
+	expect(t, a.get(path), http.StatusOK, "<dt>Distance unit</dt><dd>mi</dd>")
+}
+
+// A vehicle in mi reads in mi everywhere its distances show: the
+// dashboard's reminders, the services list and a service's page, its
+// warranty (Ends soon by the mi distance, 600), and the store's messages.
+func TestDistanceUnitEverywhere(t *testing.T) {
+	a := newApp(t)
+	rec := a.post("/vehicles", url.Values{"name": {"GreyJoy"}, "distance_unit": {"mi"}, "odometer": {"12000"},
+		"has_warranty": {"1"}, "warranty_ends_on": {"2029-12-31"}, "warranty_ends_at": {"12800"}})
+	expect(t, rec, http.StatusSeeOther)
+	vPath := rec.Header().Get("Location")
+	vID := itoa(mustID(t, vPath))
+	// 800 mi left: Ends soon is within 600 mi (it would be soon in km).
+	page := a.get(vPath)
+	expect(t, page, http.StatusOK, "Under warranty", "12 800 mi")
+	expectNot(t, page, "Warranty ends soon")
+	expect(t, a.post("/kits", url.Values{"vehicle_id": {vID}, "name": {"Oil service"}, "interval_distance": {"10000"}}), http.StatusSeeOther)
+	expect(t, a.get("/"), http.StatusOK, "2 000 mi overdue")
+	rec = a.post("/services", url.Values{"vehicle_id": {vID}, "title": {"Chain"}, "performed_on": {"2026-10-20"}, "odometer": {"12100"}})
+	expect(t, rec, http.StatusSeeOther)
+	expect(t, a.get(rec.Header().Get("Location")), http.StatusOK, "12 100 mi")
+	expect(t, a.get("/services"), http.StatusOK, "12 100 mi")
+	expect(t, a.post("/services", url.Values{"vehicle_id": {vID}, "title": {"Wash"}, "performed_on": {"2026-10-25"}, "odometer": {"12050"}}),
+		http.StatusUnprocessableEntity, "Lower than the 12 100 mi logged on")
 }

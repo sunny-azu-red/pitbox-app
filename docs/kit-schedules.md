@@ -4,7 +4,7 @@ How a service kit decides which service comes next, when it is due, and when the
 
 The worked examples are the kit schedule matrix (artifact <https://claude.ai/artifact/CUe5MX3g8DFptHWuPQGgia>): every case ID below (B6, W11, L4, …) is one of its situations, run through this code on a sample kit (10 000 km / 12 months, halfway, break-in at 1 000, bought new on 1 Jan 2025); the U cases are used, demo and pre-registered vehicles (LittleJoy's kits among them). It also has simulated riders over three years on a new and a used bike, and a full scan of every kit shape.
 
-**The thresholds are settings** (the Settings page, `stock.Settings`; [conventions.md](conventions.md#settings)): the grace (10% and 30 days), due soon (30 days; 10% of the distance, at least 500) and ends soon (1 000 km and 30 days). The rules below are written with those defaults, the values the code had before they were settings. Nothing computed is stored, so a change applies to every kit and vehicle at once: a warranty lost by a Full overdue past a 10% grace is kept by a 20% one, and lost again at 10%. The last quarter and "at most half the interval" are the model's shape, not settings.
+**The thresholds are settings** (the Settings page, `stock.Settings`; [conventions.md](conventions.md#settings)): the grace (10% and 30 days), due soon (30 days; 10% of the distance, at least 500 km, or 300 mi for a vehicle in mi) and ends soon (1 000 km, or 600 mi, and 30 days). Distances are in each vehicle's unit. The rules below are written with those defaults, the values the code had before they were settings. Nothing computed is stored, so a change applies to every kit and vehicle at once: a warranty lost by a Full overdue past a 10% grace is kept by a 20% one, and lost again at 10%. The last quarter and "at most half the interval" are the model's shape, not settings.
 
 ## Terms
 
@@ -34,7 +34,7 @@ A vehicle's warranty ends on `warranty_ends_on` (its last day) or past `warranty
 |---|---|---|
 | `none` | nothing | No end entered. |
 | `active` | Under warranty (green) | It runs. |
-| `soon` | Warranty ends soon (amber) | It runs, with 30 days or 1 000 km left (Settings: Ends soon (days), Ends soon (km)). |
+| `soon` | Warranty ends soon (amber) | It runs, with 30 days or 1 000 km (600 mi for a vehicle in mi) left (Settings: Ends soon (days), Ends soon (km), Ends soon (mi)). |
 | `lost` | Warranty lost (red) | It would run, but a required kit missed a service (below). |
 | `ended` | Warranty ended (grey) | Past its day or reading. Shown even if it was lost first. |
 

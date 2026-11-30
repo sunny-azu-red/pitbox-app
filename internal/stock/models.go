@@ -84,7 +84,8 @@ type Vehicle struct {
 	// is the delivery certificate's Registration date (nil for a vehicle
 	// bought new: the purchase day): before the first service with a kit,
 	// its schedule counts from the manual's milestones from 0 and that day
-	// (Start). Make, Model, Year, VIN and Plate are only shown, and optional.
+	// (Start). Make, Model, Year, VIN and Plate are optional; a VIN entered is
+	// a real one, and only one vehicle's (Pitbox Tap finds the vehicle by it).
 	Odometer int
 	// FirstRegisteredOn is nil exactly when the vehicle was bought new
 	// (BoughtNew), at 0 (a CHECK).

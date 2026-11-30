@@ -35,7 +35,7 @@ browser ──HTTP──▶ internal/web ──▶ internal/store ──SQL─�
 - **Native HTML first** ([AGENTS.md](../AGENTS.md#browser-support-and-the-web-platform)): the More sheet, Appearance panel and hints are popovers (a hint shows on hover with `interestfor`, and hangs from its "?" by anchor positioning); the trash's confirmations are `<dialog>`s opened with invoker commands (`commandfor`); a kit's stock per part is a `<meter>`; the kit form's intermediate service and Break-in at show with `:has()` once the kit has a distance. None needs JavaScript.
 - The part rows of the kit and service forms keep their stock badges up to date in `app.js` as the item, amount or unit changes, copying them from a `<template id="stock-badges">` the page renders once, so their markup and wording stay in the Go template.
 - `templates/pages/*.html` define `content` for each page. Each page is parsed together with the layout and partials into its own template set at startup, so a broken template fails fast.
-- Template helper functions live in `render.go` (`qty`, `money`, `distance`, `distUnit`, `date`, `icon`, `withQuery`, …).
+- Template helper functions live in `render.go` (`qty`, `money`, `distance` (a value and its vehicle's unit), `perUnit`, `date`, `icon`, `withQuery`, …).
 
 ## Static files
 
