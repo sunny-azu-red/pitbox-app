@@ -569,10 +569,11 @@ func (d Due) Summary() string {
 }
 
 // FormatDistance renders a distance with thousands separators and its
-// unit: "12 345 km". A unit not set yet reads as km, the default.
+// unit: "12 345 km". Without a unit (a form's vehicle not picked yet) it
+// is the number alone, as the form's labels are then.
 func FormatDistance(n int, u DistanceUnit) string {
 	if !u.Valid() {
-		u = UnitKm
+		return FormatInt(n)
 	}
 	return FormatInt(n) + " " + string(u)
 }

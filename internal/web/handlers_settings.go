@@ -34,7 +34,7 @@ const (
 type settingDef struct {
 	Name  string
 	Label string
-	// Unit, for a number: "days", "%" or "distance" (the distance unit).
+	// Unit, for a number: "days", "%", "km" or "mi".
 	Unit string
 	Tip  string
 	Kind settingKind

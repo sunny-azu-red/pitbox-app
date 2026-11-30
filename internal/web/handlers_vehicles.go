@@ -298,14 +298,6 @@ func (s *Server) vehicleUpdate(w http.ResponseWriter, r *http.Request) error {
 	if done, err := s.savedBefore(w, r, parseFormKey(r), store.WhatVehicle, vehiclePath, "/vehicles"); done || err != nil {
 		return err
 	}
-	// An edit form opened before vehicles had a unit (00013) sends none:
-	// the stored one stands in, so the save meets the version check and
-	// says the form is stale, rather than asking for a unit.
-	if !r.PostForm.Has("distance_unit") {
-		if v, err := s.store.GetVehicle(r.Context(), id); err == nil {
-			r.PostForm.Set("distance_unit", string(v.DistanceUnit))
-		}
-	}
 	f, in := parseVehicleForm(r, s.now(), false)
 	f.ID = id
 	if !f.Errors.Any() {

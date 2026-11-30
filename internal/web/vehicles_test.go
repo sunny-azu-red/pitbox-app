@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -266,27 +265,6 @@ func TestVehiclePurchaseBaselineFlow(t *testing.T) {
 	// Dashboard includes the kit in upcoming
 	dash := a.get("/")
 	expect(t, dash, http.StatusOK, "Valve check", "On track")
-}
-
-// An edit form opened before vehicles had a unit (00013 moved every
-// version on) sends none: it is stale, and says so, rather than asking
-// for a unit with nothing ticked.
-func TestVehicleEditFormFromBeforeTheUnit(t *testing.T) {
-	a := newApp(t)
-	rec := a.post("/vehicles", url.Values{"name": {"GreyJoy"}, "distance_unit": {"mi"}})
-	expect(t, rec, http.StatusSeeOther)
-	path := rec.Header().Get("Location")
-	old := a.versionOf(path)
-	// The migration's bump, as another save makes it.
-	expect(t, a.postV(path, url.Values{"name": {"GreyJoy"}, "distance_unit": {"mi"}}), http.StatusSeeOther)
-	form := url.Values{"form_key": {newFormKey()}, "version": {old}, "name": {"GreyJoy 1290"}, "kind": {"motorcycle"},
-		"color": {"#2563eb"}, "bought": {"new"}, "purchased_on": {"2020-01-01"}, "odometer_at_purchase": {"0"}}
-	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec = a.do(req)
-	expect(t, rec, http.StatusUnprocessableEntity, "was changed since you opened", `value="GreyJoy 1290"`)
-	expectNot(t, rec, "Choose km or mi")
-	expect(t, a.get(path), http.StatusOK, "<dt>Distance unit</dt><dd>mi</dd>")
 }
 
 // A vehicle in mi reads in mi everywhere its distances show: the

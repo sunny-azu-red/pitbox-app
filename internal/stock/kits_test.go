@@ -77,11 +77,11 @@ func TestKitDue(t *testing.T) {
 }
 
 func TestDueSummary(t *testing.T) {
-	d := Due{DistanceLeft: ptr(1200), DaysLeft: ptr(45)}
+	d := Due{DistanceLeft: ptr(1200), DaysLeft: ptr(45), Unit: UnitKm}
 	if got := d.Summary(); got != "in 1 200 km · in 45 days" {
 		t.Errorf("got %q", got)
 	}
-	d = Due{DistanceLeft: ptr(-300), DaysLeft: ptr(-1)}
+	d = Due{DistanceLeft: ptr(-300), DaysLeft: ptr(-1), Unit: UnitKm}
 	if got := d.Summary(); got != "300 km overdue · 1 day overdue" {
 		t.Errorf("got %q", got)
 	}
@@ -137,16 +137,16 @@ func TestReadinessIgnoresArchivedLines(t *testing.T) {
 
 func TestDueSummaryAtTheDueOdometer(t *testing.T) {
 	for left, want := range map[int]string{-300: "300 km overdue", 0: "due now", 1200: "in 1 200 km"} {
-		if got := (Due{DistanceLeft: &left}).Summary(); got != want {
+		if got := (Due{DistanceLeft: &left, Unit: UnitKm}).Summary(); got != want {
 			t.Errorf("%d left: %q, want %q", left, got, want)
 		}
 	}
 }
 
 // A vehicle's distance unit only labels its distances: the numbers stay
-// as they are. One not set yet reads as km.
+// as they are. Without one (no vehicle picked yet) the number stands alone.
 func TestFormatDistanceUnit(t *testing.T) {
-	for u, want := range map[DistanceUnit]string{UnitKm: "12\u202f000 km", UnitMi: "12\u202f000 mi", "": "12\u202f000 km"} {
+	for u, want := range map[DistanceUnit]string{UnitKm: "12\u202f000 km", UnitMi: "12\u202f000 mi", "": "12\u202f000"} {
 		if got := FormatDistance(12000, u); got != want {
 			t.Errorf("FormatDistance(12000, %q) = %q, want %q", u, got, want)
 		}
@@ -498,7 +498,7 @@ func TestBreakInWindow(t *testing.T) {
 	}
 	kit := func() Kit {
 		k := Kit{IntervalDistance: ptr(10000), IntervalMonths: ptr(12), Intermediate: true, BreakInAt: ptr(1000),
-			VehiclePurchasedOn: bought, VehicleWarrantyEndsOn: ptr(d(2029, 12, 31)), WarrantyRequired: true}
+			VehiclePurchasedOn: bought, VehicleDistanceUnit: UnitKm, VehicleWarrantyEndsOn: ptr(d(2029, 12, 31)), WarrantyRequired: true}
 		k.VehicleWarrantyKits = []WarrantyKit{{KitID: 1, Name: "Oil", IntervalDistance: k.IntervalDistance, IntervalMonths: k.IntervalMonths, BreakInAt: k.BreakInAt}}
 		return k
 	}

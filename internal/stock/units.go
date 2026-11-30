@@ -31,9 +31,6 @@ const (
 // unit; the unit picked beside the amount says which system, Kind).
 var Units = []Unit{UnitPiece, UnitML, UnitGram}
 
-// AllUnits lists every base unit, metric then imperial.
-var AllUnits = []Unit{UnitPiece, UnitML, UnitGram, UnitFlOz, UnitOz}
-
 // Valid reports whether u is a known unit.
 func (u Unit) Valid() bool {
 	switch u {
