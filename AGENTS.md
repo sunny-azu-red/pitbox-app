@@ -107,6 +107,13 @@ Go lives at `~/.local/go/bin` on the dev machine. Prefix commands with `PATH=$HO
   - **Run them at once, in the background:** the Go tests (`test_*` schemas) and the e2e tests (`e2e_*`) don't share a schema, so they can run side by side.
   - **Run the whole e2e suite**, not one test (`-g`): each test starts from the data the earlier ones left. The three projects run side by side, so one alone saves little.
 
+## Pitbox Tap, the sister project
+
+[Pitbox Tap](https://github.com/sunny-azu-red/pitbox-tap) (`~/pitbox-tap` on the owner's machine) is a CAN-to-BLE dongle for the owner's KTMs, with an Android probe app and later firmware and a phone app that sends each bike's VIN and odometer here (its ROADMAP.md, phase 8).
+- It is a separate repo with its own agent rules. Never change it from a session in this repo. You may read it to check how it works; write what Pitbox needs from it in [docs/roadmap.md](docs/roadmap.md#odometer-readings-from-pitbox-tap).
+- Its facts (phases, what the phone app sends) are summed up there. Check them against its docs before relying on them, as they may have changed.
+- The two repos keep the same conventions (AGENTS.md as the one rules file, commit messages, CI actions pinned to a commit, `.gitattributes`): a convention changed here may be worth changing there too, from its own session.
+
 ## Style
 
 Match the surrounding code: short doc comments on exported identifiers, table-driven tests, errors wrapped with context, no new dependencies without a good reason.

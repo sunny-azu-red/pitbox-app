@@ -95,6 +95,10 @@ The integration and e2e tests use throwaway schemas (`test_*`, `e2e_*`) in the c
 - [Design](docs/design.md): the look (colour and the accent, type, spacing), component rules, link styles, whole-pixel alignment, and the browser features it relies on
 - [Roadmap](docs/roadmap.md): ideas to come back to
 
+## Related
+
+[Pitbox Tap](https://github.com/sunny-azu-red/pitbox-tap) is a dongle that reads a motorcycle's odometer from its CAN bus and sends it over Bluetooth LE to a phone app, which will keep each bike's odometer up to date here. It is a separate repository; what Pitbox will need from it is in the [roadmap](docs/roadmap.md#odometer-readings-from-pitbox-tap).
+
 ## License
 
 MIT. See [LICENSE](LICENSE). Icons from [Lucide](https://lucide.dev) (ISC). Includes [htmx](https://htmx.org) (Zero-Clause BSD) and the [Manrope](https://github.com/googlefonts/manrope) typeface (SIL Open Font License).
