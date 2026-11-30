@@ -64,7 +64,7 @@
           <div class="field{{if index $e "quantity"}} has-error{{end}}">
             <label for="quantity">Quantity</label>
             <div class="qty-input">
-              <input class="input" id="quantity" name="quantity" value="{{$f.Quantity}}" placeholder="e.g. 2 or 4 L" data-part-qty {{invalid (index $e "quantity") "quantity"}}>
+              <input class="input" id="quantity" name="quantity" value="{{$f.Quantity}}" placeholder="e.g. 2, 4 L or 1 gal" data-part-qty {{invalid (index $e "quantity") "quantity"}}>
               {{template "unit-select" (dict "Name" "quantity_unit" "Label" "Unit" "Units" subUnits "Value" $f.Unit "Part" true)}}
             </div>
             {{template "field-err" (fieldErr (index $e "quantity") "quantity")}}

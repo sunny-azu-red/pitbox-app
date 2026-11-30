@@ -10,7 +10,7 @@ type ItemSpec = {
   name: string;
   volume?: boolean;
   qty: string;
-  qtyUnit?: "pcs" | "ml" | "l";
+  qtyUnit?: "pcs" | "ml" | "l" | "floz" | "qt";
   min?: string;
   vehicles: string[];
   category?: string;
@@ -235,6 +235,30 @@ test("an item's units keep to one system", async ({ page }) => {
   for (const sel of await page.locator("select.input").all()) {
     expect(await sel.evaluate((e) => getComputedStyle(e).appearance)).toBe("base-select");
   }
+
+  // A typed number keeps its unit: a qt pack under 4 L doesn't make it
+  // 4 fl oz (saving refuses the mix at In stock); an empty box follows.
+  await page.goto("/items/new");
+  await page.locator("label", { hasText: exact("Volume") }).click();
+  await page.getByLabel("In stock").fill("4");
+  await qty.selectOption("l");
+  await packs.first().selectOption("qt");
+  await expect(qty).toHaveValue("l");
+  await expect(min).toHaveValue("floz");
+  // A unit typed after the number is picked beside it, and the empty
+  // boxes follow it.
+  await field(page, "Keep at least").fill("");
+  await page.getByLabel("In stock").fill("5 qt");
+  await page.getByLabel("In stock").press("Tab");
+  await expect(qty).toHaveValue("qt");
+  await page.getByLabel("In stock").fill("2 L");
+  await page.getByLabel("In stock").press("Tab");
+  await expect(qty).toHaveValue("l");
+  await expect(min).toHaveValue("ml");
+  // Counted in keeps the system: fl oz becomes oz, not g.
+  await qty.selectOption("floz");
+  await page.locator("label", { hasText: exact("Weight") }).click();
+  await expect(qty).toHaveValue("oz");
   expect(errors).toEqual([]);
 });
 
@@ -516,6 +540,13 @@ test("Shopping's Item suggests your stock, and the units and the badge follow it
   await expect(unit).toHaveValue("pcs");
   await expect(unit.locator('option[value=""]')).toHaveCount(0);
   await expect(unit).not.toHaveAttribute("aria-disabled");
+  // A unit typed after the number is picked beside it.
+  const quantity = page.getByLabel("Quantity");
+  await quantity.fill("1 gal");
+  await quantity.press("Tab");
+  await expect(unit).toHaveValue("gal");
+  await quantity.fill("");
+  await unit.selectOption("pcs");
   // A unit picked by hand stays.
   await item.fill("Silkolene 15W50 PRO 4 XP");
   await expect(unit).toHaveValue("l");
@@ -3170,6 +3201,30 @@ test("a part row moves to the picked vehicle's item of its name", async ({ page 
   // And back.
   await pickVehicle(page, "KTM 390");
   await expect(id).toHaveValue(k390);
+});
+
+test("a part row moved to an item of the other system keeps its number's unit", async ({ page }) => {
+  // The same lube for each bike, one bought in litres, one in quarts.
+  await addItem(page, { brand: "Motul", name: "Chain lube", volume: true, qty: "1", qtyUnit: "l", vehicles: ["KTM 390"] });
+  await addItem(page, { brand: "Motul", name: "Chain lube", volume: true, qty: "1", qtyUnit: "qt", vehicles: ["KTM 1290"] });
+  await page.goto("/kits/new");
+  await pickVehicle(page, "KTM 390");
+  const row = page.locator("#kit-lines .part-line:not(.row-head)").first();
+  const unit = row.locator('select[name="line_unit"]');
+  await pickPart(row.locator('input[name="line_item_text"]'), "Motul Chain lube");
+  await row.locator('input[name="line_qty"]').fill("500");
+  await unit.selectOption("ml");
+  // KTM 1290's lube is counted in fl oz: 500 ml must not read 500 qt. The
+  // unit stays, open to change, and saving says why it can't be used.
+  await pickVehicle(page, "KTM 1290");
+  await expect(row.locator('input[name="line_qty"]')).toHaveValue("500");
+  await expect(unit).toHaveValue("ml");
+  await expect(unit).not.toHaveAttribute("aria-disabled");
+  await field(page, "Name").fill("Chain care");
+  await page.getByLabel("Time (months)", { exact: true }).fill("12");
+  await page.getByRole("button", { name: "Save kit" }).click();
+  await expect(page.locator("#kit-lines .part-line.has-error")).toContainText(/use ml for/);
+  await expect(page.locator('#kit-lines select[name="line_unit"]').first()).toHaveValue("ml");
 });
 
 test("settings mark what differs from the default, and ↺ puts it back", async ({ page }) => {

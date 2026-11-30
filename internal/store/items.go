@@ -290,7 +290,13 @@ func (s *Store) UpdateItem(ctx context.Context, id int64, in stock.ItemInput, on
 				return err
 			}
 			if used {
-				return &ConflictError{Field: "unit", Message: "The unit cannot be changed once the item has stock history or is used in a kit or on the shopping list, including in the trash"}
+				// Counted in, or for the same kind its system, which the
+				// unit beside In stock says (ml to fl oz).
+				field, what := "unit", "The unit"
+				if unit.Kind() == in.Unit.Kind() {
+					field, what = "quantity", "This item is counted in "+unit.Short()+", which"
+				}
+				return &ConflictError{Field: field, Message: what + " cannot be changed once the item has stock history or is used in a kit or on the shopping list, including in the trash"}
 			}
 		}
 		var was itemWas

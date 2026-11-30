@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"math/big"
 	"regexp"
 	"strconv"
 	"strings"
@@ -104,18 +105,20 @@ var SubUnits = []SubUnit{
 }
 
 // suffixes maps typed suffixes to sub unit values ("fl oz" is read as
-// "floz", normalizeSuffix).
+// "floz", normalizeSuffix). A plain "oz" is a weight, except for an item
+// counted in fl oz (ParseAmount).
 var suffixes = map[string]string{
 	"": "", "x": "pcs", "pc": "pcs", "pcs": "pcs", "piece": "pcs", "pieces": "pcs", "buc": "pcs",
 	"ml": "ml", "l": "l", "lt": "l", "ltr": "l", "litre": "l", "liter": "l", "liters": "l", "litres": "l",
 	"g": "g", "gr": "g", "kg": "kg",
-	"floz": "floz", "qt": "qt", "quart": "qt", "quarts": "qt", "gal": "gal", "gallon": "gal", "gallons": "gal",
-	"oz": "oz", "lb": "lb", "lbs": "lb", "pound": "lb", "pounds": "lb",
+	"floz": "floz", "qt": "qt", "qts": "qt", "quart": "qt", "quarts": "qt",
+	"gal": "gal", "gals": "gal", "gallon": "gal", "gallons": "gal",
+	"oz": "oz", "ozs": "oz", "ounce": "oz", "ounces": "oz", "lb": "lb", "lbs": "lb", "pound": "lb", "pounds": "lb",
 }
 
 // fluidOunce is "fl oz" as people type it ("12 fl oz", "12 fl. oz",
-// "12fl.oz"), read as the suffix "floz".
-var fluidOunce = regexp.MustCompile(`fl\.?\s*oz`)
+// "12fl.oz", "12 fl ozs", "12 fluid ounces"), read as the suffix "floz".
+var fluidOunce = regexp.MustCompile(`fl(?:uid)?\.?\s*(?:ounces?|ozs?)`)
 
 // normalizeSuffix lowers s and writes a fluid ounce as "floz", so the
 // suffix is one word (amountRe).
@@ -189,7 +192,10 @@ var amountRe = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\s*([a-z]*)\.?
 // (see CheckQuantity), also when typed in a larger unit: "1.2345 L" is
 // 1234.5 ml, "1.234567 L" is refused, "0.333 qt" (10.656 fl oz) too.
 // Nothing is rounded away. A unit of the other system is refused (an item
-// counted in ml takes no fl oz). In a base unit a number like "1,500" is
+// counted in ml takes no fl oz); a plain "oz" on an item counted in fl oz is
+// its fluid ounce. A comma reads as Settings' number format writes it
+// (plainNumber): it groups thousands with 1,500.50, else it is the decimal
+// mark. In a base unit a number like "1.500" (or "1,500" read as 1.500) is
 // refused as ambiguous (see CheckAmbiguous); in a larger one it is read as
 // a decimal.
 func ParseAmount(s string, u Unit, subUnit string) (float64, error) {
@@ -198,7 +204,10 @@ func ParseAmount(s string, u Unit, subUnit string) (float64, error) {
 	if s == "" {
 		return 0, ErrEmpty
 	}
-	s = strings.ReplaceAll(s, ",", ".")
+	s, err := plainNumber(s)
+	if err != nil {
+		return 0, fmt.Errorf("%q: %w", typed, err)
+	}
 	m := amountRe.FindStringSubmatch(s)
 	if m == nil {
 		return 0, fmt.Errorf("%q is not a valid amount", typed)
@@ -213,6 +222,11 @@ func ParseAmount(s string, u Unit, subUnit string) (float64, error) {
 	}
 	if sub == "" {
 		sub = strings.ToLower(strings.TrimSpace(subUnit))
+	}
+	// On an item counted in fl oz a plain "oz" can only be its fluid
+	// ounce, as US labels write it ("12 oz" of oil).
+	if sub == "oz" && u == UnitFlOz {
+		sub = "floz"
 	}
 	factor := 1.0
 	if sub != "" {
@@ -237,7 +251,7 @@ func ParseAmount(s string, u Unit, subUnit string) (float64, error) {
 	// Checked before rounding, so "1.0004" pieces is refused, not read as 1.
 	if err := CheckQuantity(v, u); err != nil {
 		if factor != 1 && u != UnitPiece {
-			return 0, fmt.Errorf("%s %s is %s %s: %w", m[1], findLabel(sub), convertedText(m[1], factor, v), u.Short(), err)
+			return 0, fmt.Errorf("%s %s is %s %s: %w", m[1], findLabel(sub), convertedText(m[1], factor), u.Short(), err)
 		}
 		return 0, err
 	}
@@ -259,13 +273,22 @@ func CheckQuantity(q float64, u Unit) error {
 	return nil
 }
 
-// convertedText is num times factor for a message: exact for a power of
-// ten (shiftPoint), else to three decimals ("10.656").
-func convertedText(num string, factor, v float64) string {
-	if p := math.Log10(factor); p == math.Round(p) {
-		return shiftPoint(num, factor)
+// convertedText is num (a plain decimal: digits and a point) times a whole
+// factor for a message, exactly: "0.0153 qt is 0.4896 fl oz", never a
+// rounded figure that would read as allowed.
+func convertedText(num string, factor float64) string {
+	r, ok := new(big.Rat).SetString(num)
+	if !ok {
+		return num
 	}
-	return FormatNumber(v)
+	r.Mul(r, new(big.Rat).SetInt64(int64(factor)))
+	// A whole factor adds no decimals: num's are enough.
+	_, frac, _ := strings.Cut(num, ".")
+	out := r.FloatString(len(frac))
+	if strings.Contains(out, ".") {
+		out = strings.TrimRight(strings.TrimRight(out, "0"), ".")
+	}
+	return out
 }
 
 // RoundQty rounds an amount in base units to the two decimals it is
@@ -281,22 +304,75 @@ func findLabel(value string) string {
 	return su.Label
 }
 
-// shiftPoint multiplies a plain decimal number by factor (a power of ten)
-// without float rounding: shiftPoint("1.23456", 1000) is "1234.56".
-func shiftPoint(num string, factor float64) string {
-	places := int(math.Round(math.Log10(factor)))
-	whole, frac, _ := strings.Cut(num, ".")
-	for len(frac) < places {
-		frac += "0"
+// commaGroupedRe is a number whose commas group thousands, as the
+// 1,500.50 number format writes it: "1,500", "12,000.5", "1,000,000".
+var commaGroupedRe = regexp.MustCompile(`^[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?$`)
+
+// plainNumber writes the number at the start of s with a point for its
+// decimal mark and no thousands separator, reading a comma as Settings'
+// number format writes it: with 1,500.50 a comma groups thousands ("1,000
+// qt" is 1000 qt, "1,250.50" a price) and any other comma is refused, as
+// "1,5" is unclear there; with the others it is the decimal mark ("1,5 L").
+// A point is always the decimal mark; CheckAmbiguous refuses "1.500" where
+// a point could group thousands.
+func plainNumber(s string) (string, error) {
+	if !strings.Contains(s, ",") {
+		return s, nil
 	}
-	whole = strings.TrimLeft(whole+frac[:places], "0")
-	if whole == "" {
-		whole = "0"
+	if Current().NumberFormat != NumberCommaDot {
+		return strings.ReplaceAll(s, ",", "."), nil
 	}
-	if frac = frac[places:]; frac != "" {
-		return whole + "." + frac
+	// The whole number must be grouped: "1,5000" is not "1,500" and a 0.
+	end := strings.IndexFunc(s, func(r rune) bool { return (r < '0' || r > '9') && r != '.' && r != ',' })
+	if end < 0 {
+		end = len(s)
 	}
-	return whole
+	if num := s[:end]; commaGroupedRe.MatchString(num) && !strings.Contains(s[end:], ",") {
+		return strings.ReplaceAll(num, ",", "") + s[end:], nil
+	}
+	return "", errors.New("commas group thousands in 1,500.50, so write a decimal with a point")
+}
+
+// PlainNumber is plainNumber for a number alone, such as a price: "1,250.50"
+// is 1250.50 with the 1,500.50 number format, "19,90" 19.90 with the others.
+func PlainNumber(s string) (string, error) {
+	typed := strings.TrimSpace(s)
+	n, err := plainNumber(typed)
+	if err != nil {
+		return "", fmt.Errorf("%q: %w", typed, err)
+	}
+	return n, nil
+}
+
+// typedSubUnit is the sub unit value typed after the number in s ("5 qt"
+// is "qt"), or "" for none or one it doesn't know.
+func typedSubUnit(s string) string {
+	clean := normalizeSuffix(strings.TrimSpace(s))
+	if n, err := plainNumber(clean); err == nil {
+		clean = n
+	} else {
+		clean = strings.ReplaceAll(clean, ",", ".")
+	}
+	if m := amountRe.FindStringSubmatch(clean); m != nil {
+		return suffixes[m[2]]
+	}
+	return ""
+}
+
+// UnitOf is the base unit an amount box says for a new item of kind
+// (pieces, ml or g, from Counted in): the unit typed after the number ("5
+// qt" makes a volume counted in fl oz; "12 oz" on a volume is fl oz), else
+// the one picked beside it (subUnit), when of that kind; else kind.
+func UnitOf(kind Unit, text, subUnit string) Unit {
+	for _, v := range []string{typedSubUnit(text), subUnit} {
+		if v == "oz" && kind.Kind() == UnitML {
+			v = "floz"
+		}
+		if su, ok := findSubUnit(v); ok && su.Base.Kind() == kind.Kind() {
+			return su.Base
+		}
+	}
+	return kind.Kind()
 }
 
 // groupedRe matches a number that reads as a whole number with a thousands
@@ -325,11 +401,8 @@ func ParseAmountAnyUnit(s, subUnit string) (float64, Unit, error) {
 	if su, ok := findSubUnit(strings.ToLower(strings.TrimSpace(subUnit))); ok {
 		u = su.Base
 	}
-	clean := strings.ReplaceAll(normalizeSuffix(strings.TrimSpace(s)), ",", ".")
-	if m := amountRe.FindStringSubmatch(clean); m != nil {
-		if su, ok := findSubUnit(suffixes[m[2]]); ok {
-			u = su.Base
-		}
+	if su, ok := findSubUnit(typedSubUnit(s)); ok {
+		u = su.Base
 	}
 	v, err := ParseAmount(s, u, subUnit) // a typed suffix wins over subUnit
 	return v, u, err

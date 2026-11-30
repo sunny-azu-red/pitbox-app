@@ -150,7 +150,7 @@
       if (container && container.querySelectorAll(".row-line:not(.row-head):not([hidden])").length <= 1) {
         row.classList.remove("has-error");
         row.querySelectorAll("input").forEach(function (i) { i.value = ""; });
-        row.querySelectorAll("select").forEach(function (s) { s.selectedIndex = 0; delete s.dataset.before; });
+        row.querySelectorAll("select").forEach(function (s) { s.selectedIndex = 0; delete s.dataset.before; delete s.dataset.picked; });
         row.querySelectorAll("[data-stock-badge]").forEach(function (n) { n.textContent = ""; });
         row.querySelectorAll(".has-error").forEach(function (el) { el.classList.remove("has-error"); });
         row.querySelectorAll(".field-error").forEach(function (el) { el.remove(); });
@@ -185,10 +185,13 @@
   // oz, lb (the <hr> between them shows when both systems do). The unit
   // picked says the system (stock.Unit.Kind): picking one of the other
   // system in one select switches the form's other selects to it, as an
-  // item keeps to one. A select whose unit no longer applies (a new SKU
+  // item keeps to one, but never one beside a typed number: "4" in L must
+  // not become 4 fl oz unseen, so it keeps its unit and saving refuses the
+  // mix at its field. A select whose unit no longer applies (a new SKU
   // row's, or all of them when Counted in changes) takes the unit of the
   // one of its name above it, else of the first (In stock's), as packs are
-  // usually alike: a new SKU under a 1 qt one is in qt too.
+  // usually alike: a new SKU under a 1 qt one is in qt too. Counted in
+  // keeps the system: fl oz becomes oz, not g.
   function syncUnits(form, changed) {
     if (!form) return;
     var checked = form.querySelector('input[name="unit"]:checked');
@@ -203,13 +206,16 @@
       changed.options[changed.selectedIndex].getAttribute("data-base") : null;
     var lead = null, above = {};
     form.querySelectorAll("select[data-subunit]").forEach(function (sel) {
-      var firstValid = null, firstOfSystem = null, metric = false, imperial = false;
+      var firstValid = null, firstImperial = null, firstOfSystem = null, metric = false, imperial = false;
+      var was = sel.options[sel.selectedIndex];
+      var wasImperial = !!was && was.hasAttribute("data-imperial");
       Array.prototype.forEach.call(sel.options, function (o) {
         var ok = o.getAttribute("data-kind") === kind;
         o.hidden = !ok;
         o.disabled = !ok;
         if (!ok) return;
         if (!firstValid) firstValid = o;
+        if (!firstImperial && o.hasAttribute("data-imperial")) firstImperial = o;
         if (system && !firstOfSystem && o.getAttribute("data-base") === system) firstOfSystem = o;
         if (o.hasAttribute("data-imperial")) imperial = true;
         else metric = true;
@@ -219,8 +225,9 @@
       if (!cur || cur.disabled) {
         var like = above[sel.name] || lead;
         var likeOpt = like && like.options[like.selectedIndex];
-        sel.value = likeOpt && !likeOpt.disabled ? likeOpt.value : (firstValid ? firstValid.value : "");
-      } else if (system && sel !== changed && cur.getAttribute("data-base") !== system && firstOfSystem) {
+        var first = wasImperial && firstImperial ? firstImperial : firstValid;
+        sel.value = likeOpt && !likeOpt.disabled ? likeOpt.value : (first ? first.value : "");
+      } else if (system && sel !== changed && cur.getAttribute("data-base") !== system && firstOfSystem && !amountOf(sel)) {
         sel.value = firstOfSystem.value;
       }
       if (!lead) lead = sel;
@@ -234,6 +241,9 @@
   // chevron and lets no click open it, and it leaves the tab order. It
   // isn't disabled, so it still posts its value (the "unit-select" partial,
   // which renders the same for the units it is given).
+  // One that kept a unit which no longer applies (beside a typed number,
+  // followItemUnits: enabled but hidden) counts it, so it stays open to be
+  // changed.
   function lockUnits(sel) {
     var n = 0;
     Array.prototype.forEach.call(sel.options, function (o) { if (!o.disabled && o.value) n++; });
@@ -245,11 +255,42 @@
       sel.removeAttribute("tabindex");
     }
   }
+  // amountOf is the text typed in the amount box beside a unit select.
+  function amountOf(sel) {
+    var box = sel.closest(".qty-input");
+    var input = box && box.querySelector("input");
+    return input ? input.value.trim() : "";
+  }
+
+  // A unit typed after the number ("5 qt") is picked beside it too, as if
+  // picked there (so the form's other selects follow it, as above): the
+  // select shows what saving reads, since a typed unit wins
+  // (stock.ParseAmount). One the select doesn't offer is left for saving
+  // to refuse. A plain "oz" where fl oz is offered and oz isn't is fl oz.
+  function followTypedUnit(input) {
+    var box = input.closest(".qty-input");
+    var sel = box && box.querySelector("select");
+    if (!sel) return;
+    var sub = typedUnit(input.value);
+    if (!sub || sub === sel.value) return;
+    var offered = function (v) {
+      var o = sel.querySelector('option[value="' + v + '"]');
+      return o && !o.disabled ? o : null;
+    };
+    if (sub === "oz" && !offered("oz") && offered("floz")) sub = "floz";
+    if (!offered(sub) || sub === sel.value) return;
+    sel.value = sub;
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
   document.addEventListener("change", function (e) {
+    if (e.target.matches(".qty-input > input")) followTypedUnit(e.target);
     if (e.target.matches('input[name="unit"]')) syncUnits(e.target.form);
     if (e.target.matches("select[data-subunit]")) syncUnits(e.target.form, e.target);
     if (e.target.matches("select[data-part-unit]")) {
-      delete e.target.dataset.before; // picked by hand: it stays (followItemUnits)
+      // Picked by hand (or typed, followTypedUnit): it stays (followItemUnits).
+      delete e.target.dataset.before;
+      e.target.dataset.picked = "";
       updateStockBadges(e.target);
     }
     if (e.target.matches("input[data-kit-tier]")) switchKitTier(e.target);
@@ -537,7 +578,7 @@
   var stockUnits = null;
   function stockConfig() {
     if (stockUnits) return stockUnits;
-    var tpl = document.getElementById("stock-badges");
+    var tpl = document.getElementById("stock-badges") || document.getElementById("unit-config");
     try {
       stockUnits = JSON.parse(tpl.getAttribute("data-units"));
     } catch (err) {
@@ -548,10 +589,11 @@
   // readAmount is the amount in the base unit, or null.
   function readAmount(text, subUnit, base) {
     var cfg = stockConfig();
-    // "12 fl oz" is read as "12 floz" (stock.normalizeSuffix).
-    var m = /^([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\s*([a-z]*)\.?$/.exec(text.trim().toLowerCase().replace(/fl\.?\s*oz/g, "floz").replace(/,/g, "."));
+    var m = amountParts(text);
     if (!m || !Object.prototype.hasOwnProperty.call(cfg.suffixes, m[2])) return null;
     var sub = cfg.suffixes[m[2]] || subUnit;
+    // A plain "oz" on an item counted in fl oz is its fluid ounce.
+    if (sub === "oz" && base === "fl_oz") sub = "floz";
     var factor = 1;
     if (sub) {
       var su = cfg.units[sub];
@@ -561,6 +603,32 @@
     // "1.500" could mean 1500 or 1.5 (stock.CheckAmbiguous).
     if (factor === 1 && /^[1-9][0-9]{0,2}\.[0-9]{3}$/.test(m[1])) return null;
     return Math.round(parseFloat(m[1]) * factor * 100) / 100;
+  }
+  // amountParts splits an amount as stock.ParseAmount reads it into its
+  // number (with a point for the decimal mark) and suffix, or null: "12 fl
+  // oz" is "12 floz" (stock.normalizeSuffix), and a comma groups thousands
+  // with the 1,500.50 number format, else it is the decimal mark
+  // (stock.plainNumber).
+  function amountParts(text) {
+    var s = text.trim().toLowerCase().replace(/fl(?:uid)?\.?\s*(?:ounces?|ozs?)/g, "floz");
+    if (stockConfig().sep === ",") {
+      if (s.indexOf(",") >= 0) {
+        // The whole number must be grouped: "1,5000" is not "1,500" and a 0.
+        var num = /^[0-9.,]*/.exec(s)[0];
+        if (!/^[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?$/.test(num) || s.slice(num.length).indexOf(",") >= 0) return null;
+        s = num.replace(/,/g, "") + s.slice(num.length);
+      }
+    } else {
+      s = s.replace(/,/g, ".");
+    }
+    return /^([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\s*([a-z]*)\.?$/.exec(s);
+  }
+  // typedUnit is the unit value typed after a number ("qt" for "5 qt"),
+  // or "" for none or one not known.
+  function typedUnit(text) {
+    var m = amountParts(text);
+    if (!m) return "";
+    return stockConfig().suffixes[m[2]] || "";
   }
   // formatQty is stock.FormatQuantity: "1.7 L", "1 525 ml", "3 pcs",
   // "1.25 qt": the largest unit that shows it exactly in two decimals.
@@ -676,6 +744,24 @@
     // One item is one system: no separator then.
     unit.querySelectorAll("hr").forEach(function (hr) { hr.hidden = !!base || !!placeholder; });
     var cur = unit.options[unit.selectedIndex];
+    // A unit someone chose beside a typed number stays, even one the item
+    // can't take: picked or typed (data-picked), set for the item the row
+    // had (data-before), as when a kit's vehicle moves the row to its own
+    // item of that name, or sent back by the server (its selected
+    // attribute: what was posted, or saved). "500 ml" must not read 500 qt
+    // unseen: it stays enabled, so it is posted and saving refuses it on
+    // its row (a disabled option isn't posted, which would save 500 in the
+    // item's unit), and the select stays open to change it; hidden, as the
+    // list offers what the item takes. Only a default nobody chose
+    // (Shopping's first unit, a part row's "unit") follows the item, so
+    // "2" then an oil reads 2 L.
+    var chosen = unit.dataset.picked !== undefined || (base && unit.dataset.before !== undefined) ||
+      (cur && cur.defaultSelected);
+    if (cur && cur.disabled && cur.value && chosen && amountOf(unit)) {
+      cur.disabled = false;
+      lockUnits(unit);
+      return;
+    }
     if (base && (!cur || cur.disabled || !cur.value)) {
       if (unit.dataset.before === undefined) unit.dataset.before = unit.value;
       // The first unit above the base (L, kg, qt, lb), else the base.
@@ -685,7 +771,8 @@
       unit.value = unit.dataset.before;
     }
     if (!base) delete unit.dataset.before;
-    // One picked by hand for the item before goes too once it doesn't apply.
+    // Without a number, one picked for the item before goes once it
+    // doesn't apply.
     cur = unit.options[unit.selectedIndex];
     if (!cur || cur.disabled) unit.value = placeholder ? "" : shown[0] ? shown[0].value : "";
     lockUnits(unit);

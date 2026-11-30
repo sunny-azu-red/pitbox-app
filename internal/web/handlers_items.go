@@ -107,7 +107,7 @@ func parseItemForm(r *http.Request, isNew bool, today time.Time) (itemForm, stoc
 	}
 	checkFormKey(f.Errors, f.FormKey)
 	in := stock.ItemInput{
-		Name: f.Name, Brand: f.Brand, Category: f.Category, Unit: itemUnit(f.Unit, f.QuantityUnit),
+		Name: f.Name, Brand: f.Brand, Category: f.Category, Unit: itemUnit(f.Unit, f.Quantity, f.QuantityUnit),
 		Location: f.Location, Notes: f.Notes, VehicleIDs: append([]int64(nil), f.VehicleIDs...), Version: f.Version,
 		FormKey: f.FormKey,
 	}

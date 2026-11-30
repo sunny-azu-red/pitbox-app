@@ -199,6 +199,10 @@
 
 {{/* The stock badges app.js copies into part rows, once per page: their
      text has {have}, {need} and {min} for it to fill in. */}}
+{{/* The units and number format app.js reads amounts with (stockConfig),
+     for a page without the stock badges' templates, which carry them too. */}}
+{{define "unit-config"}}<template id="unit-config" data-units="{{stockUnits}}"></template>{{end}}
+
 {{define "stock-badge-templates"}}<template id="stock-badges" data-units="{{stockUnits}}">{{range stockBadgeLevels}}{{template "stock-badge" .}}{{end}}</template>{{end}}
 
 {{/* The best-before date, coloured and worded by how soon it is (nothing

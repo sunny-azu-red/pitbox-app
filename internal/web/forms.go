@@ -73,18 +73,23 @@ func parseOptInt(s string) (*int, error) {
 
 var moneyRe = regexp.MustCompile(`^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$`)
 
-// parseOptMoney parses an optional decimal amount, accepting a decimal
-// comma. "1.500" is refused: a price copied from a shop that groups
-// thousands with a point would otherwise be saved 1000 times too small.
+// parseOptMoney parses an optional decimal amount, reading a comma as the
+// number format in Settings writes it (stock.PlainNumber): the decimal
+// mark ("19,90"), or with 1,500.50 a thousands separator ("1,250.50").
+// "1.500" is refused: a price copied from a shop that groups thousands
+// with a point would otherwise be saved 1000 times too small.
 func parseOptMoney(s string) (*float64, error) {
 	typed := strings.TrimSpace(s) // quoted in errors as typed
 	if typed == "" {
 		return nil, nil
 	}
-	if err := stock.CheckAmbiguous(typed); err != nil {
+	s, err := stock.PlainNumber(typed)
+	if err != nil {
 		return nil, err
 	}
-	s = strings.ReplaceAll(typed, ",", ".")
+	if err := stock.CheckAmbiguous(s); err != nil {
+		return nil, err
+	}
 	// Plain digits only: ParseFloat would also take "NaN", "Inf" and "1e9".
 	f, err := strconv.ParseFloat(s, 64)
 	if err != nil || !moneyRe.MatchString(s) {
@@ -233,21 +238,17 @@ func localPath(u *url.URL, fallback string) string {
 }
 
 // itemUnit is the base unit an item form asks for: Counted in posts the
-// kind (pieces, or the metric base unit of a volume or weight), and the
-// unit picked beside In stock says the system: fl oz, qt or gal make a
-// volume counted in fl oz, oz or lb a weight in oz. An unknown kind is
-// returned as it is, for Validate to refuse.
-func itemUnit(kind, subUnit string) stock.Unit {
+// kind (pieces, or the metric base unit of a volume or weight), and In
+// stock says the system, by the unit typed after its number or else the
+// one picked beside it (stock.UnitOf): fl oz, qt or gal make a volume
+// counted in fl oz, oz or lb a weight in oz. An unknown kind is returned
+// as it is, for Validate to refuse.
+func itemUnit(kind, quantity, subUnit string) stock.Unit {
 	k := stock.Unit(kind)
 	if !k.Valid() {
 		return k
 	}
-	for _, su := range stock.SubUnits {
-		if su.Value == subUnit && su.Base.Kind() == k.Kind() {
-			return su.Base
-		}
-	}
-	return k.Kind()
+	return stock.UnitOf(k, quantity, subUnit)
 }
 
 // unitOrDefault returns u when valid, otherwise pieces.

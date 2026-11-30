@@ -234,3 +234,95 @@ func TestUnitBoxesLock(t *testing.T) {
 	expect(t, a.post(filter+"/movements", url.Values{"kind": {"used"}, "amount": {"1"}, "amount_unit": {"pcs"}}), http.StatusSeeOther)
 	expect(t, a.get(filter), http.StatusOK, "2 pcs")
 }
+
+// TestNewItemTakesTheTypedUnit checks that a new item's system is the unit
+// typed in In stock, as saving reads the amount, whatever the picker says:
+// "5 qt" with ml picked is 5 qt, not refused as qt on an ml item.
+func TestNewItemTakesTheTypedUnit(t *testing.T) {
+	a := newApp(t)
+	for _, tt := range []struct {
+		kind, qty, sub string
+		unit           stock.Unit
+		want           float64
+	}{
+		{"ml", "5 qt", "ml", stock.UnitFlOz, 160},
+		{"ml", "1 gallon", "ml", stock.UnitFlOz, 128},
+		{"ml", "12 oz", "ml", stock.UnitFlOz, 12}, // a volume's oz is fl oz
+		{"g", "3 LBS", "g", stock.UnitOz, 48},
+		{"ml", "5 L", "ml", stock.UnitML, 5000},
+	} {
+		rec := a.post("/items", url.Values{"name": {"Item " + tt.qty}, "unit": {tt.kind}, "quantity": {tt.qty}, "quantity_unit": {tt.sub}})
+		expect(t, rec, http.StatusSeeOther)
+		it, err := a.store.GetItem(context.Background(), mustID(t, rec.Header().Get("Location")))
+		if err != nil || it.Unit != tt.unit || it.Quantity != tt.want {
+			t.Errorf("%s %q with %s picked: %v %s (%v), want %v %s", tt.kind, tt.qty, tt.sub, it.Quantity, it.Unit, err, tt.want, tt.unit)
+		}
+	}
+	// Keep at least in the other system is refused at its own field.
+	expect(t, a.post("/items", url.Values{"name": {"Mixed"}, "unit": {"ml"}, "quantity": {"4"}, "quantity_unit": {"l"},
+		"min_quantity": {"1"}, "min_unit": {"qt"}}), http.StatusUnprocessableEntity, `id="min_quantity-err"`, "use qt for an item counted in ml")
+}
+
+// TestOuncesOnAFluidOunceItem checks that "oz" on an item counted in fl oz
+// is its fluid ounce, as US labels write it, and stays a weight elsewhere.
+func TestOuncesOnAFluidOunceItem(t *testing.T) {
+	a := newApp(t)
+	rec := a.post("/items", url.Values{"name": {"Brake fluid"}, "unit": {"ml"}, "quantity": {"32"}, "quantity_unit": {"floz"}})
+	expect(t, rec, http.StatusSeeOther)
+	fluid := rec.Header().Get("Location")
+	expect(t, a.post(fluid+"/movements", url.Values{"kind": {"used"}, "amount": {"12 oz"}}), http.StatusSeeOther)
+	expect(t, a.get(fluid), http.StatusOK, "20 fl oz")
+	rec = a.post("/items", url.Values{"name": {"Fork oil"}, "unit": {"ml"}, "quantity": {"1"}, "quantity_unit": {"l"}})
+	expect(t, rec, http.StatusSeeOther)
+	expect(t, a.post(rec.Header().Get("Location")+"/movements", url.Values{"kind": {"used"}, "amount": {"12 oz"}}),
+		http.StatusUnprocessableEntity, "use oz for an item counted in ml")
+}
+
+// TestCommaFollowsNumberFormat checks amounts and prices over HTTP: with
+// the 1,500.50 number format "1,000 qt" is a thousand quarts and
+// "1,250.50" a price, and "1,5" is refused; with the others a comma is the
+// decimal mark.
+func TestCommaFollowsNumberFormat(t *testing.T) {
+	a := newApp(t)
+	rec := a.post("/items", url.Values{"name": {"Motor oil"}, "unit": {"ml"}, "quantity": {"1"}, "quantity_unit": {"qt"}})
+	expect(t, rec, http.StatusSeeOther)
+	oil := rec.Header().Get("Location")
+	id := mustID(t, oil)
+	qty := func() float64 {
+		it, err := a.store.GetItem(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return it.Quantity
+	}
+	expect(t, a.post(oil+"/movements", url.Values{"kind": {"bought"}, "amount": {"1,5"}, "amount_unit": {"qt"}, "total_price": {"19,90"}}), http.StatusSeeOther)
+	if q := qty(); q != 80 {
+		t.Errorf("after 1,5 qt with a decimal comma: %v fl oz, want 80", q)
+	}
+	useSettings(t, func(s *stock.Settings) { s.NumberFormat = stock.NumberCommaDot })
+	expect(t, a.post(oil+"/movements", url.Values{"kind": {"bought"}, "amount": {"1,000"}, "amount_unit": {"qt"}, "total_price": {"1,250.50"}}), http.StatusSeeOther)
+	if q := qty(); q != 32080 {
+		t.Errorf("after 1,000 qt in 1,500.50: %v fl oz, want 32080", q)
+	}
+	expect(t, a.get(oil), http.StatusOK, "1.25 EUR / qt", "1,250.50")
+	expect(t, a.post(oil+"/movements", url.Values{"kind": {"used"}, "amount": {"1,5"}, "amount_unit": {"qt"}}),
+		http.StatusUnprocessableEntity, "commas group thousands in 1,500.50")
+	expect(t, a.post(oil+"/movements", url.Values{"kind": {"bought"}, "amount": {"1"}, "amount_unit": {"qt"}, "total_price": {"19,90"}}),
+		http.StatusUnprocessableEntity, "commas group thousands in 1,500.50")
+}
+
+// TestSystemChangeRefusedAtInStock checks that changing an item with
+// history from ml to fl oz is refused at In stock, where its unit is
+// picked, not at Counted in, which didn't change.
+func TestSystemChangeRefusedAtInStock(t *testing.T) {
+	a := newApp(t)
+	a.seed()
+	path := "/items/" + itoa(itemID(t, a.store, "Silkolene"))
+	form := url.Values{"name": {"15W50 PRO 4 XP"}, "brand": {"Silkolene"}, "unit": {"ml"}, "quantity": {"16"},
+		"quantity_unit": {"floz"}, "quantity_was": {"525"}}
+	expect(t, a.postV(path, form), http.StatusUnprocessableEntity, `id="quantity-err"`,
+		"This item is counted in ml, which cannot be changed once the item has stock history")
+	form.Set("unit", "g")
+	form.Set("quantity_unit", "g")
+	expect(t, a.postV(path, form), http.StatusUnprocessableEntity, `id="unit-err"`, "The unit cannot be changed")
+}

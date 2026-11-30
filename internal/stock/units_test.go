@@ -410,3 +410,140 @@ func TestImperialUnits(t *testing.T) {
 		t.Error("fl oz is a volume and oz a weight")
 	}
 }
+
+// TestImperialSpellings checks the ways a US unit is typed, and that a
+// plain "oz" on an item counted in fl oz is its fluid ounce.
+func TestImperialSpellings(t *testing.T) {
+	for _, tt := range []struct {
+		in   string
+		unit Unit
+		want float64
+	}{
+		{"2 qts", UnitFlOz, 64},
+		{"1 gals", UnitFlOz, 128},
+		{"12 fl ozs", UnitFlOz, 12},
+		{"12 fluid ounces", UnitFlOz, 12},
+		{"1 fluid ounce", UnitFlOz, 1},
+		{"12 oz", UnitFlOz, 12}, // "12 oz" of oil on a US label
+		{"12 ounces", UnitFlOz, 12},
+		{"3 ozs", UnitOz, 3},
+		{"12 ounces", UnitOz, 12},
+		{"1 ounce", UnitOz, 1},
+	} {
+		got, err := ParseAmount(tt.in, tt.unit, "")
+		if err != nil || got != tt.want {
+			t.Errorf("ParseAmount(%q, %s) = %v, %v; want %v", tt.in, tt.unit, got, err, tt.want)
+		}
+	}
+	// A weight item's oz stays a weight, a metric item takes neither, and
+	// something new typed in oz is a weight.
+	if _, err := ParseAmount("12 oz", UnitML, ""); err == nil || !strings.Contains(err.Error(), "can't use oz for an item counted in ml") {
+		t.Errorf("12 oz on ml: %v", err)
+	}
+	if _, u, err := ParseAmountAnyUnit("12 oz", "floz"); err != nil || u != UnitOz {
+		t.Errorf("ParseAmountAnyUnit(12 oz) = %s, %v; want oz", u, err)
+	}
+}
+
+// TestCommaFollowsNumberFormat checks that a comma groups thousands with
+// the 1,500.50 number format, in every unit, and is the decimal mark with
+// the others.
+func TestCommaFollowsNumberFormat(t *testing.T) {
+	for _, tt := range []struct {
+		in   string
+		unit Unit
+		want float64
+	}{
+		{"1,5 qt", UnitFlOz, 48},
+		{"1,000 qt", UnitFlOz, 32}, // a decimal comma: 1.000 qt
+		{"1,5 L", UnitML, 1500},
+	} {
+		if got, err := ParseAmount(tt.in, tt.unit, ""); err != nil || got != tt.want {
+			t.Errorf("default format: ParseAmount(%q) = %v, %v; want %v", tt.in, got, err, tt.want)
+		}
+	}
+	useSettings(t, func(s *Settings) { s.NumberFormat = NumberCommaDot })
+	for _, tt := range []struct {
+		in   string
+		unit Unit
+		want float64
+	}{
+		{"1,000 qt", UnitFlOz, 32000},
+		{"1,000 gal", UnitFlOz, 128000},
+		{"1,000 lb", UnitOz, 16000},
+		{"1,500 ml", UnitML, 1500},
+		{"1,500.5 L", UnitML, 1500500},
+		{"1,000,000 ml", UnitML, 1000000},
+		{"1.5 qt", UnitFlOz, 48},
+	} {
+		if got, err := ParseAmount(tt.in, tt.unit, ""); err != nil || got != tt.want {
+			t.Errorf("1,500.50: ParseAmount(%q) = %v, %v; want %v", tt.in, got, err, tt.want)
+		}
+	}
+	for _, in := range []string{"1,5 qt", "1,50 L", "1,5000 ml", "12,00,000 ml"} {
+		if _, err := ParseAmount(in, UnitML, "ml"); err == nil || !strings.Contains(err.Error(), "commas group thousands") {
+			t.Errorf("1,500.50: ParseAmount(%q) = %v, want refused", in, err)
+		}
+	}
+	if n, err := PlainNumber("1,250.50"); err != nil || n != "1250.50" {
+		t.Errorf("PlainNumber(1,250.50) = %q, %v", n, err)
+	}
+	if v, u, err := ParseAmountAnyUnit("1,000,000 gal", "pcs"); err != nil || u != UnitFlOz || v != 0 {
+		// 128 000 000 fl oz is more than MaxQuantity: refused, but read as gal.
+		if err == nil || !strings.Contains(err.Error(), "more than") || u != UnitFlOz {
+			t.Errorf("ParseAmountAnyUnit(1,000,000 gal) = %v %s, %v", v, u, err)
+		}
+	}
+}
+
+// TestConvertedTextIsExact checks the figure a two-decimals refusal quotes
+// after a conversion: exact, never rounded to read as allowed.
+func TestConvertedTextIsExact(t *testing.T) {
+	for in, want := range map[string]string{
+		"0.0153 qt":     "0.0153 qt is 0.4896 fl oz",
+		"1.00001 qt":    "1.00001 qt is 32.00032 fl oz",
+		"0.33333 gal":   "0.33333 gal is 42.66624 fl oz",
+		"0.0000001 gal": "0.0000001 gal is 0.0000128 fl oz",
+		"1.2345678 L":   "1.2345678 L is 1234.5678 ml",
+	} {
+		u := UnitFlOz
+		if strings.HasSuffix(in, "L") {
+			u = UnitML
+		}
+		if _, err := ParseAmount(in, u, ""); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("ParseAmount(%q) = %v, want %q", in, err, want)
+		}
+	}
+	for in, want := range map[string]string{"3.0000004 lb": "3.0000004 lb is 48.0000064 oz"} {
+		if _, err := ParseAmount(in, UnitOz, ""); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("ParseAmount(%q) = %v, want %q", in, err, want)
+		}
+	}
+}
+
+// TestUnitOf checks the base unit a new item's In stock says: its typed
+// unit, else the picked one, when of Counted in's kind.
+func TestUnitOf(t *testing.T) {
+	for _, tt := range []struct {
+		kind      Unit
+		text, sub string
+		want      Unit
+	}{
+		{UnitML, "5 qt", "ml", UnitFlOz},
+		{UnitML, "1 gallon", "ml", UnitFlOz},
+		{UnitML, "12 oz", "ml", UnitFlOz}, // a volume's oz is fl oz
+		{UnitGram, "12 oz", "g", UnitOz},
+		{UnitGram, "3 LBS", "g", UnitOz},
+		{UnitML, "5", "qt", UnitFlOz},
+		{UnitML, "5 L", "floz", UnitML}, // typed wins
+		{UnitML, "", "gal", UnitFlOz},
+		{UnitML, "2", "", UnitML},
+		{UnitML, "2 lb", "ml", UnitML}, // a weight's unit says nothing of a volume
+		{UnitPiece, "5 qt", "pcs", UnitPiece},
+		{UnitML, "1,5 qt", "ml", UnitFlOz},
+	} {
+		if got := UnitOf(tt.kind, tt.text, tt.sub); got != tt.want {
+			t.Errorf("UnitOf(%s, %q, %q) = %s, want %s", tt.kind, tt.text, tt.sub, got, tt.want)
+		}
+	}
+}

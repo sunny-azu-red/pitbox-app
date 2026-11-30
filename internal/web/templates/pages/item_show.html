@@ -129,6 +129,7 @@
     {{end}}
   </div>
 </div>
+{{template "unit-config"}}
 {{end}}
 
 {{define "move-form"}}{{$m := .Move}}{{$e := $m.Errors}}{{$active := eq $m.Kind .Kind}}
