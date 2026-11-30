@@ -599,8 +599,9 @@ const (
 
 // SortKitLines returns a kit's lines sorted by key (one of the KitSort*
 // keys), descending if desc; an unknown key keeps the kit's own order.
-// Amounts of different units don't compare, so the amount columns group by
-// unit first, as the stock page does. By missing, the lines that are short
+// The amount columns put pieces, then volumes, then weights, and compare
+// amounts by how much there really is across metric and US units
+// (SortKey), as the stock page does. By missing, the lines that are short
 // come before the covered ones when descending (after them when
 // ascending); an archived item's line counts as covered, as the page shows
 // it, and the covered lines go by name. Ties go by name, then item id, so
@@ -647,7 +648,9 @@ func SortKitLines(lines []KitLine, key string, desc bool) []KitLine {
 				return byName(a, b) // covered: nothing to compare but the name
 			}
 		}
-		return cmp.Or(cmp.Compare(a.Unit, b.Unit), flip(cmp.Compare(amount(a), amount(b))), byName(a, b))
+		ka, qa := SortKey(amount(a), a.Unit)
+		kb, qb := SortKey(amount(b), b.Unit)
+		return cmp.Or(cmp.Compare(ka, kb), flip(cmp.Compare(qa, qb)), byName(a, b))
 	})
 	return out
 }

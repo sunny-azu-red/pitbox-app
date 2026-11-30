@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -148,6 +150,17 @@ func (s *Store) ListItems(ctx context.Context, f ItemFilter) ([]stock.Item, erro
 	return pgx.CollectRows(rows, scanItem)
 }
 
+// amountOrder is stock.SortKey in SQL for an amount column of an item's
+// unit column: pieces, then volumes, then weights, then the amount in ml
+// or g; the caller adds the direction, which applies to the amount only.
+// fl oz and oz are in ml and g for the order only: nothing is converted or
+// stored.
+func amountOrder(unit, amount string) string {
+	return fmt.Sprintf("CASE %[1]s WHEN 'piece' THEN 0 WHEN 'ml' THEN 1 WHEN 'fl_oz' THEN 1 ELSE 2 END, "+
+		"%[2]s * CASE %[1]s WHEN 'fl_oz' THEN %[3]s WHEN 'oz' THEN %[4]s ELSE 1 END",
+		unit, amount, strconv.FormatFloat(stock.MlPerFlOz, 'f', -1, 64), strconv.FormatFloat(stock.GramsPerOz, 'f', -1, 64))
+}
+
 // itemOrder is the ORDER BY of ListItems for a sort key, whitelisted: an
 // unknown key sorts by name, and nothing from the request reaches the SQL.
 // Blanks (no category, location or best-before date) come last in both
@@ -165,8 +178,9 @@ func itemOrder(key string, desc bool) string {
 	case SortLocation:
 		return "i.location = '', lower(i.location)" + dir + ", " + byName
 	case SortQuantity:
-		// Pieces, millilitres and grams don't compare: group by unit first.
-		return "i.unit, i.quantity" + dir + ", " + byName
+		// Pieces, then volumes, then weights, each by how much there really
+		// is, metric and US together (stock.SortKey).
+		return amountOrder("i.unit", "i.quantity") + dir + ", " + byName
 	case SortExpiry:
 		return "i.expires_on" + dir + " NULLS LAST, " + byName
 	case SortRecent:

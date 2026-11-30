@@ -47,9 +47,10 @@ func TestItemSortOrders(t *testing.T) {
 		{store.SortCategory, true, []string{"A", "D1", "D2", "B", "C", "E"}},
 		{store.SortLocation, false, []string{"C", "D2", "A", "D1", "B", "E"}},
 		{store.SortLocation, true, []string{"A", "D1", "C", "D2", "B", "E"}},
-		// Grouped by unit (g, ml, pieces) both ways; equal amounts by name.
-		{store.SortQuantity, false, []string{"E", "C", "B", "A", "D1", "D2"}},
-		{store.SortQuantity, true, []string{"E", "B", "C", "D2", "A", "D1"}},
+		// Pieces, volumes, weights both ways, the amounts within each
+		// following the direction; equal amounts by name.
+		{store.SortQuantity, false, []string{"A", "D1", "D2", "C", "B", "E"}},
+		{store.SortQuantity, true, []string{"D2", "A", "D1", "B", "C", "E"}},
 		// No best-before date comes last both ways.
 		{store.SortExpiry, false, []string{"C", "D2", "B", "A", "D1", "E"}},
 		{store.SortExpiry, true, []string{"B", "C", "D2", "A", "D1", "E"}},
@@ -119,9 +120,10 @@ func TestMovementSortOrders(t *testing.T) {
 		// By the labels shown: Adjusted, Bought, Used.
 		{store.MoveSortKind, false, []int{5, 6, 2, 1, 4, 3}},
 		{store.MoveSortKind, true, []int{4, 3, 6, 2, 1, 5}},
-		// Grouped by unit (ml before pieces) both ways.
-		{store.MoveSortChange, false, []int{4, 5, 2, 3, 6, 1}},
-		{store.MoveSortChange, true, []int{2, 5, 4, 1, 6, 3}},
+		// Pieces before volumes both ways (stock.SortKey), the change
+		// within each following the direction.
+		{store.MoveSortChange, false, []int{3, 6, 1, 4, 5, 2}},
+		{store.MoveSortChange, true, []int{1, 6, 3, 2, 5, 4}},
 		// No price comes last both ways.
 		{store.MoveSortPrice, true, []int{6, 1, 2, 5, 4, 3}},
 		{store.MoveSortPrice, false, []int{2, 6, 1, 5, 4, 3}},

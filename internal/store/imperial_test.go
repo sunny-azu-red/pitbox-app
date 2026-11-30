@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -85,5 +86,36 @@ func TestLinkImperialShopping(t *testing.T) {
 	// An amount in fl oz for the ml item is refused, not converted.
 	if _, err := s.AddShopping(ctx, stock.ShoppingInput{ItemID: &metric, Quantity: ptr(16.0), Unit: stock.UnitFlOz}); err == nil {
 		t.Error("16 fl oz for an ml item was accepted")
+	}
+}
+
+// TestQuantitySortAcrossSystems checks Sort by Quantity with metric and US
+// items: pieces, volumes, weights, and within each by how much there
+// really is, so 64 fl oz (1 893 ml) goes between 1 500 ml and 2 000 ml.
+func TestQuantitySortAcrossSystems(t *testing.T) {
+	s, _ := newStore(t)
+	ids := map[int64]string{}
+	add := func(label string, in stock.ItemInput) { ids[mustItem(t, s, in)] = label }
+	add("pads", stock.ItemInput{Name: "Pads", Unit: stock.UnitPiece, Quantity: 2})
+	add("2 L", stock.ItemInput{Name: "Coolant", Unit: stock.UnitML, Quantity: 2000})
+	add("64 fl oz", stock.ItemInput{Name: "Motor oil", Unit: stock.UnitFlOz, Quantity: 64})
+	add("1.5 L", stock.ItemInput{Name: "Fork oil", Unit: stock.UnitML, Quantity: 1500})
+	add("1 lb", stock.ItemInput{Name: "Grease", Unit: stock.UnitOz, Quantity: 16})
+	add("500 g", stock.ItemInput{Name: "Paste", Unit: stock.UnitGram, Quantity: 500})
+	add("400 g", stock.ItemInput{Name: "Wax", Unit: stock.UnitGram, Quantity: 400})
+	for _, tt := range []struct {
+		desc bool
+		want []string
+	}{
+		{false, []string{"pads", "1.5 L", "64 fl oz", "2 L", "400 g", "1 lb", "500 g"}},
+		{true, []string{"pads", "2 L", "64 fl oz", "1.5 L", "500 g", "1 lb", "400 g"}},
+	} {
+		var got []string
+		for _, it := range mustList(t, s, store.ItemFilter{Sort: store.SortQuantity, Desc: tt.desc}) {
+			got = append(got, ids[it.ID])
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("desc=%v: %v, want %v", tt.desc, got, tt.want)
+		}
 	}
 }

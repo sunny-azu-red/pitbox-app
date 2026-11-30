@@ -193,8 +193,9 @@ func movementOrder(args *sqlArgs, key string, desc bool) string {
 	case MoveSortKind:
 		return "array_position(" + args.add(kindsByLabel) + "::text[], m.kind::text)" + dir + ", " + newest
 	case MoveSortChange:
-		// Pieces, millilitres and grams don't compare: group by unit first.
-		return "i.unit, m.delta" + dir + ", " + newest
+		// Pieces, then volumes, then weights, each by how much there really
+		// is, metric and US together (stock.SortKey).
+		return amountOrder("i.unit", "m.delta") + dir + ", " + newest
 	case MoveSortPrice:
 		return "m.total_price" + dir + " NULLS LAST, " + newest
 	default:

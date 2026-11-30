@@ -273,13 +273,15 @@ func TestKitPartsSort(t *testing.T) {
 		`<th class="num" aria-sort="descending"><a class="sort-link sorted" href="`+path+`?dir=asc&amp;sort=missing"`,
 		`href="`+path+`" title="Show the parts in the order of the kit">`,
 		"Reset order")
-	inOrder(t, table(rec.Body.String()), "Silkolene", "Rear Brake Pads", "O-Ring")
+	// Short lines by kind (pieces before volumes) and amount, then the
+	// covered one.
+	inOrder(t, table(rec.Body.String()), "Rear Brake Pads", "Silkolene", "O-Ring")
 
 	rec = a.get(path + "?sort=item&dir=desc")
 	expect(t, rec, http.StatusOK, `<th aria-sort="descending"><a class="sort-link sorted" href="`+path+`?sort=item"`)
 	inOrder(t, table(rec.Body.String()), "Silkolene", "OEM Rear Brake Pads", "OEM Oil Filter O-Ring")
 	inOrder(t, table(a.get(path+"?sort=item").Body.String()), "OEM Oil Filter O-Ring", "OEM Rear Brake Pads", "Silkolene")
-	inOrder(t, table(a.get(path+"?sort=have").Body.String()), "Silkolene", "O-Ring", "Rear Brake Pads")
+	inOrder(t, table(a.get(path+"?sort=have").Body.String()), "O-Ring", "Rear Brake Pads", "Silkolene")
 
 	// Unknown: the kit's own order, which has no direction.
 	inOrder(t, table(a.get(path+"?sort=bogus&dir=desc").Body.String()), "Silkolene", "O-Ring", "Rear Brake Pads")

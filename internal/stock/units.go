@@ -480,6 +480,34 @@ func FormatNumber(f float64) string {
 	return strconv.FormatFloat(r, 'f', -1, 64)
 }
 
+// MlPerFlOz and GramsPerOz are the US units' sizes in metric (exact, by
+// their definitions), only to put amounts of both systems in order
+// (SortKey): an amount is never converted between them.
+const (
+	MlPerFlOz  = 29.5735295625
+	GramsPerOz = 28.349523125
+)
+
+// SortKey is where q of u goes in an order by amount: pieces, then
+// volumes, then weights (kind), and within a kind by how much there really
+// is (amount, in ml or g), so 1 gal (3 785 ml) comes after 2 L whatever
+// system each item is counted in. For ordering only.
+func SortKey(q float64, u Unit) (kind int, amount float64) {
+	switch u.Kind() {
+	case UnitML:
+		kind = 1
+	case UnitGram:
+		kind = 2
+	}
+	switch u {
+	case UnitFlOz:
+		return kind, q * MlPerFlOz
+	case UnitOz:
+		return kind, q * GramsPerOz
+	}
+	return kind, q
+}
+
 // QuickStep is the amount a stock row's quick + and - change for an item
 // counted in u: a setting for each base unit (Settings.StepML, …).
 func QuickStep(u Unit) float64 {

@@ -184,15 +184,16 @@ func TestSortKitLines(t *testing.T) {
 		// Names ignore case; the two oil filters go by id.
 		{KitSortItem, false, []int64{6, 3, 2, 1, 5, 4}},
 		{KitSortItem, true, []int64{4, 5, 1, 2, 3, 6}},
-		// Grouped by unit (g, ml, pieces) both ways; equal amounts by name.
-		{KitSortNeed, true, []int64{6, 2, 4, 3, 1, 5}},
-		{KitSortNeed, false, []int64{6, 2, 1, 5, 3, 4}},
-		{KitSortHave, true, []int64{6, 2, 3, 5, 1, 4}},
-		{KitSortHave, false, []int64{6, 2, 1, 4, 5, 3}},
-		// The short lines first, by unit and amount, then the covered ones
+		// Pieces, volumes, weights both ways (SortKey), the amounts within
+		// each following the direction; equal amounts by name.
+		{KitSortNeed, true, []int64{4, 3, 1, 5, 2, 6}},
+		{KitSortNeed, false, []int64{1, 5, 3, 4, 2, 6}},
+		{KitSortHave, true, []int64{3, 5, 1, 4, 2, 6}},
+		{KitSortHave, false, []int64{1, 4, 5, 3, 2, 6}},
+		// The short lines first, by kind and amount, then the covered ones
 		// (the archived one among them) by name.
-		{KitSortMissing, true, []int64{6, 2, 1, 3, 5, 4}},
-		{KitSortMissing, false, []int64{3, 5, 4, 6, 2, 1}},
+		{KitSortMissing, true, []int64{1, 2, 6, 3, 5, 4}},
+		{KitSortMissing, false, []int64{3, 5, 4, 1, 2, 6}},
 	}
 	for _, tt := range tests {
 		var got []int64
@@ -794,5 +795,26 @@ func TestScheduleStart(t *testing.T) {
 	checkNext(t, k, 1200, d(2025, 3, 10), "inter", DueOK, ptr(5000), "2025-09-01")
 	if f := k.FullDue(1200, d(2025, 3, 10)); deref(f.DueOdometer) != 10000 || f.DueDate.Format(time.DateOnly) != "2025-09-01" {
 		t.Errorf("Full due %v / %v, want 10 000 km / 2025-09-01", deref(f.DueOdometer), f.DueDate)
+	}
+}
+
+// SortKey puts US and metric amounts of one kind in one order: 64 fl oz
+// (1 893 ml) between 1.5 L and 2 L, 1 lb (454 g) between 400 g and 500 g.
+func TestSortKey(t *testing.T) {
+	lines := []KitLine{
+		{ItemID: 1, ItemName: "Coolant", Unit: UnitML, Need: 2000},
+		{ItemID: 2, ItemName: "Motor oil", Unit: UnitFlOz, Need: 64},
+		{ItemID: 3, ItemName: "Fork oil", Unit: UnitML, Need: 1500},
+		{ItemID: 4, ItemName: "Grease", Unit: UnitOz, Need: 16},
+		{ItemID: 5, ItemName: "Paste", Unit: UnitGram, Need: 500},
+		{ItemID: 6, ItemName: "Wax", Unit: UnitGram, Need: 400},
+		{ItemID: 7, ItemName: "Pads", Unit: UnitPiece, Need: 2},
+	}
+	var got []int64
+	for _, l := range SortKitLines(lines, KitSortNeed, false) {
+		got = append(got, l.ItemID)
+	}
+	if want := []int64{7, 3, 2, 1, 6, 4, 5}; !slices.Equal(got, want) {
+		t.Errorf("by need: %v, want %v", got, want)
 	}
 }

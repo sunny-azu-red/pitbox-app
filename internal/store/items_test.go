@@ -300,7 +300,8 @@ func TestSortByQuantityGroupsUnits(t *testing.T) {
 	mustItem(t, s, stock.ItemInput{Name: "Grease", Unit: stock.UnitGram, Quantity: 100})
 	mustItem(t, s, stock.ItemInput{Name: "Pads", Unit: stock.UnitPiece, Quantity: 2})
 	got := ids(mustList(t, s, store.ItemFilter{Sort: store.SortQuantity}))
-	if want := []string{"Grease", "Oil", "Pads", "Bolts"}; !slices.Equal(got, want) {
+	// Pieces, then volumes, then weights (TestQuantitySortAcrossSystems).
+	if want := []string{"Pads", "Bolts", "Oil", "Grease"}; !slices.Equal(got, want) {
 		t.Errorf("sorted = %v, want %v", got, want)
 	}
 }
