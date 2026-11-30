@@ -90,7 +90,7 @@ func itemFormFromItem(it stock.Item) itemForm {
 	for _, s := range it.SKUs {
 		row := skuRow{Code: s.Code, Kind: string(s.Kind), Brand: s.Brand}
 		if s.PackSize != nil {
-			row.Pack, row.PackUnit = stock.SplitIn(*s.PackSize, it.Unit, it.ShownIn)
+			row.Pack, row.PackUnit = stock.SplitIn(*s.PackSize, it.Unit, s.PackUnit)
 		}
 		f.SKUs = append(f.SKUs, row)
 	}
@@ -199,8 +199,10 @@ func parseItemForm(r *http.Request, isNew bool, today time.Time) (itemForm, stoc
 		if p, err := parseOptAmount(row.Pack, unit, row.PackUnit); err != nil {
 			row.Error = "Pack size: " + err.Error()
 			f.Errors.Add("skus", row.Error)
-		} else {
-			sku.PackSize = p
+		} else if p != nil {
+			// The unit typed after the number, else the one picked: the
+			// pack reads as its label does (1 L), not in the item's unit.
+			sku.PackSize, sku.PackUnit = p, stock.ShownOf(unit.Kind(), row.Pack, row.PackUnit)
 		}
 		kept = append(kept, strings.TrimSpace(sku.Code) != "" || strings.TrimSpace(sku.Brand) != "" || sku.PackSize != nil)
 		f.SKUs = append(f.SKUs, row)

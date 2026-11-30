@@ -380,3 +380,53 @@ func TestItemsShownInTheirUnit(t *testing.T) {
 		t.Errorf("after picking fl oz: shown in %q, want floz", it.ShownIn)
 	}
 }
+
+// TestPacksReadAsTyped checks that a SKU's pack reads in the unit it was
+// typed in, as its label does, whatever unit the item is shown in: a 1 L
+// bottle of an oil set up in ml reads 1 L, not 1 000 ml, and a 32 fl oz
+// bottle of an oil shown in qt reads 32 fl oz, not 1 qt. The edit form
+// opens on it, the export says it, the trash keeps it, and a SKU saved
+// before packs kept their unit reads in the largest unit that fits.
+func TestPacksReadAsTyped(t *testing.T) {
+	a := newApp(t)
+	ctx := context.Background()
+	rec := a.post("/items", url.Values{"name": {"Fork oil"}, "unit": {"ml"}, "quantity": {"500"}, "quantity_unit": {"ml"},
+		"sku_code": {"SK-1L", "SK-4L", "SK-ML"}, "sku_kind": {"oem", "oem", "oem"},
+		"sku_pack": {"1", "4 L", "250"}, "sku_pack_unit": {"l", "ml", "ml"}})
+	expect(t, rec, http.StatusSeeOther)
+	fork := rec.Header().Get("Location")
+	page := a.get(fork)
+	expect(t, page, http.StatusOK, `id="item-qty">500 ml<`, `<td class="num">1 L</td>`, `<td class="num">4 L</td>`, `<td class="num">250 ml</td>`)
+	expectNot(t, page, "000 ml")
+	expect(t, a.get("/stock/export.csv"), http.StatusOK, "pack 1 L", "pack 4 L", "pack 250 ml")
+	l := `<option value="l" data-base="ml" data-kind="ml" selected>L</option>`
+	expect(t, a.get(fork+"/edit"), http.StatusOK, `name="sku_pack" value="1"`, `name="sku_pack" value="4"`, `name="sku_pack" value="250"`, l)
+
+	rec = a.post("/items", url.Values{"name": {"Motor oil"}, "unit": {"ml"}, "quantity": {"5"}, "quantity_unit": {"qt"},
+		"sku_code": {"MO-32"}, "sku_kind": {"oem"}, "sku_pack": {"32"}, "sku_pack_unit": {"floz"}})
+	expect(t, rec, http.StatusSeeOther)
+	motor := rec.Header().Get("Location")
+	expect(t, a.get(motor), http.StatusOK, `id="item-qty">5 qt<`, `<td class="num">32 fl oz</td>`)
+
+	// The trash keeps it.
+	id := mustID(t, fork)
+	it, err := a.store.GetItem(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	trashID, err := a.store.DeleteItem(ctx, id, it.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.store.RestoreTrash(ctx, trashID); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, a.get(fork), http.StatusOK, `<td class="num">1 L</td>`, `<td class="num">4 L</td>`)
+
+	// A SKU from before: the largest unit that fits.
+	if _, err := a.pool.Exec(ctx, `INSERT INTO item_skus (item_id, code, pack_size) VALUES ($1, 'OLD-1L', 1000)`, id); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, a.get(fork), http.StatusOK, `<td class="num">1 L</td>`)
+	expectNot(t, a.get(fork), "000 ml")
+}

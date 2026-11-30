@@ -221,14 +221,14 @@ func PriceIn(p float64, u Unit, shown string) (float64, string) {
 func FormatMoney(v float64) string { return strconv.FormatFloat(v, 'f', 2, 64) }
 
 // skuCell describes one SKU of it for the CSV: "Manufacturer:308100
-// (Motorex, pack 1 L)", the pack in the unit the item is shown in.
+// (Motorex, pack 1 L)", the pack in the unit it was typed in (SKU.Pack).
 func skuCell(s SKU, it Item) string {
 	var extra []string
 	if s.Brand != "" {
 		extra = append(extra, s.Brand)
 	}
 	if s.PackSize != nil {
-		extra = append(extra, "pack "+it.Qty(*s.PackSize))
+		extra = append(extra, "pack "+s.Pack(it.Unit))
 	}
 	out := s.Kind.Label() + ":" + s.Code
 	if len(extra) > 0 {

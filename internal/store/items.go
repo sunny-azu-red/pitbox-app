@@ -62,7 +62,7 @@ SELECT i.id, i.version, i.name, i.brand, i.category, i.unit, COALESCE(i.shown_in
        i.expires_on, i.location,
        i.notes,
        COALESCE((SELECT json_agg(json_build_object('id', s.id, 'code', s.code, 'kind', s.kind, 'brand', s.brand,
-                                                   'pack_size', s.pack_size) ORDER BY s.id)
+                                                   'pack_size', s.pack_size, 'pack_unit', COALESCE(s.pack_unit, '')) ORDER BY s.id)
                  FROM item_skus s WHERE s.item_id = i.id), '[]'),
        COALESCE((SELECT array_agg(iv.vehicle_id ORDER BY iv.vehicle_id) FROM item_vehicles iv WHERE iv.item_id = i.id), '{}'),
        EXISTS (SELECT 1 FROM item_photos p WHERE p.item_id = i.id),
@@ -381,8 +381,8 @@ func replaceSKUsAndTags(ctx context.Context, tx pgx.Tx, id int64, in stock.ItemI
 		return err
 	}
 	for _, sku := range in.SKUs {
-		_, err := tx.Exec(ctx, `INSERT INTO item_skus (item_id, code, kind, brand, pack_size) VALUES ($1, $2, $3, $4, $5)`,
-			id, sku.Code, sku.Kind, sku.Brand, sku.PackSize)
+		_, err := tx.Exec(ctx, `INSERT INTO item_skus (item_id, code, kind, brand, pack_size, pack_unit) VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''))`,
+			id, sku.Code, sku.Kind, sku.Brand, sku.PackSize, sku.PackUnit)
 		if isUniqueViolation(err) {
 			return &ConflictError{Field: "skus", Message: "SKU " + sku.Code + " is listed twice"}
 		}

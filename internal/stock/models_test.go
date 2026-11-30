@@ -217,3 +217,48 @@ func TestItemFits(t *testing.T) {
 		}
 	}
 }
+
+// A pack reads in the unit it was typed in; with none, in the largest that
+// fits; a unit of the other system is refused.
+func TestSKUPack(t *testing.T) {
+	p := func(f float64) *float64 { return &f }
+	for _, tt := range []struct {
+		sku  SKU
+		u    Unit
+		want string
+	}{
+		{SKU{PackSize: p(1000), PackUnit: "l"}, UnitML, "1 L"},
+		{SKU{PackSize: p(1000), PackUnit: "ml"}, UnitML, "1\u202f000 ml"},
+		{SKU{PackSize: p(1000)}, UnitML, "1 L"},
+		{SKU{PackSize: p(500), PackUnit: "l"}, UnitML, "500 ml"},
+		{SKU{PackSize: p(32), PackUnit: "floz"}, UnitFlOz, "32 fl oz"},
+		{SKU{PackSize: p(160), PackUnit: "qt"}, UnitFlOz, "5 qt"},
+		{SKU{PackSize: p(2), PackUnit: "pcs"}, UnitPiece, "2 pcs"},
+		{SKU{}, UnitML, ""},
+	} {
+		if got := tt.sku.Pack(tt.u); got != tt.want {
+			t.Errorf("%v %q of %s = %q, want %q", *orZero(tt.sku.PackSize), tt.sku.PackUnit, tt.u, got, tt.want)
+		}
+	}
+	for _, tt := range []struct {
+		sku SKU
+		ok  bool
+	}{
+		{SKU{Code: "A", PackSize: p(1000), PackUnit: "l"}, true},
+		{SKU{Code: "A", PackSize: p(32), PackUnit: "qt"}, false},
+		{SKU{Code: "A", PackUnit: "l"}, false},
+	} {
+		in := ItemInput{Name: "Oil", Unit: UnitML, SKUs: []SKU{tt.sku}}
+		in.Normalize()
+		if _, bad := in.Validate()["sku_0"]; bad == tt.ok {
+			t.Errorf("%+v: refused %v, want %v", tt.sku, bad, !tt.ok)
+		}
+	}
+}
+
+func orZero(f *float64) *float64 {
+	if f == nil {
+		return new(float64)
+	}
+	return f
+}

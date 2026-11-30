@@ -188,6 +188,9 @@ func (in ItemInput) Validate() Errors {
 		if s.PackSize != nil && *s.PackSize <= 0 {
 			errs.Add(field, "Pack size must be greater than zero")
 		}
+		if s.PackUnit != "" && (s.PackSize == nil || !ValidShown(in.Unit, s.PackUnit)) {
+			errs.Add(field, "Pack size: choose a unit of what the item is counted in")
+		}
 	}
 	limitText(errs, maxShortText, "Brand", in.Brand)
 	limitText(errs, maxShortText, "Category", in.Category)

@@ -305,9 +305,9 @@ func TestReorderColumns(t *testing.T) {
 	if _, err := provider.Up(ctx); err != nil {
 		t.Fatal(err)
 	}
-	const all = `ARRAY['id', 'item_id', 'code', 'kind', 'brand', 'pack_size']`
+	const all = `ARRAY['id', 'item_id', 'code', 'kind', 'brand', 'pack_size', 'pack_unit']`
 	for _, tc := range []struct{ name, sql, want string }{
-		{"missing", `SELECT reorder_columns('item_skus', ARRAY['id', 'item_id', 'code'])`, "columns missing from the list: kind, brand, pack_size"},
+		{"missing", `SELECT reorder_columns('item_skus', ARRAY['id', 'item_id', 'code'])`, "columns missing from the list: kind, brand, pack_size, pack_unit"},
 		{"unknown", `SELECT reorder_columns('item_skus', ` + all + ` || 'label'::text)`, "no such columns: label"},
 		{"twice", `SELECT reorder_columns('item_skus', ` + all + ` || 'code'::text)`, "columns listed twice: code"},
 		{"null", `SELECT reorder_columns('item_skus', ` + all + ` || NULL::text)`, "the column list holds NULL"},

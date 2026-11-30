@@ -92,7 +92,7 @@
       <table class="table sku-table">
         <thead><tr><th>Part number</th><th>Type</th><th class="num">Pack</th></tr></thead>
         <tbody>
-        {{range $it.DisplaySKUs}}<tr><td><a class="sku-link" href="{{skuSearch .Code .Brand}}" target="_blank" rel="noopener noreferrer" title="{{skuSearchTitle}}">{{.Code}}</a></td><td>{{.Kind.Label}}{{with .Brand}} · {{.}}{{end}}</td><td class="num">{{with .PackSize}}{{$it.Qty .}}{{end}}</td></tr>{{end}}
+        {{range $it.DisplaySKUs}}<tr><td><a class="sku-link" href="{{skuSearch .Code .Brand}}" target="_blank" rel="noopener noreferrer" title="{{skuSearchTitle}}">{{.Code}}</a></td><td>{{.Kind.Label}}{{with .Brand}} · {{.}}{{end}}</td><td class="num">{{.Pack $it.Unit}}</td></tr>{{end}}
         </tbody>
       </table>
       {{else}}<div class="card-body muted small">No part numbers yet. <a href="/items/{{$it.ID}}/edit">Add some</a> to find this item by SKU.</div>{{end}}

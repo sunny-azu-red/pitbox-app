@@ -162,6 +162,19 @@ type SKU struct {
 	Kind     SKUKind  `json:"kind"`
 	Brand    string   `json:"brand"`
 	PackSize *float64 `json:"pack_size"`
+	// PackUnit is the unit the pack size was typed in ("l" for a 1 L
+	// bottle), so it reads as its label does; "" is the largest unit that
+	// shows it exactly (FormatIn).
+	PackUnit string `json:"pack_unit"`
+}
+
+// Pack renders the pack size of a SKU of an item counted in u, in the unit
+// it was typed in: "1 L", "5 qt", "32 fl oz".
+func (s SKU) Pack(u Unit) string {
+	if s.PackSize == nil {
+		return ""
+	}
+	return FormatIn(*s.PackSize, u, s.PackUnit)
 }
 
 type skuSortKey struct {
