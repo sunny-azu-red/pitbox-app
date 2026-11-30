@@ -54,11 +54,11 @@
       <div class="card-body">
       {{if $v.Archived}}
       <p class="hint">Restore this vehicle to log services or add kits.</p>
-      <p class="mt">{{distance $v.Odometer}}</p>
+      <p class="mt">{{distance $v.Odometer $v.DistanceUnit}}</p>
       {{else}}
       <p class="hint" id="odometer-note">Used for distance-based service reminders. Logging a service also updates it.</p>
       <form method="post" action="/vehicles/{{$v.ID}}/odometer" class="qty-input mt">
-        <input class="input" name="odometer" value="{{$v.Odometer}}" inputmode="numeric" placeholder="e.g. 12500" aria-label="Odometer in {{distUnit}}" aria-describedby="odometer-note">
+        <input class="input" name="odometer" value="{{$v.Odometer}}" inputmode="numeric" placeholder="e.g. 12500" aria-label="Odometer in {{$v.DistanceUnit}}" aria-describedby="odometer-note">
         <button class="btn" type="submit">Save odometer</button>
       </form>
       {{end}}
@@ -79,8 +79,8 @@
       {{range .}}
         <li><span class="grow">
           <a class="title" href="/kits/{{.KitID}}">{{.Kit}}{{if .Kinds}} · {{if eq .Tier "break_in"}}break-in{{else}}full service{{end}}{{end}}</a>
-          <span class="meta">Was due by {{template "miss-limit" (dict "Odo" .DueOdometer "Date" .DueDate)}}</span>
-          <span class="meta">{{with .Done}}Done at <a href="/services/{{.ID}}">{{distance .Odometer}} on {{date .PerformedOn}}</a>{{else}}Not logged{{end}}</span>
+          <span class="meta">Was due by {{template "miss-limit" (dict "Odo" .DueOdometer "Date" .DueDate "Unit" $v.DistanceUnit)}}</span>
+          <span class="meta">{{with .Done}}Done at <a href="/services/{{.ID}}">{{distance .Odometer $v.DistanceUnit}} on {{date .PerformedOn}}</a>{{else}}Not logged{{end}}</span>
         </span></li>
       {{end}}
       </ul>
@@ -95,13 +95,14 @@
         <div><dt>Year</dt><dd>{{with $v.Year}}{{.}}{{else}}—{{end}}</dd></div>
         <div><dt>Plate</dt><dd>{{or $v.Plate "—"}}</dd></div>
         <div><dt>VIN</dt><dd{{if $v.VIN}} class="mono"{{end}}>{{or $v.VIN "—"}}</dd></div>
+        <div><dt>Distance unit</dt><dd>{{$v.DistanceUnit}}</dd></div>
         {{/* Bought new: its purchase is its first registration, at 0. */}}
         {{if $v.BoughtNew}}<div><dt>Purchased</dt><dd>{{date $v.PurchasedOn}} · new</dd></div>
-        {{else}}<div><dt>Purchased</dt><dd>{{date $v.PurchasedOn}} · {{distance $v.OdometerAtPurchase}}</dd></div>
+        {{else}}<div><dt>Purchased</dt><dd>{{date $v.PurchasedOn}} · {{distance $v.OdometerAtPurchase $v.DistanceUnit}}</dd></div>
         <div><dt>First registered</dt><dd>{{date $v.FirstRegisteredOn}}</dd></div>{{end}}
         {{/* While lost it would still run: "· lost", so it doesn't read as
              covered (the badge and the Warranty lost card say what). */}}
-        {{if or $v.WarrantyEndsOn $v.WarrantyEndsAt}}<div><dt>Warranty {{if eq ($v.Warranty $.Today).State "ended"}}ended{{else}}ends{{end}}</dt><dd>{{with $v.WarrantyEndsOn}}{{date .}}{{end}}{{if and $v.WarrantyEndsOn $v.WarrantyEndsAt}} · {{end}}{{with $v.WarrantyEndsAt}}{{distance .}}{{end}}{{if eq ($v.Warranty $.Today).State "lost"}} · <span class="lost">lost</span>{{end}}</dd></div>{{end}}
+        {{if or $v.WarrantyEndsOn $v.WarrantyEndsAt}}<div><dt>Warranty {{if eq ($v.Warranty $.Today).State "ended"}}ended{{else}}ends{{end}}</dt><dd>{{with $v.WarrantyEndsOn}}{{date .}}{{end}}{{if and $v.WarrantyEndsOn $v.WarrantyEndsAt}} · {{end}}{{with $v.WarrantyEndsAt}}{{distance . $v.DistanceUnit}}{{end}}{{if eq ($v.Warranty $.Today).State "lost"}} · <span class="lost">lost</span>{{end}}</dd></div>{{end}}
       </dl>
       {{with $v.Notes}}<hr><p class="notes">{{.}}</p>{{end}}
     </section>

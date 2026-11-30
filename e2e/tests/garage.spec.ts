@@ -76,10 +76,10 @@ async function addVehicle(page: Page, name: string, odometer: string, warrantyEn
   await field(page, "Model").fill(model.join(" "));
   await field(page, "Year").fill("2023");
   await field(page, "VIN").fill("VBKE2E" + model.join(""));
-  await page.getByLabel("Odometer (km)", { exact: true }).fill(odometer);
+  await page.getByRole("textbox", { name: "Odometer (km)", exact: true }).fill(odometer);
   await field(page, "Purchased on").fill("2024-03-01");
   await page.locator("label", { hasText: exact("Used or demo") }).click();
-  await page.getByLabel("Odometer at purchase (km)").fill(odometer);
+  await page.getByRole("textbox", { name: "Odometer at purchase (km)", exact: true }).fill(odometer);
   await field(page, "First registered on").fill("2024-03-01");
   if (warrantyEndsOn) {
     // Its fields show once the box is ticked.
@@ -159,12 +159,30 @@ test("set up vehicles and the example inventory", async ({ page }) => {
   await expect(page.locator(".tile").filter({ hasText: "Items" })).toContainText("13");
 });
 
+// A vehicle's distance unit (km to start) labels its distances, and the
+// form's labels follow it as it is switched, before anything is saved.
+test("a vehicle's distance unit relabels its form as it changes", async ({ page }) => {
+  await page.goto("/vehicles/new");
+  await expect(page.locator('input[name="distance_unit"][value="km"]')).toBeChecked();
+  await page.locator("label", { hasText: exact("Used or demo") }).click();
+  await page.getByLabel("Has a warranty").check();
+  const labels = (unit: string) => [`Odometer (${unit})`, `Odometer at purchase (${unit})`, `Warranty ends at (${unit})`];
+  for (const name of labels("km")) await expect(page.getByRole("textbox", { name, exact: true })).toBeVisible();
+  await page.locator("label", { hasText: exact("mi") }).click();
+  for (const name of labels("mi")) await expect(page.getByRole("textbox", { name, exact: true })).toBeVisible();
+  // The section's note says it too ("from 0 mi"): the unit is generated text.
+  const noteUnit = page.locator(".hint .unit").first();
+  await expect.poll(() => noteUnit.evaluate((e) => getComputedStyle(e, "::before").content)).toBe('"mi"');
+  await page.locator("label", { hasText: exact("km") }).click();
+  for (const name of labels("km")) await expect(page.getByRole("textbox", { name, exact: true })).toBeVisible();
+});
+
 // Bought decides what the purchase holds: nothing is picked to start, New
 // was at 0 and registered when bought (no fields for them), Used or demo
 // asks for both.
 test("a vehicle's Bought shows the purchase reading and registration only when used", async ({ page }) => {
   await page.goto("/vehicles/new");
-  const at = page.getByLabel("Odometer at purchase (km)");
+  const at = page.getByRole("textbox", { name: "Odometer at purchase (km)", exact: true });
   const reg = field(page, "First registered on");
   await expect(page.locator('input[name="bought"]:checked')).toHaveCount(0);
   // Nor is a type: it is required, and a guess would go unnoticed.
@@ -290,7 +308,7 @@ test("plan an oil service, shop for what is missing and log it", async ({ page }
   await page.getByRole("link", { name: "Add kit" }).click();
 
   await field(page, "Name").fill("Oil Service");
-  await page.getByLabel("Distance (km)", { exact: true }).fill("7500");
+  await page.getByRole("textbox", { name: "Distance (km)", exact: true }).fill("7500");
   await page.getByLabel("Time (months)", { exact: true }).fill("12");
   const items = page.locator('input[name="line_item_text"]');
   const qtys = page.locator('input[name="line_qty"]');
@@ -339,7 +357,7 @@ test("plan an oil service, shop for what is missing and log it", async ({ page }
   await page.getByRole("link", { name: /Oil Service/ }).first().click();
   await expect(page.locator(".page-head")).toContainText("Parts ready");
   await page.locator(".page-head").getByRole("link", { name: "Log service" }).click();
-  await page.getByLabel("Odometer (km)").fill("12000");
+  await page.getByRole("textbox", { name: "Odometer (km)", exact: true }).fill("12000");
   await page.getByRole("button", { name: "Save service" }).click();
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Oil Service");
@@ -706,7 +724,7 @@ test("part rows show the item's stock badge, red when the rows ask for more", as
 test("Log service offers the chosen vehicle's kits and keeps what was typed", async ({ page }) => {
   await page.goto("/services/new");
   const starts = page.locator("#kit-starts");
-  const odometer = page.getByLabel("Odometer (km)");
+  const odometer = page.getByRole("textbox", { name: "Odometer (km)", exact: true });
   await expect(starts).toBeHidden();
   await expect(odometer).toHaveAttribute("placeholder", "e.g. 15000");
   await pickVehicle(page, "KTM 390");
@@ -2700,7 +2718,7 @@ test("a save that seems stuck can be tried again, and saves once", async ({ page
   await form.locator("#vehicle_id label.chip-toggle").filter({ hasText: exact("KTM 390") }).click();
   await form.getByLabel("Work performed").fill("Chain clean (retried)");
   // At the vehicle's last reading, which the box shows as its placeholder.
-  const odometer = form.getByLabel("Odometer (km)");
+  const odometer = form.getByRole("textbox", { name: "Odometer (km)", exact: true });
   await expect(odometer).toHaveAttribute("placeholder", /^Last reading \d/);
   await odometer.fill(((await odometer.getAttribute("placeholder")) ?? "").replace(/\D/g, ""));
 

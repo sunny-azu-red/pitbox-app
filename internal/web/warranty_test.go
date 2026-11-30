@@ -778,7 +778,7 @@ func TestKitStaysWithItsVehicle(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	kit := rec.Header().Get("Location")
 	edit := a.get(kit + "/edit")
-	expect(t, edit, http.StatusOK, `<input type="hidden" name="vehicle_id" value="`+itoa(k390)+`" data-name="KTM 390">`, `class="chip`)
+	expect(t, edit, http.StatusOK, `<input type="hidden" name="vehicle_id" value="`+itoa(k390)+`" data-name="KTM 390" data-unit="km">`, `class="chip`)
 	expectNot(t, edit, `name="vehicle_id" value="`+itoa(k1290)+`"`)
 	expect(t, a.postV(kit, url.Values{"vehicle_id": {itoa(k1290)}, "name": {"Chain"}, "interval_distance": {"1000"}}),
 		http.StatusUnprocessableEntity, "A kit stays with its vehicle: duplicate it for another vehicle.")

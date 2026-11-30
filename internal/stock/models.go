@@ -35,6 +35,23 @@ func (k VehicleKind) Label() string {
 	}
 }
 
+// DistanceUnit is what a vehicle's distances are in: its odometer, its
+// services' readings, its kits' intervals and its warranty. It is only a
+// label: distances are stored and compared as typed, and changing a
+// vehicle's unit converts nothing.
+type DistanceUnit string
+
+const (
+	UnitKm DistanceUnit = "km"
+	UnitMi DistanceUnit = "mi"
+)
+
+// DistanceUnits lists the valid units in display order.
+var DistanceUnits = []DistanceUnit{UnitKm, UnitMi}
+
+// Valid reports whether u is one of DistanceUnits.
+func (u DistanceUnit) Valid() bool { return u == UnitKm || u == UnitMi }
+
 // Icon is the sprite icon name for the kind.
 func (k VehicleKind) Icon() string {
 	switch k {
@@ -58,7 +75,9 @@ type Vehicle struct {
 	Year    *int
 	Plate   string
 	VIN     string
-	Color   string
+	// DistanceUnit is what all its distances are in (DistanceUnit).
+	DistanceUnit DistanceUnit
+	Color        string
 	// Odometer is the current reading, and PurchasedOn and
 	// OdometerAtPurchase the day and reading the vehicle was bought at: the
 	// floor for its services (the columns are NOT NULL). FirstRegisteredOn
@@ -471,6 +490,7 @@ type Kit struct {
 	Version                   int // see Item.Version
 	VehicleID                 int64
 	VehicleName               string
+	VehicleDistanceUnit       DistanceUnit // its interval and break-in are in it
 	VehicleColor              string
 	VehicleOdometer           int
 	VehicleFirstRegisteredOn  *time.Time
@@ -634,22 +654,24 @@ func (l KitLine) Short() float64 {
 
 // ServiceRecord is a performed service job.
 type ServiceRecord struct {
-	ID           int64
-	Version      int // see Item.Version
-	VehicleID    int64
-	VehicleName  string
-	VehicleColor string
-	KitID        *int64
-	KitName      string
-	KitTier      KitTier // with a kit; TierFull without one
-	PerformedOn  time.Time
-	Odometer     int
-	Title        string
-	LaborCost    *float64
-	Notes        string
-	Parts        []ServicePart
-	PartCount    int
-	CreatedAt    time.Time
+	ID          int64
+	Version     int // see Item.Version
+	VehicleID   int64
+	VehicleName string
+	// VehicleDistanceUnit is what its odometer reading is in.
+	VehicleDistanceUnit DistanceUnit
+	VehicleColor        string
+	KitID               *int64
+	KitName             string
+	KitTier             KitTier // with a kit; TierFull without one
+	PerformedOn         time.Time
+	Odometer            int
+	Title               string
+	LaborCost           *float64
+	Notes               string
+	Parts               []ServicePart
+	PartCount           int
+	CreatedAt           time.Time
 }
 
 // VehicleChip returns a Vehicle value with the service's vehicle chip fields.

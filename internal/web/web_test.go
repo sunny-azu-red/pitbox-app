@@ -155,7 +155,7 @@ func ptr[T any](v T) *T { return &v }
 // edit form ignores the odometer.
 var (
 	vehicleFormPath = regexp.MustCompile(`^/vehicles(/\d+)?$`)
-	vehicleDefaults = url.Values{"kind": {"motorcycle"}, "odometer": {"0"}, "purchased_on": {"2020-01-01"}, "odometer_at_purchase": {"0"}}
+	vehicleDefaults = url.Values{"kind": {"motorcycle"}, "distance_unit": {"km"}, "odometer": {"0"}, "purchased_on": {"2020-01-01"}, "odometer_at_purchase": {"0"}}
 )
 
 // vehicleFormDefaults adds the vehicle form's required fields a test
@@ -198,6 +198,9 @@ func anchored(in stock.VehicleInput) stock.VehicleInput {
 	// A type is required (no default since Add vehicle picks none).
 	if in.Kind == "" {
 		in.Kind = stock.KindMotorcycle
+	}
+	if in.DistanceUnit == "" {
+		in.DistanceUnit = stock.UnitKm
 	}
 	if in.Odometer == nil {
 		in.Odometer = ptr(0)
@@ -856,7 +859,7 @@ func TestAccessibilityDetails(t *testing.T) {
 	rec := a.post("/services", url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(k390)}, "title": {"Chain clean"}, "performed_on": {"2026-10-29"}})
 	expect(t, rec, http.StatusSeeOther)
 	edit := a.get(rec.Header().Get("Location") + "/edit")
-	expect(t, edit, http.StatusOK, `<input type="hidden" name="vehicle_id" value="`+itoa(k390)+`" data-name="KTM 390">`)
+	expect(t, edit, http.StatusOK, `<input type="hidden" name="vehicle_id" value="`+itoa(k390)+`" data-name="KTM 390" data-unit="km">`)
 	expectNot(t, edit, `for="vehicle_id"`, `id="vehicle_id"`)
 	// The item field is marked when it is what's wrong.
 	expect(t, a.post("/shopping", url.Values{"item_id": {"999999"}}), http.StatusUnprocessableEntity,
@@ -936,7 +939,7 @@ func TestKitIntermediateWebFlow(t *testing.T) {
 		"Next: Full",
 		`<h2><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg> Full parts</h2>`,
 		`<h2><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg> Intermediate parts</h2>`,
-		stock.FormatDistance(4000)+" or 12 months", stock.FormatDistance(2000),
+		stock.FormatDistance(4000, stock.UnitKm)+" or 12 months", stock.FormatDistance(2000, stock.UnitKm),
 		// Each part's stock against what the kit needs is a <meter>.
 		`<meter class="meter" min="0" max="3600" value="`,
 	)
@@ -944,7 +947,7 @@ func TestKitIntermediateWebFlow(t *testing.T) {
 	// New service from kit pre-selects Full schedule and pre-fills Full parts.
 	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK,
 		`<span class="badge badge-muted"><svg class="icon" aria-hidden="true"><use href="#i-list-checks"></use></svg> Oil service</span>`,
-		`<input type="hidden" name="vehicle_id" value="`+itoa(k1290)+`" data-name="KTM 1290">`,
+		`<input type="hidden" name="vehicle_id" value="`+itoa(k1290)+`" data-name="KTM 1290" data-unit="km">`,
 		`name="kit_tier" value="full" autocomplete="off" data-kit-tier="full" data-kit-title="Oil service" checked`,
 		`id="title" name="title" value="Oil service"`,
 		`id="kit-full-parts"`, `id="kit-inter-parts"`)
@@ -964,7 +967,7 @@ func TestKitIntermediateWebFlow(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 
 	// Now the kit page automatically advances to Next: Intermediate (due at 12,000 km) and still shows Full due (14,000 km or 10 Jan 2027).
-	expect(t, a.get(kitPath), http.StatusOK, "Next: Intermediate", stock.FormatDistance(12000), stock.FormatDistance(14000)+" or 10 Jan 2027")
+	expect(t, a.get(kitPath), http.StatusOK, "Next: Intermediate", stock.FormatDistance(12000, stock.UnitKm), stock.FormatDistance(14000, stock.UnitKm)+" or 10 Jan 2027")
 
 	// New service from kit now pre-selects Intermediate and pre-fills Intermediate parts & title.
 	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK,
@@ -992,5 +995,5 @@ func TestKitIntermediateWebFlow(t *testing.T) {
 	// Kit page now switches back to Next: Full, due at 14,000 km or 10 Jan 2027, from the last full service.
 	// (Done on time, the intermediate service would give the same without the warranty: see
 	// TestWarrantyDecidesKitSchedule for one that moves it.)
-	expect(t, a.get(kitPath), http.StatusOK, "Next: Full", stock.FormatDistance(14000), "10 Jan 2027", "(intermediate)")
+	expect(t, a.get(kitPath), http.StatusOK, "Next: Full", stock.FormatDistance(14000, stock.UnitKm), "10 Jan 2027", "(intermediate)")
 }

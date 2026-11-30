@@ -34,7 +34,7 @@ func TestWarrantyOf(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			w := WarrantyOf(tt.endsOn, tt.endsAt, tt.odo, today)
+			w := WarrantyOf(tt.endsOn, tt.endsAt, UnitKm, tt.odo, today)
 			if w.State != tt.want {
 				t.Errorf("state = %s, want %s", w.State, tt.want)
 			}
@@ -51,7 +51,7 @@ func TestWarrantyOfCountsDays(t *testing.T) {
 	plus3 := time.FixedZone("UTC+3", 3*3600)
 	endsOn := time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC)
 	justAfterMidnight := time.Date(2026, 11, 24, 0, 30, 0, 0, plus3) // 23 Nov in UTC
-	if got := WarrantyOf(&endsOn, nil, 0, justAfterMidnight).State; got != WarrantyEnded {
+	if got := WarrantyOf(&endsOn, nil, UnitKm, 0, justAfterMidnight).State; got != WarrantyEnded {
 		t.Errorf("at 00:30 on the day after, state = %s, want ended", got)
 	}
 }
@@ -70,7 +70,7 @@ func TestWarrantyLabels(t *testing.T) {
 func TestVehicleWarrantyValidate(t *testing.T) {
 	day := func(y int, m time.Month, d int) *time.Time { t := time.Date(y, m, d, 0, 0, 0, 0, time.UTC); return &t }
 	base := func(edit func(*VehicleInput)) Errors {
-		in := VehicleInput{Name: "A", Kind: KindMotorcycle, Color: "#ffffff", Make: "KTM", Model: "390", Year: ptr(2024), VIN: "VBK1",
+		in := VehicleInput{Name: "A", Kind: KindMotorcycle, DistanceUnit: UnitKm, Color: "#ffffff", Make: "KTM", Model: "390", Year: ptr(2024), VIN: "VBK1",
 			Odometer: ptr(10000), Bought: BoughtNew, PurchasedOn: day(2024, 1, 1), OdometerAtPurchase: ptr(0)}
 		edit(&in)
 		return in.Validate()

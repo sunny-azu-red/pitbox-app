@@ -16,8 +16,8 @@
        names it, and the form doesn't ask (a link that names another vehicle
        still shows the field). */}}
   {{$byBar := and $d.IsNew .WorkingOn (eq $f.VehicleID .WorkingOn.ID)}}
-  {{if $byBar}}<input type="hidden" name="vehicle_id" value="{{$f.VehicleID}}" data-name="{{.WorkingOn.Name}}">{{end}}
-  {{with $d.Vehicle}}<input type="hidden" name="vehicle_id" value="{{.ID}}" data-name="{{.Name}}">{{end}}
+  {{if $byBar}}<input type="hidden" name="vehicle_id" value="{{$f.VehicleID}}" data-name="{{.WorkingOn.Name}}" data-unit="{{.WorkingOn.DistanceUnit}}">{{end}}
+  {{with $d.Vehicle}}<input type="hidden" name="vehicle_id" value="{{.ID}}" data-name="{{.Name}}" data-unit="{{.DistanceUnit}}">{{end}}
   <div class="form-section form-rows">
     {{if and (not $byBar) $d.IsNew}}
     <div class="form-grid">
@@ -38,7 +38,7 @@
     <p class="hint">The job repeats at this distance or time, whichever comes first. The dashboard reminds you when it is due.</p>
     <div class="form-grid">
       <div class="field{{if index $e "interval_distance"}} has-error{{end}}">
-        <label for="interval_distance">Distance ({{distUnit}})</label>
+        <label for="interval_distance">Distance ({{template "unit"}})</label>
         <input class="input" id="interval_distance" name="interval_distance" value="{{$f.IntervalDistance}}" inputmode="numeric" placeholder="e.g. 7500" {{invalid (index $e "interval_distance") "interval_distance"}}>
         {{template "field-err" (fieldErr (index $e "interval_distance") "interval_distance")}}
       </div>
@@ -49,7 +49,7 @@
       </div>
       {{/* Shows once there is a distance (CSS): the break-in comes before it. */}}
       <div class="field span-2{{if index $e "break_in_at"}} has-error{{end}}" id="break-in-field">
-        <div class="label-row"><label for="break_in_at">Break-in at ({{distUnit}})</label>{{template "tip" (dict "For" "Break-in at" "ID" "break-in-tip" "Text" "A new vehicle's first service, at this reading as its manual says (above the reading it was bought at), with the full parts. The schedule still counts from 0 and the first registration, as the manual's does.")}}</div>
+        <div class="label-row"><label for="break_in_at">Break-in at ({{template "unit"}})</label>{{template "tip" (dict "For" "Break-in at" "ID" "break-in-tip" "Text" "A new vehicle's first service, at this reading as its manual says (above the reading it was bought at), with the full parts. The schedule still counts from 0 and the first registration, as the manual's does.")}}</div>
         <input class="input" id="break_in_at" name="break_in_at" value="{{$f.BreakInAt}}" inputmode="numeric" placeholder="e.g. 1000" {{invalid (index $e "break_in_at") "break_in_at" "break-in-tip"}}>
         {{template "field-err" (fieldErr (index $e "break_in_at") "break_in_at")}}
       </div>

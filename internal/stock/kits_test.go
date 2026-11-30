@@ -143,19 +143,25 @@ func TestDueSummaryAtTheDueOdometer(t *testing.T) {
 	}
 }
 
-// The distance unit setting only relabels distances: the numbers stay as
-// they are.
+// A vehicle's distance unit only labels its distances: the numbers stay
+// as they are. One not set yet reads as km.
 func TestFormatDistanceUnit(t *testing.T) {
-	useSettings(t, func(s *Settings) { s.DistanceUnit = "mi" })
-	if got := FormatDistance(12000); got != "12\u202f000 mi" {
-		t.Errorf("FormatDistance = %q", got)
+	for u, want := range map[DistanceUnit]string{UnitKm: "12\u202f000 km", UnitMi: "12\u202f000 mi", "": "12\u202f000 km"} {
+		if got := FormatDistance(12000, u); got != want {
+			t.Errorf("FormatDistance(12000, %q) = %q, want %q", u, got, want)
+		}
 	}
-	d := Due{DistanceLeft: ptr(1200), DaysLeft: ptr(45)}
+	d := Due{DistanceLeft: ptr(1200), DaysLeft: ptr(45), Unit: UnitMi}
 	if got := d.Summary(); got != "in 1\u202f200 mi · in 45 days" {
 		t.Errorf("got %q", got)
 	}
-	if got := (Due{DistanceLeft: ptr(-300)}).Summary(); got != "300 mi overdue" {
+	if got := (Due{DistanceLeft: ptr(-300), Unit: UnitMi}).Summary(); got != "300 mi overdue" {
 		t.Errorf("got %q", got)
+	}
+	// A kit's due carries its vehicle's unit.
+	k := Kit{IntervalDistance: ptr(10000), VehicleDistanceUnit: UnitMi}
+	if got := k.Due(9000, time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)).Summary(); got != "in 1\u202f000 mi" {
+		t.Errorf("kit due: %q", got)
 	}
 }
 

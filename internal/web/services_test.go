@@ -91,7 +91,7 @@ func TestServiceNeedsAReading(t *testing.T) {
 	a := newApp(t)
 	k390, _ := a.seed()
 	fields := url.Values{"vehicle_id": {itoa(k390)}, "title": {"Chain clean"}, "performed_on": {"2026-10-29"}}
-	expect(t, a.get("/services/new?vehicle="+itoa(k390)), http.StatusOK, `<label for="odometer">Odometer (km)</label><span class="req"`)
+	expect(t, a.get("/services/new?vehicle="+itoa(k390)), http.StatusOK, `<label for="odometer">Odometer (<span class="unit"></span>)</label><span class="req"`)
 	expect(t, a.post("/services", fields), http.StatusUnprocessableEntity, "Odometer is required")
 	fields.Set("odometer", "10200")
 	rec := a.post("/services", fields)
@@ -1042,7 +1042,7 @@ func TestServiceFormFromAKit(t *testing.T) {
 		"part_item": {itoa(filter), itoa(oil)}, "part_qty": {"1", "750 ml"},
 	})
 	expect(t, rec, http.StatusUnprocessableEntity,
-		`<input type="hidden" name="vehicle_id" value="`+itoa(k1290)+`" data-name="KTM 1290">`,
+		`<input type="hidden" name="vehicle_id" value="`+itoa(k1290)+`" data-name="KTM 1290" data-unit="km">`,
 		`<input type="hidden" name="kit_id" value="`+itoa(kitID)+`">`,
 		`value="intermediate" autocomplete="off" data-kit-tier="inter" data-kit-title="Oil Service (Intermediate)" checked`,
 		`id="kit-full-parts"`, `id="kit-inter-parts"`, `value="750 ml"`, "Work performed is required")

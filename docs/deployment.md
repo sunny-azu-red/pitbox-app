@@ -91,7 +91,7 @@ CI publishes it as `ghcr.io/sunny-azu-red/pitbox` for `linux/amd64` only (see [U
    | `PITBOX_PORT` | `3002` | port on the Docker host; default `3002` |
    | `PITBOX_TAG` | `sha-7e8f96f` | default `latest`, the newest `master` that passed CI; pin `sha-<commit>` (or a tagged version) to stay on it |
 
-   Type values without quotes. That's all the stack needs: the currency, distance unit, number and date formats, part number search and the rest are on the app's **Settings** page (the gear beside Appearance), kept in the database.
+   Type values without quotes. That's all the stack needs: the currency, number and date formats, part number search and the rest are on the app's **Settings** page (the gear beside Appearance), kept in the database.
 4. **Deploy the stack** and open `http://<docker-host>:3002` (or the `PITBOX_PORT` you set). Don't add `PORT`: the compose file doesn't pass it to the container, so it changes nothing.
 
 **Updating:** after a push to `master` whose CI passed, open the stack, click **Update the stack** and turn on **Re-pull image and redeploy**. New migrations run on start, so take a [backup](#backups) first when the update adds a file to `internal/db/migrations`. Going back to an older tag is only safe if no migration came in between; otherwise restore the backup.
@@ -130,6 +130,8 @@ Docker's `--env-file` keeps quotes as part of the value, so write `DB_PASSWORD=s
 New migrations are applied automatically on start; to apply them separately, run `pitbox -migrate-only`. With systemd, stop the service, replace the binary and start it again. With Docker, see [Portainer](#portainer).
 
 **00010 (settings).** The preferences move from the environment to a `settings` table, set on the Settings page, and `APP_ALLOWED_HOSTS` is gone (Pitbox is reached over the VPN). The table starts at the defaults (EUR, km, Google, no prefix, and the reminder and warranty thresholds as they were), so after deploying, open **Settings** and set what the stack's `APP_CURRENCY`, `APP_DISTANCE`, `APP_SKU_SEARCH_URL` and `APP_SKU_SEARCH_PREFIX` said (LEI and `site:ro` here), then remove those and `APP_ALLOWED_HOSTS` from the stack. Left there, they're ignored.
+
+**00013 (distance unit per vehicle).** The Distance unit setting moves to each vehicle (km or mi, on its edit form after the VIN): every vehicle, and every vehicle in the trash, takes the setting's unit. The setting must be `km` or `mi` (any case): anything else stops the migration, changing nothing, so set it on the Settings page first. The two distance thresholds become one per unit: Due soon's "…but at least" (500 km, and 300 mi new) and the warranty's Ends soon (1 000 km, and 600 mi new); the km ones keep their values. A Settings page left open across the deploy is refused on save (its fields changed): reload it.
 
 **The squash.** Every migration up to 21 Nov 2026 is in `00001_init.sql` (goose version 1); later ones follow it from 00002. **Never start an image from before `a756c20`:** it would run its old migrations 00002–00022 again on the existing tables, and those before the first failure would stay applied. To go back to such an image, restore a backup taken before the move with it.
 

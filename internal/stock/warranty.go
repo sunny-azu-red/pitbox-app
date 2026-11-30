@@ -25,6 +25,8 @@ type Warranty struct {
 	// the odometer reading it ends past.
 	EndsOn *time.Time
 	EndsAt *int
+	// Unit is what EndsAt and the Misses' readings are in (the vehicle's).
+	Unit DistanceUnit
 	// Misses are the services it asked for that were done overdue or not at
 	// all (WarrantyLost), sorted by the day each lost it; none otherwise.
 	Misses []WarrantyMiss
@@ -96,9 +98,11 @@ func WarrantyGrace(distance int) int { return distance * Current().GracePercent 
 
 // WarrantyOf works out a warranty that ends on endsOn (the last day it
 // covers) or past the reading endsAt, whichever comes first, given the
-// vehicle's odometer and today (a calendar day in the app zone).
-func WarrantyOf(endsOn *time.Time, endsAt *int, odo int, today time.Time) Warranty {
-	w := Warranty{State: WarrantyNone, EndsOn: endsOn, EndsAt: endsAt}
+// vehicle's odometer and today (a calendar day in the app zone). Its
+// readings are in unit, which sets how close to endsAt is Ends soon
+// (Settings.WarrantySoon).
+func WarrantyOf(endsOn *time.Time, endsAt *int, unit DistanceUnit, odo int, today time.Time) Warranty {
+	w := Warranty{State: WarrantyNone, EndsOn: endsOn, EndsAt: endsAt, Unit: unit}
 	if endsOn == nil && endsAt == nil {
 		return w
 	}
@@ -112,7 +116,7 @@ func WarrantyOf(endsOn *time.Time, endsAt *int, odo int, today time.Time) Warran
 	if endsAt != nil {
 		left := *endsAt - odo
 		ended = ended || left < 0
-		soon = soon || left <= Current().WarrantySoonDistance
+		soon = soon || left <= Current().WarrantySoon(unit)
 	}
 	switch {
 	case ended:
@@ -133,7 +137,7 @@ func WarrantyOf(endsOn *time.Time, endsAt *int, odo int, today time.Time) Warran
 // after the purchase, Start), so once it has ended it shows as ended, lost
 // or not.
 func warrantyWithKits(endsOn *time.Time, endsAt *int, start Start, kits []WarrantyKit, odo int, today time.Time) Warranty {
-	w := WarrantyOf(endsOn, endsAt, odo, today)
+	w := WarrantyOf(endsOn, endsAt, start.Unit, odo, today)
 	if !w.Runs() {
 		return w
 	}

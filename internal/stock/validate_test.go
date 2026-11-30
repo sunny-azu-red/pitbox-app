@@ -157,7 +157,7 @@ func TestItemInputBarcodeSKU(t *testing.T) {
 
 func TestVehicleInputValidate(t *testing.T) {
 	bought := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
-	in := VehicleInput{Name: " KTM 390 ", Kind: KindMotorcycle, VIN: " vbk123 ", Make: "KTM", Model: "390 Duke", Year: ptr(2021),
+	in := VehicleInput{Name: " KTM 390 ", Kind: KindMotorcycle, DistanceUnit: UnitKm, VIN: " vbk123 ", Make: "KTM", Model: "390 Duke", Year: ptr(2021),
 		Odometer: ptr(12000), Bought: BoughtNew, PurchasedOn: &bought, OdometerAtPurchase: ptr(0)}
 	in.Normalize()
 	if errs := in.ValidateNew(); errs.Any() {
@@ -182,6 +182,15 @@ func TestVehicleInputValidate(t *testing.T) {
 	}
 	if in.Color != "#f97316" || in.VIN != "VBK123" {
 		t.Errorf("defaults not applied: %+v", in)
+	}
+	// The unit is km or mi, nothing else and not nothing.
+	for _, u := range []DistanceUnit{"", "miles", "KM"} {
+		if got := (VehicleInput{Name: "KTM", Kind: KindMotorcycle, DistanceUnit: u}).Validate()["distance_unit"]; got != "Choose km or mi" {
+			t.Errorf("unit %q: error %q", u, got)
+		}
+	}
+	if got := (VehicleInput{Name: "KTM", Kind: KindMotorcycle, DistanceUnit: UnitMi}).Validate()["distance_unit"]; got != "" {
+		t.Errorf("mi: error %q", got)
 	}
 	// No type is picked for you: none is asked for, an unknown one refused.
 	for kind, want := range map[VehicleKind]string{"": "Choose Motorcycle, Car or Other", "boat": "Unknown vehicle type"} {
@@ -212,7 +221,7 @@ func TestVehicleInputValidate(t *testing.T) {
 	validDate := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
 	zeroOdo := 0
 	currOdo := 1000
-	good := VehicleInput{Name: "GreyJoy", Kind: KindMotorcycle, Color: "#ffffff", Make: "KTM", Model: "1290 Super Adventure S", Year: ptr(2024), VIN: "VBKV1",
+	good := VehicleInput{Name: "GreyJoy", Kind: KindMotorcycle, DistanceUnit: UnitKm, Color: "#ffffff", Make: "KTM", Model: "1290 Super Adventure S", Year: ptr(2024), VIN: "VBKV1",
 		Bought: BoughtNew, PurchasedOn: &validDate, OdometerAtPurchase: &zeroOdo, Odometer: &currOdo}
 	if errs := good.ValidateNew(); errs.Any() {
 		t.Errorf("unexpected error on valid input: %v", errs)

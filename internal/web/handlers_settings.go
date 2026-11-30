@@ -63,16 +63,16 @@ type settingSection struct {
 }
 
 var settingSections = []settingSection{
-	{Names: []string{"currency", "distance_unit", "number_format", "date_format", "days_ago", "dashboard_recent"}},
+	{Names: []string{"currency", "number_format", "date_format", "days_ago", "dashboard_recent"}},
 	{Title: "Lists", Note: "How many rows the longer lists show at once. Fewer loads faster on a phone.",
 		Names: []string{"item_history", "services_page_size", "vehicle_services", "activity_page_size"}},
 	{Title: "Stock", Note: "Part number links, best-before warnings and the categories the item form offers.",
 		Names: []string{"sku_search_url", "sku_search_prefix", "expiring_days", "categories"}},
 	{Title: "Services", Note: "When a kit's next service shows Due soon, and the names its forms offer. Overdue always starts at the limit itself.",
-		Names: []string{"due_soon_days", "due_soon_percent", "due_soon_min_distance", "work_names"}},
+		Names: []string{"due_soon_days", "due_soon_percent", "due_soon_min_km", "due_soon_min_mi", "work_names"}},
 	{Title: "Warranty", Note: "When a warranty shows Ends soon, and how overdue a service it asks for may be before it's lost. " +
 		"Changing these checks every vehicle again at once. The grace is applied, never shown: pages aim at the limit itself, since a dealer may not give it.",
-		Names: []string{"warranty_soon_distance", "warranty_soon_days", "warranty_grace_percent", "warranty_grace_days"}},
+		Names: []string{"warranty_soon_km", "warranty_soon_mi", "warranty_soon_days", "warranty_grace_percent", "warranty_grace_days"}},
 }
 
 // textSetting is a setting typed as text.
@@ -106,8 +106,8 @@ func numberSetting(name, label, unit, tip, span string, p func(*stock.Settings) 
 				return stock.FormatInt(n), plural(n, "day")
 			case "%":
 				return strconv.Itoa(n) + "%", strconv.Itoa(n) + "%"
-			case "distance":
-				return stock.FormatInt(n), stock.FormatDistance(n)
+			case "km", "mi":
+				return stock.FormatInt(n), stock.FormatDistance(n, stock.DistanceUnit(unit))
 			}
 			return stock.FormatInt(n), stock.FormatInt(n)
 		},
@@ -123,6 +123,12 @@ func listSetting(name, label, tip, what string, p func(*stock.Settings) *[]strin
 			return "built-in", fmt.Sprintf("the %d built-in %s", len(*p(&s)), what)
 		},
 	}
+}
+
+// spanning returns d taking span columns of its row.
+func (d settingDef) spanning(span string) settingDef {
+	d.Span = span
+	return d
 }
 
 // selectSetting is one of a few choices.
@@ -157,9 +163,6 @@ var settingDefs = []settingDef{
 	textSetting("currency", "Currency",
 		"Shown with every price and total. Only a label: prices stay as typed, nothing is converted. Up to 10 characters, such as LEI, €, USD.",
 		"", func(s *stock.Settings) *string { return &s.Currency }, same),
-	textSetting("distance_unit", "Distance unit",
-		"Odometer readings, service intervals and the warranty. Only a label: switching km to mi doesn't convert the readings saved. Up to 10 characters.",
-		"", func(s *stock.Settings) *string { return &s.DistanceUnit }, same),
 	selectSetting("number_format", "Numbers",
 		"Thousands and decimals on every page. Forms take a dot or a comma as the decimal mark whatever this says, and the CSV exports' number columns always write 1500.50 (their display columns follow this).",
 		func(s *stock.Settings) *string { return (*string)(&s.NumberFormat) },
@@ -170,6 +173,7 @@ var settingDefs = []settingDef{
 			}
 			return o
 		}),
+	// Three in the first row: Dates takes two columns (Forms rules).
 	selectSetting("date_format", "Dates",
 		"Every date the pages show. Date boxes follow your browser's own format, and the exports write 2026-01-02. Trash entries keep the format they were deleted with.",
 		func(s *stock.Settings) *string { return &s.DateFormat },
@@ -179,7 +183,7 @@ var settingDefs = []settingDef{
 				o = append(o, settingOption{f, stock.DateExample(f)})
 			}
 			return o
-		}),
+		}).spanning("span-2"),
 	numberSetting("days_ago", "“Days ago” up to", "days",
 		"Dates this many days back or fewer read as “3 days ago”, today and yesterday as words. 0 shows every date in full.",
 		"span-2", func(s *stock.Settings) *int { return &s.DaysAgo }),
@@ -219,26 +223,34 @@ var settingDefs = []settingDef{
 		"A service due by date shows Due soon this many days ahead, but never more than half the kit's months, so a monthly kit isn't soon right away.",
 		"", func(s *stock.Settings) *int { return &s.DueSoonDays }),
 	numberSetting("due_soon_percent", "Due soon", "%",
-		"A service due by reading shows Due soon within this share of the kit's distance (10% is 1 000 {dist} before a 10 000 {dist} service), never more than half of it.",
+		"A service due by reading shows Due soon within this share of the kit's distance (10% is 1 000 km before a 10 000 km service, or 600 mi before 6 000 mi), never more than half of it.",
 		"", func(s *stock.Settings) *int { return &s.DueSoonPercent }),
-	numberSetting("due_soon_min_distance", "…but at least", "distance",
-		"The reading's Due soon never starts closer than this, so a short interval doesn't turn Due soon only at the last moment.",
-		"span-2", func(s *stock.Settings) *int { return &s.DueSoonMinDistance }),
+	numberSetting("due_soon_min_km", "…but at least", "km",
+		"For a vehicle in km, the reading's Due soon never starts closer than this, so a short interval doesn't turn Due soon only at the last moment.",
+		"", func(s *stock.Settings) *int { return &s.DueSoonMinKm }),
+	numberSetting("due_soon_min_mi", "…but at least", "mi",
+		"The same for a vehicle in mi.",
+		"", func(s *stock.Settings) *int { return &s.DueSoonMinMi }),
 	listSetting("work_names", "Work names offered",
 		"Offered for a kit's name and a service's Work performed, after the ones in use. One per line. Removing one here changes no kit or service.",
 		"names", func(s *stock.Settings) *[]string { return &s.WorkNames }),
-	numberSetting("warranty_soon_distance", "Ends soon", "distance",
-		"The warranty shows Ends soon this close to its end reading.",
-		"", func(s *stock.Settings) *int { return &s.WarrantySoonDistance }),
+	numberSetting("warranty_soon_km", "Ends soon", "km",
+		"For a vehicle in km, the warranty shows Ends soon this close to its end reading.",
+		"", func(s *stock.Settings) *int { return &s.WarrantySoonKm }),
+	numberSetting("warranty_soon_mi", "Ends soon", "mi",
+		"The same for a vehicle in mi.",
+		"", func(s *stock.Settings) *int { return &s.WarrantySoonMi }),
+	// Five in the section: three a row (this one two columns), then the
+	// two Grace fields two columns each (Forms rules).
 	numberSetting("warranty_soon_days", "Ends soon", "days",
 		"The warranty shows Ends soon this many days before its end date.",
-		"", func(s *stock.Settings) *int { return &s.WarrantySoonDays }),
+		"span-2", func(s *stock.Settings) *int { return &s.WarrantySoonDays }),
 	numberSetting("warranty_grace_percent", "Grace", "%",
-		"How far past its reading a service the warranty asks for still keeps it, and how far past Break-in at a service still counts as the break-in: 10% is 100 {dist} on a break-in at 1 000 {dist}. Dealers allow about 10%; some terms state none, so 0 is the strict choice.",
-		"", func(s *stock.Settings) *int { return &s.GracePercent }),
+		"How far past its reading a service the warranty asks for still keeps it, and how far past Break-in at a service still counts as the break-in: 10% is 100 km on a break-in at 1 000 km, or 60 mi at 600 mi. Dealers allow about 10%; some terms state none, so 0 is the strict choice.",
+		"span-2", func(s *stock.Settings) *int { return &s.GracePercent }),
 	numberSetting("warranty_grace_days", "Grace", "days",
 		"How many days past its date a service the warranty asks for still keeps it: about a month, whatever the interval.",
-		"", func(s *stock.Settings) *int { return &s.GraceDays }),
+		"span-2", func(s *stock.Settings) *int { return &s.GraceDays }),
 }
 
 // settingByName returns the field named name.
@@ -262,10 +274,8 @@ type settingField struct {
 	Options []settingOption
 }
 
-// TipText is the field's "?", in the distance unit in use.
-func (f settingField) TipText() string {
-	return strings.ReplaceAll(f.Tip, "{dist}", stock.Current().DistanceUnit)
-}
+// TipText is the field's "?".
+func (f settingField) TipText() string { return f.Tip }
 
 // Required reports whether the field can't be left empty: every number,
 // and every text but the search prefix.
@@ -275,11 +285,8 @@ func (f settingField) Required() bool {
 
 // LabelText is the label with its unit: "Due soon (days)".
 func (f settingField) LabelText() string {
-	switch f.Unit {
-	case "":
+	if f.Unit == "" {
 		return f.Label
-	case "distance":
-		return f.Label + " (" + stock.Current().DistanceUnit + ")"
 	}
 	return f.Label + " (" + f.Unit + ")"
 }

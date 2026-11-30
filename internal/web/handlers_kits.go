@@ -289,6 +289,9 @@ func (s *Server) parseKitForm(r *http.Request) (kitForm, stock.KitInput, error) 
 		return kitForm{}, stock.KitInput{}, err
 	}
 	byID, vehicle := itemsByID(items), findVehicle(vehicles, f.VehicleID)
+	if vehicle != nil {
+		in.Unit = vehicle.DistanceUnit // for the messages
+	}
 	// A kit is for jobs to come: its parts must fit its vehicle, so one
 	// retagged since is flagged at its row rather than kept.
 	f.Lines, in.Lines = parseLines(r, "line", byID, vehicle, nil, f.Errors)

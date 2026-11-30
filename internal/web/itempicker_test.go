@@ -78,7 +78,7 @@ func TestItemListsGroupLikeTheStockPage(t *testing.T) {
 		t.Error("KTM 390's part offers KTM 1290's item")
 	}
 	// A form that doesn't ask for the vehicle names it on its hidden field.
-	expect(t, a.getWorking("/kits/new", itoa(k1290)), http.StatusOK, `<input type="hidden" name="vehicle_id" value="`+itoa(k1290)+`" data-name="KTM 1290">`)
+	expect(t, a.getWorking("/kits/new", itoa(k1290)), http.StatusOK, `<input type="hidden" name="vehicle_id" value="`+itoa(k1290)+`" data-name="KTM 1290" data-unit="km">`)
 }
 
 // A kit or service form's Vehicle is single-choice chips: the one asked

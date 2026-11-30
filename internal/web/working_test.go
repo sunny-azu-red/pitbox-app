@@ -375,7 +375,7 @@ func TestWorkingOnPages(t *testing.T) {
 		// A new service or kit is for the vehicle worked on, without asking.
 		for _, path := range []string{"/services/new", "/kits/new"} {
 			rec := a.getWorking(path, w)
-			expect(t, rec, http.StatusOK, `<input type="hidden" name="vehicle_id" value="`+w+`" data-name="KTM 390">`)
+			expect(t, rec, http.StatusOK, `<input type="hidden" name="vehicle_id" value="`+w+`" data-name="KTM 390" data-unit="km">`)
 			expectNot(t, rec, `id="vehicle_id"`)
 			expect(t, a.get(path), http.StatusOK, `id="vehicle_id"`)
 			if !vehicleChecked(a.get(path+"?vehicle="+itoa(k1290)).Body.String(), k1290) {

@@ -21,6 +21,9 @@ type vehicleForm struct {
 	ID                                 int64
 	Name, Kind, Make, Model, Year      string
 	Plate, VIN, Color, Odometer, Notes string
+	// DistanceUnit is the Distance unit choice: km on a new vehicle, its
+	// own on an edit. The form's distance labels follow it (CSS).
+	DistanceUnit string
 	// Bought is the Bought choice ("new", "used" or "" before one is
 	// picked); OdometerAtPurchase and FirstRegisteredOn show for "used".
 	Bought                          string
@@ -41,6 +44,7 @@ type vehicleFormPage struct {
 	Form    vehicleForm
 	IsNew   bool
 	Kinds   []stock.VehicleKind
+	Units   []stock.DistanceUnit
 	Palette []string
 	Makes   []string
 	Models  []string
@@ -61,7 +65,7 @@ func vehicleFormFrom(v stock.Vehicle) vehicleForm {
 	}
 	return vehicleForm{
 		ID: v.ID, Name: v.Name, Kind: string(v.Kind), Make: v.Make, Model: v.Model, Year: optIntString(v.Year),
-		Plate: v.Plate, VIN: v.VIN, Color: v.Color, Bought: string(v.Bought()), FirstRegisteredOn: day(v.FirstRegisteredOn),
+		Plate: v.Plate, VIN: v.VIN, DistanceUnit: string(v.DistanceUnit), Color: v.Color, Bought: string(v.Bought()), FirstRegisteredOn: day(v.FirstRegisteredOn),
 		PurchasedOn: v.PurchasedOn.Format("2006-01-02"), OdometerAtPurchase: atPurchase,
 		ShowWarranty:   v.WarrantyEndsOn != nil || v.WarrantyEndsAt != nil,
 		WarrantyEndsOn: day(v.WarrantyEndsOn), WarrantyEndsAt: optIntString(v.WarrantyEndsAt), Notes: v.Notes,
@@ -72,7 +76,8 @@ func vehicleFormFrom(v stock.Vehicle) vehicleForm {
 func parseVehicleForm(r *http.Request, now time.Time, isNew bool) (vehicleForm, stock.VehicleInput) {
 	f := vehicleForm{
 		Name: formText(r, "name"), Kind: formText(r, "kind"), Make: formText(r, "make"), Model: formText(r, "model"),
-		Year: formText(r, "year"), Plate: formText(r, "plate"), VIN: formText(r, "vin"), Color: formText(r, "color"),
+		Year: formText(r, "year"), Plate: formText(r, "plate"), VIN: formText(r, "vin"), DistanceUnit: formText(r, "distance_unit"),
+		Color:  formText(r, "color"),
 		Bought: formText(r, "bought"), FirstRegisteredOn: formText(r, "first_registered_on"),
 		PurchasedOn: formText(r, "purchased_on"), OdometerAtPurchase: formText(r, "odometer_at_purchase"),
 		ShowWarranty: formText(r, "has_warranty") == "1", WarrantyEndsOn: formText(r, "warranty_ends_on"), WarrantyEndsAt: formText(r, "warranty_ends_at"),
@@ -82,7 +87,7 @@ func parseVehicleForm(r *http.Request, now time.Time, isNew bool) (vehicleForm, 
 	checkFormKey(f.Errors, f.FormKey)
 	in := stock.VehicleInput{
 		Name: f.Name, Kind: stock.VehicleKind(f.Kind), Make: f.Make, Model: f.Model, Plate: f.Plate, VIN: f.VIN,
-		Color: f.Color, Notes: f.Notes, Version: f.Version, FormKey: f.FormKey, Bought: stock.Bought(f.Bought),
+		DistanceUnit: stock.DistanceUnit(f.DistanceUnit), Color: f.Color, Notes: f.Notes, Version: f.Version, FormKey: f.FormKey, Bought: stock.Bought(f.Bought),
 	}
 	var err error
 	if in.Year, err = parseOptInt(f.Year); err != nil {
@@ -164,7 +169,7 @@ func (s *Server) renderVehicleForm(w http.ResponseWriter, r *http.Request, statu
 		title = "Edit " + f.Stored
 	}
 	s.render(w, r, status, "vehicle_form", View{Title: title, Nav: "vehicles", Data: vehicleFormPage{
-		Form: f, IsNew: isNew, Kinds: stock.VehicleKinds, Palette: palette,
+		Form: f, IsNew: isNew, Kinds: stock.VehicleKinds, Units: stock.DistanceUnits, Palette: palette,
 		Makes: makes, Models: models,
 	}})
 	return nil
@@ -238,7 +243,7 @@ func (s *Server) vehicleNew(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	// No type is picked: it is required, and a guess would go unnoticed.
-	f := vehicleForm{Color: palette[len(vehicles)%len(palette)]}
+	f := vehicleForm{DistanceUnit: string(stock.UnitKm), Color: palette[len(vehicles)%len(palette)]}
 	return s.renderVehicleForm(w, r, http.StatusOK, f, true)
 }
 
@@ -406,9 +411,14 @@ func (s *Server) vehicleOdometer(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	back := s.back(r, vehiclePath(id))
+	// The vehicle's unit and name, for the messages.
+	v, err := s.store.GetVehicle(r.Context(), id)
+	if err != nil {
+		return err
+	}
 	odo, err := parseOptInt(formText(r, "odometer"))
 	if err != nil || odo == nil || *odo < 0 || *odo > stock.MaxOdometer {
-		s.setFlash(w, "error", "Enter the odometer reading in "+stock.Current().DistanceUnit)
+		s.setFlash(w, "error", "Enter the odometer reading in "+string(v.DistanceUnit))
 		s.redirect(w, r, back, "")
 		return nil
 	}
@@ -420,11 +430,7 @@ func (s *Server) vehicleOdometer(w http.ResponseWriter, r *http.Request) error {
 	} else if err != nil {
 		return err
 	}
-	msg := "Set the odometer to " + stock.FormatDistance(*odo)
-	if v, err := s.store.GetVehicle(r.Context(), id); err == nil {
-		msg = "Set " + v.Name + "'s odometer to " + stock.FormatDistance(*odo)
-	}
-	s.redirect(w, r, back, msg)
+	s.redirect(w, r, back, "Set "+v.Name+"'s odometer to "+stock.FormatDistance(*odo, v.DistanceUnit))
 	return nil
 }
 

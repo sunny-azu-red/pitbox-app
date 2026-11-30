@@ -73,7 +73,7 @@
 {{define "warranty-badge"}}{{if eq .State "active"}}<span class="badge badge-ok">{{icon "shield-check"}} {{.State.Label}}</span>{{else if eq .State "soon"}}<span class="badge badge-warn">{{icon "shield-alert"}} {{.State.Label}}</span>{{else if eq .State "lost"}}<span class="badge badge-danger">{{icon "shield-x"}} {{.State.Label}}</span>{{else if eq .State "ended"}}<span class="badge badge-muted">{{icon "shield"}} {{.State.Label}}</span>{{end}}{{end}}
 {{/* A limit of a missed service: a reading, a day, or both ("or"). The
      grace is never shown: the limit is the one to aim at. */}}
-{{define "miss-limit"}}{{with .Odo}}{{distance .}}{{end}}{{if and .Odo .Date}} or {{end}}{{with .Date}}{{date .}}{{end}}{{end}}
+{{define "miss-limit"}}{{with .Odo}}{{distance . $.Unit}}{{end}}{{if and .Odo .Date}} or {{end}}{{with .Date}}{{date .}}{{end}}{{end}}
 
 {{/* The warranty badge's icon and words without its colour, where a
      vehicle is one line of a list (the /vehicles cards' stats). */}}
@@ -89,8 +89,13 @@
 {{/* Autocomplete options: dict "ID" string "Options" []string */}}
 {{define "datalist"}}<datalist id="{{.ID}}">{{range .Options}}<option value="{{.}}">{{end}}</datalist>{{end}}
 
-{{/* Formats a kit's interval, its distance and/or time: dict "Distance" *int "Months" *int */}}
-{{define "kit-interval"}}{{if or .Distance .Months}}{{with .Distance}}{{distance .}}{{end}}{{if and .Distance .Months}} or {{end}}{{with .Months}}{{plural . "month"}}{{end}}{{else}}No interval{{end}}{{end}}
+{{/* Formats a kit's interval, its distance and/or time: dict "Distance" *int "Months" *int "Unit" stock.DistanceUnit */}}
+{{define "kit-interval"}}{{if or .Distance .Months}}{{with .Distance}}{{distance . $.Unit}}{{end}}{{if and .Distance .Months}} or {{end}}{{with .Months}}{{plural . "month"}}{{end}}{{else}}No interval{{end}}{{end}}
+
+{{/* A distance's unit in a form's label, where the form's vehicle (and
+     so its unit) can change: app.css writes the vehicle's (generated
+     text, so the label's accessible name reads "Odometer (km)"). */}}
+{{define "unit"}}<span class="unit"></span>{{end}}
 
 {{define "part-line-head"}}<div class="row-line part-line row-head"><span>Item</span><span>Quantity</span></div>{{end}}
 
@@ -295,7 +300,7 @@
 <fieldset class="field span-all{{if or .Err .KitErr}} has-error{{end}}" id="vehicle_id"{{if or .Err .KitErr}} aria-describedby="{{if .Err}}vehicle_id-err{{end}}{{if and .Err .KitErr}} {{end}}{{if .KitErr}}kit_id-err{{end}}"{{end}}>
   <legend>Vehicle {{template "req"}}</legend>
   <div class="chips">
-    {{range $i, $v := .Vehicles}}<label class="chip chip-toggle" style="{{chipStyle .Color}}"><input type="radio" name="vehicle_id" value="{{.ID}}" data-name="{{.Name}}" data-odometer="{{distance .Odometer}}" required{{if eq .ID $c}} checked{{end}}{{if and (eq $i 0) (not $c)}} autofocus{{end}}><span class="dot"></span>{{.Name}}</label>{{end}}
+    {{range $i, $v := .Vehicles}}<label class="chip chip-toggle" style="{{chipStyle .Color}}"><input type="radio" name="vehicle_id" value="{{.ID}}" data-name="{{.Name}}" data-odometer="{{distance .Odometer .DistanceUnit}}" data-unit="{{.DistanceUnit}}" required{{if eq .ID $c}} checked{{end}}{{if and (eq $i 0) (not $c)}} autofocus{{end}}><span class="dot"></span>{{.Name}}</label>{{end}}
   </div>
   {{template "field-err" (fieldErr .Err "vehicle_id")}}
   {{template "field-err" (fieldErr .KitErr "kit_id")}}
@@ -350,7 +355,7 @@
   <li>
     <span class="grow">
       <a class="title" href="/services/{{.ID}}">{{.Title}}</a>
-      <span class="meta">{{date .PerformedOn}} · {{distance .Odometer}}{{if .PartCount}} · {{plural .PartCount "part"}}{{end}}{{with .LaborCost}} · {{money .}} labour{{end}}</span>
+      <span class="meta">{{date .PerformedOn}} · {{distance .Odometer .VehicleDistanceUnit}}{{if .PartCount}} · {{plural .PartCount "part"}}{{end}}{{with .LaborCost}} · {{money .}} labour{{end}}</span>
     </span>
     {{if ne .VehicleID $here}}{{template "chip" .VehicleChip}}{{end}}
   </li>

@@ -12,7 +12,7 @@ import (
 )
 
 const vehicleSelect = `
-SELECT v.id, v.version, v.name, v.kind, v.make, v.model, v.year, v.plate, v.vin, v.color, v.odometer,
+SELECT v.id, v.version, v.name, v.kind, v.make, v.model, v.year, v.plate, v.vin, v.distance_unit, v.color, v.odometer,
        v.first_registered_on, v.purchased_on, v.odometer_at_purchase, v.warranty_ends_on, v.warranty_ends_at, v.notes,
        (SELECT count(*) FROM item_vehicles iv JOIN items i ON i.id = iv.item_id
         WHERE iv.vehicle_id = v.id AND i.archived_at IS NULL),
@@ -21,7 +21,7 @@ FROM vehicles v`
 
 func scanVehicle(row pgx.Row) (stock.Vehicle, error) {
 	var v stock.Vehicle
-	err := row.Scan(&v.ID, &v.Version, &v.Name, &v.Kind, &v.Make, &v.Model, &v.Year, &v.Plate, &v.VIN, &v.Color,
+	err := row.Scan(&v.ID, &v.Version, &v.Name, &v.Kind, &v.Make, &v.Model, &v.Year, &v.Plate, &v.VIN, &v.DistanceUnit, &v.Color,
 		&v.Odometer, &v.FirstRegisteredOn, &v.PurchasedOn, &v.OdometerAtPurchase, &v.WarrantyEndsOn, &v.WarrantyEndsAt, &v.Notes, &v.ItemCount, &v.CreatedAt, &v.UpdatedAt, &v.ArchivedAt)
 	return v, err
 }
@@ -87,10 +87,10 @@ func (s *Store) CreateVehicle(ctx context.Context, in stock.VehicleInput) (int64
 			return err
 		}
 		err := tx.QueryRow(ctx, `
-			INSERT INTO vehicles (name, kind, make, model, year, plate, vin, color, odometer, first_registered_on, purchased_on,
+			INSERT INTO vehicles (name, kind, make, model, year, plate, vin, distance_unit, color, odometer, first_registered_on, purchased_on,
 			                      odometer_at_purchase, warranty_ends_on, warranty_ends_at, notes)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
-			in.Name, in.Kind, in.Make, in.Model, in.Year, in.Plate, in.VIN, in.Color, in.Odometer, in.FirstRegisteredOn, in.PurchasedOn,
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id`,
+			in.Name, in.Kind, in.Make, in.Model, in.Year, in.Plate, in.VIN, in.DistanceUnit, in.Color, in.Odometer, in.FirstRegisteredOn, in.PurchasedOn,
 			in.OdometerAtPurchase, in.WarrantyEndsOn, in.WarrantyEndsAt, in.Notes,
 		).Scan(&id)
 		return vehicleConflict(err)
@@ -114,12 +114,12 @@ func (s *Store) UpdateVehicle(ctx context.Context, id int64, in stock.VehicleInp
 		}
 		if *in.OdometerAtPurchase > currentOdo {
 			return &ConflictError{Field: "odometer_at_purchase", Message: fmt.Sprintf(
-				"Higher than the current odometer (%s). Change that on the vehicle's page first.", stock.FormatDistance(currentOdo))}
+				"Higher than the current odometer (%s). Change that on the vehicle's page first.", stock.FormatDistance(currentOdo, in.DistanceUnit))}
 		}
-		if err := checkVehicleOdometerAtPurchase(ctx, tx, id, *in.OdometerAtPurchase); err != nil {
+		if err := checkVehicleOdometerAtPurchase(ctx, tx, id, *in.OdometerAtPurchase, in.DistanceUnit); err != nil {
 			return err
 		}
-		if err := checkVehicleBreakIns(ctx, tx, id, *in.OdometerAtPurchase); err != nil {
+		if err := checkVehicleBreakIns(ctx, tx, id, *in.OdometerAtPurchase, in.DistanceUnit); err != nil {
 			return err
 		}
 		if err := checkVehiclePurchasedOn(ctx, tx, id, *in.PurchasedOn); err != nil {
@@ -131,13 +131,14 @@ func (s *Store) UpdateVehicle(ctx context.Context, id int64, in stock.VehicleInp
 		// A new version: a form opened before this save is stale now.
 		tag, err := tx.Exec(ctx, `
 			UPDATE vehicles SET version = version + 1,
-			       name = $2, kind = $3, make = $4, model = $5, year = $6, plate = $7, vin = $8,
+			       name = $2, kind = $3, make = $4, model = $5, year = $6, plate = $7, vin = $8, distance_unit = $16,
 			       color = $9, first_registered_on = $10, purchased_on = $11, odometer_at_purchase = $12,
 			       warranty_ends_on = $13, warranty_ends_at = $14,
 			       notes = $15, updated_at = now()
 			WHERE id = $1`,
 			id, in.Name, in.Kind, in.Make, in.Model, in.Year, in.Plate, in.VIN, in.Color,
-			in.FirstRegisteredOn, in.PurchasedOn, in.OdometerAtPurchase, in.WarrantyEndsOn, in.WarrantyEndsAt, in.Notes)
+			in.FirstRegisteredOn, in.PurchasedOn, in.OdometerAtPurchase, in.WarrantyEndsOn, in.WarrantyEndsAt, in.Notes,
+			in.DistanceUnit)
 		return checkAffected(tag, vehicleConflict(err))
 	})
 }
@@ -147,14 +148,16 @@ func (s *Store) UpdateVehicle(ctx context.Context, id int64, in stock.VehicleInp
 func (s *Store) SetOdometer(ctx context.Context, id int64, odo int) error {
 	return s.inTx(ctx, func(tx pgx.Tx) error {
 		var current, purchasedOdo int
-		if err := tx.QueryRow(ctx, `SELECT odometer, odometer_at_purchase FROM vehicles WHERE id = $1 FOR NO KEY UPDATE`, id).Scan(&current, &purchasedOdo); err != nil {
+		var unit stock.DistanceUnit
+		if err := tx.QueryRow(ctx, `SELECT odometer, odometer_at_purchase, distance_unit FROM vehicles WHERE id = $1 FOR NO KEY UPDATE`, id).
+			Scan(&current, &purchasedOdo, &unit); err != nil {
 			return notFound(err)
 		}
 		if odo < purchasedOdo {
 			return &ConflictError{Field: "odometer", Message: fmt.Sprintf(
-				"Current odometer cannot be lower than purchase odometer (%s)", stock.FormatDistance(purchasedOdo))}
+				"Current odometer cannot be lower than purchase odometer (%s)", stock.FormatDistance(purchasedOdo, unit))}
 		}
-		if err := checkVehicleOdometer(ctx, tx, id, current, odo); err != nil {
+		if err := checkVehicleOdometer(ctx, tx, id, current, odo, unit); err != nil {
 			return err
 		}
 		// No new version: the odometer isn't on the edit form, so setting it
@@ -167,7 +170,7 @@ func (s *Store) SetOdometer(ctx context.Context, id int64, odo int) error {
 // checkVehicleOdometer refuses to change a vehicle's odometer to less than
 // the highest reading of its services: that reading is wrong, or this one.
 // An unchanged reading is let through.
-func checkVehicleOdometer(ctx context.Context, tx pgx.Tx, id int64, current, odo int) error {
+func checkVehicleOdometer(ctx context.Context, tx pgx.Tx, id int64, current, odo int, unit stock.DistanceUnit) error {
 	if current == odo {
 		return nil
 	}
@@ -184,7 +187,7 @@ func checkVehicleOdometer(ctx context.Context, tx pgx.Tx, id int64, current, odo
 	}
 	if odo < top {
 		return &ConflictError{Field: "odometer", Message: fmt.Sprintf(
-			"The service on %s logged %s. Fix or delete that service first.", stock.FormatDate(on), stock.FormatDistance(top))}
+			"The service on %s logged %s. Fix or delete that service first.", stock.FormatDate(on), stock.FormatDistance(top, unit))}
 	}
 	return nil
 }
@@ -193,7 +196,7 @@ func checkVehicleOdometer(ctx context.Context, tx pgx.Tx, id int64, current, odo
 // Break-in at (archived kits too: they can be restored), which would no
 // longer apply (checkKitBreakIn). The caller holds the vehicle's lock, which
 // kit saves take first too.
-func checkVehicleBreakIns(ctx context.Context, tx pgx.Tx, id int64, odo int) error {
+func checkVehicleBreakIns(ctx context.Context, tx pgx.Tx, id int64, odo int, unit stock.DistanceUnit) error {
 	var name string
 	var at int
 	err := tx.QueryRow(ctx, `
@@ -207,11 +210,11 @@ func checkVehicleBreakIns(ctx context.Context, tx pgx.Tx, id int64, odo int) err
 		return err
 	}
 	return &ConflictError{Field: "odometer_at_purchase", Message: fmt.Sprintf(
-		"Its kit %s has a break-in at %s: clear it there first", name, stock.FormatDistance(at))}
+		"Its kit %s has a break-in at %s: clear it there first", name, stock.FormatDistance(at, unit))}
 }
 
 // checkVehicleOdometerAtPurchase refuses a purchase odometer higher than any service logged.
-func checkVehicleOdometerAtPurchase(ctx context.Context, tx pgx.Tx, id int64, odo int) error {
+func checkVehicleOdometerAtPurchase(ctx context.Context, tx pgx.Tx, id int64, odo int, unit stock.DistanceUnit) error {
 	var lowestOdo int
 	var on time.Time
 	err := tx.QueryRow(ctx, `
@@ -226,7 +229,7 @@ func checkVehicleOdometerAtPurchase(ctx context.Context, tx pgx.Tx, id int64, od
 	}
 	if odo > lowestOdo {
 		return &ConflictError{Field: "odometer_at_purchase", Message: fmt.Sprintf(
-			"Higher than the %s logged on %s. Fix or delete that service first.", stock.FormatDistance(lowestOdo), stock.FormatDate(on))}
+			"Higher than the %s logged on %s. Fix or delete that service first.", stock.FormatDistance(lowestOdo, unit), stock.FormatDate(on))}
 	}
 	return nil
 }
@@ -260,7 +263,9 @@ func checkVehiclePurchasedOn(ctx context.Context, tx pgx.Tx, id int64, purchased
 func checkServiceOdometer(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, except int64) error {
 	var purchasedOn time.Time
 	var purchasedOdo int
-	if err := tx.QueryRow(ctx, `SELECT purchased_on, odometer_at_purchase FROM vehicles WHERE id = $1`, in.VehicleID).Scan(&purchasedOn, &purchasedOdo); err != nil {
+	var unit stock.DistanceUnit
+	if err := tx.QueryRow(ctx, `SELECT purchased_on, odometer_at_purchase, distance_unit FROM vehicles WHERE id = $1`, in.VehicleID).
+		Scan(&purchasedOn, &purchasedOdo, &unit); err != nil {
 		return notFound(err)
 	}
 	day := stock.DateOnly(in.PerformedOn)
@@ -271,7 +276,7 @@ func checkServiceOdometer(ctx context.Context, tx pgx.Tx, in stock.ServiceInput,
 	odo := *in.Odometer
 	if odo < purchasedOdo {
 		return &ConflictError{Field: "odometer", Message: fmt.Sprintf(
-			"Lower than %s, the vehicle's purchase odometer", stock.FormatDistance(purchasedOdo))}
+			"Lower than %s, the vehicle's purchase odometer", stock.FormatDistance(purchasedOdo, unit))}
 	}
 	var other int
 	var on time.Time
@@ -281,7 +286,7 @@ func checkServiceOdometer(ctx context.Context, tx pgx.Tx, in stock.ServiceInput,
 		ORDER BY odometer DESC LIMIT 1`, in.VehicleID, except, day, odo).Scan(&other, &on)
 	if err == nil {
 		return &ConflictError{Field: "odometer", Message: fmt.Sprintf(
-			"Lower than the %s logged on %s, before this service", stock.FormatDistance(other), stock.FormatDate(on))}
+			"Lower than the %s logged on %s, before this service", stock.FormatDistance(other, unit), stock.FormatDate(on))}
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return err
@@ -292,7 +297,7 @@ func checkServiceOdometer(ctx context.Context, tx pgx.Tx, in stock.ServiceInput,
 		ORDER BY odometer LIMIT 1`, in.VehicleID, except, day, odo).Scan(&other, &on)
 	if err == nil {
 		return &ConflictError{Field: "odometer", Message: fmt.Sprintf(
-			"Higher than the %s logged on %s, after this service", stock.FormatDistance(other), stock.FormatDate(on))}
+			"Higher than the %s logged on %s, after this service", stock.FormatDistance(other, unit), stock.FormatDate(on))}
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return err

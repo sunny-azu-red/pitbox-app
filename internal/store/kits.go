@@ -28,7 +28,7 @@ type KitFilter struct {
 func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) {
 	var args sqlArgs
 	sql := `
-		SELECT k.id, k.version, k.vehicle_id, v.name, v.color, v.odometer, v.first_registered_on, v.purchased_on, v.odometer_at_purchase,
+		SELECT k.id, k.version, k.vehicle_id, v.name, v.distance_unit, v.color, v.odometer, v.first_registered_on, v.purchased_on, v.odometer_at_purchase,
 		       v.warranty_ends_on, v.warranty_ends_at,
 		       k.name, k.interval_distance, k.interval_months, k.intermediate, k.break_in_at, k.warranty_required, k.notes,
 		       ls.id, ls.performed_on, ls.odometer, ls.kit_tier,
@@ -91,7 +91,7 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 		var lsDate, lfDate, biDate *time.Time
 		var lsOdo, lfOdo, biOdo *int
 		var lsTier *stock.KitTier
-		err := r.Scan(&k.ID, &k.Version, &k.VehicleID, &k.VehicleName, &k.VehicleColor, &k.VehicleOdometer,
+		err := r.Scan(&k.ID, &k.Version, &k.VehicleID, &k.VehicleName, &k.VehicleDistanceUnit, &k.VehicleColor, &k.VehicleOdometer,
 			&k.VehicleFirstRegisteredOn, &k.VehiclePurchasedOn, &k.VehicleOdometerAtPurchase, &k.VehicleWarrantyEndsOn, &k.VehicleWarrantyEndsAt,
 			&k.Name, &k.IntervalDistance, &k.IntervalMonths, &k.Intermediate, &k.BreakInAt, &k.WarrantyRequired, &k.Notes,
 			&lsID, &lsDate, &lsOdo, &lsTier,
@@ -359,11 +359,12 @@ func checkKitBreakIn(ctx context.Context, tx pgx.Tx, vehicleID int64, breakInAt 
 	}
 	var name string
 	var bought int
-	if err := tx.QueryRow(ctx, `SELECT name, odometer_at_purchase FROM vehicles WHERE id = $1`, vehicleID).Scan(&name, &bought); err != nil {
+	var unit stock.DistanceUnit
+	if err := tx.QueryRow(ctx, `SELECT name, odometer_at_purchase, distance_unit FROM vehicles WHERE id = $1`, vehicleID).Scan(&name, &bought, &unit); err != nil {
 		return notFound(err)
 	}
 	if *breakInAt <= bought {
-		return &ConflictError{Field: "break_in_at", Message: fmt.Sprintf("%s was bought at %s, past its break-in", name, stock.FormatDistance(bought))}
+		return &ConflictError{Field: "break_in_at", Message: fmt.Sprintf("%s was bought at %s, past its break-in", name, stock.FormatDistance(bought, unit))}
 	}
 	return nil
 }

@@ -22,6 +22,9 @@ func anchored(in stock.VehicleInput) stock.VehicleInput {
 	if in.Kind == "" {
 		in.Kind = stock.KindMotorcycle
 	}
+	if in.DistanceUnit == "" {
+		in.DistanceUnit = stock.UnitKm
+	}
 	if in.Odometer == nil {
 		in.Odometer = ptr(0)
 	}

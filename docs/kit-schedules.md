@@ -99,7 +99,7 @@ A **missed break-in** (`breakInMissed`): still waited for (nothing logged, the v
 
 Without halfway it is always the Full (after the break-in).
 
-**Due soon** (the badge, `dueFrom`) is separate from the last quarter: within max(500, 10% of the distance), at most half the interval, or 30 days (at most half the interval in days); the 500, 10% and 30 days are Settings' …but at least, Due soon (%) and Due soon (days). Exactly at the limit is still "soon", one unit or day past is "overdue". Months end on the same day of the month or the month's last day (`addMonths`).
+**Due soon** (the badge, `dueFrom`) is separate from the last quarter: within max(500 km, or 300 mi for a vehicle in mi, 10% of the distance), at most half the interval, or 30 days (at most half the interval in days); the 500 km, 300 mi, 10% and 30 days are Settings' …but at least (km), …but at least (mi), Due soon (%) and Due soon (days). Exactly at the limit is still "soon", one unit or day past is "overdue". Months end on the same day of the month or the month's last day (`addMonths`).
 
 ## What is refused
 

@@ -118,16 +118,17 @@ type Due struct {
 	DueOdometer  *int
 	DistanceLeft *int
 	DaysLeft     *int
+	Unit         DistanceUnit // what DueOdometer and DistanceLeft are in
 }
 
 // dueSoonDistance returns the distance within which a distance interval
 // counts as "due soon": the settings' share of the interval
-// (Settings.DueSoonPercent, 10%), at least their minimum (DueSoonMinDistance,
-// 500 in the distance unit), but never more than half of it (or a short
-// interval is "soon" right away).
-func dueSoonDistance(intervalDistance int) int {
+// (Settings.DueSoonPercent, 10%), at least their minimum in the vehicle's
+// unit (Settings.DueSoonMin: 500 km, 300 mi), but never more than half of
+// it (or a short interval is "soon" right away).
+func dueSoonDistance(intervalDistance int, u DistanceUnit) int {
 	set := Current()
-	return min(max(set.DueSoonMinDistance, intervalDistance*set.DueSoonPercent/100), intervalDistance/2)
+	return min(max(set.DueSoonMin(u), intervalDistance*set.DueSoonPercent/100), intervalDistance/2)
 }
 
 // Start is where a vehicle's schedules count from before its first
@@ -142,6 +143,9 @@ type Start struct {
 	Registered time.Time
 	Purchased  time.Time
 	Odo        int
+	// Unit is what the vehicle's distances are in: its Due soon threshold
+	// and the words of a Due (Due.Summary).
+	Unit DistanceUnit
 }
 
 // base is an interval's last milestone at or before the purchase: the last
@@ -183,8 +187,8 @@ func (s Start) dates(months int) (last, next time.Time) {
 // startOf is the Start of a vehicle first registered on registered, bought
 // on purchased at the reading odo. A vehicle bought new (registered nil,
 // Vehicle.BoughtNew) was registered when bought, at 0.
-func startOf(registered *time.Time, purchased time.Time, odo int) Start {
-	s := Start{Registered: purchased, Purchased: purchased, Odo: odo}
+func startOf(registered *time.Time, purchased time.Time, odo int, unit DistanceUnit) Start {
+	s := Start{Registered: purchased, Purchased: purchased, Odo: odo, Unit: unit}
 	if registered != nil {
 		s.Registered = *registered
 	}
@@ -193,12 +197,12 @@ func startOf(registered *time.Time, purchased time.Time, odo int) Start {
 
 // start is the vehicle's Start.
 func (v Vehicle) start() Start {
-	return startOf(v.FirstRegisteredOn, v.PurchasedOn, v.OdometerAtPurchase)
+	return startOf(v.FirstRegisteredOn, v.PurchasedOn, v.OdometerAtPurchase, v.DistanceUnit)
 }
 
 // start is the kit's vehicle's Start.
 func (k Kit) start() Start {
-	return startOf(k.VehicleFirstRegisteredOn, k.VehiclePurchasedOn, k.VehicleOdometerAtPurchase)
+	return startOf(k.VehicleFirstRegisteredOn, k.VehiclePurchasedOn, k.VehicleOdometerAtPurchase, k.VehicleDistanceUnit)
 }
 
 // dueFrom works out when a service is due: intervalDistance and
@@ -212,14 +216,14 @@ func dueFrom(ref *ServiceRef, start Start, intervalDistance, intervalMonths *int
 	if ref != nil {
 		fromDate, fromOdo = ref.PerformedOn, ref.Odometer
 	}
-	var d Due
+	d := Due{Unit: start.Unit}
 	soon, overdue := false, false
 	if intervalDistance != nil {
 		dueOdo := fromOdo + *intervalDistance
 		left := dueOdo - currentOdo
 		d.DueOdometer, d.DistanceLeft = &dueOdo, &left
 		overdue = overdue || left < 0
-		soon = soon || left <= dueSoonDistance(*intervalDistance)
+		soon = soon || left <= dueSoonDistance(*intervalDistance, start.Unit)
 	}
 	if intervalMonths != nil {
 		dueDate := addMonths(DateOnly(fromDate), *intervalMonths)
@@ -544,11 +548,11 @@ func (d Due) Summary() string {
 	if d.DistanceLeft != nil {
 		switch {
 		case *d.DistanceLeft < 0:
-			parts = append(parts, FormatDistance(-*d.DistanceLeft)+" overdue")
+			parts = append(parts, FormatDistance(-*d.DistanceLeft, d.Unit)+" overdue")
 		case *d.DistanceLeft == 0:
 			parts = append(parts, "due now")
 		default:
-			parts = append(parts, "in "+FormatDistance(*d.DistanceLeft))
+			parts = append(parts, "in "+FormatDistance(*d.DistanceLeft, d.Unit))
 		}
 	}
 	if d.DaysLeft != nil {
@@ -564,9 +568,14 @@ func (d Due) Summary() string {
 	return strings.Join(parts, " · ")
 }
 
-// FormatDistance renders a distance with thousands separators and the
-// distance unit in use (Settings.DistanceUnit): "12 345 km".
-func FormatDistance(n int) string { return FormatInt(n) + " " + Current().DistanceUnit }
+// FormatDistance renders a distance with thousands separators and its
+// unit: "12 345 km". A unit not set yet reads as km, the default.
+func FormatDistance(n int, u DistanceUnit) string {
+	if !u.Valid() {
+		u = UnitKm
+	}
+	return FormatInt(n) + " " + string(u)
+}
 
 // FormatInt renders an integer with the thousands separator in use
 // (Settings.NumberFormat).

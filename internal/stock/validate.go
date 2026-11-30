@@ -249,7 +249,10 @@ type VehicleInput struct {
 	Year    *int
 	Plate   string
 	VIN     string
-	Color   string
+	// DistanceUnit is what its readings are in (Vehicle.DistanceUnit);
+	// required, the form starts at km.
+	DistanceUnit DistanceUnit
+	Color        string
 	// Odometer is the current reading: only Add vehicle has it
 	// (ValidateNew). An update leaves the vehicle's, which changes on its
 	// page (store.SetOdometer) and by logging a service.
@@ -304,6 +307,9 @@ func (in VehicleInput) Validate() Errors {
 	default:
 		errs.Add("kind", "Unknown vehicle type")
 	}
+	if !in.DistanceUnit.Valid() {
+		errs.Add("distance_unit", "Choose km or mi")
+	}
 	if in.Year != nil && (*in.Year < 1900 || *in.Year > 2100) {
 		errs.Add("year", "Year must be between 1900 and 2100")
 	}
@@ -351,7 +357,7 @@ func (in VehicleInput) Validate() Errors {
 		if *in.OdometerAtPurchase < 0 {
 			errs.Add("odometer_at_purchase", "Purchase odometer cannot be negative")
 		} else if *in.OdometerAtPurchase > MaxOdometer {
-			errs.Add("odometer_at_purchase", "That is more than "+FormatDistance(MaxOdometer))
+			errs.Add("odometer_at_purchase", "That is more than "+FormatDistance(MaxOdometer, in.DistanceUnit))
 		}
 	}
 	if in.HasWarranty && in.WarrantyEndsOn == nil {
@@ -370,7 +376,7 @@ func (in VehicleInput) Validate() Errors {
 		case *in.WarrantyEndsAt <= 0:
 			errs.Add("warranty_ends_at", "Warranty reading must be more than 0")
 		case *in.WarrantyEndsAt > MaxOdometer:
-			errs.Add("warranty_ends_at", "That is more than "+FormatDistance(MaxOdometer))
+			errs.Add("warranty_ends_at", "That is more than "+FormatDistance(MaxOdometer, in.DistanceUnit))
 		}
 	}
 	limitText(errs, maxShortText, "Make", in.Make)
@@ -391,7 +397,7 @@ func (in VehicleInput) ValidateNew() Errors {
 	case *in.Odometer < 0:
 		errs.Add("odometer", "Odometer cannot be negative")
 	case *in.Odometer > MaxOdometer:
-		errs.Add("odometer", "That is more than "+FormatDistance(MaxOdometer))
+		errs.Add("odometer", "That is more than "+FormatDistance(MaxOdometer, in.DistanceUnit))
 	case in.OdometerAtPurchase != nil && *in.Odometer < *in.OdometerAtPurchase:
 		errs.Add("odometer", "Current odometer cannot be lower than purchase odometer")
 	}
@@ -535,8 +541,11 @@ func CheckEventDate(d *time.Time, today time.Time) string {
 
 // KitInput is the data needed to create or update a service kit.
 type KitInput struct {
-	Version          int // as the edit form was opened; unused on create
-	VehicleID        int64
+	Version   int // as the edit form was opened; unused on create
+	VehicleID int64
+	// Unit is the vehicle's distance unit, for the messages (not posted:
+	// the handler sets it from the vehicle).
+	Unit             DistanceUnit
 	Name             string
 	IntervalDistance *int
 	IntervalMonths   *int
@@ -611,10 +620,10 @@ func (in KitInput) Validate() Errors {
 		case in.Intermediate && *in.BreakInAt >= *in.IntervalDistance/2:
 			// The intermediate service counts from new too (stock.Start),
 			// so a break-in past it would leave it overdue.
-			errs.Add("break_in_at", "The break-in comes before the first "+FormatDistance(*in.IntervalDistance/2)+
+			errs.Add("break_in_at", "The break-in comes before the first "+FormatDistance(*in.IntervalDistance/2, in.Unit)+
 				": with Halfway ticked, the intermediate service is due there")
 		case *in.BreakInAt >= *in.IntervalDistance:
-			errs.Add("break_in_at", "The break-in comes before the first "+FormatDistance(*in.IntervalDistance))
+			errs.Add("break_in_at", "The break-in comes before the first "+FormatDistance(*in.IntervalDistance, in.Unit))
 		}
 	}
 	if in.WarrantyRequired && in.IntervalDistance == nil && in.IntervalMonths == nil {
@@ -642,7 +651,7 @@ func (in KitInput) Validate() Errors {
 		errs.Add("name", "Name is too long (max 200 characters)")
 	}
 	if in.IntervalDistance != nil && *in.IntervalDistance > maxIntervalDistance {
-		errs.Add("interval_distance", "That is more than "+FormatDistance(maxIntervalDistance))
+		errs.Add("interval_distance", "That is more than "+FormatDistance(maxIntervalDistance, in.Unit))
 	}
 	if in.IntervalMonths != nil && *in.IntervalMonths > maxIntervalMon {
 		errs.Add("interval_months", "That is more than 20 years")
@@ -655,6 +664,7 @@ func (in KitInput) Validate() Errors {
 type ServiceInput struct {
 	Version     int // as the edit form was opened; unused on create
 	VehicleID   int64
+	Unit        DistanceUnit // the vehicle's, for the messages (see KitInput.Unit)
 	KitID       *int64
 	KitTier     KitTier // with a kit: which of its services; TierFull without one
 	PerformedOn time.Time
@@ -702,7 +712,7 @@ func (in ServiceInput) Validate() Errors {
 	case *in.Odometer < 0:
 		errs.Add("odometer", "Odometer cannot be negative")
 	case *in.Odometer > MaxOdometer:
-		errs.Add("odometer", "That is more than "+FormatDistance(MaxOdometer))
+		errs.Add("odometer", "That is more than "+FormatDistance(MaxOdometer, in.Unit))
 	}
 	if !validMoney(in.LaborCost) {
 		errs.Add("labor_cost", "Enter a cost between 0 and "+FormatInt(MaxMoney))

@@ -164,7 +164,6 @@ func (s *Server) funcs() template.FuncMap {
 		"delta":      stock.FormatDelta,
 		"num":        stock.FormatNumber,
 		"distance":   formatDistance,
-		"distUnit":   func() string { return stock.Current().DistanceUnit },
 		"distNum":    stock.FormatInt, // a distance's figure, without its unit
 		"money":      s.formatMoney,
 		"date":       formatDate,
@@ -465,9 +464,11 @@ func (s *Server) formatUnitPrice(p *float64, u stock.Unit) string {
 	return s.formatMoney(price) + " / " + per
 }
 
-func formatDistance(v any) string {
+// formatDistance writes a distance (an int or *int, "—" for none) in its
+// vehicle's unit: {{distance .Odometer .DistanceUnit}}.
+func formatDistance(v any, u stock.DistanceUnit) string {
 	if n, ok := derefIntOK(v); ok {
-		return stock.FormatDistance(n)
+		return stock.FormatDistance(n, u)
 	}
 	return "—"
 }

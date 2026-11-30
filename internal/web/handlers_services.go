@@ -330,7 +330,11 @@ func (s *Server) parseServiceForm(r *http.Request, id int64) (serviceForm, stock
 			had[p.ItemID] = true
 		}
 	}
-	f.Parts, in.Parts = parseLines(r, "part", itemsByID(items), findVehicle(vehicles, f.VehicleID), had, f.Errors)
+	vehicle := findVehicle(vehicles, f.VehicleID)
+	if vehicle != nil {
+		in.Unit = vehicle.DistanceUnit // for the messages
+	}
+	f.Parts, in.Parts = parseLines(r, "part", itemsByID(items), vehicle, had, f.Errors)
 	in.Normalize()
 	for k, v := range in.Validate() {
 		f.Errors.Add(k, v)

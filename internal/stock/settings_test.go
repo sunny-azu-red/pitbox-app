@@ -148,8 +148,10 @@ func TestSettingsValidate(t *testing.T) {
 		{"lei", func(s *Settings) { s.Currency = " lei " }, ""},
 		{"no currency", func(s *Settings) { s.Currency = "  " }, "currency"},
 		{"long currency", func(s *Settings) { s.Currency = "Romanian lei" }, "currency"},
-		{"miles", func(s *Settings) { s.DistanceUnit = "mi" }, ""},
-		{"long unit", func(s *Settings) { s.DistanceUnit = "nautical miles" }, "distance_unit"},
+		{"due soon at least 0 mi", func(s *Settings) { s.DueSoonMinMi = 0 }, ""},
+		{"due soon at least -1 mi", func(s *Settings) { s.DueSoonMinMi = -1 }, "due_soon_min_mi"},
+		{"ends soon within 100 001 mi", func(s *Settings) { s.WarrantySoonMi = 100001 }, "warranty_soon_mi"},
+		{"ends soon within -1 km", func(s *Settings) { s.WarrantySoonKm = -1 }, "warranty_soon_km"},
 		{"a number format", func(s *Settings) { s.NumberFormat = NumberDotComma }, ""},
 		{"no such number format", func(s *Settings) { s.NumberFormat = "apostrophe" }, "number_format"},
 		{"no such date format", func(s *Settings) { s.DateFormat = "Jan 2" }, "date_format"},
@@ -208,6 +210,7 @@ func TestDueSoonSettings(t *testing.T) {
 		return &ServiceRef{PerformedOn: today.AddDate(0, 0, -daysAgo), Odometer: odo}
 	}
 	byDist := Kit{IntervalDistance: ptr(10000), LastService: last(10, 0)}
+	byMi := Kit{IntervalDistance: ptr(10000), LastService: last(10, 0), VehicleDistanceUnit: UnitMi}
 	byDate := Kit{IntervalMonths: ptr(12), LastService: last(300, 0)} // due in 65 days
 	tests := []struct {
 		name string
@@ -221,8 +224,13 @@ func TestDueSoonSettings(t *testing.T) {
 		{"20%: 2 000 before", func(s *Settings) { s.DueSoonPercent = 20 }, byDist, 8000, DueSoon},
 		{"0%, at least 500", func(s *Settings) { s.DueSoonPercent = 0 }, byDist, 9499, DueOK},
 		{"0%, at least 500: 500 before", func(s *Settings) { s.DueSoonPercent = 0 }, byDist, 9500, DueSoon},
-		{"at least 3 000", func(s *Settings) { s.DueSoonMinDistance = 3000 }, byDist, 7000, DueSoon},
-		{"at least 9 000 is still half the interval", func(s *Settings) { s.DueSoonMinDistance = 9000 }, byDist, 4999, DueOK},
+		{"at least 3 000", func(s *Settings) { s.DueSoonMinKm = 3000 }, byDist, 7000, DueSoon},
+		{"at least 9 000 is still half the interval", func(s *Settings) { s.DueSoonMinKm = 9000 }, byDist, 4999, DueOK},
+		// A vehicle in mi goes by the mi minimum: 300 by default.
+		{"mi, 0%, at least 300: 300 before", func(s *Settings) { s.DueSoonPercent = 0 }, byMi, 9700, DueSoon},
+		{"mi, 0%, at least 300: not 301 before", func(s *Settings) { s.DueSoonPercent = 0 }, byMi, 9699, DueOK},
+		{"mi, at least 3 000 km doesn't count", func(s *Settings) { s.DueSoonMinKm = 3000 }, byMi, 7000, DueOK},
+		{"mi, at least 3 000 mi", func(s *Settings) { s.DueSoonMinMi = 3000 }, byMi, 7000, DueSoon},
 		{"30 days: not 65 days before", func(*Settings) {}, byDate, 0, DueOK},
 		{"70 days: 65 days before", func(s *Settings) { s.DueSoonDays = 70 }, byDate, 0, DueSoon},
 		{"300 days is still half the year", func(s *Settings) { s.DueSoonDays = 300 }, Kit{IntervalMonths: ptr(12), LastService: last(100, 0)}, 0, DueOK},
@@ -246,21 +254,27 @@ func TestWarrantySoonSettings(t *testing.T) {
 		edit   func(*Settings)
 		endsOn *time.Time
 		endsAt *int
+		unit   DistanceUnit
 		want   WarrantyState
 	}{
-		{"60 days off, by default", func(*Settings) {}, in(60), nil, WarrantyActive},
-		{"60 days off, soon within 90", func(s *Settings) { s.WarrantySoonDays = 90 }, in(60), nil, WarrantySoon},
-		{"30 days off, soon within 0", func(s *Settings) { s.WarrantySoonDays = 0 }, in(30), nil, WarrantyActive},
-		{"its last day, soon within 0", func(s *Settings) { s.WarrantySoonDays = 0 }, in(0), nil, WarrantySoon},
-		{"3 000 off, by default", func(*Settings) {}, nil, ptr(15000), WarrantyActive},
-		{"3 000 off, soon within 5 000", func(s *Settings) { s.WarrantySoonDistance = 5000 }, nil, ptr(15000), WarrantySoon},
+		{"60 days off, by default", func(*Settings) {}, in(60), nil, UnitKm, WarrantyActive},
+		{"60 days off, soon within 90", func(s *Settings) { s.WarrantySoonDays = 90 }, in(60), nil, UnitKm, WarrantySoon},
+		{"30 days off, soon within 0", func(s *Settings) { s.WarrantySoonDays = 0 }, in(30), nil, UnitKm, WarrantyActive},
+		{"its last day, soon within 0", func(s *Settings) { s.WarrantySoonDays = 0 }, in(0), nil, UnitKm, WarrantySoon},
+		{"3 000 off, by default", func(*Settings) {}, nil, ptr(15000), UnitKm, WarrantyActive},
+		{"3 000 off, soon within 5 000", func(s *Settings) { s.WarrantySoonKm = 5000 }, nil, ptr(15000), UnitKm, WarrantySoon},
+		// A vehicle in mi goes by the mi distance: 600 by default.
+		{"800 km off, by default", func(*Settings) {}, nil, ptr(12800), UnitKm, WarrantySoon},
+		{"800 mi off, by default", func(*Settings) {}, nil, ptr(12800), UnitMi, WarrantyActive},
+		{"3 000 mi off, soon within 5 000 km", func(s *Settings) { s.WarrantySoonKm = 5000 }, nil, ptr(15000), UnitMi, WarrantyActive},
+		{"3 000 mi off, soon within 5 000 mi", func(s *Settings) { s.WarrantySoonMi = 5000 }, nil, ptr(15000), UnitMi, WarrantySoon},
 		// The service due soon days no longer move it.
-		{"60 days off, services soon within 90", func(s *Settings) { s.DueSoonDays = 90 }, in(60), nil, WarrantyActive},
+		{"60 days off, services soon within 90", func(s *Settings) { s.DueSoonDays = 90 }, in(60), nil, UnitKm, WarrantyActive},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useSettings(t, tt.edit)
-			if got := WarrantyOf(tt.endsOn, tt.endsAt, 12000, today).State; got != tt.want {
+			if got := WarrantyOf(tt.endsOn, tt.endsAt, tt.unit, 12000, today).State; got != tt.want {
 				t.Errorf("state = %s, want %s", got, tt.want)
 			}
 		})

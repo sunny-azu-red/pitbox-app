@@ -22,7 +22,7 @@ type ServiceFilter struct {
 }
 
 const serviceSelect = `
-SELECT sr.id, sr.version, sr.vehicle_id, v.name, v.color, sr.kit_id, COALESCE(k.name, ''), sr.kit_tier, sr.performed_on,
+SELECT sr.id, sr.version, sr.vehicle_id, v.name, v.distance_unit, v.color, sr.kit_id, COALESCE(k.name, ''), sr.kit_tier, sr.performed_on,
        sr.odometer, sr.title, sr.labor_cost::float8, sr.notes,
        (SELECT count(*) FROM stock_movements m WHERE m.service_record_id = sr.id),
        sr.created_at
@@ -32,7 +32,7 @@ LEFT JOIN service_kits k ON k.id = sr.kit_id`
 
 func scanService(row pgx.Row) (stock.ServiceRecord, error) {
 	var r stock.ServiceRecord
-	err := row.Scan(&r.ID, &r.Version, &r.VehicleID, &r.VehicleName, &r.VehicleColor, &r.KitID, &r.KitName, &r.KitTier, &r.PerformedOn,
+	err := row.Scan(&r.ID, &r.Version, &r.VehicleID, &r.VehicleName, &r.VehicleDistanceUnit, &r.VehicleColor, &r.KitID, &r.KitName, &r.KitTier, &r.PerformedOn,
 		&r.Odometer, &r.Title, &r.LaborCost, &r.Notes, &r.PartCount, &r.CreatedAt)
 	return r, err
 }
@@ -301,8 +301,10 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 	}
 	var intermediate, breakIn, otherBreakIn, earlier bool
 	var breakInAt, odometerWas *int
+	var unit stock.DistanceUnit
 	err := tx.QueryRow(ctx, `
 		SELECT intermediate, break_in_at, (SELECT odometer FROM service_records WHERE id = $2),
+		       (SELECT distance_unit FROM vehicles WHERE id = $3),
 		       -- A break-in on the service's vehicle (stock.Kit.HasBreakIn).
 		       COALESCE(break_in_at > (SELECT odometer_at_purchase FROM vehicles WHERE id = $3), false),
 		       EXISTS (SELECT 1 FROM service_records
@@ -311,7 +313,7 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 		               WHERE kit_id = $1 AND vehicle_id = $3 AND id <> $2
 		                 AND (performed_on, odometer, id) < ($4::date, $5::integer, $6::bigint))
 		FROM service_kits WHERE id = $1 FOR SHARE`, *in.KitID, serviceID, in.VehicleID, in.PerformedOn, in.Odometer, idKey).
-		Scan(&intermediate, &breakInAt, &odometerWas, &breakIn, &otherBreakIn, &earlier)
+		Scan(&intermediate, &breakInAt, &odometerWas, &unit, &breakIn, &otherBreakIn, &earlier)
 	if err != nil {
 		return notFound(err)
 	}
@@ -342,7 +344,7 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 		// The messages name the limit, never the grace: it is what to aim
 		// at (stock.WarrantyMiss).
 		return &ConflictError{Field: "kit_tier", Message: fmt.Sprintf("This close to %s, the kit's first service is its break-in: log it as Break-in",
-			stock.FormatDistance(*breakInAt))}
+			stock.FormatDistance(*breakInAt, unit))}
 	case in.KitTier == stock.TierBreakIn && breakIn && in.Odometer != nil &&
 		(changed || odometerWas == nil || *odometerWas != *in.Odometer) &&
 		*in.Odometer > *breakInAt+stock.WarrantyGrace(*breakInAt):
@@ -352,7 +354,7 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 		// its reading changes, so one saved before this rule still saves
 		// unchanged.
 		return &ConflictError{Field: "odometer", Message: fmt.Sprintf("The break-in was due by %s, and this one is %s overdue: log it as Full",
-			stock.FormatDistance(*breakInAt), stock.FormatDistance(*in.Odometer-*breakInAt))}
+			stock.FormatDistance(*breakInAt, unit), stock.FormatDistance(*in.Odometer-*breakInAt, unit))}
 	}
 	return nil
 }

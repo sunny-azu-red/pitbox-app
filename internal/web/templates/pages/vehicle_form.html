@@ -56,13 +56,22 @@
         <input class="input mono" id="vin" name="vin" value="{{$f.VIN}}" placeholder="17 letters and digits" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" {{invalid (index $e "vin") "vin"}}>
         {{template "field-err" (fieldErr (index $e "vin") "vin")}}
       </div>
+      {{/* What all its distances are in; the form's labels follow it (CSS,
+           the "unit" partial). Only a label: changing it converts nothing. */}}
+      <fieldset class="field span-2{{if index $e "distance_unit"}} has-error{{end}}"{{with index $e "distance_unit"}} aria-describedby="distance_unit-err"{{end}}>
+        <legend>Distance unit {{template "req"}}{{template "tip" (dict "For" "Distance unit" "ID" "distance-unit-tip" "Text" "What its odometer, services, kits and warranty are in. Changing it converts nothing.")}}</legend>
+        <span class="segmented">
+          {{range $d.Units}}<label title="{{.}}"><input type="radio" name="distance_unit" value="{{.}}"{{if eq (print .) $f.DistanceUnit}} checked{{end}}><span class="seg-text">{{.}}</span></label>{{end}}
+        </span>
+        {{template "field-err" (fieldErr (index $e "distance_unit") "distance_unit")}}
+      </fieldset>
     </div>
   </div>
   {{/* The odometer only on Add vehicle: then the vehicle's page changes
        it, and logging a service. */}}
   <div class="form-section">
     <h2>{{if $d.IsNew}}Odometer{{else}}Purchase{{end}}</h2>
-    <p class="hint">Until a service is logged, reminders count as the manual does: from 0 {{distUnit}} and the first registration (the purchase, for a vehicle bought new).</p>
+    <p class="hint">Until a service is logged, reminders count as the manual does: from 0 {{template "unit"}} and the first registration (the purchase, for a vehicle bought new).</p>
     {{/* Bought decides what the section holds, so it is a row of its own,
          as Counted in is. New: at 0 and registered when bought, so Odometer
          at purchase and First registered on are hidden (CSS, .used-only) and
@@ -84,7 +93,7 @@
     <div class="form-grid mt">
       {{if $d.IsNew}}
       <div class="field span-2{{if index $e "odometer"}} has-error{{end}}">
-        <div class="label-row"><label for="odometer">Odometer ({{distUnit}})</label>{{template "req"}}</div>
+        <div class="label-row"><label for="odometer">Odometer ({{template "unit"}})</label>{{template "req"}}</div>
         <input class="input" id="odometer" name="odometer" value="{{$f.Odometer}}" required inputmode="numeric" placeholder="e.g. 12500" {{invalid (index $e "odometer") "odometer"}}>
         {{template "field-err" (fieldErr (index $e "odometer") "odometer")}}
       </div>
@@ -95,7 +104,7 @@
         {{template "field-err" (fieldErr (index $e "purchased_on") "purchased_on")}}
       </div>
       <div class="field span-2 used-only{{if index $e "odometer_at_purchase"}} has-error{{end}}">
-        <div class="label-row"><label for="odometer_at_purchase">Odometer at purchase ({{distUnit}})</label>{{template "req"}}{{template "tip" (dict "For" "Odometer at purchase" "ID" "odometer-at-purchase-tip" "Text" "The odometer reading when you bought it.")}}</div>
+        <div class="label-row"><label for="odometer_at_purchase">Odometer at purchase ({{template "unit"}})</label>{{template "req"}}{{template "tip" (dict "For" "Odometer at purchase" "ID" "odometer-at-purchase-tip" "Text" "The odometer reading when you bought it.")}}</div>
         <input class="input" id="odometer_at_purchase" name="odometer_at_purchase" value="{{$f.OdometerAtPurchase}}" required inputmode="numeric" placeholder="e.g. 2148" {{invalid (index $e "odometer_at_purchase") "odometer_at_purchase" "odometer-at-purchase-tip"}}>
         {{template "field-err" (fieldErr (index $e "odometer_at_purchase") "odometer_at_purchase")}}
       </div>
@@ -120,7 +129,7 @@
           {{template "field-err" (fieldErr (index $e "warranty_ends_on") "warranty_ends_on")}}
         </div>
         <div class="field{{if index $e "warranty_ends_at"}} has-error{{end}}">
-          <div class="label-row"><label for="warranty_ends_at">Warranty ends at ({{distUnit}})</label>{{template "tip" (dict "For" "Warranty ends at" "ID" "warranty-ends-at-tip" "Text" "The last odometer reading it covers, if it has a limit.")}}</div>
+          <div class="label-row"><label for="warranty_ends_at">Warranty ends at ({{template "unit"}})</label>{{template "tip" (dict "For" "Warranty ends at" "ID" "warranty-ends-at-tip" "Text" "The last odometer reading it covers, if it has a limit.")}}</div>
           <input class="input" id="warranty_ends_at" name="warranty_ends_at" value="{{$f.WarrantyEndsAt}}" inputmode="numeric" placeholder="e.g. 100000" {{invalid (index $e "warranty_ends_at") "warranty_ends_at" "warranty-ends-at-tip"}}>
           {{template "field-err" (fieldErr (index $e "warranty_ends_at") "warranty_ends_at")}}
         </div>

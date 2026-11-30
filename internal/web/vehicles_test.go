@@ -6,8 +6,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-
-	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 )
 
 func TestVehicleFlow(t *testing.T) {
@@ -113,7 +111,7 @@ func TestVehicleDisplayFieldsAreOptional(t *testing.T) {
 	a := newApp(t)
 	form := a.get("/vehicles/new")
 	expect(t, form, http.StatusOK, `<label for="make">Make</label>`, `<label for="vin">VIN</label>`,
-		`<label for="odometer">Odometer (km)</label><span class="req"`, `<label for="purchased_on">Purchased on</label><span class="req"`)
+		`<label for="odometer">Odometer (<span class="unit"></span>)</label><span class="req"`, `<label for="purchased_on">Purchased on</label><span class="req"`)
 	expect(t, a.post("/vehicles", url.Values{"name": {"Pedal bike"}, "kind": {"other"}, "odometer": {""}, "purchased_on": {""}, "bought": {""}}),
 		http.StatusUnprocessableEntity, "Odometer is required", "Purchase date is required", "Choose New or Used or demo")
 	// Bought used, what it was at and when it was first registered too.
@@ -165,25 +163,45 @@ func TestVehicleMakeModelSuggestions(t *testing.T) {
 	)
 }
 
-// The distance unit setting relabels every distance and its form labels;
-// the numbers are kept as typed.
+// Each vehicle has its own distance unit, km on a new one: it labels its
+// distances on every page and in its messages, and the forms' labels follow
+// the vehicle (CSS). Changing it converts nothing.
 func TestDistanceUnit(t *testing.T) {
-	useSettings(t, func(s *stock.Settings) { s.DistanceUnit = "mi" })
 	a := newApp(t)
-	expect(t, a.get("/vehicles/new"), http.StatusOK, "Odometer (mi)", "Odometer at purchase (mi)", "<h2>Odometer</h2>")
+	form := a.get("/vehicles/new")
+	expect(t, form, http.StatusOK, `name="distance_unit" value="km" checked`, `name="distance_unit" value="mi">`,
+		`<label for="odometer">Odometer (<span class="unit"></span>)</label>`,
+		`Odometer at purchase (<span class="unit"></span>)`, "<h2>Odometer</h2>")
+	expect(t, a.post("/vehicles", url.Values{"name": {"NoUnit"}, "distance_unit": {""}}), http.StatusUnprocessableEntity,
+		`id="distance_unit-err"`, "Choose km or mi")
+	expect(t, a.post("/vehicles", url.Values{"name": {"LittleJoy"}, "odometer": {"8000"}}), http.StatusSeeOther)
 	rec := a.post("/vehicles", url.Values{
-		"name": {"GreyJoy"}, "kind": {"motorcycle"}, "color": {"#2563eb"}, "odometer": {"12000"},
+		"name": {"GreyJoy"}, "kind": {"motorcycle"}, "color": {"#2563eb"}, "odometer": {"12000"}, "distance_unit": {"mi"},
 	})
 	expect(t, rec, http.StatusSeeOther)
 	vPath := rec.Header().Get("Location")
-	expect(t, a.get(vPath), http.StatusOK, `aria-label="Odometer in mi"`)
+	vID := itoa(mustID(t, vPath))
+	expect(t, a.get(vPath), http.StatusOK, `aria-label="Odometer in mi"`, "<dt>Distance unit</dt><dd>mi</dd>")
 	list := a.get("/vehicles")
-	// A card shows the figure, then its unit under it.
-	expect(t, list, http.StatusOK, "12\u202f000</strong><span>mi</span>")
-	expectNot(t, list, "<span>km</span>")
-	expect(t, a.get("/kits/new?vehicle="+itoa(mustID(t, vPath))), http.StatusOK,
-		"Distance (mi)")
-	expect(t, a.get("/services/new"), http.StatusOK, "Odometer (mi)")
+	// A card shows the figure, then its unit under it: each vehicle its own.
+	expect(t, list, http.StatusOK, "12\u202f000</strong><span>mi</span>", "8\u202f000</strong><span>km</span>")
+	// The kit and service forms carry the vehicle's unit for their labels.
+	expect(t, a.get("/kits/new?vehicle="+vID), http.StatusOK, `data-unit="mi"`, `Distance (<span class="unit"></span>)`)
+	expect(t, a.get("/services/new"), http.StatusOK, "data-odometer=\"12\u202f000 mi\" data-unit=\"mi\"", "data-odometer=\"8\u202f000 km\" data-unit=\"km\"")
+	// Its kit's interval and due are in mi, and so is a message about it.
+	rec = a.post("/kits", url.Values{"vehicle_id": {vID}, "name": {"Oil service"}, "interval_distance": {"10000"}})
+	expect(t, rec, http.StatusSeeOther)
+	expect(t, a.get(rec.Header().Get("Location")), http.StatusOK, "10\u202f000 mi", "Odometer now</dt><dd>12\u202f000 mi")
+	expect(t, a.post("/kits", url.Values{"vehicle_id": {vID}, "name": {"Long"}, "interval_distance": {"9999999"}}),
+		http.StatusUnprocessableEntity, " mi")
+	rec = a.post(vPath+"/odometer", url.Values{"odometer": {"12500"}})
+	if f := flashOf(t, rec); f.Message != "Set GreyJoy's odometer to 12\u202f500 mi" {
+		t.Errorf("flash = %q", f.Message)
+	}
+	// Changed to km, the numbers stay as they were.
+	expect(t, a.postV(vPath, url.Values{"name": {"GreyJoy"}, "kind": {"motorcycle"}, "color": {"#2563eb"}, "distance_unit": {"km"}}), http.StatusSeeOther)
+	expect(t, a.get(vPath), http.StatusOK, `aria-label="Odometer in km"`, `value="12500"`)
+	expect(t, a.get("/vehicles"), http.StatusOK, "12\u202f500</strong><span>km</span>")
 }
 
 func TestVehiclePurchaseBaselineFlow(t *testing.T) {

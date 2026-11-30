@@ -21,10 +21,6 @@ type Settings struct {
 
 	// Currency labels every price and total; nothing is converted.
 	Currency string
-	// DistanceUnit labels every distance (odometer readings, intervals,
-	// the warranty), e.g. "km" or "mi". It is only a label: distances are
-	// stored and compared as typed.
-	DistanceUnit string
 	// NumberFormat sets the thousands separator and the decimal mark of
 	// the numbers pages show. Form values and exports keep 1500.5.
 	NumberFormat NumberFormat
@@ -54,20 +50,22 @@ type Settings struct {
 	Categories []string
 
 	// A service is due soon DueSoonDays before its date, and within
-	// DueSoonPercent of its interval's distance (at least
-	// DueSoonMinDistance) before its reading; never more than half the
-	// interval (dueFrom).
-	DueSoonDays        int
-	DueSoonPercent     int
-	DueSoonMinDistance int
+	// DueSoonPercent of its interval's distance (at least DueSoonMin in
+	// its vehicle's unit) before its reading; never more than half the
+	// interval (dueSoonDistance).
+	DueSoonDays    int
+	DueSoonPercent int
+	DueSoonMinKm   int
+	DueSoonMinMi   int
 	// WorkNames are offered for a kit's name and a service's Work
 	// performed, after those in use.
 	WorkNames []string
 
-	// The warranty ends soon within WarrantySoonDistance of its end
-	// reading or WarrantySoonDays of its end date.
-	WarrantySoonDistance int
-	WarrantySoonDays     int
+	// The warranty ends soon within WarrantySoon of its end reading (in
+	// the vehicle's unit) or WarrantySoonDays of its end date.
+	WarrantySoonKm   int
+	WarrantySoonMi   int
+	WarrantySoonDays int
 	// A service the warranty asks for may be done up to GracePercent of
 	// its distance and GraceDays past its limits and still keep it
 	// (WarrantyGrace); GracePercent also sets the break-in window.
@@ -131,7 +129,6 @@ func DefaultSettings() Settings {
 	return Settings{
 		Version:      1,
 		Currency:     "EUR",
-		DistanceUnit: "km",
 		NumberFormat: NumberSpaceDot,
 		DateFormat:   "2 Jan 2006",
 		DaysAgo:      30, DashboardRecent: 8,
@@ -141,13 +138,31 @@ func DefaultSettings() Settings {
 		Categories: []string{"Oil & Fluids", "Filters", "Brakes", "Gaskets & O-Rings", "Chain & Sprockets",
 			"Electrical", "Tyres", "Cleaning & Care", "Hardware", "Tools",
 			"Maintenance Kits", "Bearings & Seals", "Controls & Cables", "Suspension"},
-		DueSoonDays: 30, DueSoonPercent: 10, DueSoonMinDistance: 500,
+		DueSoonDays: 30, DueSoonPercent: 10, DueSoonMinKm: 500, DueSoonMinMi: 300,
 		WorkNames: []string{"Oil Service", "Air Filter", "Brake Pads (Front)", "Brake Pads (Rear)",
 			"Brake Fluid", "Cabin Filter", "Clutch Fluid", "Coolant",
 			"Spark Plugs", "Valve Check"},
-		WarrantySoonDistance: 1000, WarrantySoonDays: 30,
+		WarrantySoonKm: 1000, WarrantySoonMi: 600, WarrantySoonDays: 30,
 		GracePercent: 10, GraceDays: 30,
 	}
+}
+
+// DueSoonMin is the least distance before a reading that a service due
+// by it shows Due soon, in u.
+func (s Settings) DueSoonMin(u DistanceUnit) int {
+	if u == UnitMi {
+		return s.DueSoonMinMi
+	}
+	return s.DueSoonMinKm
+}
+
+// WarrantySoon is how close to its end reading a warranty shows Ends
+// soon, in u.
+func (s Settings) WarrantySoon(u DistanceUnit) int {
+	if u == UnitMi {
+		return s.WarrantySoonMi
+	}
+	return s.WarrantySoonKm
 }
 
 // current is the settings in use: the saved row, which main reads at
@@ -215,7 +230,6 @@ const (
 func (in *SettingsInput) Validate() Errors {
 	errs := Errors{}
 	in.Currency = strings.TrimSpace(in.Currency)
-	in.DistanceUnit = strings.TrimSpace(in.DistanceUnit)
 	in.SKUSearchURL = strings.TrimSpace(in.SKUSearchURL)
 	in.SKUSearchPrefix = strings.TrimSpace(in.SKUSearchPrefix)
 	label := func(field, v, what string) {
@@ -227,7 +241,6 @@ func (in *SettingsInput) Validate() Errors {
 		}
 	}
 	label("currency", in.Currency, "currency")
-	label("distance_unit", in.DistanceUnit, "distance unit")
 	if !slices.Contains(NumberFormats, in.NumberFormat) {
 		errs.Add("number_format", "Choose one of the formats")
 	}
@@ -255,9 +268,11 @@ func (in *SettingsInput) Validate() Errors {
 	in.Categories = tidyList(errs, "categories", in.Categories)
 	between("due_soon_days", in.DueSoonDays, 0, 365)
 	between("due_soon_percent", in.DueSoonPercent, 0, 50)
-	between("due_soon_min_distance", in.DueSoonMinDistance, 0, 100000)
+	between("due_soon_min_km", in.DueSoonMinKm, 0, 100000)
+	between("due_soon_min_mi", in.DueSoonMinMi, 0, 100000)
 	in.WorkNames = tidyList(errs, "work_names", in.WorkNames)
-	between("warranty_soon_distance", in.WarrantySoonDistance, 0, 100000)
+	between("warranty_soon_km", in.WarrantySoonKm, 0, 100000)
+	between("warranty_soon_mi", in.WarrantySoonMi, 0, 100000)
 	between("warranty_soon_days", in.WarrantySoonDays, 0, 365)
 	between("warranty_grace_percent", in.GracePercent, 0, 50)
 	between("warranty_grace_days", in.GraceDays, 0, 365)

@@ -84,21 +84,21 @@
       <div class="card-body">
       <dl class="facts">
         {{if $k.Intermediate}}
-        <div><dt>Full every</dt><dd>{{template "kit-interval" (dict "Distance" $k.IntervalDistance "Months" $k.IntervalMonths)}}</dd></div>
-        <div><dt>Intermediate every</dt><dd>{{template "kit-interval" (dict "Distance" $k.InterStep "Months" $k.InterMonths)}}</dd></div>
+        <div><dt>Full every</dt><dd>{{template "kit-interval" (dict "Distance" $k.IntervalDistance "Months" $k.IntervalMonths "Unit" $k.VehicleDistanceUnit)}}</dd></div>
+        <div><dt>Intermediate every</dt><dd>{{template "kit-interval" (dict "Distance" $k.InterStep "Months" $k.InterMonths "Unit" $k.VehicleDistanceUnit)}}</dd></div>
         <div><dt>Next up</dt><dd>{{if $d.View.NextBreakIn}}Break-in{{else if $d.View.NextInter}}Intermediate{{else}}Full{{end}}</dd></div>
-        <div><dt>Last full</dt><dd>{{with $k.LastFullService}}<a href="/services/{{.ID}}">{{date .PerformedOn}}</a> <span class="muted small">({{distance .Odometer}})</span>{{else}}Never{{end}}</dd></div>
+        <div><dt>Last full</dt><dd>{{with $k.LastFullService}}<a href="/services/{{.ID}}">{{date .PerformedOn}}</a> <span class="muted small">({{distance .Odometer $k.VehicleDistanceUnit}})</span>{{else}}Never{{end}}</dd></div>
         {{else}}
-        <div><dt>Every</dt><dd>{{template "kit-interval" (dict "Distance" $k.IntervalDistance "Months" $k.IntervalMonths)}}</dd></div>
+        <div><dt>Every</dt><dd>{{template "kit-interval" (dict "Distance" $k.IntervalDistance "Months" $k.IntervalMonths "Unit" $k.VehicleDistanceUnit)}}</dd></div>
         {{end}}
-        {{if $k.HasBreakIn}}<div><dt>Break-in at</dt><dd>{{distance $k.BreakInAt}}</dd></div>{{end}}
+        {{if $k.HasBreakIn}}<div><dt>Break-in at</dt><dd>{{distance $k.BreakInAt $k.VehicleDistanceUnit}}</dd></div>{{end}}
         {{if $k.WarrantyRequired}}<div><dt>Warranty</dt><dd>Required</dd></div>{{end}}
-        <div><dt>Last done</dt><dd>{{with $k.LastService}}<a href="/services/{{.ID}}">{{date .PerformedOn}}</a>{{if and $k.Intermediate .Intermediate}} <span class="muted small">(intermediate)</span>{{else if .BreakIn}} <span class="muted small">(break-in)</span>{{end}} <span class="muted small">({{distance .Odometer}})</span>{{else}}Never{{end}}</dd></div>
-        {{if $due.DueOdometer}}<div><dt>Due at</dt><dd>{{distance $due.DueOdometer}}</dd></div>{{end}}
+        <div><dt>Last done</dt><dd>{{with $k.LastService}}<a href="/services/{{.ID}}">{{date .PerformedOn}}</a>{{if and $k.Intermediate .Intermediate}} <span class="muted small">(intermediate)</span>{{else if .BreakIn}} <span class="muted small">(break-in)</span>{{end}} <span class="muted small">({{distance .Odometer $k.VehicleDistanceUnit}})</span>{{else}}Never{{end}}</dd></div>
+        {{if $due.DueOdometer}}<div><dt>Due at</dt><dd>{{distance $due.DueOdometer $k.VehicleDistanceUnit}}</dd></div>{{end}}
         {{if $due.DueDate}}<div><dt>Due by</dt><dd>{{date $due.DueDate}}</dd></div>{{end}}
-        {{if and $k.Intermediate $d.View.NextInter}}{{with $d.View.FullDue}}{{if or .DueOdometer .DueDate}}<div><dt>Full due</dt><dd>{{with .DueOdometer}}{{distance .}}{{end}}{{if and .DueOdometer .DueDate}} or {{end}}{{with .DueDate}}{{date .}}{{end}}</dd></div>{{end}}{{end}}{{end}}
-        {{if and (ne $due.State "none") (not $d.Vehicle.Archived)}}{{with $d.View.Warranty}}{{if .Runs}}<div><dt>Warranty ends</dt><dd>{{with .EndsOn}}{{date .}}{{end}}{{if and .EndsOn .EndsAt}} · {{end}}{{with .EndsAt}}{{distance .}}{{end}}{{if eq .State "soon"}} {{template "warranty-badge" .}}{{end}}</dd></div>{{end}}{{end}}{{end}}
-        <div><dt>Odometer now</dt><dd>{{distance $d.Vehicle.Odometer}}</dd></div>
+        {{if and $k.Intermediate $d.View.NextInter}}{{with $d.View.FullDue}}{{if or .DueOdometer .DueDate}}<div><dt>Full due</dt><dd>{{with .DueOdometer}}{{distance . $k.VehicleDistanceUnit}}{{end}}{{if and .DueOdometer .DueDate}} or {{end}}{{with .DueDate}}{{date .}}{{end}}</dd></div>{{end}}{{end}}{{end}}
+        {{if and (ne $due.State "none") (not $d.Vehicle.Archived)}}{{with $d.View.Warranty}}{{if .Runs}}<div><dt>Warranty ends</dt><dd>{{with .EndsOn}}{{date .}}{{end}}{{if and .EndsOn .EndsAt}} · {{end}}{{with .EndsAt}}{{distance . $k.VehicleDistanceUnit}}{{end}}{{if eq .State "soon"}} {{template "warranty-badge" .}}{{end}}</dd></div>{{end}}{{end}}{{end}}
+        <div><dt>Odometer now</dt><dd>{{distance $d.Vehicle.Odometer $k.VehicleDistanceUnit}}</dd></div>
         {{with $due.Summary}}<div><dt>Status</dt><dd>{{.}}</dd></div>{{end}}
       </dl>
       {{with $k.Notes}}<hr><p class="notes">{{.}}</p>{{end}}
