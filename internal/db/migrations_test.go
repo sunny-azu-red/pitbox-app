@@ -633,7 +633,8 @@ func TestVINMigration(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO vehicles (name, vin, odometer, purchased_on, odometer_at_purchase) VALUES
 			('GreyJoy', 'VBKTEST0123456789', 0, '2024-03-01', 0), ('Pedal', '', 0, '2024-03-01', 0),
-			('Bike', '', 0, '2024-03-01', 0), ('LittleJoy', 'VBK1', 0, '2024-03-01', 0)`); err != nil {
+			('Bike', '', 0, '2024-03-01', 0), ('LittleJoy', 'VBK1', 0, '2024-03-01', 0),
+			('Spaced', ' vbkt est 3456 789012 ', 0, '2024-03-01', 0)`); err != nil {
 		t.Fatal(err)
 	}
 	stopped := func(when, want string) {
@@ -658,11 +659,22 @@ func TestVINMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	stopped("a snapshot with an O in its VIN", "trash entries 1 hold a vehicle")
-	if _, err := pool.Exec(ctx, `UPDATE trash SET payload = jsonb_set(payload, '{vehicles,0,vin}', '"VBKTEST2345678901"')`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE trash SET payload = jsonb_set(payload, '{vehicles,0,vin}', '"vbktest 2345678901"')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := provider.UpTo(ctx, 14); err != nil {
 		t.Fatal(err)
+	}
+	// A VIN saved with spaces or in lower case is written as a save now
+	// writes it, its version moving on; the snapshot's too.
+	var spaced, snap string
+	var version int
+	if err := pool.QueryRow(ctx, `SELECT vin, version FROM vehicles WHERE name = 'Spaced'`).Scan(&spaced, &version); err != nil ||
+		spaced != "VBKTEST3456789012" || version != 2 {
+		t.Errorf("Spaced: %q v%d (%v), want VBKTEST3456789012 v2", spaced, version, err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT payload -> 'vehicles' -> 0 ->> 'vin' FROM trash`).Scan(&snap); err != nil || snap != "VBKTEST2345678901" {
+		t.Errorf("the snapshot's VIN: %q (%v)", snap, err)
 	}
 	for _, sql := range []string{
 		`UPDATE vehicles SET vin = 'VBKTEST0123456789' WHERE name = 'LittleJoy'`,

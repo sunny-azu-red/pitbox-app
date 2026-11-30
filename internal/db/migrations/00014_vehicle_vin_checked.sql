@@ -6,10 +6,24 @@
 -- saves it (stock.VehicleInput.Normalize), and unique among the vehicles,
 -- archived ones too.
 --
--- Nothing is changed. The block below stops the migration, changing
--- nothing, on a vehicle whose VIN breaks either rule, and on a vehicle in
--- the trash that would not restore after it: correct (or clear) the VIN on
--- its edit form first, or restore it and do so, or empty it from the trash.
+-- First every VIN, in the vehicles and the trash's snapshots, is written as
+-- a save now writes it (stock.VehicleInput.Normalize): its spaces dropped,
+-- upper case. Before, a VIN was saved as typed, inner spaces and all, and
+-- such a one would otherwise stop this migration with an app that can't
+-- start to fix it. A vehicle whose VIN changes this way moves its version
+-- on. Then the block below stops the migration, changing nothing (the tidy
+-- is rolled back with it), on a vehicle whose VIN still breaks either rule,
+-- and on a vehicle in the trash that would not restore after it: correct
+-- (or clear) the VIN on its edit form first, or restore it and do so, or
+-- empty it from the trash.
+UPDATE vehicles SET version = version + 1, vin = upper(regexp_replace(vin, '\s', '', 'g'))
+WHERE vin <> upper(regexp_replace(vin, '\s', '', 'g'));
+UPDATE trash t SET payload = jsonb_set(t.payload, '{vehicles}', (
+    SELECT jsonb_agg(CASE WHEN jsonb_typeof(v -> 'vin') = 'string'
+                          THEN v || jsonb_build_object('vin', upper(regexp_replace(v ->> 'vin', '\s', '', 'g')))
+                          ELSE v END ORDER BY ord)
+    FROM jsonb_array_elements(t.payload -> 'vehicles') WITH ORDINALITY AS e (v, ord)))
+WHERE jsonb_typeof(t.payload -> 'vehicles') = 'array' AND jsonb_array_length(t.payload -> 'vehicles') > 0;
 -- +goose StatementBegin
 DO $$
 DECLARE
