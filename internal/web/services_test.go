@@ -91,7 +91,7 @@ func TestServiceNeedsAReading(t *testing.T) {
 	a := newApp(t)
 	k390, _ := a.seed()
 	fields := url.Values{"vehicle_id": {itoa(k390)}, "title": {"Chain clean"}, "performed_on": {"2026-10-29"}}
-	expect(t, a.get("/services/new?vehicle="+itoa(k390)), http.StatusOK, `<label for="odometer">Odometer (<span class="unit"></span>)</label><span class="req"`)
+	expect(t, a.get("/services/new?vehicle="+itoa(k390)), http.StatusOK, `<label for="odometer">Odometer<span class="label-unit"></span></label><span class="req"`)
 	expect(t, a.post("/services", fields), http.StatusUnprocessableEntity, "Odometer is required")
 	fields.Set("odometer", "10200")
 	rec := a.post("/services", fields)

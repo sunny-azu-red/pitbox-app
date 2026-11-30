@@ -112,7 +112,7 @@ func TestLogServiceOffersTheVehiclesKits(t *testing.T) {
 		`data-odometer="10`+"\u202f"+`000 km"`)
 	// Started from a kit that counts its distance: the reading is required.
 	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK, `name="odometer" value="" required inputmode="numeric" placeholder="Last reading 10`,
-		`<label for="odometer">Odometer (<span class="unit"></span>)</label><span class="req" aria-hidden="true">*</span>`)
+		`<label for="odometer">Odometer<span class="label-unit"></span></label><span class="req" aria-hidden="true">*</span>`)
 	// No vehicle yet, or one without kits: the section waits, hidden.
 	expect(t, a.get("/services/new"), http.StatusOK, `id="kit-starts" hidden`, `data-kit-vehicle="`+itoa(k390)+`" hidden`)
 	expect(t, a.get("/services/new?vehicle="+itoa(k1290)), http.StatusOK, `id="kit-starts" hidden`)

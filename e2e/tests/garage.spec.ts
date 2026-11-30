@@ -180,6 +180,11 @@ test("a vehicle's distance unit relabels its form as it changes", async ({ page 
   await expect.poll(() => noteUnit.evaluate((e) => getComputedStyle(e, "::before").content)).toBe('"mi"');
   await page.locator("label", { hasText: exact("km") }).click();
   for (const name of labels("km")) await expect(page.getByRole("textbox", { name, exact: true })).toBeVisible();
+  // Log service names no unit until a vehicle is picked, then its own.
+  await page.goto("/services/new");
+  await expect(page.getByRole("textbox", { name: "Odometer", exact: true })).toBeVisible();
+  await page.locator("#vehicle_id label.chip-toggle").first().click();
+  await expect(page.getByRole("textbox", { name: "Odometer (km)", exact: true })).toBeVisible();
 });
 
 // Bought decides what the purchase holds: nothing is picked to start, New
@@ -729,7 +734,8 @@ test("part rows show the item's stock badge, red when the rows ask for more", as
 test("Log service offers the chosen vehicle's kits and keeps what was typed", async ({ page }) => {
   await page.goto("/services/new");
   const starts = page.locator("#kit-starts");
-  const odometer = page.getByRole("textbox", { name: "Odometer (km)", exact: true });
+  // Its label has no unit until a vehicle is picked: found by its id.
+  const odometer = page.locator("#odometer");
   await expect(starts).toBeHidden();
   await expect(odometer).toHaveAttribute("placeholder", "e.g. 15000");
   await pickVehicle(page, "KTM 390");

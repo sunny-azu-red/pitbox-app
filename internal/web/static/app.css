@@ -837,7 +837,13 @@
      generated text, which the label's accessible name includes. */
   .page-form {
     .unit::before { content: "km"; }
-    &:has(input[name="distance_unit"][value="mi"]:checked, input[name="vehicle_id"][data-unit="mi"]:is(:checked, [type="hidden"])) .unit::before { content: "mi"; }
+    .label-unit::before { content: " (km)"; }
+    &:has(input[name="distance_unit"][value="mi"]:checked, input[name="vehicle_id"][data-unit="mi"]:is(:checked, [type="hidden"])) {
+      .unit::before { content: "mi"; }
+      .label-unit::before { content: " (mi)"; }
+    }
+    /* A kit or service form whose vehicle isn't picked yet: no unit. */
+    &:has(input[name="vehicle_id"][type="radio"]):not(:has(input[name="vehicle_id"]:checked)) .label-unit::before { content: none; }
   }
   /* A kit's intermediate service comes halfway through its distance, or
      its time without one: it shows once there is either. Its break-in

@@ -125,7 +125,7 @@ func TestVehicleDisplayFieldsAreOptional(t *testing.T) {
 	a := newApp(t)
 	form := a.get("/vehicles/new")
 	expect(t, form, http.StatusOK, `<label for="make">Make</label>`, `<label for="vin">VIN</label>`,
-		`<label for="odometer">Odometer (<span class="unit"></span>)</label><span class="req"`, `<label for="purchased_on">Purchased on</label><span class="req"`)
+		`<label for="odometer">Odometer<span class="label-unit"></span></label><span class="req"`, `<label for="purchased_on">Purchased on</label><span class="req"`)
 	expect(t, a.post("/vehicles", url.Values{"name": {"Pedal bike"}, "kind": {"other"}, "odometer": {""}, "purchased_on": {""}, "bought": {""}}),
 		http.StatusUnprocessableEntity, "Odometer is required", "Purchase date is required", "Choose New or Used or demo")
 	// Bought used, what it was at and when it was first registered too.
@@ -184,8 +184,8 @@ func TestDistanceUnit(t *testing.T) {
 	a := newApp(t)
 	form := a.get("/vehicles/new")
 	expect(t, form, http.StatusOK, `name="distance_unit" value="km" checked`, `name="distance_unit" value="mi">`,
-		`<label for="odometer">Odometer (<span class="unit"></span>)</label>`,
-		`Odometer at purchase (<span class="unit"></span>)`, "<h2>Odometer</h2>")
+		`<label for="odometer">Odometer<span class="label-unit"></span></label>`,
+		`Odometer at purchase<span class="label-unit"></span>`, "<h2>Odometer</h2>")
 	expect(t, a.post("/vehicles", url.Values{"name": {"NoUnit"}, "distance_unit": {""}}), http.StatusUnprocessableEntity,
 		`id="distance_unit-err"`, "Choose km or mi")
 	expect(t, a.post("/vehicles", url.Values{"name": {"LittleJoy"}, "odometer": {"8000"}}), http.StatusSeeOther)
@@ -202,7 +202,7 @@ func TestDistanceUnit(t *testing.T) {
 	// A card shows the figure, then its unit under it: each vehicle its own.
 	expect(t, list, http.StatusOK, "12\u202f000</strong><span>mi</span>", "8\u202f000</strong><span>km</span>")
 	// The kit and service forms carry the vehicle's unit for their labels.
-	expect(t, a.get("/kits/new?vehicle="+vID), http.StatusOK, `data-unit="mi"`, `Distance (<span class="unit"></span>)`,
+	expect(t, a.get("/kits/new?vehicle="+vID), http.StatusOK, `data-unit="mi"`, `Distance<span class="label-unit"></span>`,
 		`placeholder="e.g. 4500"`, `placeholder="e.g. 600"`)
 	expect(t, a.get("/services/new"), http.StatusOK, "data-odometer=\"12\u202f000 mi\" data-unit=\"mi\"", "data-odometer=\"8\u202f000 km\" data-unit=\"km\"")
 	// Its kit's interval and due are in mi, and so is a message about it.
