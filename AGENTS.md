@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for AI coding agents (and humans) working in this repository. Read [docs/conventions.md](docs/conventions.md) for the full rules; this file is the short version.
+Guidance for AI coding agents (and humans) working in this repository. Read [docs/conventions.md](docs/conventions.md) for the full rules; this file is the short version. `CLAUDE.md` only imports this file (`@AGENTS.md`), so Claude Code reads the same rules: edit this file, never `CLAUDE.md`.
 
 ## What this is
 
@@ -98,6 +98,7 @@ Go lives at `~/.local/go/bin` on the dev machine. Prefix commands with `PATH=$HO
   - The e2e tests "every form follows the Forms rules", "a form's rows keep its columns" and "a form's gaps are 10px or 17px as you see them" check all of it at every width, with errors: add a new form's page to their lists.
 - Tests live next to the code (`_test.go`, one file per feature), the Go convention; there is no separate test directory. New HTTP tests go in the feature's file in `internal/web`; a new kind of trash entry gets a case in `trash_matrix_test.go`.
 - Every green push to `master` becomes `latest`, which Portainer re-pulls, and starting it applies new migrations to the real data. So CI must stay strict: never weaken or skip a check to get an image out.
+- **Commit finished, verified work without asking. Never push; the owner pushes.** A push to `master` deploys to the real data (above).
 - **Run the checks the change needs before committing**, not more. CI runs every check again on each push and `latest` is built only from a green run, so a local run is for catching it early:
   - **CSS, templates or `app.js` only:** `go test ./internal/web/` (it parses the templates; `TestVocabulary`) and the e2e tests.
   - **Go code:** `scripts/check.sh`, and the e2e tests if a page changes. Make sure `gofmt -l .` prints nothing and golangci-lint ([`.golangci.yml`](.golangci.yml)) is clean; a `//nolint` needs a reason.

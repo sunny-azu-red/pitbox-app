@@ -20,8 +20,15 @@ e2e/.cache/
 .claude/worktrees/
 .claude/settings.local.json
 
-# Editors / OS
+# Logs
+*.log
+
+# Editors / OS (*:Zone.Identifier: Windows marks files copied into WSL with one)
 .idea/
 .vscode/
 *.swp
+*~
 .DS_Store
+Thumbs.db
+desktop.ini
+*:Zone.Identifier

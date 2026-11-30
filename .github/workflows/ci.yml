@@ -5,6 +5,9 @@ on:
     branches: [master]
     tags: ["v*"]
   pull_request:
+  # A run started by hand (Actions → CI → Run workflow) runs the checks
+  # only: the image and release jobs run on a push.
+  workflow_dispatch:
 
 # A newer push to a pull request cancels its older run. Runs on master and
 # tags are never cancelled once started, but GitHub runs one workflow per
