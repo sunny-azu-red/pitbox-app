@@ -112,7 +112,7 @@ Go lives at `~/.local/go/bin` on the dev machine. Prefix commands with `PATH=$HO
 [Pitbox Tap](https://github.com/sunny-azu-red/pitbox-tap) (`~/pitbox-tap` on the owner's machine) is a CAN-to-BLE dongle for the owner's KTMs, with an Android probe app and later firmware and a phone app that sends each bike's VIN and odometer here (its ROADMAP.md, phase 8).
 - It is a separate repo with its own agent rules. You may read all of it. From a session in this repo you may change only its docs about Pitbox, so the two sides stay in step without a round trip through the owner:
   - the "pitbox-app, the sister project" section of its AGENTS.md;
-  - its ROADMAP.md phase about Pitbox (phase 8), and the README and DECISIONS.md lines that mention Pitbox;
+  - its `docs/ROADMAP.md` phase about Pitbox (phase 8), and the README and DECISIONS.md lines that mention Pitbox;
   - its `.gitignore` and `.gitattributes`, to keep the two repos' conventions alike.
   
   Never its code, design, enclosure, probe app, scripts, `fabrication/`, CI or other docs. Its own session may be working there: run `git status` in it first and leave any file with uncommitted changes alone. Commit there separately, only the files you changed (`git commit -- <paths>`), in its commit format; never push or tag. Tell the owner the commit.

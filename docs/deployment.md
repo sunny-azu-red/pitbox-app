@@ -133,9 +133,9 @@ New migrations are applied automatically on start; to apply them separately, run
 
 **00013 (distance unit per vehicle).** The Distance unit setting moves to each vehicle (km or mi, on its edit form after the VIN): every vehicle, and every vehicle in the trash, takes the setting's unit. The setting must be `km` or `mi` (any case): anything else stops the migration, changing nothing, so set it on the Settings page first. The two distance thresholds become one per unit: Due soon's "…but at least" (500 km, and 300 mi new) and the warranty's Ends soon (1 000 km, and 600 mi new); the km ones keep their values. A Settings page left open across the deploy is refused on save (its fields changed): reload it.
 
-**00015 (US imperial units).** Items and shopping entries may be counted in `fl_oz` or `oz` too; nothing there is changes. Its Down stops while any item or entry uses them.
-
 **00014 (VIN checked).** A VIN entered must be 17 letters and digits without I, O or Q, and no other vehicle's (empty VINs are fine). It first writes every VIN as a save now does, spaces dropped and in upper case (in the trash too), so one typed as "vbk ej5…" passes. A vehicle, or a vehicle in the trash, that breaks either stops the migration, changing nothing, and names it: correct or clear its VIN on its edit form first (restore a deleted one and do so, or empty it from the trash).
+
+**00015 (US imperial units).** Items and shopping entries may be counted in `fl_oz` or `oz` too; nothing there changes. Its Down stops while any item or entry uses them.
 
 **The squash.** Every migration up to 21 Nov 2026 is in `00001_init.sql` (goose version 1); later ones follow it from 00002. **Never start an image from before `a756c20`:** it would run its old migrations 00002–00022 again on the existing tables, and those before the first failure would stay applied. To go back to such an image, restore a backup taken before the move with it.
 
