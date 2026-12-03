@@ -195,6 +195,7 @@ func (s *Server) funcs() template.FuncMap {
 			return rowData{Item: it, Vehicles: vs, HideChips: hideChips, Here: here, Working: working}
 		},
 		"placeholderFor": func(u stock.Unit) string { return "e.g. " + examplesFor(u) },
+		"shownTip":       shownTip,
 		// rowPlaceholderFor is a part row's: the number alone, as the unit
 		// picker beside it says the unit (and a phone has room for little).
 		"rowPlaceholderFor": func(it stock.Item) string { return "e.g. " + numberExampleFor(it) },

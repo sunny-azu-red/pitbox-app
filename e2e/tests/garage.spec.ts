@@ -206,6 +206,13 @@ test("an item's units keep to one system", async ({ page }) => {
   const shown = page.locator("#shown_in");
   await expect(shown).toHaveValue("");
   await expect(shown.locator("option:not([hidden])")).toHaveText(["Auto", "ml", "L"]);
+  // Its "?" gives a volume's examples, a weight's under Weight.
+  const tipText = async () => page.locator("#shown-tip").evaluate((e) =>
+    [...e.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE || getComputedStyle(n as Element).display !== "none").map((n) => n.textContent).join(""));
+  expect(await tipText()).toBe("Auto reads an amount in the largest unit that fits it: 640 ml, then 1.64 L. A unit picked here is kept, as on a US label: 32 fl oz stays 32 fl oz, not 1 qt.");
+  await page.locator("label", { hasText: exact("Weight") }).click();
+  expect(await tipText()).toBe("Auto reads an amount in the largest unit that fits it: 400 g, then 1.4 kg. A unit picked here is kept, as on a US label: 16 oz stays 16 oz, not 1 lb.");
+  await page.locator("label", { hasText: exact("Volume") }).click();
   await qty.selectOption("qt");
   await expect(shown).toHaveValue("qt");
   await expect(shown.locator("option:not([hidden])")).toHaveText(["Auto", "fl oz", "qt", "gal"]);
@@ -229,10 +236,9 @@ test("an item's units keep to one system", async ({ page }) => {
   await page.locator("label", { hasText: exact("Pieces") }).click();
   await expect(qty.locator("option:not([hidden])")).toHaveText(["pcs"]);
   await expect(qty.locator("hr")).toBeHidden();
-  // Pieces read in pcs: Shown in is Auto, locked.
+  // Pieces read in pcs: no Shown in, which still posts Auto.
+  await expect(shown).toBeHidden();
   await expect(shown).toHaveValue("");
-  await expect(shown.locator("option:not([hidden])")).toHaveText(["Auto"]);
-  await expect(shown).toHaveAttribute("aria-disabled", "true");
   for (const sel of [qty, min, packs.first(), packs.nth(1)]) {
     await expect(sel).toHaveValue("pcs");
     await expect(sel).toHaveAttribute("aria-disabled", "true");

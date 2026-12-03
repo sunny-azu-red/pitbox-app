@@ -54,9 +54,10 @@
         </span>
         {{template "field-err" (fieldErr (index $e "unit") "unit")}}
       </fieldset>
-      <div class="field span-2{{if index $e "shown_in"}} has-error{{end}}">
-        <div class="label-row"><label for="shown_in">Shown in</label>{{template "tip" (dict "For" "Shown in" "ID" "shown-tip" "Text" "Auto reads an amount in the largest unit that fits it: 640 ml, then 1.64 L. A unit picked here is kept, as on a US label: 32 fl oz stays 32 fl oz, not 1 qt.")}}</div>
-        {{template "unit-select" (dict "ID" "shown_in" "Name" "shown_in" "Label" "Shown in" "Units" $d.ShownUnits "Value" $f.ShownIn "Shown" true "Follow" $d.IsNew "Locked" (eq $f.UnitKind "piece") "Attrs" (invalid (index $e "shown_in") "shown_in" "shown-tip"))}}
+      {{/* Pieces have one unit: no Shown in (app.css), still posted as Auto. Its tip's example is Counted in's. */}}
+      <div class="field span-2 shown-in{{if index $e "shown_in"}} has-error{{end}}">
+        <div class="label-row"><label for="shown_in">Shown in</label>{{template "tip" (dict "For" "Shown in" "ID" "shown-tip" "Text" (shownTip))}}</div>
+        {{template "unit-select" (dict "ID" "shown_in" "Name" "shown_in" "Label" "Shown in" "Units" $d.ShownUnits "Value" $f.ShownIn "Shown" true "Follow" $d.IsNew "Attrs" (invalid (index $e "shown_in") "shown_in" "shown-tip"))}}
         {{template "field-err" (fieldErr (index $e "shown_in") "shown_in")}}
       </div>
     </div>

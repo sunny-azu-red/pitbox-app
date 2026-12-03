@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"html/template"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -852,6 +853,18 @@ func amountError(err error, u stock.Unit, prompt string) string {
 		return prompt + ", e.g. " + examplesFor(u)
 	}
 	return stock.Sentence(err.Error())
+}
+
+// shownTip is the item form's "?" at Shown in, its examples a volume's
+// and a weight's: app.css shows the ones Counted in says (.volume-only,
+// .weight-only), and a hidden one is left out of what a screen reader
+// reads too.
+func shownTip() template.HTML {
+	d := func(v string) string { return template.HTMLEscapeString(stock.DecimalExample(v)) }
+	return template.HTML(`Auto reads an amount in the largest unit that fits it: ` + //nolint:gosec // fixed text; the decimals are escaped
+		`<span class="volume-only">640 ml, then ` + d("1.64") + ` L</span><span class="weight-only">400 g, then ` + d("1.4") + ` kg</span>. ` +
+		`A unit picked here is kept, as on a US label: ` +
+		`<span class="volume-only">32 fl oz stays 32 fl oz, not 1 qt</span><span class="weight-only">16 oz stays 16 oz, not 1 lb</span>.`)
 }
 
 func examplesFor(u stock.Unit) string {

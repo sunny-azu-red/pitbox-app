@@ -924,6 +924,11 @@
   /* Hints that apply only while the form's "Counted in" is pieces. */
   .pieces-only { display: inline-flex; }
   form:not(:has(input[name="unit"][value="piece"]:checked)) .pieces-only { display: none; }
+  /* Shown in has nothing to choose for pieces; its tip's example is a
+     volume's or a weight's, as Counted in says. */
+  form:has(input[name="unit"][value="piece"]:checked) .shown-in { display: none; }
+  form:not(:has(input[name="unit"][value="ml"]:checked)) .volume-only { display: none; }
+  form:not(:has(input[name="unit"][value="g"]:checked)) .weight-only { display: none; }
 
   /* "?" hints (the tip partial): shown while the "?" is hovered or focused
      (interestfor, after a short wait so a passing pointer doesn't flash
