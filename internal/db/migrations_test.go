@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/pressly/goose/v3"
 
 	"github.com/sunny-azu-red/pitbox-app/internal/config"
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 )
 
 // migrationDB opens a throwaway test_* schema with no migrations applied,
@@ -693,5 +695,121 @@ func TestVINMigration(t *testing.T) {
 	}
 	if _, err := pool.Exec(ctx, `UPDATE vehicles SET vin = 'VBK1' WHERE name = 'LittleJoy'`); err != nil {
 		t.Errorf("after Down: %v", err)
+	}
+}
+
+// 00019: pieces and metric go back to Auto (NULL), items and free-text
+// shopping entries, in the trash too; fl oz and oz keep their unit. SKUs
+// from before 00018 get the unit their pack read in with NULL
+// (stock.FormatQuantity). What changes moves on a version.
+func TestShownInBackfillMigration(t *testing.T) {
+	pool, provider := migrationDB(t)
+	ctx := context.Background()
+	if _, err := provider.UpTo(ctx, 18); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO items (id, name, unit, shown_in, quantity) OVERRIDING SYSTEM VALUE VALUES
+			(1, 'Coolant', 'ml', 'ml', 1640), (2, 'Filter', 'piece', 'pcs', 3), (3, 'Grease', 'g', NULL, 400),
+			(4, 'Oil US', 'fl_oz', 'qt', 160), (5, 'Gear oil', 'oz', NULL, 8), (6, 'Fork oil', 'ml', 'l', 500),
+			(7, 'Brake fluid', 'ml', NULL, 0), (8, 'Gal oil', 'fl_oz', 'gal', 256);
+		INSERT INTO item_skus (item_id, code, pack_size, pack_unit) VALUES
+			(1, 'C250', 250, NULL), (1, 'C1', 1000, NULL), (1, 'C1475', 1475, NULL), (1, 'C4', 4000, NULL),
+			(2, 'F1', 1, NULL), (2, 'F0', NULL, NULL), (3, 'G1', 1000, NULL), (3, 'G400', 400, NULL),
+			(4, 'U128', 128, NULL), (4, 'U40', 40, NULL), (4, 'U33', 33, NULL), (5, 'O32', 32, NULL),
+			(5, 'O8', 8, NULL), (6, 'FK1', 1000, 'ml');
+		INSERT INTO shopping_entries (free_text, quantity, unit, shown_in) VALUES
+			('Coolant', 1000, 'ml', 'l'), ('Oil US', 160, 'fl_oz', 'qt'), ('Rags', NULL, 'piece', NULL);
+		INSERT INTO trash (kind, label, payload) VALUES ('item', 'Item: Old oil', '{
+			"items": [{"id": 60, "name": "Old oil", "unit": "fl_oz", "shown_in": "qt", "quantity": 64}],
+			"item_skus": [{"id": 90, "item_id": 60, "code": "Q", "pack_size": 64}, {"id": 91, "item_id": 60, "code": "N"}]}'),
+			('item', 'Item: Old coolant', '{"items": [{"id": 61, "name": "Old coolant", "unit": "ml", "shown_in": "l", "quantity": 500}]}'),
+			('shopping', 'Shopping: Coolant', '{"shopping_entries": [{"id": 70, "free_text": "Coolant", "unit": "ml", "shown_in": "l", "quantity": 500}]}')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(ctx, 19); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := pool.Query(ctx, `SELECT name, COALESCE(shown_in, '-'), version FROM items ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var items []string
+	for rows.Next() {
+		var name, shown string
+		var version int
+		if err := rows.Scan(&name, &shown, &version); err != nil {
+			t.Fatal(err)
+		}
+		items = append(items, fmt.Sprintf("%s %s v%d", name, shown, version))
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	// Grease and Gear oil only for their packs; Brake fluid and Gal oil
+	// unchanged.
+	want := []string{"Coolant - v2", "Filter - v2", "Grease - v2", "Oil US qt v2", "Gear oil - v2",
+		"Fork oil - v2", "Brake fluid - v1", "Gal oil gal v1"}
+	if !slices.Equal(items, want) {
+		t.Errorf("items:\n%s\nwant\n%s", strings.Join(items, "\n"), strings.Join(want, "\n"))
+	}
+	var entries string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(free_text || ' ' || COALESCE(shown_in, '-') || ' v' || version, ', ' ORDER BY id) FROM shopping_entries`).
+		Scan(&entries); err != nil || entries != "Coolant - v2, Oil US qt v1, Rags - v1" {
+		t.Errorf("shopping entries: %q (%v)", entries, err)
+	}
+	rows, err = pool.Query(ctx, `SELECT code, COALESCE(pack_unit, '') FROM item_skus ORDER BY code`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for rows.Next() {
+		var code, unit string
+		if err := rows.Scan(&code, &unit); err != nil {
+			t.Fatal(err)
+		}
+		got[code] = unit
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	wantPacks := map[string]string{"C250": "ml", "C1": "l", "C1475": "ml", "C4": "l", "F1": "pcs", "F0": "",
+		"G1": "kg", "G400": "g", "U128": "gal", "U40": "qt", "U33": "floz", "O32": "lb", "O8": "oz", "FK1": "ml"}
+	if !maps.Equal(got, wantPacks) {
+		t.Errorf("packs %v, want %v", got, wantPacks)
+	}
+	var snaps string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(concat_ws(' ', COALESCE(payload -> 'items' -> 0 ->> 'shown_in', payload -> 'shopping_entries' -> 0 ->> 'shown_in', '-'),
+		payload -> 'item_skus' -> 0 ->> 'pack_unit', payload -> 'item_skus' -> 1 ->> 'pack_unit'), ', ' ORDER BY id) FROM trash`).Scan(&snaps); err != nil || snaps != "qt qt, -, -" {
+		t.Errorf("the snapshots: %q (%v), want qt qt, -, -", snaps, err)
+	}
+	// Every pack reads as it did with NULL.
+	rows, err = pool.Query(ctx, `SELECT s.pack_size::float8, i.unit, s.pack_unit FROM item_skus s JOIN items i ON i.id = s.item_id
+		WHERE s.pack_size IS NOT NULL AND s.code <> 'FK1'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var pack float64
+		var unit, packUnit string
+		if err := rows.Scan(&pack, &unit, &packUnit); err != nil {
+			t.Fatal(err)
+		}
+		if was, now := stock.FormatQuantity(pack, stock.Unit(unit)), stock.FormatIn(pack, stock.Unit(unit), packUnit); now != was {
+			t.Errorf("a pack of %v %s reads %q, was %q", pack, unit, now, was)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := provider.GetDBVersion(ctx); err != nil || v != 19 {
+		t.Errorf("version %d (%v), want 19", v, err)
+	}
+	var left int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_proc WHERE pronamespace = current_schema()::regnamespace AND proname LIKE 'migration_%'`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("functions left: %d (%v)", left, err)
+	}
+	if _, err := provider.DownTo(ctx, 18); err != nil {
+		t.Fatal(err)
 	}
 }
