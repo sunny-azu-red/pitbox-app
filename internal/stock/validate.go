@@ -118,6 +118,9 @@ func (in ItemInput) StartMovement(itemID int64) MovementInput {
 // Normalize trims text fields and drops empty SKU rows / duplicate tags.
 func (in *ItemInput) Normalize() {
 	in.Name = strings.TrimSpace(in.Name)
+	if in.Unit == UnitPiece {
+		in.ShownIn = "" // pieces have one unit: Auto
+	}
 	in.Brand = strings.TrimSpace(in.Brand)
 	in.Category = strings.TrimSpace(in.Category)
 	in.Location = strings.TrimSpace(in.Location)
@@ -155,7 +158,7 @@ func (in ItemInput) Validate() Errors {
 	if !in.Unit.Valid() {
 		errs.Add("unit", "Choose how this item is counted")
 	} else if !ValidShown(in.Unit, in.ShownIn) {
-		errs.Add("quantity", "Choose a unit of what the item is counted in")
+		errs.Add("shown_in", "Choose Auto or a unit of what the item is counted in")
 	}
 	if in.Quantity < 0 {
 		errs.Add("quantity", "Quantity cannot be negative")
@@ -753,8 +756,9 @@ type ShoppingInput struct {
 	FreeText string
 	Quantity *float64
 	Unit     Unit // of Quantity; for a linked item, the item's unit
-	// Shown is the unit a free-text entry was typed in, which it reads in
-	// (Item.ShownIn); "" for a linked item, which reads in the item's.
+	// Shown is the unit a free-text entry reads in (Item.ShownIn): the US
+	// unit it was typed in, else Auto (DefaultShown); "" for a linked
+	// item, which reads in the item's.
 	Shown   string
 	Note    string
 	FormKey string // see ItemInput.FormKey

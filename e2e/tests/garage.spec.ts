@@ -200,6 +200,25 @@ test("an item's units keep to one system", async ({ page }) => {
   await expect(min).toHaveValue("floz");
   await min.selectOption("l");
   await expect(qty).toHaveValue("ml");
+  // Shown in follows a new item's In stock unit: a US one is kept (5 qt
+  // reads 5 qt, not 1.25 gal), a metric one is Auto (640 ml, then 1.64 L).
+  // It offers Auto and In stock's system; picked by hand, it stays.
+  const shown = page.locator("#shown_in");
+  await expect(shown).toHaveValue("");
+  await expect(shown.locator("option:not([hidden])")).toHaveText(["Auto", "ml", "L"]);
+  await qty.selectOption("qt");
+  await expect(shown).toHaveValue("qt");
+  await expect(shown.locator("option:not([hidden])")).toHaveText(["Auto", "fl oz", "qt", "gal"]);
+  await qty.selectOption("gal");
+  await expect(shown).toHaveValue("gal");
+  await min.selectOption("l");
+  await expect(qty).toHaveValue("ml");
+  await expect(shown).toHaveValue("");
+  await shown.selectOption("l");
+  await qty.selectOption("ml");
+  await qty.selectOption("l");
+  await expect(shown).toHaveValue("l");
+  await qty.selectOption("ml");
   // A new SKU's pack unit is the one above it.
   const packs = page.locator('select[name="sku_pack_unit"]');
   await packs.first().selectOption("qt");
@@ -210,6 +229,10 @@ test("an item's units keep to one system", async ({ page }) => {
   await page.locator("label", { hasText: exact("Pieces") }).click();
   await expect(qty.locator("option:not([hidden])")).toHaveText(["pcs"]);
   await expect(qty.locator("hr")).toBeHidden();
+  // Pieces read in pcs: Shown in is Auto, locked.
+  await expect(shown).toHaveValue("");
+  await expect(shown.locator("option:not([hidden])")).toHaveText(["Auto"]);
+  await expect(shown).toHaveAttribute("aria-disabled", "true");
   for (const sel of [qty, min, packs.first(), packs.nth(1)]) {
     await expect(sel).toHaveValue("pcs");
     await expect(sel).toHaveAttribute("aria-disabled", "true");
@@ -230,6 +253,7 @@ test("an item's units keep to one system", async ({ page }) => {
   await (await headAction(page, "link", "Edit", true)).click();
   await expect(qty.locator("option:not([hidden])")).toHaveText(["ml", "L", "fl oz", "qt", "gal"]);
   await expect(min.locator("option:not([hidden])")).toHaveText(["ml", "L", "fl oz", "qt", "gal"]);
+  await expect(shown.locator("option:not([hidden])")).toHaveText(["Auto", "ml", "L"]);
   // Its lists are the themed ones (customizable select), not Chrome's own,
   // whose separator ignores the page's hairline.
   for (const sel of await page.locator("select.input").all()) {
@@ -436,8 +460,8 @@ test("plan an oil service, shop for what is missing and log it", async ({ page }
   await page.getByLabel("Amount bought").fill("4");
   await page.locator('select[name="amount_unit"]').selectOption("l");
   await page.getByRole("button", { name: "Add to stock" }).click();
-  // Silkolene was set up in ml (525 ml), so it reads in ml (shown in).
-  await expect(page.locator(".flash-success")).toContainText("Bought 4\u202f000 ml of Silkolene");
+  // Silkolene is on Auto, set up as 525 ml: 4 000 ml reads 4 L.
+  await expect(page.locator(".flash-success")).toContainText("Bought 4 L of Silkolene");
 
   await page.goto("/services");
   await page.getByRole("link", { name: /Oil Service/ }).first().click();
@@ -447,7 +471,7 @@ test("plan an oil service, shop for what is missing and log it", async ({ page }
   await page.getByRole("button", { name: "Save service" }).click();
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Oil Service");
-  await expect(page.locator("main")).toContainText("1\u202f700 ml");
+  await expect(page.locator("main")).toContainText("1.7 L"); // 1 700 ml on Auto
   await expect(page.locator("main")).toContainText("12\u202f000 km");
 
   await page.goto("/stock");
@@ -519,8 +543,8 @@ test("Shopping's Item suggests your stock, and the units and the badge follow it
   await expect(list).toBeHidden();
   await expect(item).toHaveValue("Silkolene 15W50 PRO 4 XP");
   await expect(itemID).not.toHaveValue("");
-  // The unit it is shown in: it was set up in ml.
-  await expect(unit).toHaveValue("ml");
+  // It is on Auto: the first unit above its base, L.
+  await expect(unit).toHaveValue("l");
   await expect(unit.locator('option[value="pcs"]')).toBeDisabled();
   await expect(status.locator("[data-stock-level]")).toContainText("in stock");
   await expect(status.locator("[data-new-status], [data-many-status]")).toHaveCount(2);
@@ -551,10 +575,10 @@ test("Shopping's Item suggests your stock, and the units and the badge follow it
   await unit.selectOption("pcs");
   // A unit picked by hand stays.
   await item.fill("Silkolene 15W50 PRO 4 XP");
-  await expect(unit).toHaveValue("ml");
-  await unit.selectOption("l");
-  await item.fill("Chain wax");
   await expect(unit).toHaveValue("l");
+  await unit.selectOption("ml");
+  await item.fill("Chain wax");
+  await expect(unit).toHaveValue("ml");
 
   // A name two items have: neither, until one is picked.
   await item.fill("oil filter");
@@ -651,7 +675,7 @@ test("fix a logged service", async ({ page }) => {
   await page.getByRole("button", { name: "Save service" }).click();
   await expect(page.locator(".flash-success")).toContainText("Saved Oil Service");
   await expect(page.locator('dt:text-is("Labour") + dd')).toHaveText("120.00 EUR");
-  await expect(page.locator("main")).toContainText("1\u202f700 ml");
+  await expect(page.locator("main")).toContainText("1.7 L"); // 1 700 ml on Auto
 });
 
 test("undo a deleted service", async ({ page }) => {
@@ -720,11 +744,11 @@ test("part rows keep a quantity hint until an item is chosen", async ({ page }) 
   const items = page.locator('input[name="part_item_text"]');
   const qtys = page.locator('input[name="part_qty"]');
   // The number alone: the unit picker beside it says the unit, the one
-  // the item is shown in (ml, as it was set up).
+  // the item is shown in, or on Auto the first above its base (L).
   await expect(qtys.first()).toHaveAttribute("placeholder", "e.g. 2");
   await pickPart(items.first(), "Silkolene 15W50 PRO 4 XP");
-  await expect(page.locator('select[name="part_unit"]').first()).toHaveValue("ml");
-  await expect(qtys.first()).toHaveAttribute("placeholder", "e.g. 500");
+  await expect(page.locator('select[name="part_unit"]').first()).toHaveValue("l");
+  await expect(qtys.first()).toHaveAttribute("placeholder", "e.g. 1.5");
   await items.first().fill("");
   await expect(qtys.first()).toHaveAttribute("placeholder", "e.g. 2");
 });
@@ -752,12 +776,12 @@ test("part rows offer the chosen item's units", async ({ page }) => {
   await pickPart(row.locator('input[name="part_item_text"]'), "KTM Oil Filter");
   await locked("pcs");
   await pickPart(row.locator('input[name="part_item_text"]'), "Silkolene 15W50 PRO 4 XP");
-  await expect(unit).toHaveValue("ml");
+  await expect(unit).toHaveValue("l");
   await expect(unit).not.toHaveAttribute("aria-disabled");
   await expect(unit.locator("option:not([hidden])")).toHaveText(["ml", "L"]);
   await expect(row.locator("[data-stock-badge] .badge")).toContainText("in stock");
   // A unit picked by hand that no longer applies goes with the item.
-  await unit.selectOption("l");
+  await unit.selectOption("ml");
   await row.locator('input[name="part_item_text"]').fill("");
   await locked("");
 });
@@ -787,7 +811,7 @@ test("part rows find an item by typing, and refuse a name that is none", async (
   await page.keyboard.press("Enter");
   await expect(item).toHaveValue("Silkolene 15W50 PRO 4 XP");
   await expect(id).not.toHaveValue("");
-  await expect(unit).toHaveValue("ml");
+  await expect(unit).toHaveValue("l");
   await expect(badge).toContainText("in stock");
 
   // Changed: no item, no badge, and the item's unit goes back.

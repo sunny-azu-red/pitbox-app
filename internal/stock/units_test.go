@@ -612,6 +612,24 @@ func TestFormatIn(t *testing.T) {
 			t.Errorf("ShownOf(%s, %q, %q) = %q, want %q", tt.kind, tt.text, tt.sub, got, tt.want)
 		}
 	}
+	// Auto (""): 640 ml, then 1.64 L after a 1 L bottle.
+	for q, want := range map[float64]string{640: "640 ml", 1640: "1.64 L", 1475: "1\u202f475 ml"} {
+		if got := FormatIn(q, UnitML, ""); got != want {
+			t.Errorf("FormatIn(%v ml, Auto) = %q, want %q", q, got, want)
+		}
+	}
+	for _, tt := range []struct {
+		u         Unit
+		sub, want string
+	}{
+		{UnitML, "l", ""}, {UnitML, "ml", ""}, {UnitGram, "kg", ""}, {UnitPiece, "pcs", ""},
+		{UnitFlOz, "qt", "qt"}, {UnitFlOz, "floz", "floz"}, {UnitOz, "lb", "lb"},
+		{UnitFlOz, "l", ""}, // not one of its units
+	} {
+		if got := DefaultShown(tt.u, tt.sub); got != tt.want {
+			t.Errorf("DefaultShown(%s, %q) = %q, want %q", tt.u, tt.sub, got, tt.want)
+		}
+	}
 	if p, per := PriceIn(0.5, UnitFlOz, "gal"); p != 64 || per != "gal" {
 		t.Errorf("PriceIn(gal) = %v per %s", p, per)
 	}

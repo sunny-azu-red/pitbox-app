@@ -334,10 +334,14 @@
      line up). app.js (lockUnits) keeps that as the units change.
      dict "Name" "Label" (its aria-label) "Units" []stock.SubUnit "Value"
      "Sub" bool (follows Counted in: data-subunit) "Part" bool (follows the
-     item picked: data-part-unit) "Placeholder" bool (the "unit" entry) */}}
+     item picked: data-part-unit) "Placeholder" bool (the "unit" entry)
+     "Shown" bool (the item form's Shown in: Auto first, data-shown-in)
+     "Follow" bool (a new item's: it follows In stock's unit, data-follow)
+     "Locked" bool "ID" (a select with a <label> of its own, not an
+     aria-label) "Attrs" (invalid's) */}}
 {{define "unit-select"}}{{$v := print .Value}}
-<select class="input" name="{{.Name}}" aria-label="{{.Label}}"{{if .Sub}} data-subunit{{end}}{{if .Part}} data-part-unit{{end}}{{if or (eq (len .Units) 1) (and .Placeholder (not .Value))}} aria-disabled="true" tabindex="-1"{{end}}>
-  {{if .Placeholder}}<option value="" data-base="">unit</option>{{end}}
+<select class="input"{{with .ID}} id="{{.}}"{{end}} name="{{.Name}}"{{if not .ID}} aria-label="{{.Label}}"{{end}}{{with .Attrs}} {{.}}{{end}}{{if .Sub}} data-subunit{{end}}{{if .Part}} data-part-unit{{end}}{{if .Shown}} data-shown-in{{if .Follow}} data-follow{{end}}{{end}}{{if or (eq (len .Units) 1) (and .Placeholder (not .Value)) .Locked}} aria-disabled="true" tabindex="-1"{{end}}>
+  {{if .Placeholder}}<option value="" data-base="">unit</option>{{end}}{{if .Shown}}<option value="" data-base=""{{if not .Value}} selected{{end}}>Auto</option>{{end}}
   {{range .Units}}{{if .SepBefore}}<hr>{{end}}<option value="{{.Value}}" data-base="{{.Base}}" data-kind="{{.Base.Kind}}"{{if .Base.Imperial}} data-imperial{{end}}{{if eq .Value $v}} selected{{end}}>{{.Label}}</option>{{end}}
 </select>{{end}}
 

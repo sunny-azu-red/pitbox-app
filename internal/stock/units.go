@@ -542,18 +542,20 @@ func shownSub(u Unit, shown string) (SubUnit, bool) {
 }
 
 // ValidShown reports whether shown can be the unit an item counted in u
-// is shown in: "" (the largest unit that fits) or one of u's sub units.
+// is shown in: "" (Auto, the largest unit that fits) or one of u's sub
+// units.
 func ValidShown(u Unit, shown string) bool {
 	_, ok := shownSub(u, shown)
 	return shown == "" || ok
 }
 
-// FormatIn renders q of an item counted in u and shown in shown (the unit
-// picked beside In stock, Item.ShownIn): in that unit when q is at least
+// FormatIn renders q of an item counted in u and shown in shown (its
+// Shown in, Item.ShownIn): in that unit when q is at least
 // one of it and exact in two decimals of it ("5 qt", "1.5 L"), else in the
 // base unit ("204 fl oz", "24 fl oz", "1 475 ml"), never rounded. An item
 // shown in its base unit always reads in it ("32 fl oz", "1 000 ml"). An
-// empty shown is FormatQuantity's rule: the largest unit that fits.
+// empty shown (Auto) is FormatQuantity's rule: the largest unit that fits
+// ("640 ml", then "1.64 L").
 func FormatIn(q float64, u Unit, shown string) string {
 	su, ok := shownSub(u, shown)
 	if !ok || u == UnitPiece {
@@ -591,10 +593,11 @@ func SplitIn(q float64, u Unit, shown string) (string, string) {
 	return FormatNumber(q), SubUnitsFor(u)[0].Value
 }
 
-// ShownOf is the unit a new item of kind (pieces, ml or g, from the
-// form's Counted in) is shown in: the sub unit In stock says, as UnitOf
-// reads it ("5 qt" is "qt", "12 oz" on a volume "floz", else the one
-// picked beside it).
+// ShownOf is the sub unit an amount box says for kind (pieces, ml or g,
+// from the item form's Counted in), as UnitOf reads it: the unit typed
+// after the number ("5 qt" is "qt", "12 oz" on a volume "floz"), else the
+// one picked beside it. A SKU's pack keeps it (SKU.PackUnit); an item's
+// Shown in starts from it (DefaultShown).
 func ShownOf(kind Unit, text, subUnit string) string {
 	for _, v := range []string{typedSubUnit(text), subUnit} {
 		if v == "oz" && kind.Kind() == UnitML {
@@ -605,6 +608,19 @@ func ShownOf(kind Unit, text, subUnit string) string {
 		}
 	}
 	return SubUnitsFor(kind.Kind())[0].Value
+}
+
+// DefaultShown is the Shown in a new item counted in u, or a free-text
+// shopping entry, starts with, when its amount was typed or picked in sub
+// (ShownOf): Auto ("") for pieces and metric, which read in the largest
+// unit that fits (640 ml, 1.64 L); for a US unit, that unit, as US
+// products are thought of per product (a 5 qt jug read 1.25 gal on Auto,
+// a 32 fl oz bottle 1 qt).
+func DefaultShown(u Unit, sub string) string {
+	if !u.Imperial() || !ValidShown(u, sub) {
+		return ""
+	}
+	return sub
 }
 
 // round3 is FormatNumber's rounding, not an amount's (see RoundQty).

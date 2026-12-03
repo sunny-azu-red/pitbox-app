@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/sunny-azu-red/pitbox-app/internal/stock"
@@ -327,18 +329,18 @@ func TestSystemChangeRefusedAtInStock(t *testing.T) {
 	expect(t, a.postV(path, form), http.StatusUnprocessableEntity, `id="unit-err"`, "The unit cannot be changed")
 }
 
-// TestItemsShownInTheirUnit checks that an item's amounts read in the unit
-// picked beside In stock on every page, and that an edit keeps it unless
-// that select changes: oil set up in qt reads 5 qt, not 1.25 gal, and
-// brake fluid in fl oz reads 32 fl oz, not 1 qt.
+// TestItemsShownInTheirUnit checks that an item's amounts read in its
+// Shown in on every page, and that only that field changes it: oil set up
+// in qt reads 5 qt, not 1.25 gal, and brake fluid in fl oz reads 32 fl oz,
+// not 1 qt; whatever unit In stock is edited in, the item keeps its own.
 func TestItemsShownInTheirUnit(t *testing.T) {
 	a := newApp(t)
 	k390, _ := a.seed()
 	rec := a.post("/items", url.Values{"name": {"Motor oil"}, "unit": {"ml"}, "quantity": {"5 qt"}, "quantity_unit": {"ml"},
-		"vehicle": {itoa(k390)}, "total_price": {"23.99"}})
+		"shown_in": {"qt"}, "vehicle": {itoa(k390)}, "total_price": {"23.99"}})
 	expect(t, rec, http.StatusSeeOther)
 	oil := rec.Header().Get("Location")
-	rec = a.post("/items", url.Values{"name": {"Brake fluid"}, "unit": {"ml"}, "quantity": {"32"}, "quantity_unit": {"floz"}})
+	rec = a.post("/items", url.Values{"name": {"Brake fluid"}, "unit": {"ml"}, "quantity": {"32"}, "quantity_unit": {"floz"}, "shown_in": {"floz"}})
 	expect(t, rec, http.StatusSeeOther)
 	fluid := rec.Header().Get("Location")
 
@@ -349,12 +351,13 @@ func TestItemsShownInTheirUnit(t *testing.T) {
 	expectNot(t, stockPage, "1.25 gal", ">1 qt<")
 	expect(t, a.get("/stock/export.csv"), http.StatusOK, "5 qt", "32 fl oz")
 
-	// A kit line and the shopping list read in the item's unit too.
+	// A kit line and the shopping list read in the item's unit too; a
+	// free-text entry typed in qt reads in qt.
 	rec = a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Oil service"}, "interval_months": {"12"},
 		"line_item": {itoa(mustID(t, oil))}, "line_qty": {"192"}, "line_unit": {"floz"}})
 	expect(t, rec, http.StatusSeeOther)
 	expect(t, a.get(rec.Header().Get("Location")), http.StatusOK, ">6 qt<", ">5 qt<", ">1 qt<")
-	expect(t, a.post("/shopping", url.Values{"item": {"Coolant"}, "quantity": {"5 qt"}}), http.StatusSeeOther)
+	expect(t, a.post("/shopping", url.Values{"item": {"Gear oil"}, "quantity": {"5 qt"}}), http.StatusSeeOther)
 	expect(t, a.get("/shopping"), http.StatusOK, ">5 qt<")
 
 	// − leaves 152 fl oz, still in qt: 4.75 qt.
@@ -362,23 +365,93 @@ func TestItemsShownInTheirUnit(t *testing.T) {
 	expect(t, a.get(oil), http.StatusOK, `id="item-qty">4.75 qt<`)
 
 	// 150 fl oz doesn't fit qt in two decimals: it reads, and the edit box
-	// opens, in fl oz, and saving the form as it opened keeps qt.
+	// opens, in fl oz; Shown in opens on qt, and saving keeps it.
 	expect(t, a.post(oil+"/movements", url.Values{"kind": {"used"}, "amount": {"2 fl oz"}}), http.StatusSeeOther)
 	expect(t, a.get(oil), http.StatusOK, `id="item-qty">150 fl oz<`)
 	edit := a.get(oil + "/edit")
-	expect(t, edit, http.StatusOK, `name="shown_in" value="qt"`, `name="quantity_unit_was" value="floz"`, `name="quantity" value="150"`)
+	expect(t, edit, http.StatusOK, `name="quantity" value="150"`)
+	if got := shownSelected(t, edit.Body.String()); got != "qt" {
+		t.Errorf("the edit form's Shown in: %q, want qt", got)
+	}
+	shown := func(want string) {
+		t.Helper()
+		if it, _ := a.store.GetItem(context.Background(), mustID(t, oil)); it.ShownIn != want {
+			t.Errorf("shown in %q, want %q", it.ShownIn, want)
+		}
+	}
 	form := url.Values{"name": {"Motor oil"}, "unit": {"ml"}, "quantity": {"150"}, "quantity_unit": {"floz"}, "quantity_was": {"150"},
-		"shown_in": {"qt"}, "quantity_unit_was": {"floz"}, "vehicle": {itoa(k390)}}
+		"shown_in": {"qt"}, "vehicle": {itoa(k390)}}
 	expect(t, a.postV(oil, form), http.StatusSeeOther)
-	if it, _ := a.store.GetItem(context.Background(), mustID(t, oil)); it.ShownIn != "qt" {
-		t.Errorf("after an edit as it opened: shown in %q, want qt", it.ShownIn)
-	}
-	// A form that opened on qt, with fl oz picked: shown in fl oz now.
-	form.Set("quantity_unit_was", "qt")
+	shown("qt")
+	// In stock typed in gal: Shown in stays as it is.
+	form.Set("quantity", "1.17 gal") // 149.76 fl oz
+	form.Set("quantity_unit", "qt")
 	expect(t, a.postV(oil, form), http.StatusSeeOther)
-	if it, _ := a.store.GetItem(context.Background(), mustID(t, oil)); it.ShownIn != "floz" {
-		t.Errorf("after picking fl oz: shown in %q, want floz", it.ShownIn)
+	shown("qt")
+	form.Set("quantity_was", "149.76")
+	form.Set("shown_in", "floz")
+	expect(t, a.postV(oil, form), http.StatusSeeOther)
+	shown("floz")
+	form.Set("shown_in", "")
+	expect(t, a.postV(oil, form), http.StatusSeeOther)
+	shown("")
+	// A unit of the other system is refused at Shown in.
+	form.Set("shown_in", "l")
+	expect(t, a.postV(oil, form), http.StatusUnprocessableEntity, `id="shown_in-err"`, "Choose Auto or a unit of what the item is counted in")
+}
+
+// TestAutoReadsInTheLargestUnit checks Shown in's Auto, the default for
+// pieces and metric: coolant reads 640 ml, and its edit box opens in ml;
+// after a 1 L bottle it reads 1.64 L. A piece item's Shown in is Auto
+// whatever is posted, and a free-text entry typed in L is on Auto too.
+func TestAutoReadsInTheLargestUnit(t *testing.T) {
+	a := newApp(t)
+	rec := a.post("/items", url.Values{"name": {"Coolant M3.0"}, "unit": {"ml"}, "quantity": {"640"}, "quantity_unit": {"ml"}, "shown_in": {""}})
+	expect(t, rec, http.StatusSeeOther)
+	coolant := rec.Header().Get("Location")
+	expect(t, a.get(coolant), http.StatusOK, `id="item-qty">640 ml<`)
+	edit := a.get(coolant + "/edit")
+	expect(t, edit, http.StatusOK, `name="quantity" value="640"`)
+	if got := shownSelected(t, edit.Body.String()); got != "" {
+		t.Errorf("the edit form's Shown in: %q, want Auto", got)
 	}
+	expect(t, a.post(coolant+"/movements", url.Values{"kind": {"bought"}, "amount": {"1 L"}}), http.StatusSeeOther)
+	expect(t, a.get(coolant), http.StatusOK, `id="item-qty">1.64 L<`)
+	expect(t, a.get(coolant+"/edit"), http.StatusOK, `name="quantity" value="1.64"`)
+
+	rec = a.post("/items", url.Values{"name": {"Spark plug"}, "unit": {"piece"}, "quantity": {"2"}, "quantity_unit": {"pcs"}, "shown_in": {"pcs"}})
+	expect(t, rec, http.StatusSeeOther)
+	if it, _ := a.store.GetItem(context.Background(), mustID(t, rec.Header().Get("Location"))); it.ShownIn != "" {
+		t.Errorf("a piece item: shown in %q, want Auto", it.ShownIn)
+	}
+	expect(t, a.post("/shopping", url.Values{"item": {"Fork oil"}, "quantity": {"1.5 L"}}), http.StatusSeeOther)
+	expect(t, a.get("/shopping"), http.StatusOK, ">1.5 L<")
+	list, err := a.store.ListShopping(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range list {
+		if e.FreeText == "Fork oil" && e.ItemShown != "" {
+			t.Errorf("a free-text entry typed in L: shown in %q, want Auto", e.ItemShown)
+		}
+	}
+}
+
+// shownSelected is the value of the option the item form's Shown in opens
+// on ("" for Auto).
+func shownSelected(t *testing.T, body string) string {
+	t.Helper()
+	i := strings.Index(body, `id="shown_in"`)
+	if i < 0 {
+		t.Fatal("no Shown in")
+	}
+	sel := body[i:]
+	sel = sel[:strings.Index(sel, "</select>")]
+	m := regexp.MustCompile(`<option value="([^"]*)"[^>]* selected>`).FindStringSubmatch(sel)
+	if m == nil {
+		t.Fatal("Shown in has nothing selected")
+	}
+	return m[1]
 }
 
 // TestPacksReadAsTyped checks that a SKU's pack reads in the unit it was
@@ -402,7 +475,7 @@ func TestPacksReadAsTyped(t *testing.T) {
 	l := `<option value="l" data-base="ml" data-kind="ml" selected>L</option>`
 	expect(t, a.get(fork+"/edit"), http.StatusOK, `name="sku_pack" value="1"`, `name="sku_pack" value="4"`, `name="sku_pack" value="250"`, l)
 
-	rec = a.post("/items", url.Values{"name": {"Motor oil"}, "unit": {"ml"}, "quantity": {"5"}, "quantity_unit": {"qt"},
+	rec = a.post("/items", url.Values{"name": {"Motor oil"}, "unit": {"ml"}, "quantity": {"5"}, "quantity_unit": {"qt"}, "shown_in": {"qt"},
 		"sku_code": {"MO-32"}, "sku_kind": {"oem"}, "sku_pack": {"32"}, "sku_pack_unit": {"floz"}})
 	expect(t, rec, http.StatusSeeOther)
 	motor := rec.Header().Get("Location")

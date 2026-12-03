@@ -265,8 +265,9 @@ func (s *Server) shoppingAdd(w http.ResponseWriter, r *http.Request) error {
 		if q, u, err := stock.ParseAmountAnyUnit(f.Quantity, f.Unit); err != nil {
 			f.Errors.Add("quantity", err.Error())
 		} else {
-			// It reads in the unit it was typed or picked in ("5 qt").
-			in.Quantity, in.Unit, in.Shown = &q, u, stock.ShownOf(u, f.Quantity, f.Unit)
+			// It reads in the US unit it was typed or picked in ("5 qt"),
+			// else on Auto (DefaultShown).
+			in.Quantity, in.Unit, in.Shown = &q, u, stock.DefaultShown(u, stock.ShownOf(u, f.Quantity, f.Unit))
 		}
 	}
 	in.Normalize()

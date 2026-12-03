@@ -301,9 +301,9 @@ type Item struct {
 	Brand    string
 	Category string
 	Unit     Unit
-	// ShownIn is the unit its amounts read in, picked beside In stock (a
-	// sub unit value: "qt", "l", "floz"); "" reads in the largest unit
-	// that fits (FormatIn).
+	// ShownIn is the unit its amounts read in, its form's Shown in (a sub
+	// unit value: "qt", "l", "floz"); "" is Auto, the largest unit that
+	// fits (FormatIn). Never "pcs": pieces are always Auto.
 	ShownIn     string
 	Quantity    float64
 	MinQuantity *float64

@@ -27,10 +27,8 @@ type itemForm struct {
 	Name, Brand, Category, Unit string
 	Quantity, QuantityUnit      string
 	QuantityWas                 string // base units, as the edit form was opened
-	// ShownIn is the unit the item is shown in, as the form was opened
-	// (an edit or a duplicate), and QuantityUnitWas the unit In stock's
-	// select opened on: it stays unless that select changed (shownIn).
-	ShownIn, QuantityUnitWas   string
+	// ShownIn is Shown in: "" is Auto (stock.Item.ShownIn).
+	ShownIn                    string
 	MinQuantity, MinUnit       string
 	ExpiresOn, Location, Notes string
 	// How the starting stock of a new item was bought (create only), and
@@ -65,6 +63,7 @@ type itemFormPage struct {
 	Suppliers       []string
 	Units           []stock.Unit
 	SubUnits        []stock.SubUnit
+	ShownUnits      []stock.SubUnit // Shown in's, after Auto: no pcs
 	SKUKinds        []stock.SKUKind
 	Matches         []matchRow // for a new item from the shopping list: items with its name
 	MatchVehicles   map[int64]stock.Vehicle
@@ -78,7 +77,7 @@ func itemFormFromItem(it stock.Item) itemForm {
 	}
 	f.Quantity, f.QuantityUnit = stock.SplitIn(it.Quantity, it.Unit, it.ShownIn)
 	f.QuantityWas = stock.FormatNumber(it.Quantity)
-	f.ShownIn, f.QuantityUnitWas = it.ShownIn, f.QuantityUnit
+	f.ShownIn = it.ShownIn
 	if it.MinQuantity != nil {
 		f.MinQuantity, f.MinUnit = stock.SplitIn(*it.MinQuantity, it.Unit, it.ShownIn)
 	} else {
@@ -97,22 +96,17 @@ func itemFormFromItem(it stock.Item) itemForm {
 	return f
 }
 
-// shownIn is the unit a posted item form says the item is shown in: the
-// one it was shown in when In stock's select is as it opened (an edit, or
-// a duplicate), even where the amount opened in the base unit because it
-// doesn't fit two decimals of it, so that never changes it unasked; else
-// the unit In stock now says, typed or picked (stock.ShownOf). A kind the
-// form doesn't know gives "", for Validate to refuse the kind.
-func shownIn(f itemForm) string {
-	k := stock.Unit(f.Unit)
-	if !k.Valid() {
-		return ""
+// shownUnits are the units Shown in offers after Auto: every sub unit
+// but pcs (pieces are always Auto). app.js shows the item's own.
+func shownUnits() []stock.SubUnit {
+	var out []stock.SubUnit
+	for _, su := range stock.SubUnits {
+		if su.Base != stock.UnitPiece {
+			su.SepBefore = false // it offers one system, In stock's
+			out = append(out, su)
+		}
 	}
-	now := stock.ShownOf(k, f.Quantity, f.QuantityUnit) // a unit typed in the box counts as picked
-	if f.QuantityUnitWas != "" && now == f.QuantityUnitWas && stock.ValidShown(stock.UnitOf(k, f.Quantity, f.QuantityUnit), f.ShownIn) {
-		return f.ShownIn
-	}
-	return now
+	return out
 }
 
 // parseItemForm reads the posted item form. Problems are recorded in
@@ -123,7 +117,7 @@ func parseItemForm(r *http.Request, isNew bool, today time.Time) (itemForm, stoc
 	f := itemForm{
 		Name: formText(r, "name"), Brand: formText(r, "brand"), Category: formText(r, "category"),
 		Unit: formText(r, "unit"), Quantity: formText(r, "quantity"), QuantityUnit: formText(r, "quantity_unit"),
-		QuantityWas: formText(r, "quantity_was"), ShownIn: formText(r, "shown_in"), QuantityUnitWas: formText(r, "quantity_unit_was"),
+		QuantityWas: formText(r, "quantity_was"), ShownIn: formText(r, "shown_in"),
 		MinQuantity: formText(r, "min_quantity"), MinUnit: formText(r, "min_unit"), ExpiresOn: formText(r, "expires_on"),
 		Location: formText(r, "location"), Notes: formText(r, "notes"), VehicleIDs: parseIDs(r.PostForm["vehicle"]),
 		Version: parseVersion(r), FormKey: parseFormKey(r), Errors: stock.Errors{},
@@ -131,7 +125,7 @@ func parseItemForm(r *http.Request, isNew bool, today time.Time) (itemForm, stoc
 	checkFormKey(f.Errors, f.FormKey)
 	in := stock.ItemInput{
 		Name: f.Name, Brand: f.Brand, Category: f.Category, Unit: itemUnit(f.Unit, f.Quantity, f.QuantityUnit),
-		ShownIn:  shownIn(f),
+		ShownIn:  f.ShownIn,
 		Location: f.Location, Notes: f.Notes, VehicleIDs: append([]int64(nil), f.VehicleIDs...), Version: f.Version,
 		FormKey: f.FormKey,
 	}
@@ -254,7 +248,7 @@ func (s *Server) itemFormPage(r *http.Request, f itemForm, isNew bool) (itemForm
 	f.SKUs = append(f.SKUs, skuRow{Kind: string(stock.SKUOEM)})
 	return itemFormPage{
 		Form: f, IsNew: isNew, Vehicles: activeVehicles(vehicles, f.VehicleIDs...), Brands: brands, Categories: cats, Locations: locs,
-		Suppliers: suppliers, Units: stock.Units, SubUnits: stock.SubUnits, SKUKinds: stock.SKUKinds,
+		Suppliers: suppliers, Units: stock.Units, SubUnits: stock.SubUnits, ShownUnits: shownUnits(), SKUKinds: stock.SKUKinds,
 	}, nil
 }
 
@@ -305,8 +299,9 @@ func (s *Server) itemNew(w http.ResponseWriter, r *http.Request) error {
 		f.ShoppingID, f.ShoppingV, f.Name, f.Notes, f.Unit = e.ID, vehicleParam(q), e.FreeText, e.Note, string(e.ItemUnit)
 		// The form carries the entry's version: saving ticks it off.
 		f.Version, shoppingVersion = e.Version, e.Version
-		// In the unit it was typed in: "5 qt" of coolant makes an item
-		// shown in qt.
+		// In the unit it was typed in: "5 qt" of oil makes an item shown
+		// in qt, "1 L" of coolant one on Auto (DefaultShown).
+		f.ShownIn = stock.DefaultShown(e.ItemUnit, e.ItemShown)
 		_, f.MinUnit = stock.SplitIn(0, e.ItemUnit, e.ItemShown)
 		f.QuantityUnit = f.MinUnit
 		if e.Quantity != nil {
@@ -407,7 +402,6 @@ func duplicateForm(it stock.Item, boughtOn string) itemForm {
 	f.ID, f.QuantityWas, f.ExpiresOn, f.BoughtOn = 0, "", "", boughtOn
 	f.Quantity = ""
 	_, f.QuantityUnit = stock.SplitIn(0, it.Unit, it.ShownIn)
-	f.QuantityUnitWas = f.QuantityUnit
 	f.Name = it.Name + " (copy)"
 	if utf8.RuneCountInString(f.Name) > 200 {
 		f.Name = it.Name

@@ -234,6 +234,35 @@
       above[sel.name] = sel;
       lockUnits(sel);
     });
+    syncShown(form);
+  }
+
+  // Shown in (the item form's, data-shown-in) offers Auto and the units of
+  // In stock's system: Auto, ml, L or Auto, fl oz, qt, gal; for pieces
+  // only Auto, locked. A new item's (data-follow, until Shown in is picked
+  // by hand) follows In stock's unit as it is picked or typed: a US one
+  // (5 qt) is kept, as US products read per product, a metric one is Auto
+  // (stock.DefaultShown). A unit In stock's system no longer has goes the
+  // same way.
+  function syncShown(form) {
+    var shown = form.querySelector("select[data-shown-in]");
+    var qty = form.querySelector('select[name="quantity_unit"]');
+    if (!shown || !qty) return;
+    var opt = qty.options[qty.selectedIndex];
+    var base = opt ? opt.getAttribute("data-base") : "";
+    Array.prototype.forEach.call(shown.options, function (o) {
+      var ok = !o.value || o.getAttribute("data-base") === base;
+      o.hidden = !ok;
+      o.disabled = !ok;
+    });
+    var cur = shown.options[shown.selectedIndex];
+    // In stock's unit moved since the last sync (picked, typed, or moved
+    // to another system by a unit picked further down).
+    var moved = shown.dataset.qty !== undefined && shown.dataset.qty !== qty.value;
+    shown.dataset.qty = qty.value;
+    var follow = shown.hasAttribute("data-follow") && moved;
+    if (follow || !cur || cur.disabled) shown.value = opt && opt.hasAttribute("data-imperial") ? qty.value : "";
+    lockUnits(shown);
   }
 
   // A unit select with one unit to offer (pieces), or none yet (a part
@@ -287,6 +316,7 @@
     if (e.target.matches(".qty-input > input")) followTypedUnit(e.target);
     if (e.target.matches('input[name="unit"]')) syncUnits(e.target.form);
     if (e.target.matches("select[data-subunit]")) syncUnits(e.target.form, e.target);
+    if (e.target.matches("select[data-shown-in]")) e.target.removeAttribute("data-follow"); // picked: it stays
     if (e.target.matches("select[data-part-unit]")) {
       // Picked by hand (or typed, followTypedUnit): it stays (followItemUnits).
       delete e.target.dataset.before;
