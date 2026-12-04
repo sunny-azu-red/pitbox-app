@@ -6,7 +6,7 @@ The app is a single static binary. Templates, CSS, JavaScript and migrations are
 
 ## Updates and versions
 
-Push to `master`. CI tests the commit (unit, integration and browser tests, lint, the Docker image) and only if all of that passes publishes the image `ghcr.io/sunny-azu-red/pitbox` as `latest` and `sha-<commit>`. Then re-pull in Portainer (see [Portainer](#portainer)). A red run publishes nothing, so `latest` stays on the last good commit.
+Push to `master`. CI tests the commit (unit, integration and browser tests, lint, the Docker image, and that no committed migration changed) and only if all of that passes builds the image `ghcr.io/sunny-azu-red/pitbox`, scans it for known vulnerabilities, and only then tags it `latest` and `sha-<commit>`. Then re-pull in Portainer (see [Portainer](#portainer)). A red run publishes nothing, so `latest` stays on the last good commit.
 
 To stay on a version, set `PITBOX_TAG=sha-<commit>`. Going back to an older one is only safe if no migration came in between; otherwise restore a [backup](#backups).
 
@@ -180,6 +180,6 @@ You can also download the current stock as CSV from the Stock page.
 
 **A backup from before 2026-11-21** holds goose versions 0–22 and the old `reorder_columns`. `sync_schema.sh --from-backup` refuses it for `public` (it has migrations `public` doesn't). Restore it with `pg_restore` as above, with the stack stopped, then run in one transaction on `public`: `CREATE OR REPLACE FUNCTION` with the `reorder_columns` from `00001_init.sql`, and `DELETE FROM goose_db_version WHERE version_id > 1`. Only nightly backups up to 2026-12-05 are that old (they are kept 14 days).
 
-## HTTPS (optional)
+## HTTPS
 
-The app speaks plain HTTP. Putting it behind Caddy or nginx with a certificate (for example from your router or an internal CA) enables the browser's modern clipboard API. Copying works over plain HTTP through a fallback in most browsers; where it doesn't (Safari), the text opens to copy by hand. The phone's barcode scanner needs HTTPS too: Chrome reads barcodes and opens the camera only on a secure site, so over plain HTTP its buttons don't show.
+The app speaks plain HTTP; put it behind Caddy or nginx with a certificate (for example from your router or an internal CA). The phone's barcode scanner needs it: Chrome reads barcodes and opens the camera only on a secure site, so over plain HTTP its buttons don't show. (The photo card's **Take** works either way: it hands over to the phone's own camera app.) HTTPS also enables the browser's modern clipboard API; over plain HTTP copying works through a fallback in most browsers, and where it doesn't (Safari), the text opens to copy by hand.

@@ -51,24 +51,48 @@ jobs:
           # base branch below.
           fetch-depth: 0
 
-      # Avoid throttled/stalling azure.archive.ubuntu.com edge nodes on
-      # ubuntu-latest runners for both libvips and Playwright --with-deps.
-      - name: Configure fast apt mirror and timeouts
+      # apt stalled on azure.archive.ubuntu.com (a run sat 13 minutes in
+      # Install Playwright), so it goes to Ubuntu's own archive. The image
+      # points its sources at apt-mirrors.txt (an older one at azure
+      # directly: rewritten too, whichever files exist). zzz- sorts after the
+      # image's own zz-retries, so these settings are the ones that hold. The
+      # log shows what took effect.
+      - name: Configure the apt mirror and retries
+        timeout-minutes: 1
         run: |
-          sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt 2>/dev/null || true
-          grep -rl 'azure\.archive\.ubuntu\.com' /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null | \
-            xargs -r sudo sed -i 's|http://azure\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g'
+          if [ -f /etc/apt/apt-mirrors.txt ]; then
+            sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt
+            cat /etc/apt/apt-mirrors.txt
+          fi
+          for f in /etc/apt/sources.list /etc/apt/sources.list.d/*; do
+            if [ -f "$f" ]; then
+              sudo sed -i 's|http://azure\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' "$f"
+            fi
+          done
           printf 'Acquire::http::Timeout "15";\nAcquire::https::Timeout "15";\nAcquire::Retries "3";\n' | \
-            sudo tee /etc/apt/apt.conf.d/99ci-timeouts >/dev/null
+            sudo tee /etc/apt/apt.conf.d/zzz-ci-retries >/dev/null
+          apt-config dump | grep -E '^Acquire::(Retries|https?::Timeout) ' || true
 
-      # Migrations are append-only (AGENTS.md): a pull request may add files
-      # to internal/db/migrations, never change, rename or delete one.
+      # Migrations are append-only (AGENTS.md): a pull request, or a push to
+      # master (which deploys), may add files to internal/db/migrations,
+      # never change, rename or delete one. A push is compared with the
+      # commit before it; a new tag (its commit was checked on master) or a
+      # forced push has none to compare with.
       - name: Committed migrations are unchanged
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'workflow_dispatch'
         env:
           BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          changed=$(git diff --name-status --no-renames "origin/$BASE_REF...HEAD" -- internal/db/migrations | grep -v '^A' || true)
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            range="origin/$BASE_REF...HEAD"
+          elif [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] && git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null; then
+            range="$BEFORE..HEAD"
+          else
+            echo "::warning::No earlier commit to compare the migrations with (a new tag or branch, or a forced push)."
+            exit 0
+          fi
+          changed=$(git diff --name-status --no-renames "$range" -- internal/db/migrations | grep -v '^A' || true)
           if [ -n "$changed" ]; then
             echo "::error::Migrations are append-only: add a new file instead of changing a committed one."
             echo "$changed"
@@ -81,6 +105,7 @@ jobs:
       # Photos are processed by libvips; the photo tests fail without it in
       # CI (they only skip locally). The HEVC decoder is for HEIC photos.
       - name: Install libvips
+        timeout-minutes: 5
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libvips-tools libheif-plugin-libde265
@@ -88,6 +113,7 @@ jobs:
       # gofmt, go mod tidy/verify, vet, staticcheck, and the tests with
       # -race and coverage (writes coverage.out).
       - name: Check and test
+        timeout-minutes: 12
         run: scripts/check.sh
       - name: Coverage
         run: |
@@ -101,6 +127,7 @@ jobs:
       # asks: a lock-order bug may only show up now and then. Every test in
       # locks_test.go (their names don't share a word to match on).
       - name: Lock tests, five times
+        timeout-minutes: 5
         run: |
           tests=$(grep -oE '^func Test[A-Za-z0-9_]+' internal/store/locks_test.go | cut -d' ' -f2 | paste -sd'|')
           go test -race -count=5 -run "^(${tests})\$" ./internal/store/
@@ -114,11 +141,14 @@ jobs:
           version: v2.15.0
 
       # Started like compose.yaml starts it: read-only root filesystem, a
-      # tmpfs /tmp, no-new-privileges.
+      # tmpfs /tmp, no-new-privileges. First vips makes and shrinks a photo
+      # in /tmp in such a container, as an upload does.
       - name: Docker image starts and turns healthy
+        timeout-minutes: 8
         run: |
           docker build -t pitbox:ci --build-arg VERSION=ci .
-          docker run --rm --entrypoint vips pitbox:ci --version
+          docker run --rm --read-only --tmpfs /tmp --security-opt no-new-privileges --entrypoint sh pitbox:ci \
+            -c 'vips --version && vips black /tmp/a.jpg 64 64 && vips thumbnail /tmp/a.jpg /tmp/b.jpg 32 && vipsheader /tmp/b.jpg'
           docker run -d --name pitbox --network host \
             --read-only --tmpfs /tmp --security-opt no-new-privileges \
             -e DB_HOST -e DB_PORT -e DB_DATABASE -e DB_USERNAME -e DB_PASSWORD \
@@ -142,24 +172,29 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
       - name: Install Playwright
+        timeout-minutes: 8
         working-directory: e2e
         # --with-deps still installs the system libraries on a cache hit.
         run: npm ci && npx playwright install --with-deps chromium
       - name: End-to-end tests
+        timeout-minutes: 10
         working-directory: e2e
         run: npx playwright test
+      # Also when the job ran out of time (cancelled), which is when it helps.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: failure() || cancelled()
         with:
           name: playwright-report
           path: e2e/playwright-report
 
   # Publishes ghcr.io/<owner>/pitbox for linux/amd64 only:
   #   push to master: `latest` and `sha-<commit>`
-  #   tag v1.2.3 (optional): `1.2.3`, `1.2` and `sha-<commit>`
+  #   tag v1.2.3 (optional): `1.2.3` and `1.2` (the commit's sha- image is
+  #   master's, never rebuilt)
   # `latest` follows master, which Portainer re-pulls: it only moves once
-  # every check above passed on that commit. A tag never moves it. The image
-  # carries an SBOM and full provenance, and is scanned once pushed.
+  # every check above passed on that commit and the image's scan did. The
+  # image is pushed by its digest alone, scanned, and only then tagged. A tag
+  # never moves `latest`. The image carries an SBOM and full provenance.
   image:
     needs: test
     if: github.event_name == 'push'
@@ -189,16 +224,23 @@ jobs:
           flavor: latest=false
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
-            type=sha,format=short
+            type=sha,format=short,enable=${{ !startsWith(github.ref, 'refs/tags/') }}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+          # The Dockerfile's, which the action's defaults (the repository's
+          # name and description) would replace.
+          labels: |
+            org.opencontainers.image.title=Pitbox
+            org.opencontainers.image.description=Pitbox, a Parts & Inventory Tracker: garage stock, service kits and shopping list for your vehicles
+      # Pushed by digest, untagged: the tags come after the scan.
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        timeout-minutes: 10
         with:
           context: .
           platforms: linux/amd64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          tags: ghcr.io/${{ github.repository_owner }}/pitbox
+          outputs: type=image,push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           # APT_REFRESH changes on every run (and re-run), so the Dockerfile's
           # apt-get upgrade layer is rebuilt instead of reused from the cache.
@@ -210,9 +252,10 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       # Fails the run on a HIGH or CRITICAL vulnerability that has a fix, in
-      # Debian's packages or the Go binary. The tags are pushed already, but
-      # a failing scan holds back the GitHub Release below.
+      # Debian's packages or the Go binary: the image then gets no tag (and
+      # a v* tag no GitHub Release), so `latest` stays where it was.
       - name: Scan the image
+        timeout-minutes: 5
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         env:
           TRIVY_USERNAME: ${{ github.actor }}
@@ -223,6 +266,18 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
+      # The scanned image (its index, with the SBOM and provenance) gets its
+      # tags: `latest` now moves to it.
+      - name: Tag the scanned image
+        timeout-minutes: 2
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/pitbox@${{ steps.build.outputs.digest }}
+        run: |
+          args=()
+          for tag in $TAGS; do args+=(--tag "$tag"); done
+          docker buildx imagetools create "${args[@]}" "$IMAGE"
+          docker buildx imagetools inspect "${TAGS%%$'\n'*}"
 
   # A tag v1.2.3 becomes a GitHub Release with generated notes and static
   # binaries for amd64 and arm64 Linux (photos still need libvips-tools on
