@@ -76,15 +76,15 @@
       {{end}}
       {{if not $it.Archived}}
       <div class="card-body flex">
-        {{with photoLimit}}{{/* Take opens the camera (a phone only: capture is for a touch screen's camera); Choose, the photos or files. Each sends itself. */}}
+        {{with photoLimit}}{{/* Take opens the camera (a phone only: capture is for a touch screen's camera); Browse, the photos or files. Each sends itself. */}}
         <form method="post" action="/items/{{$it.ID}}/photo" enctype="multipart/form-data" class="photo-take">
           <label class="btn btn-sm">{{icon "camera"}} <span data-photo-label>Take</span>
             <input class="sr-only" type="file" name="photo" accept="image/*" capture="environment" aria-label="Take a photo" data-autosubmit data-shrink="{{.Side}}" data-max-bytes="{{.Bytes}}" data-too-large="{{.Message}}">
           </label>
         </form>
         <form method="post" action="/items/{{$it.ID}}/photo" enctype="multipart/form-data" class="flex">
-          <label class="btn btn-sm">{{icon "image"}} <span data-photo-label>Choose</span>
-            <input class="sr-only" type="file" name="photo" accept="image/jpeg,image/png,image/gif,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.gif,.webp,.heic,.heif" aria-label="Choose a photo" data-autosubmit data-shrink="{{.Side}}" data-max-bytes="{{.Bytes}}" data-too-large="{{.Message}}">
+          <label class="btn btn-sm">{{icon "image"}} <span data-photo-label>Browse</span>
+            <input class="sr-only" type="file" name="photo" accept="image/jpeg,image/png,image/gif,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.gif,.webp,.heic,.heif" aria-label="Browse for a photo" data-autosubmit data-shrink="{{.Side}}" data-max-bytes="{{.Bytes}}" data-too-large="{{.Message}}">
           </label>
         </form>
         {{end}}

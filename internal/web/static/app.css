@@ -1623,7 +1623,7 @@
      card. 4:3-ish, in whole pixels: the card is a container, its width known. */
   .photo-card { container-type: inline-size; }
   /* Take opens the camera, which only a phone (a touch screen) has; the
-     desktop keeps Choose. Its own flex, as .flex (utilities) would beat
+     desktop keeps Browse. Its own flex, as .flex (utilities) would beat
      display: none here. */
   .photo-take {
     display: none; gap: 8px; align-items: center;

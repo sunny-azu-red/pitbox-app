@@ -1630,15 +1630,15 @@ test("replaced photos show their thumbnails in the trash", async ({ page, isMobi
   await page.goto("/stock");
   await page.locator(".item-row a.item-name").filter({ hasText: "Hiflofiltro" }).click();
   const item = page.url();
-  // Take opens the camera, on a phone only; Choose, the photos or files.
-  const take = page.getByLabel("Take a photo"), choose = page.getByLabel("Choose a photo");
+  // Take opens the camera, on a phone only; Browse, the photos or files.
+  const take = page.getByLabel("Take a photo"), browse = page.getByLabel("Browse for a photo");
   await expect(take).toHaveAttribute("capture", "environment");
   if (isMobile) await expect(page.locator(".photo-take label")).toBeVisible();
   else await expect(page.locator(".photo-take")).toBeHidden();
   for (const [i, color] of ["#d32f2f", "#388e3c", "#1976d2"].entries()) {
     const file = { name: `p${i}.png`, mimeType: "image/png", buffer: await png(color) };
     await page.evaluate(() => { (window as any).before = true; });
-    await (isMobile && i === 2 ? take : choose).setInputFiles(file); // sends itself
+    await (isMobile && i === 2 ? take : browse).setInputFiles(file); // sends itself
     await page.waitForFunction(() => !(window as any).before); // the page after the upload
     await expect(page).toHaveURL(item);
     await expect(page.locator(".flash-success")).toContainText(i === 0 ? "Saved the photo" : "Replaced the photo");
@@ -1725,7 +1725,7 @@ test("a large photo is shrunk in the browser, and the server shrinks an original
     return route.continue();
   });
   await page.evaluate(() => { (window as any).before = true; });
-  await page.getByLabel("Choose a photo").setInputFiles({ name: "big.png", mimeType: "image/png", buffer: big });
+  await page.getByLabel("Browse for a photo").setInputFiles({ name: "big.png", mimeType: "image/png", buffer: big });
   await page.waitForFunction(() => !(window as any).before);
   await expect(page.locator(".flash-success")).toContainText("Replaced the photo");
   expect(sent).toHaveLength(1);
