@@ -1602,6 +1602,13 @@
      it), a hairline above the buttons: one frame, not a photo inset in a
      card. 4:3-ish, in whole pixels: the card is a container, its width known. */
   .photo-card { container-type: inline-size; }
+  /* Take opens the camera, which only a phone (a touch screen) has; the
+     desktop keeps Choose. Its own flex, as .flex (utilities) would beat
+     display: none here. */
+  .photo-take {
+    display: none; gap: 8px; align-items: center;
+    @media (pointer: coarse) { display: flex; }
+  }
   .photo {
     height: round(78cqw, 2px); background: var(--surface-2); overflow: hidden;
     &:has(~ .card-body) { border-bottom: 1px solid var(--border); }
