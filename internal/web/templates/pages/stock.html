@@ -14,6 +14,7 @@
   <div class="filters-row">
     <label class="input-icon">{{icon "search"}}<span class="sr-only">Search</span>
       <input class="input" type="search" id="q" name="q" value="{{$f.Query}}" placeholder="Search name, brand, SKU, location…" autocomplete="off" data-search>
+      {{template "scan-btn" true}}
     </label>
     <select class="input" name="cat" aria-label="Category">
       <option value="">All categories</option>
@@ -79,7 +80,9 @@
 
   {{if not $d.Items}}
     <div class="card">
-      {{if $f.Active}}
+      {{if $d.Barcode}}{{/* A barcode nothing in stock has (a scan): a new item with it. */}}
+        {{template "empty" (dict "Icon" "search" "Title" "Nothing matches" "Text" (print "Nothing in stock has " $d.Barcode ".") "AltHref" (withQuery "/stock" $f.Cleared) "AltAction" "Clear filters" "AltIcon" "x" "Href" (print "/items/new?barcode=" $d.Barcode) "Action" "Add item with this barcode")}}
+      {{else if $f.Active}}
         {{template "empty" (dict "Icon" "search" "Title" "Nothing matches" "Text" "Try another search, or clear the filters." "Href" (withQuery "/stock" $f.Cleared) "Action" "Clear filters" "ActionIcon" "x")}}
       {{else if and $f.Working $d.Selected}}
         {{with index $d.Selected 0}}{{template "empty" (dict "Icon" "package" "Title" (print "Nothing in stock for " .Name) "Text" "Add the parts and fluids you keep for it." "Href" (print "/items/new?vehicle=" .ID) "Action" "Add item")}}{{end}}

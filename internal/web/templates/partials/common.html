@@ -56,7 +56,25 @@
   </form>
 </dialog>{{end}}
 
-{{define "empty"}}<div class="empty">{{icon .Icon}}{{if .Sub}}<h3>{{.Title}}</h3>{{else}}<h2>{{.Title}}</h2>{{end}}{{with .Text}}<p>{{.}}</p>{{end}}{{with .Href}}<a class="btn btn-primary" href="{{.}}">{{icon (or $.ActionIcon "plus")}} {{$.Action}}</a>{{end}}</div>{{end}}
+{{/* The barcode scanner (app.js, Barcode scanner): the rear camera, the
+     whole window, opened by a scan button (.scan-btn). Close, Esc or Back
+     closes it and stops the camera. */}}
+{{define "scan-dialog"}}<dialog class="scanner" id="scanner" closedby="any" aria-label="Scan a barcode">
+  <video muted playsinline></video>
+  <div class="scanner-aim" aria-hidden="true"></div>
+  <p class="scanner-msg" role="status">Point at a barcode</p>
+  <button class="close-btn" type="button" commandfor="scanner" command="close" aria-label="Close" title="Close" autofocus>{{icon "x"}}</button>
+</dialog>{{end}}
+
+{{/* A scan button at a field's end (.scan-btn): Lookup opens the item
+     scanned (the stock search), else the code fills the field before it.
+     It shows only where the device can scan (data-scan on <html>). */}}
+{{define "scan-btn"}}<button class="scan-btn" type="button" data-scan-btn="{{if .}}lookup{{else}}fill{{end}}" aria-label="Scan a barcode" title="Scan a barcode">{{icon "scan-barcode"}}</button>{{end}}
+
+{{/* An empty list: dict "Icon" "Title" "Text" ("Sub" for an h3), its
+     main action ("Href" "Action" "ActionIcon", plus by default) and
+     before it, plain, another ("AltHref" "AltAction" "AltIcon"). */}}
+{{define "empty"}}<div class="empty">{{icon .Icon}}{{if .Sub}}<h3>{{.Title}}</h3>{{else}}<h2>{{.Title}}</h2>{{end}}{{with .Text}}<p>{{.}}</p>{{end}}{{if .AltHref}}<div class="empty-actions"><a class="btn" href="{{.AltHref}}">{{icon .AltIcon}} {{.AltAction}}</a>{{end}}{{with .Href}}<a class="btn btn-primary" href="{{.}}">{{icon (or $.ActionIcon "plus")}} {{$.Action}}</a>{{end}}{{if .AltHref}}</div>{{end}}</div>{{end}}
 
 {{define "due-badge"}}{{if eq .State "overdue"}}<span class="badge badge-danger">{{icon "clock"}} {{.State.Label}}</span>{{else if eq .State "soon"}}<span class="badge badge-warn">{{icon "clock"}} {{.State.Label}}</span>{{else if eq .State "ok"}}<span class="badge badge-ok">{{.State.Label}}</span>{{end}}{{end}}
 

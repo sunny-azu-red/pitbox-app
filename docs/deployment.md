@@ -182,4 +182,4 @@ You can also download the current stock as CSV from the Stock page.
 
 ## HTTPS (optional)
 
-The app speaks plain HTTP. Putting it behind Caddy or nginx with a certificate (for example from your router or an internal CA) enables the browser's modern clipboard API. Copying works over plain HTTP through a fallback in most browsers; where it doesn't (Safari), the text opens to copy by hand. HTTPS would also allow future camera-based barcode scanning.
+The app speaks plain HTTP. Putting it behind Caddy or nginx with a certificate (for example from your router or an internal CA) enables the browser's modern clipboard API. Copying works over plain HTTP through a fallback in most browsers; where it doesn't (Safari), the text opens to copy by hand. The phone's barcode scanner needs HTTPS too: Chrome reads barcodes and opens the camera only on a secure site, so over plain HTTP its buttons don't show.

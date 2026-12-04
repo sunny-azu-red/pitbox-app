@@ -601,8 +601,8 @@
     & .icon { width: 16px; height: 16px; }
     &:hover { background: color-mix(in oklab, var(--danger-soft) 85%, transparent); color: var(--danger); }
     .working-on & { color: color-mix(in oklab, var(--chip) 70%, var(--text)); }
-    .lightbox & { position: absolute; top: 8px; right: 8px; background: color-mix(in oklab, var(--surface) 72%, transparent); backdrop-filter: blur(8px); }
-    :is(.working-on, .lightbox) &:hover { background: color-mix(in oklab, var(--danger-soft) 90%, transparent); color: var(--danger); }
+    :is(.lightbox, .scanner) & { position: absolute; top: 8px; right: 8px; background: color-mix(in oklab, var(--surface) 72%, transparent); backdrop-filter: blur(8px); }
+    :is(.working-on, .lightbox, .scanner) &:hover { background: color-mix(in oklab, var(--danger-soft) 90%, transparent); color: var(--danger); }
   }
   .inline-form { display: inline; margin: 0; }
 
@@ -993,8 +993,28 @@
   }
   .input-icon {
     position: relative; display: block;
-    & .icon { position: absolute; left: 11px; top: 50%; translate: 0 -50%; color: var(--muted); pointer-events: none; }
+    & > .icon { position: absolute; left: 11px; top: 50%; translate: 0 -50%; color: var(--muted); pointer-events: none; }
     & .input { padding-left: 34px; }
+  }
+  /* A scan button (scan-btn) in a field's box, at its end: grey, like the
+     search icon, 30px in the 36px box (3px each side). It shows only where
+     the device reads barcodes (data-scan, app.js), and in a SKU row only
+     while its Type is Barcode; the text then stops short of it. */
+  .input-end { position: relative; display: block; }
+  .scan-btn {
+    display: none; place-items: center; position: absolute; right: 3px; top: 3px;
+    width: var(--control-sm); height: var(--control-sm); padding: 0;
+    border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); cursor: pointer;
+    transition: background-color .15s, color .15s;
+    &:hover { background: var(--surface-2); color: var(--text); }
+    &:focus-visible { outline-offset: 0; }
+    & .icon { width: 18px; height: 18px; }
+  }
+  :root[data-scan] {
+    & .input-icon, & .sku-line:has(select[name="sku_kind"] option[value="barcode"]:checked) .input-end {
+      & > .scan-btn { display: grid; }
+      & > .input { padding-right: 38px; }
+    }
   }
   .qty-input {
     display: flex; gap: 6px;
@@ -1655,6 +1675,7 @@
     & > .icon { width: 36px; height: 36px; color: var(--surface-3); margin: 0 auto 10px; display: block; }
     & h2, & h3 { color: var(--text); margin-bottom: 6px; }
     & .btn { margin-top: 12px; }
+    & .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; & .btn { margin-top: 0; } }
   }
   .welcome ol { margin: 8px 0 0; padding-left: var(--inset); display: grid; gap: 6px; }
 
@@ -1682,6 +1703,29 @@
     padding: 0; overflow: hidden; max-width: none; max-height: none;
     & img { display: block; width: auto; height: auto; max-width: calc(100vw - 2 * var(--page)); max-height: calc(100dvh - 2 * var(--page)); object-fit: contain; }
   }
+  /* The barcode scanner (scan-dialog): the camera's picture fills the
+     window, under a frame to aim with, a line saying what to do (or why
+     the camera can't be used, .blocked) and Close. A viewfinder is black
+     and its overlay white in either theme. */
+  .scanner {
+    width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+    background: black; color: white; overflow: hidden;
+    &::backdrop { background: black; }
+    & video { display: block; width: 100%; height: 100%; object-fit: cover; }
+    & .scanner-aim {
+      position: absolute; left: round(calc(50% - 140px), 1px); top: round(calc(50% - 80px), 1px); width: 280px; height: 160px;
+      border: 2px solid white; border-radius: 12px; box-shadow: 0 0 0 100vmax oklch(0% 0 0 / .45);
+    }
+    & .scanner-msg {
+      position: absolute; left: var(--page); right: var(--page); bottom: calc(28px + env(safe-area-inset-bottom));
+      margin: 0; text-align: center; font-weight: 600; text-shadow: 0 1px 3px oklch(0% 0 0 / .6);
+    }
+    &.blocked {
+      & video, & .scanner-aim { display: none; }
+      & .scanner-msg { bottom: auto; top: round(calc(50% - 40px), 1px); }
+    }
+  }
+
   /* The page behind a modal doesn't scroll: a scroll over the backdrop or
      in the dialog stays there (both scroll containers, contained), and the
      page keeps its scrollbar, so it doesn't shift sideways as one opens. */

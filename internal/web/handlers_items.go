@@ -298,6 +298,10 @@ func (s *Server) itemNew(w http.ResponseWriter, r *http.Request) error {
 		}
 		f = duplicateForm(it, f.BoughtOn)
 	}
+	if code := strings.Join(strings.Fields(q.Get("barcode")), ""); stock.ValidGTIN(code) {
+		// A scanned barcode nothing in stock has (the stock's empty state).
+		f.SKUs = []skuRow{{Code: code, Kind: string(stock.SKUBarcode)}}
+	}
 	if id := parseOptID(q.Get("shopping")); id != nil {
 		// Something new bought from the shopping list.
 		e, err := s.store.GetShopping(r.Context(), *id)

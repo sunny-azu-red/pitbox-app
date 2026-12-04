@@ -197,6 +197,9 @@ type stockPage struct {
 	// Others is how many more items the search and filters find in other
 	// vehicles, while the stock follows the vehicle being worked on.
 	Others int
+	// Barcode is the search when it is a barcode that nothing in stock
+	// has (in no vehicle): the empty state offers a new item with it.
+	Barcode string
 	// defaulted: the address asked for other vehicles than the one worked
 	// on (with General), which a page with the bar always shows.
 	defaulted bool
@@ -264,6 +267,23 @@ func (s *Server) loadStock(r *http.Request, forPage bool) (stockPage, error) {
 }
 
 func (s *Server) stockPage(w http.ResponseWriter, r *http.Request) error {
+	if code := strings.Join(strings.Fields(r.URL.Query().Get("scan")), ""); code != "" {
+		// A scanned barcode is a lookup, not a filter: the one item that
+		// has it, whichever vehicle is worked on (an item isn't work on a
+		// vehicle), else a search for it.
+		sf := stockFilter{Query: code}.store()
+		sf.Today = s.now()
+		items, err := s.store.ListItems(r.Context(), sf)
+		if err != nil {
+			return err
+		}
+		to := "/stock?" + url.Values{"q": {code}}.Encode()
+		if len(items) == 1 {
+			to = itemPath(items[0].ID)
+		}
+		http.Redirect(w, r, to, http.StatusSeeOther)
+		return nil
+	}
 	p, err := s.loadStock(r, true)
 	if err != nil {
 		return err
@@ -301,6 +321,19 @@ func (s *Server) stockPage(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		p.Others = len(all) - len(p.Items)
+	}
+	if code := strings.Join(strings.Fields(f.Query), ""); len(p.Items) == 0 && stock.ValidGTIN(code) {
+		// Nothing here has it; is it anywhere (another vehicle, a filter,
+		// archived: a new item with it couldn't be saved)?
+		sf := stockFilter{Query: code}.store()
+		sf.Today, sf.Archived = s.now(), store.ArchivedAll
+		all, err := s.store.ListItems(r.Context(), sf)
+		if err != nil {
+			return err
+		}
+		if len(all) == 0 {
+			p.Barcode = code
+		}
 	}
 	title := "Stock"
 	if len(p.Selected) == 1 && p.Selected[0].ID != f.Working {

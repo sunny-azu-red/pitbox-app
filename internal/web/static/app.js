@@ -1,8 +1,9 @@
 // Pitbox — the behaviour HTML and CSS can't give on their own (current
 // Chrome; see AGENTS.md): repeating form rows, unit pickers and stock
-// badges, suggestion dropdowns, photo shrinking, clipboard, toasts, tabs,
-// the Appearance panel without a reload, the double-submit guard,
-// keyboard shortcuts and the vehicle cards' glow under the cursor. Dialogs,
+// badges, suggestion dropdowns, photo shrinking, barcode scanning,
+// clipboard, toasts, tabs, the Appearance panel without a reload, the
+// double-submit guard, keyboard shortcuts and the vehicle cards' glow
+// under the cursor. Dialogs,
 // popovers, the "?" hints and the kit form's intermediate service and
 // Break-in at need none of it. JavaScript is assumed
 // (docs/conventions.md); the server never relies on what it did.
@@ -1592,6 +1593,102 @@
     card.classList.add("touched");
     setTimeout(function () { card.classList.remove("touched"); }, 700);
   });
+
+  // ---- Barcode scanner ------------------------------------------------------
+  // Where Chrome reads barcodes (Android; desktop Chrome on Windows and
+  // Linux can't), data-scan on <html> shows the scan buttons (CSS). One
+  // opens #scanner: the rear camera, read a few times a second until the
+  // same valid EAN/UPC comes twice in a row. The stock search's button
+  // (lookup) then opens the item with it (/stock?scan=); a SKU row's
+  // (fill) puts it in the box beside it. However the scanner closes, the
+  // camera stops.
+  var scanFormats = ["ean_13", "ean_8", "upc_a"]; // UPC-E's 8 digits aren't a GTIN-8
+  if ("BarcodeDetector" in window) {
+    BarcodeDetector.getSupportedFormats().then(function (formats) {
+      if (formats.indexOf("ean_13") >= 0) document.documentElement.setAttribute("data-scan", "");
+    }, function () {});
+  }
+  // validGTIN is stock.ValidGTIN: 8, 12, 13 or 14 digits, the last one
+  // the check digit (weights 3, 1, 3, … from the right).
+  function validGTIN(code) {
+    if (!/^(\d{8}|\d{12,14})$/.test(code)) return false;
+    var sum = 0;
+    for (var i = code.length - 2, w = 3; i >= 0; i--, w = 4 - w) sum += Number(code[i]) * w;
+    return (10 - sum % 10) % 10 === Number(code[code.length - 1]);
+  }
+  var scanning = null; // the scan under way: its button, stream and timer
+  function openScanner(btn) {
+    var dialog = document.getElementById("scanner");
+    if (!dialog || scanning) return;
+    var video = dialog.querySelector("video");
+    var msg = dialog.querySelector(".scanner-msg");
+    var scan = { btn: btn, stream: null, timer: 0, last: "" };
+    scanning = scan;
+    dialog.classList.remove("blocked");
+    msg.textContent = "Point at a barcode";
+    dialog.showModal();
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }).then(function (stream) {
+      if (scanning !== scan) { // closed meanwhile
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        return;
+      }
+      scan.stream = stream;
+      video.srcObject = stream;
+      return video.play().then(function () {
+        var detector = new BarcodeDetector({ formats: scanFormats });
+        var busy = false;
+        scan.timer = setInterval(function () {
+          if (busy || scanning !== scan || video.readyState < 2) return;
+          busy = true;
+          detector.detect(video).then(function (found) {
+            busy = false;
+            var hit = found.find(function (b) { return validGTIN(b.rawValue); });
+            if (!hit || scanning !== scan) return;
+            if (hit.rawValue !== scan.last) { // once more, to be sure
+              scan.last = hit.rawValue;
+              return;
+            }
+            navigator.vibrate(40);
+            dialog.close();
+            scanned(btn, hit.rawValue);
+          }, function () { busy = false; });
+        }, 150);
+      });
+    }).catch(function () {
+      if (scanning !== scan) return;
+      dialog.classList.add("blocked");
+      msg.textContent = "Pitbox can't use the camera. Allow it for this site in Chrome's site settings (the icon left of the address), then try again.";
+    });
+  }
+  function stopScanner(dialog) {
+    var scan = scanning;
+    scanning = null;
+    if (!scan) return;
+    clearInterval(scan.timer);
+    if (scan.stream) scan.stream.getTracks().forEach(function (t) { t.stop(); });
+    dialog.querySelector("video").srcObject = null;
+  }
+  function scanned(btn, code) {
+    if (btn.getAttribute("data-scan-btn") === "lookup") {
+      window.location.assign("/stock?" + new URLSearchParams({ scan: code }));
+      return;
+    }
+    var input = btn.parentElement.querySelector("input");
+    input.value = code;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    input.focus();
+  }
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-scan-btn]");
+    if (!btn) return;
+    e.preventDefault(); // inside the search's <label>: not a click on its box
+    openScanner(btn);
+  });
+  // "close" doesn't bubble: caught on its way down.
+  document.addEventListener("close", function (e) {
+    if (e.target.id === "scanner") stopScanner(e.target);
+  }, true);
 
   // ---- Init ---------------------------------------------------------------
   function init(root) {

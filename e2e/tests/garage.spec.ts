@@ -23,6 +23,29 @@ const exact = (s: string) => new RegExp(`^\\s*${s.replace(/[.*+?^${}()|[\]\\]/g,
 // More sheet; desktop and laptop the sidebar.
 const phone = (t: TestInfo) => !!t.project.use.isMobile;
 
+// The phone reads barcodes, as the Pixel does: a stand-in BarcodeDetector
+// (it reads window.scanCode, once set) and a camera that films a canvas.
+// So every phone test sees the scan buttons, the layout checks too.
+test.beforeEach(async ({ page }, testInfo) => {
+  if (!phone(testInfo)) return;
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.BarcodeDetector = class {
+      static getSupportedFormats() { return Promise.resolve(["ean_13", "ean_8", "upc_a"]); }
+      detect() { return Promise.resolve(w.scanCode ? [{ rawValue: w.scanCode, format: "ean_13" }] : []); }
+    };
+    navigator.mediaDevices.getUserMedia = async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 64;
+      canvas.height = 48;
+      const g = canvas.getContext("2d")!;
+      let n = 0;
+      setInterval(() => { g.fillStyle = n++ % 2 ? "#333" : "#444"; g.fillRect(0, 0, 64, 48); }, 50);
+      return canvas.captureStream(20);
+    };
+  });
+});
+
 // A field by its label. Exact, since a label's "?" hint is a button named
 // "More about <label>", which a loose match finds too.
 const field = (scope: Page | Locator, label: string) => scope.getByLabel(label, { exact: true });
@@ -3345,4 +3368,60 @@ test("the gear beside Appearance opens Settings, and so does the , key", async (
   await page.goto("/stock");
   await page.keyboard.press(",");
   await expect(page).toHaveURL(/\/settings$/);
+});
+
+test("a scan fills a Barcode row, opens its item, or offers a new one", async ({ page }, testInfo) => {
+  test.skip(!phone(testInfo), "only a phone reads barcodes (no detector on the desktop's Chrome)");
+  const scanner = page.locator("dialog#scanner");
+  const scan = async (button: Locator, code: string) => {
+    await page.evaluate(() => { (window as any).scanCode = ""; });
+    await button.click();
+    await expect(scanner).toBeVisible();
+    await page.evaluate((c) => { (window as any).scanCode = c; }, code);
+  };
+
+  // On the item form, a SKU row has the button only while its Type is Barcode.
+  await page.goto("/items/new");
+  const sku = page.locator(".sku-line:not(.row-head)").first();
+  const button = sku.getByRole("button", { name: "Scan a barcode" });
+  await expect(button).toBeHidden();
+  await sku.locator('select[name="sku_kind"]').selectOption("barcode");
+  await expect(button).toBeVisible();
+  await scan(button, "4006381333931");
+  await expect(scanner).toBeHidden(); // read twice, then closed
+  await expect(sku.locator('input[name="sku_code"]')).toHaveValue("4006381333931");
+  await page.getByLabel("Name", { exact: true }).fill("Scanned Grease");
+  await page.getByLabel("In stock").fill("1");
+  await page.getByRole("button", { name: "Save item", exact: true }).click();
+  await expect(page.locator(".flash-success")).toContainText("Added");
+  const item = new URL(page.url()).pathname;
+
+  // Close stops the camera, before anything is read.
+  await page.goto("/stock");
+  const search = page.locator("search").getByRole("button", { name: "Scan a barcode" });
+  await search.click();
+  await expect(scanner).toBeVisible();
+  await scanner.getByRole("button", { name: "Close" }).click();
+  await expect(scanner).toBeHidden();
+  expect(await scanner.locator("video").evaluate((v: HTMLVideoElement) => v.srcObject)).toBeNull();
+
+  // In the stock search, a scan opens the item that has it…
+  await scan(search, "4006381333931");
+  await expect(page).toHaveURL(new RegExp(item + "$"));
+
+  // …and one nothing has offers a new item with it.
+  await page.goto("/stock");
+  await scan(search, "5901234123457");
+  await expect(page).toHaveURL(/\/stock\?q=5901234123457$/);
+  await page.getByRole("link", { name: "Add item with this barcode" }).click();
+  const first = page.locator(".sku-line:not(.row-head)").first();
+  await expect(first.locator('input[name="sku_code"]')).toHaveValue("5901234123457");
+  await expect(first.locator('select[name="sku_kind"]')).toHaveValue("barcode");
+
+  // A camera Chrome won't give says so.
+  await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("denied", "NotAllowedError")); });
+  await first.getByRole("button", { name: "Scan a barcode" }).click();
+  await expect(scanner.locator(".scanner-msg")).toContainText("can't use the camera");
+  await page.keyboard.press("Escape");
+  await expect(scanner).toBeHidden();
 });
