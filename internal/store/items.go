@@ -208,6 +208,9 @@ func (s *Store) GetItem(ctx context.Context, id int64) (stock.Item, error) {
 func (s *Store) CreateItem(ctx context.Context, in stock.ItemInput) (int64, error) {
 	var id int64
 	err := s.inFormTx(ctx, in.FormKey, WhatItem, &id, func(tx pgx.Tx) error {
+		if err := lockBarcodes(ctx, tx, in.SKUs); err != nil {
+			return err
+		}
 		var err error
 		id, err = createItem(ctx, tx, in)
 		return err
@@ -222,6 +225,9 @@ func (s *Store) CreateItem(ctx context.Context, in stock.ItemInput) (int64, erro
 // item, and a *StaleError when it changed since version.
 func (s *Store) CreateItemFromShopping(ctx context.Context, entryID int64, version int, in stock.ItemInput) (id, trashID int64, err error) {
 	err = s.inFormTx(ctx, in.FormKey, WhatItem, &id, func(tx pgx.Tx) error {
+		if err := lockBarcodes(ctx, tx, in.SKUs); err != nil {
+			return err
+		}
 		var itemID *int64
 		var have int
 		err := tx.QueryRow(ctx, `SELECT version, item_id FROM shopping_entries WHERE id = $1 FOR UPDATE`, entryID).Scan(&have, &itemID)
@@ -246,6 +252,9 @@ func (s *Store) CreateItemFromShopping(ctx context.Context, entryID int64, versi
 // createItem inserts an item with its starting stock, SKUs and tags.
 func createItem(ctx context.Context, tx pgx.Tx, in stock.ItemInput) (int64, error) {
 	if err := spellItem(ctx, tx, 0, &in, itemWas{}); err != nil {
+		return 0, err
+	}
+	if err := checkBarcodes(ctx, tx, 0, in.SKUs); err != nil {
 		return 0, err
 	}
 	var id int64
@@ -276,6 +285,9 @@ func createItem(ctx context.Context, tx pgx.Tx, in stock.ItemInput) (int64, erro
 // *StaleError.
 func (s *Store) UpdateItem(ctx context.Context, id int64, in stock.ItemInput, on time.Time) error {
 	return s.inFormTx(ctx, in.FormKey, WhatItem, &id, func(tx pgx.Tx) error {
+		if err := lockBarcodes(ctx, tx, in.SKUs); err != nil {
+			return err
+		}
 		var qty float64
 		var unit stock.Unit
 		var archived bool
@@ -321,6 +333,9 @@ func (s *Store) UpdateItem(ctx context.Context, id int64, in stock.ItemInput, on
 			return err
 		}
 		if err := spellItem(ctx, tx, id, &in, was); err != nil {
+			return err
+		}
+		if err := checkBarcodes(ctx, tx, id, in.SKUs); err != nil {
 			return err
 		}
 		// A new version: a form opened before this save is stale now.
@@ -372,6 +387,80 @@ func spellItem(ctx context.Context, q queryRower, self int64, in *stock.ItemInpu
 			return err
 		}
 		seen = append(seen, *b)
+	}
+	return nil
+}
+
+// lockBarcodes takes a lock on each barcode in skus, so two saves that
+// add the same one take turns and the second finds it (checkBarcodes).
+// The locks are advisory, one per barcode in this schema, taken in key
+// order as a save's first locks, after its form key and before any row.
+func lockBarcodes(ctx context.Context, tx pgx.Tx, skus []stock.SKU) error {
+	var codes []string
+	for _, s := range skus {
+		if s.Kind == stock.SKUBarcode {
+			codes = append(codes, s.Code)
+		}
+	}
+	if len(codes) == 0 {
+		return nil
+	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT hashtextextended(current_schema() || ' barcode ' || c, 0) AS k FROM unnest($1::text[]) c ORDER BY k`, codes)
+	if err != nil {
+		return err
+	}
+	keys, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return err
+	}
+	for _, k := range keys {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, k); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkBarcodes refuses a barcode in skus that another item has, archived
+// too, so a scan finds one item. A barcode the item self (0 for a new one)
+// had already stays: two items may share one from before this rule, or
+// because Undo put one back. Call lockBarcodes first.
+func checkBarcodes(ctx context.Context, tx pgx.Tx, self int64, skus []stock.SKU) error {
+	var had []string
+	if self != 0 {
+		rows, err := tx.Query(ctx, `SELECT code FROM item_skus WHERE item_id = $1 AND kind = $2`, self, stock.SKUBarcode)
+		if err != nil {
+			return err
+		}
+		if had, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+			return err
+		}
+	}
+	errs := stock.Errors{}
+	for i, s := range skus {
+		if s.Kind != stock.SKUBarcode || slices.Contains(had, s.Code) {
+			continue
+		}
+		var brand, name string
+		var archived bool
+		err := tx.QueryRow(ctx, `
+			SELECT i.brand, i.name, i.archived_at IS NOT NULL FROM item_skus k JOIN items i ON i.id = k.item_id
+			WHERE k.kind = $1 AND k.code = $2 AND k.item_id <> $3 ORDER BY i.id LIMIT 1`, stock.SKUBarcode, s.Code, self).
+			Scan(&brand, &name, &archived)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		on := displayName(brand, name)
+		if archived {
+			on += " (archived)"
+		}
+		errs.Add(fmt.Sprintf("sku_%d", i), "Already on "+on+". A barcode belongs to one item.")
+	}
+	if errs.Any() {
+		return errs
 	}
 	return nil
 }

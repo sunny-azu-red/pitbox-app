@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"slices"
@@ -461,7 +462,7 @@ func TestArchivedItemHistoryAndExports(t *testing.T) {
 	expect(t, a.get("/stock/export.txt?view=list"), http.StatusOK, "KTM 390 + KTM 1290")
 }
 
-func TestDuplicateLeavesBarcodesAndExpiry(t *testing.T) {
+func TestDuplicateKeepsBarcodesButNotExpiry(t *testing.T) {
 	a := newApp(t)
 	exp := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 	in := stock.ItemInput{Name: "Coolant", Unit: stock.UnitML, Quantity: 1000, ExpiresOn: &exp,
@@ -472,8 +473,43 @@ func TestDuplicateLeavesBarcodesAndExpiry(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := a.get("/items/new?from=" + itoa(id))
-	expect(t, rec, http.StatusOK, `value="M30"`, `name="expires_on" value=""`)
-	expectNot(t, rec, "7611197108900")
+	expect(t, rec, http.StatusOK, `value="M30"`, `value="7611197108900"`, `name="expires_on" value=""`)
+
+	// Saved as it came, the barcode is refused at its row: a scan finds
+	// one item. Another barcode saves.
+	form := url.Values{"name": {"Coolant 5 L"}, "unit": {"ml"}, "quantity": {"0"},
+		"sku_code": {"M30", "7611197108900"}, "sku_kind": {"manufacturer", "barcode"}, "sku_brand": {"", ""}, "sku_pack": {"", ""}}
+	rec = a.post("/items", form)
+	expect(t, rec, http.StatusUnprocessableEntity, "Already on Coolant. A barcode belongs to one item.", "Check the SKU rows")
+	form["sku_code"] = []string{"M30", "4006381333931"}
+	expect(t, a.post("/items", form), http.StatusSeeOther)
+}
+
+// An edit can't add a barcode another item has, archived too, but keeps
+// one the item had already.
+func TestABarcodeBelongsToOneItem(t *testing.T) {
+	a := newApp(t)
+	ctx := context.Background()
+	mk := func(name, code string) int64 {
+		in := stock.ItemInput{Name: name, Unit: stock.UnitPiece, SKUs: []stock.SKU{{Code: code, Kind: stock.SKUBarcode}}}
+		in.Normalize()
+		id, err := a.store.CreateItem(ctx, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	old := mk("Old filter", "7611197108900")
+	if _, err := a.store.ArchiveItem(ctx, old, cur(t, a.store, store.WhatItem, old)); err != nil {
+		t.Fatal(err)
+	}
+	filter := mk("Filter", "4006381333931")
+	edit := func(code string) *httptest.ResponseRecorder {
+		return a.postV("/items/"+itoa(filter), url.Values{"name": {"Filter"}, "unit": {"piece"}, "quantity": {"0"}, "quantity_was": {"0"},
+			"sku_code": {code}, "sku_kind": {"barcode"}, "sku_brand": {""}, "sku_pack": {""}})
+	}
+	expect(t, edit("7611 197108 900"), http.StatusUnprocessableEntity, "Already on Old filter (archived).")
+	expect(t, edit("4006381333931"), http.StatusSeeOther)
 }
 
 // Blanking the name of something being edited keeps its saved name in

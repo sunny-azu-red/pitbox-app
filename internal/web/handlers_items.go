@@ -21,6 +21,9 @@ import (
 type skuRow struct {
 	Code, Kind, Brand, Pack, PackUnit string
 	Error                             string
+	// n is the row's place among the SKUs saved (stock.ItemInput.SKUs),
+	// whose errors are keyed sku_<n>; -1 for an empty row, not saved.
+	n int
 }
 
 type itemForm struct {
@@ -184,7 +187,7 @@ func parseItemForm(r *http.Request, isNew bool, today time.Time) (itemForm, stoc
 		}
 		return ""
 	}
-	var kept []bool // whether Normalize keeps row i, to map errors back
+	n := 0 // the next row Normalize keeps
 	for i := range codes {
 		row := skuRow{Code: at(codes, i), Kind: at(kinds, i), Brand: at(brands, i), Pack: at(packs, i), PackUnit: at(packUnits, i)}
 		if strings.TrimSpace(row.Code) == "" && strings.TrimSpace(row.Brand) == "" && strings.TrimSpace(row.Pack) == "" {
@@ -199,7 +202,11 @@ func parseItemForm(r *http.Request, isNew bool, today time.Time) (itemForm, stoc
 			// pack reads as its label does (1 L), not in the item's unit.
 			sku.PackSize, sku.PackUnit = p, stock.ShownOf(unit.Kind(), row.Pack, row.PackUnit)
 		}
-		kept = append(kept, strings.TrimSpace(sku.Code) != "" || strings.TrimSpace(sku.Brand) != "" || sku.PackSize != nil)
+		row.n = -1
+		if strings.TrimSpace(sku.Code) != "" || strings.TrimSpace(sku.Brand) != "" || sku.PackSize != nil {
+			row.n = n
+			n++
+		}
 		f.SKUs = append(f.SKUs, row)
 		in.SKUs = append(in.SKUs, sku)
 	}
@@ -208,19 +215,22 @@ func parseItemForm(r *http.Request, isNew bool, today time.Time) (itemForm, stoc
 	for k, v := range in.Validate() {
 		f.Errors.Add(k, v)
 	}
-	// Map per-row SKU errors back onto the visible (non-empty) rows.
-	visible := 0
-	for i := range f.SKUs {
-		if !kept[i] {
+	f.markSKUErrors()
+	return f, in
+}
+
+// markSKUErrors puts each SKU's error (sku_<n>, from Validate or the
+// store) on its row.
+func (f *itemForm) markSKUErrors() {
+	for i, row := range f.SKUs {
+		if row.n < 0 || row.Error != "" {
 			continue
 		}
-		if msg, ok := f.Errors[fmt.Sprintf("sku_%d", visible)]; ok {
+		if msg, ok := f.Errors[fmt.Sprintf("sku_%d", row.n)]; ok {
 			f.SKUs[i].Error = msg
 			f.Errors.Add("skus", "Check the SKU rows")
 		}
-		visible++
 	}
-	return f, in
 }
 
 func (s *Server) itemFormPage(r *http.Request, f itemForm, isNew bool) (itemFormPage, error) {
@@ -376,6 +386,7 @@ func (s *Server) itemCreate(w http.ResponseWriter, r *http.Request) error {
 			// banner, keeping what was typed.
 			return err
 		}
+		f.markSKUErrors() // a barcode on another item
 	}
 	page, err := s.itemFormPage(r, f, true)
 	if err != nil {
@@ -396,8 +407,8 @@ func (s *Server) itemCreate(w http.ResponseWriter, r *http.Request) error {
 }
 
 // duplicateForm is a new-item form that starts from it: the same fields,
-// part numbers and vehicles, but no stock, no best-before date and no
-// barcodes (a scan should find one item).
+// SKUs and vehicles, but no stock and no best-before date. Its barcodes
+// come along to be changed: saving refuses one that is on another item.
 func duplicateForm(it stock.Item, boughtOn string) itemForm {
 	f := itemFormFromItem(it)
 	f.ID, f.QuantityWas, f.ExpiresOn, f.BoughtOn = 0, "", "", boughtOn
@@ -407,13 +418,6 @@ func duplicateForm(it stock.Item, boughtOn string) itemForm {
 	if utf8.RuneCountInString(f.Name) > 200 {
 		f.Name = it.Name
 	}
-	skus := f.SKUs[:0]
-	for _, row := range f.SKUs {
-		if row.Kind != string(stock.SKUBarcode) {
-			skus = append(skus, row)
-		}
-	}
-	f.SKUs = skus
 	return f
 }
 
@@ -461,6 +465,7 @@ func (s *Server) itemUpdate(w http.ResponseWriter, r *http.Request) error {
 		if f.Stale = staleForm(err, itemPath(id)+"/edit"); f.Stale == nil && !formConflict(f.Errors, err) {
 			return err
 		}
+		f.markSKUErrors() // a barcode on another item
 	}
 	// Deleted meanwhile, the form still shows what was typed.
 	f.Stored = cmp.Or(strings.TrimSpace(f.Brand+" "+f.Name), "item")

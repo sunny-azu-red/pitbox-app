@@ -846,3 +846,61 @@ func TestDeletingAnItemAndTickingOffItsEntryTakeTurns(t *testing.T) {
 		})
 	}
 }
+
+// Two saves adding the same barcode: each locks it before checking it, so
+// they take turns, and the second finds it on the first's item.
+func TestTwoSavesOfOneBarcodeTakeTurns(t *testing.T) {
+	s, pool, ctx := newStorePool(t)
+	const code = "7611197108900"
+	h := hold(t, pool, `SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ' barcode ' || $1::text, 0))`, code)
+	var key int64
+	if err := pool.QueryRow(ctx, `SELECT hashtextextended(current_schema() || ' barcode ' || $1::text, 0)`, code).Scan(&key); err != nil {
+		t.Fatal(err)
+	}
+	save := func(name string) error {
+		in := stock.ItemInput{Name: name, Unit: stock.UnitPiece, SKUs: []stock.SKU{{Code: code, Kind: stock.SKUBarcode}}}
+		in.Normalize()
+		_, err := s.CreateItem(ctx, in)
+		return err
+	}
+	var c calls
+	errs := make([]error, 2)
+	c.run(func() { errs[0] = save("Coolant") })
+	waitAdvisory(t, pool, 1, key)
+	c.run(func() { errs[1] = save("Coolant 5 L") })
+	waitAdvisory(t, pool, 2, key)
+	h.release(t)
+	c.wait()
+
+	var refused int
+	for i, err := range errs {
+		noDeadlock(t, "save", err)
+		var verrs stock.Errors
+		if errors.As(err, &verrs) && verrs["sku_0"] != "" {
+			refused++
+		} else if err != nil {
+			t.Errorf("save %d: %v", i, err)
+		}
+	}
+	if refused != 1 {
+		t.Errorf("%d saves refused, want 1: %v", refused, errs)
+	}
+}
+
+// waitAdvisory waits until n sessions wait for the advisory lock key.
+func waitAdvisory(t *testing.T, pool *pgxpool.Pool, n int, key int64) {
+	t.Helper()
+	for start := time.Now(); time.Since(start) < 10*time.Second; time.Sleep(5 * time.Millisecond) {
+		var got int
+		err := pool.QueryRow(context.Background(), `
+			SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1
+			   AND ((classid::bigint << 32) | objid::bigint) = $1`, key).Scan(&got)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got >= n {
+			return
+		}
+	}
+	t.Fatalf("fewer than %d sessions wait for advisory lock %d", n, key)
+}

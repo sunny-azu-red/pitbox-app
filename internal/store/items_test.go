@@ -339,3 +339,23 @@ func TestFitsAllPlusGeneral(t *testing.T) {
 	}
 	_ = ctx
 }
+
+// Undo puts back an item whose barcode another item took meanwhile: Undo
+// must keep working, and a scan then lists both. Either may then be
+// edited keeping it.
+func TestRestoringAnItemWhoseBarcodeWasTaken(t *testing.T) {
+	s, _, ctx := newStorePool(t)
+	barcode := []stock.SKU{{Code: "7611197108900", Kind: stock.SKUBarcode}}
+	old := mustItem(t, s, stock.ItemInput{Name: "Coolant", Unit: stock.UnitPiece, SKUs: barcode})
+	trashID, err := s.DeleteItem(ctx, old, cur(t, s, store.WhatItem, old))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustItem(t, s, stock.ItemInput{Name: "Coolant 5 L", Unit: stock.UnitPiece, SKUs: barcode})
+	mustRestore(t, s, trashID)
+	in := stock.ItemInput{Name: "Coolant", Unit: stock.UnitPiece, SKUs: barcode, Version: cur(t, s, store.WhatItem, old)}
+	in.Normalize()
+	if err := s.UpdateItem(ctx, old, in, time.Now()); err != nil {
+		t.Errorf("edit keeping its barcode: %v", err)
+	}
+}
