@@ -1995,7 +1995,7 @@ test("screenshots", async ({ page }, testInfo) => {
       await fullPageStyles(page);
       // Transitions end first: a form's first field takes the focus as it
       // loads, and a shot mid-way through its ring's fade differed each run.
-      await page.screenshot({ path: `${dir}/${device}/${scheme}/${name}.png`, fullPage: true, animations: "disabled" });
+      await fullShot(page, `${dir}/${device}/${scheme}/${name}.png`);
     }
   }
   // Working on a vehicle: its dashboard and its stock, with the bar.
@@ -2005,13 +2005,24 @@ test("screenshots", async ({ page }, testInfo) => {
     for (const [name, url] of [["dashboard-working", "/"], ["stock-working", "/stock"]]) {
       await page.goto(url);
       await fullPageStyles(page);
-      await page.screenshot({ path: `${dir}/${device}/${scheme}/${name}.png`, fullPage: true, animations: "disabled" });
+      await fullShot(page, `${dir}/${device}/${scheme}/${name}.png`);
     }
   }
 });
 
 // fullPageStyles readies a page for a full-page shot (see above). A
 // constructed sheet, not addStyleTag: the CSP allows no <style> element.
+// The whole page, in a viewport as tall as it: a full-page screenshot
+// drops the phone's touch screen while it captures, and with it pointer:
+// coarse (the photo card's Take would be missing).
+async function fullShot(page: Page, path: string) {
+  const viewport = page.viewportSize()!;
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({ width: viewport.width, height });
+  await page.screenshot({ path, animations: "disabled" });
+  await page.setViewportSize(viewport);
+}
+
 async function fullPageStyles(page: Page) {
   await page.evaluate(() => {
     const sheet = new CSSStyleSheet();
