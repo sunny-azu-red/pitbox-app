@@ -51,6 +51,16 @@ jobs:
           # base branch below.
           fetch-depth: 0
 
+      # Avoid throttled/stalling azure.archive.ubuntu.com edge nodes on
+      # ubuntu-latest runners for both libvips and Playwright --with-deps.
+      - name: Configure fast apt mirror and timeouts
+        run: |
+          sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt 2>/dev/null || true
+          grep -rl 'azure\.archive\.ubuntu\.com' /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null | \
+            xargs -r sudo sed -i 's|http://azure\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g'
+          printf 'Acquire::http::Timeout "15";\nAcquire::https::Timeout "15";\nAcquire::Retries "3";\n' | \
+            sudo tee /etc/apt/apt.conf.d/99ci-timeouts >/dev/null
+
       # Migrations are append-only (AGENTS.md): a pull request may add files
       # to internal/db/migrations, never change, rename or delete one.
       - name: Committed migrations are unchanged
