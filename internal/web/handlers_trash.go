@@ -9,7 +9,7 @@ import (
 	"github.com/sunny-azu-red/pitbox-app/internal/store"
 )
 
-// trashPage lists what was deleted and can be restored.
+// trashList lists what was deleted and can be restored.
 func (s *Server) trashList(w http.ResponseWriter, r *http.Request) error {
 	entries, err := s.store.ListTrash(r.Context())
 	if err != nil {

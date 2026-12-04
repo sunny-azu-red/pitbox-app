@@ -11,7 +11,7 @@ import (
 	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 )
 
-// warrantyToday is the clock of the warranty tests: 23 Nov 2026.
+// warrantyApp is a test app whose clock is the warranty tests': 23 Nov 2026.
 func warrantyApp(t *testing.T) *testApp {
 	return newAppAt(t, func() time.Time { return time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC) })
 }

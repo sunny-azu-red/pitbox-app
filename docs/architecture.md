@@ -35,14 +35,14 @@ browser ──HTTP──▶ internal/web ──▶ internal/store ──SQL─�
 - **Native HTML first** ([AGENTS.md](../AGENTS.md#browser-support-and-the-web-platform)): the More sheet, Appearance panel and hints are popovers (a hint shows on hover with `interestfor`, and hangs from its "?" by anchor positioning); the trash's confirmations are `<dialog>`s opened with invoker commands (`commandfor`); a kit's stock per part is a `<meter>`; the kit form's intermediate service and Break-in at show with `:has()` once the kit has a distance. None needs JavaScript.
 - The part rows of the kit and service forms keep their stock badges up to date in `app.js` as the item, amount or unit changes, copying them from a `<template id="stock-badges">` the page renders once, so their markup and wording stay in the Go template.
 - `templates/pages/*.html` define `content` for each page. Each page is parsed together with the layout and partials into its own template set at startup, so a broken template fails fast.
-- Template helper functions live in `render.go` (`qty`, `money`, `distance` (a value and its vehicle's unit), `perUnit`, `date`, `icon`, `withQuery`, …).
+- Template helper functions live in `render.go` (`money`, `distance` (a value and its vehicle's unit), `perUnit`, `date`, `icon`, `withQuery`, …).
 
 ## Static files
 
 `internal/web/static` is embedded. URLs carry a content hash (`/static/app.css?v=…`) and are served with `Cache-Control: immutable`. htmx and the Manrope font are vendored in `static/vendor` (`app.css` asks for the fonts with a fixed `?v=`, so they are cached the same way), and the Lucide icons are an inline sprite in `templates/partials/icons.html`, so the app needs no internet access.
 
 - **`app.css`** is one file in cascade layers (`reset, tokens, base, shell, components, pages, utilities`), one nested block per component. Colours are `light-dark()` tokens; the accent comes from a hue and an intensity the device picks in Appearance (the `accent` cookie, `theme.go`, rendered as custom properties on `<html>`). Components respond to their own width with container queries; only the phone's shell (tab bar, sheets, the sticky Working on bar) follows the window. The rules are in [design.md](design.md).
-- **`app.js`** is what HTML and CSS can't do on their own: repeating form rows, unit pickers and stock badges, suggestion lists (an item list offering and heading the items for the vehicle in scope, and part rows following a form's Vehicle), photo shrinking, the clipboard, toasts, tabs, the Appearance panel without a reload (and its swatches kept to one row), the double-submit guard and keyboard shortcuts. The server never relies on it.
+- **`app.js`** is what HTML and CSS can't do on their own: repeating form rows, unit pickers and stock badges, suggestion lists (an item list offering and heading the items for the vehicle in scope, and part rows following a form's Vehicle), photo shrinking, barcode scanning (the camera and `BarcodeDetector`), the clipboard, toasts, tabs, the Appearance panel without a reload (and its swatches kept to one row), the double-submit guard and keyboard shortcuts. The server never relies on it.
 
 ## Key design decisions
 

@@ -424,7 +424,7 @@ func TestButtonsOfDeletedRecordsPointToTheTrash(t *testing.T) {
 
 // What changes the edit form's fields makes it stale; stock changes and
 // odometer readings don't (see TestItemEditFormDoesNotUndoStockChanges
-// and TestVehicleEditFormKeepsANewerOdometer).
+// and TestVehicleEditFormHasNoOdometer).
 func TestABestBeforeDateMakesTheItemFormStale(t *testing.T) {
 	a := newApp(t)
 	a.seed()
