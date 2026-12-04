@@ -8,7 +8,7 @@
 # the target's (CI publishes linux/amd64). The run stage below still runs
 # apt-get on the target platform, so building for another architecture
 # (an amd64 image on an arm64 Mac) needs QEMU emulation for that stage.
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 # Cache mounts keep the module and build caches between builds on the same
@@ -28,7 +28,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 # slim Debian with libvips-tools instead of distroless. libheif's HEVC
 # decoder (HEIC photos) is only a recommendation, so it's named here; the
 # JPEG, PNG, WebP and GIF loaders are part of libvips.
-FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 LABEL org.opencontainers.image.title="Pitbox" \
       org.opencontainers.image.description="Pitbox, a Parts & Inventory Tracker: garage stock, service kits and shopping list for your vehicles" \
       org.opencontainers.image.source="https://github.com/sunny-azu-red/pitbox-app" \
