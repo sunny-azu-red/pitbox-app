@@ -12,10 +12,11 @@
       hx-select-oob="#page-head,#filter-all,#match-toggle,#sort-dir"
       hx-swap="outerHTML" hx-push-url="true" hx-indicator="#results">
   <div class="filters-row">
-    <label class="input-icon">{{icon "search"}}<span class="sr-only">Search</span>
-      <input class="input" type="search" id="q" name="q" value="{{$f.Query}}" placeholder="Search name, brand, SKU, location…" autocomplete="off" data-search>
+    {{/* A div, not a label: the scan button is a control of its own. */}}
+    <div class="input-icon">{{icon "search"}}
+      <input class="input" type="search" id="q" name="q" value="{{$f.Query}}" placeholder="Search name, brand, SKU, location…" aria-label="Search" autocomplete="off" data-search>
       {{template "scan-btn" true}}
-    </label>
+    </div>
     <select class="input" name="cat" aria-label="Category">
       <option value="">All categories</option>
       {{range $d.Categories}}<option {{if $f.IsCategory .}}selected{{end}}>{{.}}</option>{{end}}

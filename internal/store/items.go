@@ -393,8 +393,9 @@ func spellItem(ctx context.Context, q queryRower, self int64, in *stock.ItemInpu
 
 // lockBarcodes takes a lock on each barcode in skus, so two saves that
 // add the same one take turns and the second finds it (checkBarcodes).
-// The locks are advisory, one per barcode in this schema, taken in key
-// order as a save's first locks, after its form key and before any row.
+// The locks are advisory, one per barcode (as a GTIN-14) in this schema,
+// taken in key order as a save's first locks, after its form key and
+// before any row.
 func lockBarcodes(ctx context.Context, tx pgx.Tx, skus []stock.SKU) error {
 	var codes []string
 	for _, s := range skus {
@@ -405,7 +406,7 @@ func lockBarcodes(ctx context.Context, tx pgx.Tx, skus []stock.SKU) error {
 	if len(codes) == 0 {
 		return nil
 	}
-	rows, err := tx.Query(ctx, `SELECT DISTINCT hashtextextended(current_schema() || ' barcode ' || c, 0) AS k FROM unnest($1::text[]) c ORDER BY k`, codes)
+	rows, err := tx.Query(ctx, `SELECT DISTINCT hashtextextended(current_schema() || ' barcode ' || lpad(c, 14, '0'), 0) AS k FROM unnest($1::text[]) c ORDER BY k`, codes)
 	if err != nil {
 		return err
 	}
@@ -422,13 +423,14 @@ func lockBarcodes(ctx context.Context, tx pgx.Tx, skus []stock.SKU) error {
 }
 
 // checkBarcodes refuses a barcode in skus that another item has, archived
-// too, so a scan finds one item. A barcode the item self (0 for a new one)
-// had already stays: two items may share one from before this rule, or
-// because Undo put one back. Call lockBarcodes first.
+// too, so a scan finds one item. Barcodes compare as GTIN-14s (a UPC-A
+// and its EAN-13 are one product). A barcode the item self (0 for a new
+// one) had already stays: two items may share one from before this rule,
+// or because Undo put one back. Call lockBarcodes first.
 func checkBarcodes(ctx context.Context, tx pgx.Tx, self int64, skus []stock.SKU) error {
 	var had []string
 	if self != 0 {
-		rows, err := tx.Query(ctx, `SELECT code FROM item_skus WHERE item_id = $1 AND kind = $2`, self, stock.SKUBarcode)
+		rows, err := tx.Query(ctx, `SELECT lpad(code, 14, '0') FROM item_skus WHERE item_id = $1 AND kind = $2`, self, stock.SKUBarcode)
 		if err != nil {
 			return err
 		}
@@ -438,14 +440,14 @@ func checkBarcodes(ctx context.Context, tx pgx.Tx, self int64, skus []stock.SKU)
 	}
 	errs := stock.Errors{}
 	for i, s := range skus {
-		if s.Kind != stock.SKUBarcode || slices.Contains(had, s.Code) {
+		if s.Kind != stock.SKUBarcode || slices.Contains(had, stock.GTIN14(s.Code)) {
 			continue
 		}
 		var brand, name string
 		var archived bool
 		err := tx.QueryRow(ctx, `
 			SELECT i.brand, i.name, i.archived_at IS NOT NULL FROM item_skus k JOIN items i ON i.id = k.item_id
-			WHERE k.kind = $1 AND k.code = $2 AND k.item_id <> $3 ORDER BY i.id LIMIT 1`, stock.SKUBarcode, s.Code, self).
+			WHERE k.kind = $1 AND lpad(k.code, 14, '0') = lpad($2, 14, '0') AND k.item_id <> $3 ORDER BY i.id LIMIT 1`, stock.SKUBarcode, s.Code, self).
 			Scan(&brand, &name, &archived)
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
@@ -463,6 +465,20 @@ func checkBarcodes(ctx context.Context, tx pgx.Tx, self int64, skus []stock.SKU)
 		return errs
 	}
 	return nil
+}
+
+// ItemsWithBarcode returns the items, archived too, that have the barcode
+// code (compared as GTIN-14s, as checkBarcodes does), in id order: one,
+// as a save keeps it, unless Undo put back an item whose barcode another
+// had taken meanwhile.
+func (s *Store) ItemsWithBarcode(ctx context.Context, code string) ([]int64, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT DISTINCT item_id FROM item_skus WHERE kind = $1 AND lpad(code, 14, '0') = lpad($2, 14, '0') ORDER BY item_id`,
+		stock.SKUBarcode, code)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
 }
 
 func replaceSKUsAndTags(ctx context.Context, tx pgx.Tx, id int64, in stock.ItemInput) error {

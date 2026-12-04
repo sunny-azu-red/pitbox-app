@@ -485,8 +485,8 @@ func TestDuplicateKeepsBarcodesButNotExpiry(t *testing.T) {
 	expect(t, a.post("/items", form), http.StatusSeeOther)
 }
 
-// An edit can't add a barcode another item has, archived too, but keeps
-// one the item had already.
+// An edit can't add a barcode another item has, archived too or in its
+// UPC-A or EAN-13 form, but keeps one the item had already.
 func TestABarcodeBelongsToOneItem(t *testing.T) {
 	a := newApp(t)
 	ctx := context.Background()
@@ -510,6 +510,9 @@ func TestABarcodeBelongsToOneItem(t *testing.T) {
 	}
 	expect(t, edit("7611 197108 900"), http.StatusUnprocessableEntity, "Already on Old filter (archived).")
 	expect(t, edit("4006381333931"), http.StatusSeeOther)
+	// A UPC-A and its EAN-13 are one product.
+	mk("Chain lube", "0036000291452")
+	expect(t, edit("036000291452"), http.StatusUnprocessableEntity, "Already on Chain lube.")
 }
 
 // Blanking the name of something being edited keeps its saved name in

@@ -242,6 +242,16 @@ func ValidGTIN(code string) bool {
 	return sum%10 == 0
 }
 
+// GTIN14 is a barcode as a GTIN-14: zeros in front up to 14 digits. The
+// same product reads as UPC-A 036000291452 or EAN-13 0036000291452, which
+// are one GTIN-14, 00036000291452. (The store compares lpad(code, 14, '0').)
+func GTIN14(code string) string {
+	if len(code) >= 14 {
+		return code
+	}
+	return strings.Repeat("0", 14-len(code)) + code
+}
+
 var colorRe = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 // IsColor reports whether s is a #rrggbb colour, the only form a vehicle's

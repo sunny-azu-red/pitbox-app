@@ -24,7 +24,8 @@ const exact = (s: string) => new RegExp(`^\\s*${s.replace(/[.*+?^${}()|[\]\\]/g,
 const phone = (t: TestInfo) => !!t.project.use.isMobile;
 
 // The phone reads barcodes, as the Pixel does: a stand-in BarcodeDetector
-// (it reads window.scanCode, once set) and a camera that films a canvas.
+// (it reads window.scanCode, once set) and a camera that films a canvas
+// (each stream it gives is kept in window.streams).
 // So every phone test sees the scan buttons, the layout checks too.
 test.beforeEach(async ({ page }, testInfo) => {
   if (!phone(testInfo)) return;
@@ -41,7 +42,9 @@ test.beforeEach(async ({ page }, testInfo) => {
       const g = canvas.getContext("2d")!;
       let n = 0;
       setInterval(() => { g.fillStyle = n++ % 2 ? "#333" : "#444"; g.fillRect(0, 0, 64, 48); }, 50);
-      return canvas.captureStream(20);
+      const stream = canvas.captureStream(20);
+      (w.streams ??= []).push(stream);
+      return stream;
     };
   });
 });
@@ -3373,6 +3376,9 @@ test("the gear beside Appearance opens Settings, and so does the , key", async (
 test("a scan fills a Barcode row, opens its item, or offers a new one", async ({ page }, testInfo) => {
   test.skip(!phone(testInfo), "only a phone reads barcodes (no detector on the desktop's Chrome)");
   const scanner = page.locator("dialog#scanner");
+  // Whether every camera the page opened is off again.
+  const cameraOff = () => page.evaluate(() => ((window as any).streams ?? [])
+    .flatMap((s: MediaStream) => s.getTracks()).every((t: MediaStreamTrack) => t.readyState === "ended"));
   const scan = async (button: Locator, code: string) => {
     await page.evaluate(() => { (window as any).scanCode = ""; });
     await button.click();
@@ -3390,6 +3396,7 @@ test("a scan fills a Barcode row, opens its item, or offers a new one", async ({
   await scan(button, "4006381333931");
   await expect(scanner).toBeHidden(); // read twice, then closed
   await expect(sku.locator('input[name="sku_code"]')).toHaveValue("4006381333931");
+  expect(await cameraOff()).toBe(true);
   await page.getByLabel("Name", { exact: true }).fill("Scanned Grease");
   await page.getByLabel("In stock").fill("1");
   await page.getByRole("button", { name: "Save item", exact: true }).click();
@@ -3401,9 +3408,11 @@ test("a scan fills a Barcode row, opens its item, or offers a new one", async ({
   const search = page.locator("search").getByRole("button", { name: "Scan a barcode" });
   await search.click();
   await expect(scanner).toBeVisible();
+  await expect.poll(() => page.evaluate(() => ((window as any).streams ?? []).length)).toBe(1); // the camera is on
+  expect(await cameraOff()).toBe(false);
   await scanner.getByRole("button", { name: "Close" }).click();
   await expect(scanner).toBeHidden();
-  expect(await scanner.locator("video").evaluate((v: HTMLVideoElement) => v.srcObject)).toBeNull();
+  expect(await cameraOff()).toBe(true);
 
   // In the stock search, a scan opens the item that has it…
   await scan(search, "4006381333931");

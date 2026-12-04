@@ -114,6 +114,19 @@ func TestCheckEventDate(t *testing.T) {
 	}
 }
 
+func TestGTIN14(t *testing.T) {
+	for _, tt := range []struct{ code, want string }{
+		{"036000291452", "00036000291452"},
+		{"0036000291452", "00036000291452"},
+		{"96385074", "00000096385074"},
+		{"10036000291459", "10036000291459"},
+	} {
+		if got := GTIN14(tt.code); got != tt.want {
+			t.Errorf("GTIN14(%q) = %q, want %q", tt.code, got, tt.want)
+		}
+	}
+}
+
 func TestValidGTIN(t *testing.T) {
 	tests := []struct {
 		code string

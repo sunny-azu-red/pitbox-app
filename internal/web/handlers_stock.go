@@ -268,18 +268,18 @@ func (s *Server) loadStock(r *http.Request, forPage bool) (stockPage, error) {
 
 func (s *Server) stockPage(w http.ResponseWriter, r *http.Request) error {
 	if code := strings.Join(strings.Fields(r.URL.Query().Get("scan")), ""); code != "" {
-		// A scanned barcode is a lookup, not a filter: the one item that
-		// has it, whichever vehicle is worked on (an item isn't work on a
-		// vehicle), else a search for it.
-		sf := stockFilter{Query: code}.store()
-		sf.Today = s.now()
-		items, err := s.store.ListItems(r.Context(), sf)
+		// A scanned barcode is a lookup, not a filter: the item that has
+		// it as a barcode, archived too and whichever vehicle is worked on
+		// (an item isn't work on a vehicle), else a search for it. Only an
+		// exact barcode opens an item: the search also finds the digits in
+		// notes or inside a longer number.
+		ids, err := s.store.ItemsWithBarcode(r.Context(), code)
 		if err != nil {
 			return err
 		}
 		to := "/stock?" + url.Values{"q": {code}}.Encode()
-		if len(items) == 1 {
-			to = itemPath(items[0].ID)
+		if len(ids) == 1 {
+			to = itemPath(ids[0])
 		}
 		http.Redirect(w, r, to, http.StatusSeeOther)
 		return nil
@@ -324,14 +324,19 @@ func (s *Server) stockPage(w http.ResponseWriter, r *http.Request) error {
 	}
 	if code := strings.Join(strings.Fields(f.Query), ""); len(p.Items) == 0 && stock.ValidGTIN(code) {
 		// Nothing here has it; is it anywhere (another vehicle, a filter,
-		// archived: a new item with it couldn't be saved)?
+		// archived: a new item with it couldn't be saved, or its UPC-A or
+		// EAN-13 form, which the search doesn't find)?
 		sf := stockFilter{Query: code}.store()
 		sf.Today, sf.Archived = s.now(), store.ArchivedAll
 		all, err := s.store.ListItems(r.Context(), sf)
 		if err != nil {
 			return err
 		}
-		if len(all) == 0 {
+		ids, err := s.store.ItemsWithBarcode(r.Context(), code)
+		if err != nil {
+			return err
+		}
+		if len(all) == 0 && len(ids) == 0 {
 			p.Barcode = code
 		}
 	}

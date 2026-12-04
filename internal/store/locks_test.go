@@ -852,9 +852,10 @@ func TestDeletingAnItemAndTickingOffItsEntryTakeTurns(t *testing.T) {
 func TestTwoSavesOfOneBarcodeTakeTurns(t *testing.T) {
 	s, pool, ctx := newStorePool(t)
 	const code = "7611197108900"
-	h := hold(t, pool, `SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ' barcode ' || $1::text, 0))`, code)
+	// The key lockBarcodes takes for it: its GTIN-14 in this schema.
+	h := hold(t, pool, `SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ' barcode ' || lpad($1::text, 14, '0'), 0))`, code)
 	var key int64
-	if err := pool.QueryRow(ctx, `SELECT hashtextextended(current_schema() || ' barcode ' || $1::text, 0)`, code).Scan(&key); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT hashtextextended(current_schema() || ' barcode ' || lpad($1::text, 14, '0'), 0)`, code).Scan(&key); err != nil {
 		t.Fatal(err)
 	}
 	save := func(name string) error {

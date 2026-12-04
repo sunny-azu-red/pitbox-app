@@ -509,8 +509,7 @@
   // data-shrink (px) is shrunk here first, upright and on white, so a phone
   // uploads a few hundred KB instead of many MB and the server has little
   // to do. If Chrome can't (HEIC, which it doesn't decode, or any error),
-  // the original goes and the server shrinks it. Without JS the
-  // form's Upload button sends the original.
+  // the original goes and the server shrinks it.
   function shrinkPhoto(file, side, force) {
     if (!side) {
       return Promise.reject(new Error("can't shrink here"));
@@ -573,7 +572,7 @@
         }
       }
       if (label) label.textContent = "Uploading…";
-      if (form.requestSubmit) form.requestSubmit(); else form.submit();
+      form.requestSubmit();
     };
     shrinkPhoto(file, Number(input.getAttribute("data-shrink")), max && file.size > max)
       .then(function (small) { done(small || file); }, function () { done(file); });
@@ -1682,7 +1681,6 @@
   document.addEventListener("click", function (e) {
     var btn = e.target.closest("[data-scan-btn]");
     if (!btn) return;
-    e.preventDefault(); // inside the search's <label>: not a click on its box
     openScanner(btn);
   });
   // "close" doesn't bubble: caught on its way down.

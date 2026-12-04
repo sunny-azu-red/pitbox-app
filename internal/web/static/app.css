@@ -119,6 +119,11 @@
     --badge-danger-soft: light-dark(oklch(95% .027 20),    oklch(32.5% .054 20));
     --badge-info:        light-dark(oklch(55% .108 235),   oklch(74% .081 235));
     --badge-info-soft:   light-dark(oklch(95% .027 235),   oklch(31.5% .047 235));
+    /* The barcode scanner's viewfinder: white over black in either theme,
+       like any camera's. */
+    --viewfinder:     oklch(0% 0 0);
+    --viewfinder-dim: oklch(0% 0 0 / .45);
+    --viewfinder-ink: oklch(100% 0 0);
     --scrim:         light-dark(oklch(20% .02 var(--h) / .38), oklch(5% 0 0 / .6));
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23807b88' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
 
@@ -1623,10 +1628,9 @@
      card. 4:3-ish, in whole pixels: the card is a container, its width known. */
   .photo-card { container-type: inline-size; }
   /* Take opens the camera, which only a phone (a touch screen) has; the
-     desktop keeps Browse. Its own flex, as .flex (utilities) would beat
-     display: none here. */
+     desktop keeps Browse. (.flex is in base, which this layer beats.) */
   .photo-take {
-    display: none; gap: 8px; align-items: center;
+    display: none;
     @media (pointer: coarse) { display: flex; }
   }
   .photo {
@@ -1705,20 +1709,19 @@
   }
   /* The barcode scanner (scan-dialog): the camera's picture fills the
      window, under a frame to aim with, a line saying what to do (or why
-     the camera can't be used, .blocked) and Close. A viewfinder is black
-     and its overlay white in either theme. */
+     the camera can't be used, .blocked) and Close. */
   .scanner {
     width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
-    background: black; color: white; overflow: hidden;
-    &::backdrop { background: black; }
+    background: var(--viewfinder); color: var(--viewfinder-ink); overflow: hidden;
+    &::backdrop { background: var(--viewfinder); }
     & video { display: block; width: 100%; height: 100%; object-fit: cover; }
     & .scanner-aim {
       position: absolute; left: round(calc(50% - 140px), 1px); top: round(calc(50% - 80px), 1px); width: 280px; height: 160px;
-      border: 2px solid white; border-radius: 12px; box-shadow: 0 0 0 100vmax oklch(0% 0 0 / .45);
+      border: 2px solid var(--viewfinder-ink); border-radius: 12px; box-shadow: 0 0 0 100vmax var(--viewfinder-dim);
     }
     & .scanner-msg {
-      position: absolute; left: var(--page); right: var(--page); bottom: calc(28px + env(safe-area-inset-bottom));
-      margin: 0; text-align: center; font-weight: 600; text-shadow: 0 1px 3px oklch(0% 0 0 / .6);
+      position: absolute; left: var(--page); right: var(--page); bottom: round(calc(28px + env(safe-area-inset-bottom)), 1px);
+      margin: 0; text-align: center; font-weight: 600; text-shadow: 0 1px 3px var(--viewfinder-dim);
     }
     &.blocked {
       & video, & .scanner-aim { display: none; }
