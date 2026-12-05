@@ -10,7 +10,7 @@ Push to `master`. CI tests the commit (unit, integration and browser tests, lint
 
 To stay on a version, set `PITBOX_TAG=sha-<commit>`. Going back to an older one is only safe if no migration came in between; otherwise restore a [backup](#backups).
 
-Tags are optional. If you want a named version, push one (`git tag -a v1.2.3 -m v1.2.3 && git push origin v1.2.3`): CI publishes `1.2.3` and `1.2` images (never `latest`) and a [GitHub Release](https://github.com/sunny-azu-red/pitbox-app/releases) with static `linux-amd64` and `linux-arm64` binaries and `SHA256SUMS`, for running without Docker.
+Tags are optional. If you want a named version, push one (`git tag -a v1.2.3 -m v1.2.3 && git push origin v1.2.3`): CI publishes `1.2.3` and `1.2` images (never `latest`) and a [GitHub Release](https://github.com/sunny-azu-red/pitbox-app/releases), "Pitbox App v1.2.3", listing the commits since the last tag, with static `linux-amd64` and `linux-arm64` binaries and `SHA256SUMS`, for running without Docker.
 
 ## Build
 

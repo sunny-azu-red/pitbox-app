@@ -301,10 +301,11 @@ jobs:
           docker buildx imagetools create "${args[@]}" "$IMAGE"
           docker buildx imagetools inspect "${TAGS%%$'\n'*}"
 
-  # A tag v1.2.3 becomes a GitHub Release with generated notes and static
-  # binaries for amd64 and arm64 Linux (photos still need libvips-tools on
-  # the machine), plus SHA256SUMS. Only after the image is out and scanned,
-  # so a release always has its image.
+  # A tag v1.2.3 becomes the GitHub Release "Pitbox App v1.2.3": notes from
+  # scripts/release-notes.sh (its image, the binaries, the commits since the
+  # last tag) and static binaries for amd64 and arm64 Linux (photos still
+  # need libvips-tools on the machine), plus SHA256SUMS. Only after the
+  # image is out and scanned, so a release always has its image.
   release:
     needs: [test, image]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
@@ -314,6 +315,9 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # History and tags, for the commits since the last tag.
+          fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -332,5 +336,6 @@ jobs:
         run: |
           prerelease=()
           case "$GITHUB_REF_NAME" in *-*) prerelease=(--prerelease) ;; esac
+          scripts/release-notes.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --generate-notes --title "$GITHUB_REF_NAME" "${prerelease[@]}" dist/*
+            --verify-tag --title "Pitbox App $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" "${prerelease[@]}" dist/*
