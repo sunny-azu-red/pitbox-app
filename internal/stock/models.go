@@ -295,13 +295,13 @@ func SortSKUs(skus []SKU, itemBrand string) []SKU {
 }
 
 // SortFormSKUs returns a copy of skus in the order the item form lists
-// them:
-//  1. Ascending pack size (nil/unspecified sizes come first).
-//  2. Within a pack, the brands of the OEM SKUs first (the item's own
-//     brand among them before the others), then the item's own brand,
-//     then the other brands by their best kind (as SortSKUs).
-//  3. Grouped by brand name.
-//  4. Within a brand, the order of SKUKinds.
+// them: SortSKUs's, but with the brands of OEM SKUs above the item's own.
+//  1. The brands of the OEM SKUs first (the item's own brand among them
+//     before the others), then the item's own brand, then the other
+//     brands by their best kind (as SortSKUs).
+//  2. Grouped by brand name.
+//  3. Ascending pack size (nil/unspecified sizes come first).
+//  4. Within a pack, the order of SKUKinds.
 //  5. Stable order for ties.
 func SortFormSKUs(skus []SKU, itemBrand string) []SKU {
 	rank := func(f skuFacts) int {
@@ -316,7 +316,7 @@ func SortFormSKUs(skus []SKU, itemBrand string) []SKU {
 		return 2 + f.tier
 	}
 	return sortSKUsBy(skus, itemBrand, func(a, b skuFacts) int {
-		return cmp.Or(cmp.Compare(a.pack, b.pack), cmp.Compare(rank(a), rank(b)), cmp.Compare(a.brand, b.brand), cmp.Compare(a.kind, b.kind))
+		return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(a.brand, b.brand), cmp.Compare(a.pack, b.pack), cmp.Compare(a.kind, b.kind))
 	})
 }
 

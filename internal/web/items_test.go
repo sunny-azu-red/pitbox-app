@@ -212,9 +212,9 @@ func TestItemShow_SKUDisplayOrder(t *testing.T) {
 	}
 }
 
-// TestItemForm_SKUOrder: the edit and duplicate forms list SKUs by pack
-// size, the OEM's brand first, then the item's (stock.SortFormSKUs), not
-// in the order they were added.
+// TestItemForm_SKUOrder: the edit and duplicate forms list SKUs by brand,
+// the OEM's first, then the item's, each by pack size
+// (stock.SortFormSKUs), not in the order they were added.
 func TestItemForm_SKUOrder(t *testing.T) {
 	a := newApp(t)
 	p1L, p4L := 1000.0, 4000.0
@@ -235,7 +235,7 @@ func TestItemForm_SKUOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"U6920032", "308249", "7611197124412", "MO 014614", "U6913033", "305664", "MO 014621"}
+	want := []string{"U6920032", "U6913033", "308249", "7611197124412", "MO 014614", "305664", "MO 014621"}
 	for _, page := range []string{itemPath(id) + "/edit", "/items/new?from=" + itoa(id)} {
 		rec := a.get(page)
 		expect(t, rec, http.StatusOK)

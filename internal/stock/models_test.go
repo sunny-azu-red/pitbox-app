@@ -358,16 +358,16 @@ func TestSortFormSKUs(t *testing.T) {
 		skus        []SKU
 		want        []string
 	}{
-		{"pack first, the OEM's brand above the item's in each", "Motorex", motorexOil(), []string{
-			"U6920032", "308249", "7611197124412", "MO 014614",
-			"U6913033", "305664", "7611197124399", "MO 014621",
+		{"the OEM's brand above the item's", "Motorex", motorexOil(), []string{
+			"U6920032", "U6913033",
+			"308249", "7611197124412", "MO 014614", "305664", "7611197124399", "MO 014621",
 		}},
 		{"the OEM's brand, the item's, then the rest", "Bajaj", bajajFilter, []string{
 			"93006015000", "9010544097511", "JP581003", "HFA6303", "824225124347",
 		}},
-		{"the item's brand first without an OEM", "Silkolene", silkoleneOil(), []string{
-			"601449901", "5031131762357", "E1F648", "308274", "7611197012818",
-			"602013705", "5031131763378", "G00NMF", "306183", "7611197012825",
+		{"without an OEM, as the item page", "Silkolene", silkoleneOil(), []string{
+			"601449901", "5031131762357", "E1F648", "602013705", "5031131763378", "G00NMF",
+			"308274", "7611197012818", "306183", "7611197012825",
 		}},
 		{"every kind of the OEM's brand first", "Motorex", []SKU{
 			{Code: "MOTO", Kind: SKUManufacturer, Brand: "Motorex"},
@@ -376,12 +376,12 @@ func TestSortFormSKUs(t *testing.T) {
 			{Code: "KTM-MFG", Kind: SKUManufacturer, Brand: "KTM"},
 			{Code: "KTM-OEM", Kind: SKUOEM, Brand: "KTM"},
 		}, []string{"KTM-OEM", "KTM-MFG", "KTM-RET", "KTM-OTHER", "MOTO"}},
-		{"no pack first, a blank OEM still first", "Brembo", []SKU{
+		{"a blank OEM first, then by brand and pack", "Brembo", []SKU{
 			{Code: "BR-1", Kind: SKUManufacturer, Brand: "Brembo", PackSize: pack(1)},
 			{Code: "LOUIS", Kind: SKURetailer, Brand: "Louis"},
 			{Code: "OEM", Kind: SKUOEM},
 			{Code: "BR", Kind: SKUManufacturer, Brand: "Brembo"},
-		}, []string{"OEM", "BR", "LOUIS", "BR-1"}},
+		}, []string{"OEM", "BR", "BR-1", "LOUIS"}},
 		{"a brand's codes stay together", "Bajaj", []SKU{
 			{Code: "HF", Kind: SKUManufacturer, Brand: "Hiflofiltro", PackSize: pack(1)},
 			{Code: "HR", Kind: SKURetailer, Brand: "Hiflofiltro", PackSize: pack(1)},
