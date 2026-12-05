@@ -247,8 +247,25 @@ func TestItemForm_SKUOrder(t *testing.T) {
 			t.Errorf("%s: SKU rows\n got %v\nwant %v", page, got, want)
 		}
 	}
+	// A save that comes back with errors keeps the rows as typed.
+	edit := a.get(itemPath(id) + "/edit")
+	typed := []string{"MO 014621", "U6920032", "308249"}
+	form := url.Values{"name": {""}, "brand": {"Motorex"}, "unit": {"ml"}, "quantity": {"1500"}, "quantity_unit": {"ml"},
+		"quantity_was": {"1500"}, "version": {formVersion(t, edit.Body.String(), itemPath(id))},
+		"sku_code": typed, "sku_kind": {"retailer", "oem", "manufacturer"}, "sku_brand": {"Motorex", "KTM", "Motorex"},
+		"sku_pack": {"4", "1", "1"}, "sku_pack_unit": {"l", "l", "l"}}
+	rec := a.post(itemPath(id), form)
+	expect(t, rec, http.StatusUnprocessableEntity)
+	var got []string
+	for _, m := range regexp.MustCompile(`name="sku_code" value="([^"]+)"`).FindAllStringSubmatch(rec.Body.String(), -1) {
+		got = append(got, m[1])
+	}
+	if !slices.Equal(got, typed) {
+		t.Errorf("422: SKU rows\n got %v\nwant %v", got, typed)
+	}
+
 	// The item page reads them with the item's brand first.
-	rec := a.get(itemPath(id))
+	rec = a.get(itemPath(id))
 	body := rec.Body.String()
 	last := 0
 	for _, code := range []string{"308249", "7611197124412", "MO 014614", "305664", "MO 014621", "U6920032", "U6913033"} {

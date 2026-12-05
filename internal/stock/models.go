@@ -180,8 +180,8 @@ func (s SKU) Pack(u Unit) string {
 // skuFacts is what both SKU orders know about one SKU of an item.
 type skuFacts struct {
 	brand   string // normalized brand, the item's for a blank Manufacturer or Barcode
-	tier    int    // its brand's kind tier: 1 OEM, 2 Manufacturer, 3 Retailer, 4 Other (skuKindTier)
-	matches bool   // the brand is the item's own
+	tier    int    // its brand's best kind tier: 1 OEM, 2 Manufacturer, 3 Retailer, 4 Other (skuKindTier)
+	matches bool   // the brand is the item's own (or starts with it: "Motorex Racing")
 	oem     bool   // an OEM SKU, or its brand has one on the item
 	pack    float64
 	kind    int // its place in SKUKinds
@@ -212,14 +212,12 @@ func skuFactsOf(skus []SKU, itemBrand string) []skuFacts {
 		return b
 	}
 
-	// A barcode shares the tier of its brand's best non-barcode SKU.
+	// A brand's SKUs (its barcodes too) share the tier of its best
+	// part number, so they stay together.
 	brandTier := make(map[string]int, len(skus))
 	for _, s := range skus {
-		if s.Kind == SKUBarcode {
-			continue
-		}
-		b := strings.ToLower(strings.TrimSpace(s.Brand))
-		if b == "" {
+		b := brandOf(s)
+		if s.Kind == SKUBarcode || b == "" {
 			continue
 		}
 		t := skuKindTier(s.Kind)
@@ -231,18 +229,16 @@ func skuFactsOf(skus []SKU, itemBrand string) []skuFacts {
 	out := make([]skuFacts, len(skus))
 	for i, s := range skus {
 		b := brandOf(s)
-		tier := skuKindTier(s.Kind)
-		if s.Kind == SKUBarcode {
-			if t, ok := brandTier[b]; ok {
-				tier = t
-			} else if b == "oem" {
-				tier = 1
-			}
+		tier, ok := brandTier[b]
+		switch {
+		case ok: // never for "": blank brands are left out above
+		case s.Kind == SKUBarcode && b == "oem":
+			tier = 1
+		default: // no brand, or only barcodes: its own kind's tier
+			tier = skuKindTier(s.Kind)
 		}
-		f := skuFacts{brand: b, tier: tier, oem: s.Kind == SKUOEM || brandTier[b] == 1 || b == "oem", kind: slices.Index(SKUKinds, s.Kind)}
-		if f.kind < 0 {
-			f.kind = len(SKUKinds)
-		}
+		// Kind is one of SKUKinds: a CHECK on item_skus.kind and Validate.
+		f := skuFacts{brand: b, tier: tier, oem: tier == 1, kind: slices.Index(SKUKinds, s.Kind)}
 		if brandNorm == "oem" {
 			f.matches = tier == 1 || b == "oem"
 		} else if brandNorm != "" && b != "" {
@@ -283,15 +279,13 @@ func sortSKUsBy(skus []SKU, itemBrand string, compare func(a, b skuFacts) int) [
 //     Retailer, Other.
 //  5. Stable order for ties.
 func SortSKUs(skus []SKU, itemBrand string) []SKU {
-	oemItem := strings.ToLower(strings.TrimSpace(itemBrand)) == "oem"
+	// The item's brands first, the exact one before those that start
+	// with it ("motorex" sorts before "motorex racing").
 	group := func(f skuFacts) (int, string) {
-		if !f.matches {
-			return f.tier, f.brand
+		if f.matches {
+			return 0, f.brand
 		}
-		if oemItem {
-			return 0, f.brand // an OEM item's brands stay apart
-		}
-		return 0, "" // all of the item's brand in one group
+		return f.tier, f.brand
 	}
 	return sortSKUsBy(skus, itemBrand, func(a, b skuFacts) int {
 		ta, ba := group(a)
@@ -303,20 +297,23 @@ func SortSKUs(skus []SKU, itemBrand string) []SKU {
 // SortFormSKUs returns a copy of skus in the order the item form lists
 // them:
 //  1. Ascending pack size (nil/unspecified sizes come first).
-//  2. Within a pack, the brands of the OEM SKUs first, then the item's own
-//     brand, then the other brands by their best kind (as SortSKUs).
+//  2. Within a pack, the brands of the OEM SKUs first (the item's own
+//     brand among them before the others), then the item's own brand,
+//     then the other brands by their best kind (as SortSKUs).
 //  3. Grouped by brand name.
 //  4. Within a brand, the order of SKUKinds.
 //  5. Stable order for ties.
 func SortFormSKUs(skus []SKU, itemBrand string) []SKU {
 	rank := func(f skuFacts) int {
 		switch {
-		case f.oem:
+		case f.oem && f.matches:
 			return 0
-		case f.matches:
+		case f.oem:
 			return 1
+		case f.matches:
+			return 2
 		}
-		return 1 + f.tier
+		return 2 + f.tier
 	}
 	return sortSKUsBy(skus, itemBrand, func(a, b skuFacts) int {
 		return cmp.Or(cmp.Compare(a.pack, b.pack), cmp.Compare(rank(a), rank(b)), cmp.Compare(a.brand, b.brand), cmp.Compare(a.kind, b.kind))

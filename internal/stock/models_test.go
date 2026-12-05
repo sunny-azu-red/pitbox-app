@@ -177,7 +177,7 @@ func TestSortSKUs(t *testing.T) {
 		}
 	})
 
-	t.Run("Retailer codes under the barcode", func(t *testing.T) {
+	t.Run("Reading order", func(t *testing.T) {
 		for _, tc := range []struct {
 			name, brand string
 			skus        []SKU
@@ -191,6 +191,23 @@ func TestSortSKUs(t *testing.T) {
 				"308249", "7611197124412", "MO 014614", "305664", "7611197124399", "MO 014621",
 				"U6920032", "U6913033",
 			}},
+			{"a brand's codes stay together", "Motorex", []SKU{
+				{Code: "MX", Kind: SKUManufacturer, Brand: "Motorex"},
+				{Code: "KTM-OEM", Kind: SKUOEM, Brand: "KTM"},
+				{Code: "KTM-RET", Kind: SKURetailer, Brand: "KTM"},
+				{Code: "HF", Kind: SKUManufacturer, Brand: "Hiflofiltro"},
+			}, []string{"MX", "KTM-OEM", "KTM-RET", "HF"}},
+			{"the exact brand before one that starts with it", "Motorex", []SKU{
+				{Code: "MXR-1", Kind: SKUManufacturer, Brand: "Motorex Racing", PackSize: pack(1000)},
+				{Code: "MX-BAR", Kind: SKUBarcode, Brand: "Motorex", PackSize: pack(1000)},
+				{Code: "MX-1", Kind: SKUManufacturer, Brand: "Motorex", PackSize: pack(1000)},
+			}, []string{"MX-1", "MX-BAR", "MXR-1"}},
+			{"an OEM item's brands by name", "OEM", []SKU{
+				{Code: "HF", Kind: SKUManufacturer, Brand: "Hiflofiltro"},
+				{Code: "X-OEM", Kind: SKUOEM, Brand: "Yamaha"},
+				{Code: "KTM-BAR", Kind: SKUBarcode, Brand: "KTM"},
+				{Code: "KTM", Kind: SKUOEM, Brand: "KTM"},
+			}, []string{"KTM", "KTM-BAR", "X-OEM", "HF"}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				if got := skuCodes(SortSKUs(tc.skus, tc.brand)); !slices.Equal(got, tc.want) {
@@ -365,6 +382,24 @@ func TestSortFormSKUs(t *testing.T) {
 			{Code: "OEM", Kind: SKUOEM},
 			{Code: "BR", Kind: SKUManufacturer, Brand: "Brembo"},
 		}, []string{"OEM", "BR", "LOUIS", "BR-1"}},
+		{"a brand's codes stay together", "Bajaj", []SKU{
+			{Code: "HF", Kind: SKUManufacturer, Brand: "Hiflofiltro", PackSize: pack(1)},
+			{Code: "HR", Kind: SKURetailer, Brand: "Hiflofiltro", PackSize: pack(1)},
+			{Code: "KN", Kind: SKUManufacturer, Brand: "K&N", PackSize: pack(1)},
+			{Code: "BJ", Kind: SKUManufacturer, Brand: "Bajaj", PackSize: pack(1)},
+		}, []string{"BJ", "HF", "HR", "KN"}},
+		{"the item's OEM brand before other OEM brands", "KTM", []SKU{
+			{Code: "MX", Kind: SKUManufacturer, Brand: "Motorex"},
+			{Code: "HQ-OEM", Kind: SKUOEM, Brand: "Husqvarna"},
+			{Code: "GG-OEM", Kind: SKUOEM, Brand: "GasGas"},
+			{Code: "KTM-OEM", Kind: SKUOEM, Brand: "KTM"},
+		}, []string{"KTM-OEM", "GG-OEM", "HQ-OEM", "MX"}},
+		{"an OEM item", "OEM", []SKU{
+			{Code: "HF", Kind: SKUManufacturer, Brand: "Hiflofiltro"},
+			{Code: "X-OEM", Kind: SKUOEM, Brand: "Yamaha"},
+			{Code: "KTM-BAR", Kind: SKUBarcode, Brand: "KTM"},
+			{Code: "KTM", Kind: SKUOEM, Brand: "KTM"},
+		}, []string{"KTM", "KTM-BAR", "X-OEM", "HF"}},
 		{"empty", "KTM", nil, []string{}},
 		{"single", "KTM", []SKU{{Code: "123"}}, []string{"123"}},
 	} {
