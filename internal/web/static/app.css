@@ -1461,12 +1461,14 @@
     @container (width < 660px) { & > table.table { min-width: 640px; } }
   }
   /* Separate: collapsed, a cell owns half of each border, and rows end on
-     half pixels. 24px between columns, the card's inset at its edges. */
+     half pixels. 24px between columns, the card's inset at its edges.
+     The header's line is a border, not an inset shadow: drawn inside, it
+     left 31px above it, and the labels sat half a pixel low. */
   table.table {
     width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--text-sm);
     & th {
       text-align: left; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 650;
-      padding: 8px 12px; white-space: nowrap; background: var(--surface); box-shadow: inset 0 -1px 0 var(--border);
+      padding: 8px 12px; white-space: nowrap; background: var(--surface); border-bottom: 1px solid var(--border);
     }
     & td { padding: 10px 12px; border-top: 1px solid var(--border); vertical-align: middle; }
     & tbody tr:first-child td { border-top: 0; }
