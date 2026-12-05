@@ -60,7 +60,13 @@ async function headAction(page: Page, role: "link" | "button", name: string | Re
   const more = head.locator(".more-btn");
   if (await more.isVisible() && (await head.locator(".head-more").getByRole(role, { name, exact, includeHidden: true }).count()) > 0) {
     await more.click();
-    await expect(head.locator(".head-more")).toBeVisible();
+    const menu = head.locator(".head-more");
+    await expect(menu).toBeVisible();
+    // Done sliding in first (app.css .head-more). Clicked while it moves, on
+    // a slow machine Playwright retries and scrolls the page to bring the
+    // button into view; the menu, anchored to ⋯, moves with the page, the
+    // click lands beside it and closes it, and the button never shows again.
+    await menu.evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)));
   }
   return head.getByRole(role, { name, exact });
 }
