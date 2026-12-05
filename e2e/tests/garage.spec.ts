@@ -1,4 +1,4 @@
-import { chromium, expect, test, type Locator, type Page, type Request, type TestInfo } from "@playwright/test";
+import { chromium, expect, test, type Dialog, type Locator, type Page, type Request, type TestInfo } from "@playwright/test";
 import * as zlib from "node:zlib";
 
 // One realistic walk through the app, using the inventory from the
@@ -1089,6 +1089,20 @@ test("a and l open Add item and Log service from any page", async ({ page }) => 
   await page.goto("/items/new");
   await page.getByLabel("Name", { exact: true }).pressSequentially("al");
   await expect(page).toHaveURL(/\/items\/new$/);
+
+  // In an open select's list (focus on its option), they pick by typing.
+  let asked = false;
+  const onDialog = (d: Dialog) => { asked = true; void d.dismiss(); };
+  page.on("dialog", onDialog);
+  const kind = page.getByLabel("SKU type").first();
+  await kind.click();
+  await expect(page.getByRole("option", { name: "OEM" }).first()).toBeFocused();
+  await page.keyboard.press("l");
+  await page.keyboard.press("a");
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/items\/new$/);
+  expect(asked).toBe(false);
+  page.off("dialog", onDialog);
 
   // With unsaved changes, leaving asks first; Cancel stays.
   await page.locator("main h1").click();

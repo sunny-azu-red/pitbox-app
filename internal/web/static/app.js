@@ -1441,7 +1441,9 @@
   document.addEventListener("keydown", function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     var t = e.target;
-    if (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+    // An open select's list has the focus on its option: a letter there
+    // picks by typing, as in the closed select.
+    if (t.isContentEditable || t.closest("input, textarea, select")) return;
     if (e.key === "/") {
       e.preventDefault();
       if (!focusSearch()) window.location.href = "/stock#search";
