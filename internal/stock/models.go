@@ -177,11 +177,14 @@ func (s SKU) Pack(u Unit) string {
 	return FormatIn(*s.PackSize, u, s.PackUnit)
 }
 
-type skuSortKey struct {
-	tier      int     // 0: matches item brand, 1: OEM, 2: Manufacturer, 3: Retailer, 4: Other/Barcode
-	brand     string  // normalized brand name for grouping
-	packSize  float64 // pack size ascending (0 if nil)
-	isBarcode int     // 0: part number, 1: barcode
+// skuFacts is what both SKU orders know about one SKU of an item.
+type skuFacts struct {
+	brand   string // normalized brand, the item's for a blank Manufacturer or Barcode
+	tier    int    // its brand's kind tier: 1 OEM, 2 Manufacturer, 3 Retailer, 4 Other (skuKindTier)
+	matches bool   // the brand is the item's own
+	oem     bool   // an OEM SKU, or its brand has one on the item
+	pack    float64
+	kind    int // its place in SKUKinds
 }
 
 func skuKindTier(k SKUKind) int {
@@ -197,21 +200,19 @@ func skuKindTier(k SKUKind) int {
 	}
 }
 
-// SortSKUs returns a copy of skus ordered for display:
-//  1. SKUs matching the current item brand appear first (with their barcodes).
-//     Then OEM SKUs (with their barcodes), Manufacturer SKUs (with their
-//     barcodes), Retailer SKUs (with their barcodes), and Other SKUs.
-//  2. Grouped by brand name within each tier.
-//  3. Ascending pack size (e.g. 1 L before 4 L; nil/unspecified sizes come first).
-//  4. Part numbers before barcodes.
-//  5. Stable order for ties.
-func SortSKUs(skus []SKU, itemBrand string) []SKU {
-	if len(skus) <= 1 {
-		return slices.Clone(skus)
-	}
+// skuFactsOf works out the facts of each of skus, in order, for an item
+// of brand itemBrand.
+func skuFactsOf(skus []SKU, itemBrand string) []skuFacts {
 	brandNorm := strings.ToLower(strings.TrimSpace(itemBrand))
+	brandOf := func(s SKU) string {
+		b := strings.ToLower(strings.TrimSpace(s.Brand))
+		if b == "" && brandNorm != "" && brandNorm != "oem" && (s.Kind == SKUManufacturer || s.Kind == SKUBarcode) {
+			b = brandNorm
+		}
+		return b
+	}
 
-	// A barcode shares the tier of its brand's non-barcode SKU when present.
+	// A barcode shares the tier of its brand's best non-barcode SKU.
 	brandTier := make(map[string]int, len(skus))
 	for _, s := range skus {
 		if s.Kind == SKUBarcode {
@@ -227,67 +228,99 @@ func SortSKUs(skus []SKU, itemBrand string) []SKU {
 		}
 	}
 
-	key := func(s SKU) skuSortKey {
-		b := strings.ToLower(strings.TrimSpace(s.Brand))
-		if b == "" && brandNorm != "" && brandNorm != "oem" && (s.Kind == SKUManufacturer || s.Kind == SKUBarcode) {
-			b = brandNorm
-		}
-		kindTier := skuKindTier(s.Kind)
+	out := make([]skuFacts, len(skus))
+	for i, s := range skus {
+		b := brandOf(s)
+		tier := skuKindTier(s.Kind)
 		if s.Kind == SKUBarcode {
 			if t, ok := brandTier[b]; ok {
-				kindTier = t
+				tier = t
 			} else if b == "oem" {
-				kindTier = 1
+				tier = 1
 			}
 		}
-
-		matches := false
+		f := skuFacts{brand: b, tier: tier, oem: s.Kind == SKUOEM || brandTier[b] == 1 || b == "oem", kind: slices.Index(SKUKinds, s.Kind)}
+		if f.kind < 0 {
+			f.kind = len(SKUKinds)
+		}
 		if brandNorm == "oem" {
-			matches = kindTier == 1 || b == "oem"
+			f.matches = tier == 1 || b == "oem"
 		} else if brandNorm != "" && b != "" {
-			matches = b == brandNorm || strings.HasPrefix(b, brandNorm+" ")
+			f.matches = b == brandNorm || strings.HasPrefix(b, brandNorm+" ")
 		}
-
-		tier := kindTier
-		brandGroup := b
-		if matches {
-			tier = 0
-			if brandNorm != "oem" {
-				brandGroup = "" // All matching brand SKUs share top group
-			}
-		}
-
-		pack := 0.0
 		if s.PackSize != nil {
-			pack = *s.PackSize
+			f.pack = *s.PackSize
 		}
-
-		barcode := 0
-		if s.Kind == SKUBarcode {
-			barcode = 1
-		}
-
-		return skuSortKey{tier: tier, brand: brandGroup, packSize: pack, isBarcode: barcode}
+		out[i] = f
 	}
-
-	out := slices.Clone(skus)
-	slices.SortStableFunc(out, func(a, b SKU) int {
-		ka, kb := key(a), key(b)
-		if c := cmp.Compare(ka.tier, kb.tier); c != 0 {
-			return c
-		}
-		if c := cmp.Compare(ka.brand, kb.brand); c != 0 {
-			return c
-		}
-		if c := cmp.Compare(ka.packSize, kb.packSize); c != 0 {
-			return c
-		}
-		if c := cmp.Compare(ka.isBarcode, kb.isBarcode); c != 0 {
-			return c
-		}
-		return 0
-	})
 	return out
+}
+
+// sortSKUsBy returns a copy of skus stably sorted by compare on their
+// facts.
+func sortSKUsBy(skus []SKU, itemBrand string, compare func(a, b skuFacts) int) []SKU {
+	facts := skuFactsOf(skus, itemBrand)
+	idx := make([]int, len(skus))
+	for i := range idx {
+		idx[i] = i
+	}
+	slices.SortStableFunc(idx, func(a, b int) int { return compare(facts[a], facts[b]) })
+	out := make([]SKU, len(skus))
+	for i, j := range idx {
+		out[i] = skus[j]
+	}
+	return out
+}
+
+// SortSKUs returns a copy of skus in the order they are read in (the item
+// page, the stock list's codes, the CSV export):
+//  1. SKUs of the item's own brand first. Then the other brands by their
+//     best kind: OEM, Manufacturer, Retailer, Other (a barcode goes with
+//     its brand's part numbers).
+//  2. Grouped by brand name within each tier.
+//  3. Ascending pack size (e.g. 1 L before 4 L; nil/unspecified sizes come first).
+//  4. Within a pack, the order of SKUKinds: OEM, Manufacturer, Barcode,
+//     Retailer, Other.
+//  5. Stable order for ties.
+func SortSKUs(skus []SKU, itemBrand string) []SKU {
+	oemItem := strings.ToLower(strings.TrimSpace(itemBrand)) == "oem"
+	group := func(f skuFacts) (int, string) {
+		if !f.matches {
+			return f.tier, f.brand
+		}
+		if oemItem {
+			return 0, f.brand // an OEM item's brands stay apart
+		}
+		return 0, "" // all of the item's brand in one group
+	}
+	return sortSKUsBy(skus, itemBrand, func(a, b skuFacts) int {
+		ta, ba := group(a)
+		tb, bb := group(b)
+		return cmp.Or(cmp.Compare(ta, tb), cmp.Compare(ba, bb), cmp.Compare(a.pack, b.pack), cmp.Compare(a.kind, b.kind))
+	})
+}
+
+// SortFormSKUs returns a copy of skus in the order the item form lists
+// them:
+//  1. Ascending pack size (nil/unspecified sizes come first).
+//  2. Within a pack, the brands of the OEM SKUs first, then the item's own
+//     brand, then the other brands by their best kind (as SortSKUs).
+//  3. Grouped by brand name.
+//  4. Within a brand, the order of SKUKinds.
+//  5. Stable order for ties.
+func SortFormSKUs(skus []SKU, itemBrand string) []SKU {
+	rank := func(f skuFacts) int {
+		switch {
+		case f.oem:
+			return 0
+		case f.matches:
+			return 1
+		}
+		return 1 + f.tier
+	}
+	return sortSKUsBy(skus, itemBrand, func(a, b skuFacts) int {
+		return cmp.Or(cmp.Compare(a.pack, b.pack), cmp.Compare(rank(a), rank(b)), cmp.Compare(a.brand, b.brand), cmp.Compare(a.kind, b.kind))
+	})
 }
 
 // Item is a part or consumable in stock.
@@ -320,9 +353,16 @@ type Item struct {
 	ArchivedAt *time.Time
 }
 
-// DisplaySKUs returns the item's SKUs ordered for display according to its current Brand.
+// DisplaySKUs returns the item's SKUs in the order they are read in,
+// according to its current Brand (SortSKUs).
 func (it Item) DisplaySKUs() []SKU {
 	return SortSKUs(it.SKUs, it.Brand)
+}
+
+// FormSKUs returns the item's SKUs in the order its form lists them
+// (SortFormSKUs).
+func (it Item) FormSKUs() []SKU {
+	return SortFormSKUs(it.SKUs, it.Brand)
 }
 
 // Archived reports whether the item has been archived.

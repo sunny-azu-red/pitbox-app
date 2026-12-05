@@ -1,6 +1,7 @@
 package stock
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -166,13 +167,36 @@ func TestSortSKUs(t *testing.T) {
 			"ITEM-1", "ITEM-BAR",
 			"OEM-1", "OEM-BAR",
 			"MFG-1", "MFG-BAR",
-			"RET-1", "RET-BAR",
+			"RET-BAR", "RET-1", // the kinds' order within a brand
 			"OTHER-1",
 		}
 		for i, w := range wantCodes {
 			if got[i].Code != w {
 				t.Errorf("[%d] got code %s, want %s", i, got[i].Code, w)
 			}
+		}
+	})
+
+	t.Run("Retailer codes under the barcode", func(t *testing.T) {
+		for _, tc := range []struct {
+			name, brand string
+			skus        []SKU
+			want        []string
+		}{
+			{"Silkolene", "Silkolene", silkoleneOil(), []string{
+				"601449901", "5031131762357", "E1F648", "602013705", "5031131763378", "G00NMF",
+				"308274", "7611197012818", "306183", "7611197012825",
+			}},
+			{"Motorex", "Motorex", motorexOil(), []string{
+				"308249", "7611197124412", "MO 014614", "305664", "7611197124399", "MO 014621",
+				"U6920032", "U6913033",
+			}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				if got := skuCodes(SortSKUs(tc.skus, tc.brand)); !slices.Equal(got, tc.want) {
+					t.Errorf("got  %v\nwant %v", got, tc.want)
+				}
+			})
 		}
 	})
 
@@ -261,4 +285,93 @@ func orZero(f *float64) *float64 {
 		return new(float64)
 	}
 	return f
+}
+
+func skuCodes(skus []SKU) []string {
+	out := make([]string, len(skus))
+	for i, s := range skus {
+		out[i] = s.Code
+	}
+	return out
+}
+
+func pack(v float64) *float64 { return &v }
+
+// silkoleneOil is the Silkolene oil's SKUs in the order they were added:
+// its retailer codes last.
+func silkoleneOil() []SKU {
+	return []SKU{
+		{Code: "601449901", Kind: SKUManufacturer, Brand: "Silkolene", PackSize: pack(1000)},
+		{Code: "5031131762357", Kind: SKUBarcode, Brand: "Silkolene", PackSize: pack(1000)},
+		{Code: "602013705", Kind: SKUManufacturer, Brand: "Silkolene", PackSize: pack(4000)},
+		{Code: "5031131763378", Kind: SKUBarcode, Brand: "Silkolene", PackSize: pack(4000)},
+		{Code: "308274", Kind: SKUManufacturer, Brand: "Motorex", PackSize: pack(1000)},
+		{Code: "7611197012818", Kind: SKUBarcode, Brand: "Motorex", PackSize: pack(1000)},
+		{Code: "306183", Kind: SKUManufacturer, Brand: "Motorex", PackSize: pack(4000)},
+		{Code: "7611197012825", Kind: SKUBarcode, Brand: "Motorex", PackSize: pack(4000)},
+		{Code: "E1F648", Kind: SKURetailer, Brand: "Silkolene", PackSize: pack(1000)},
+		{Code: "G00NMF", Kind: SKURetailer, Brand: "Silkolene", PackSize: pack(4000)},
+	}
+}
+
+// motorexOil is a Motorex oil with KTM's OEM numbers, added in no order.
+func motorexOil() []SKU {
+	return []SKU{
+		{Code: "MO 014621", Kind: SKURetailer, Brand: "Motorex", PackSize: pack(4000)},
+		{Code: "305664", Kind: SKUManufacturer, Brand: "Motorex", PackSize: pack(4000)},
+		{Code: "U6913033", Kind: SKUOEM, Brand: "KTM", PackSize: pack(4000)},
+		{Code: "MO 014614", Kind: SKURetailer, Brand: "Motorex", PackSize: pack(1000)},
+		{Code: "7611197124412", Kind: SKUBarcode, Brand: "Motorex", PackSize: pack(1000)},
+		{Code: "308249", Kind: SKUManufacturer, Brand: "Motorex", PackSize: pack(1000)},
+		{Code: "7611197124399", Kind: SKUBarcode, Brand: "Motorex", PackSize: pack(4000)},
+		{Code: "U6920032", Kind: SKUOEM, Brand: "KTM", PackSize: pack(1000)},
+	}
+}
+
+func TestSortFormSKUs(t *testing.T) {
+	bajajFilter := []SKU{
+		{Code: "JP581003", Kind: SKUManufacturer, Brand: "Bajaj", PackSize: pack(1)},
+		{Code: "824225124347", Kind: SKUBarcode, Brand: "Hiflofiltro", PackSize: pack(1)},
+		{Code: "9010544097511", Kind: SKUBarcode, Brand: "KTM", PackSize: pack(1)},
+		{Code: "HFA6303", Kind: SKUManufacturer, Brand: "Hiflofiltro", PackSize: pack(1)},
+		{Code: "93006015000", Kind: SKUOEM, Brand: "KTM", PackSize: pack(1)},
+	}
+	for _, tc := range []struct {
+		name, brand string
+		skus        []SKU
+		want        []string
+	}{
+		{"pack first, the OEM's brand above the item's in each", "Motorex", motorexOil(), []string{
+			"U6920032", "308249", "7611197124412", "MO 014614",
+			"U6913033", "305664", "7611197124399", "MO 014621",
+		}},
+		{"the OEM's brand, the item's, then the rest", "Bajaj", bajajFilter, []string{
+			"93006015000", "9010544097511", "JP581003", "HFA6303", "824225124347",
+		}},
+		{"the item's brand first without an OEM", "Silkolene", silkoleneOil(), []string{
+			"601449901", "5031131762357", "E1F648", "308274", "7611197012818",
+			"602013705", "5031131763378", "G00NMF", "306183", "7611197012825",
+		}},
+		{"every kind of the OEM's brand first", "Motorex", []SKU{
+			{Code: "MOTO", Kind: SKUManufacturer, Brand: "Motorex"},
+			{Code: "KTM-OTHER", Kind: SKUOther, Brand: "KTM"},
+			{Code: "KTM-RET", Kind: SKURetailer, Brand: "KTM"},
+			{Code: "KTM-MFG", Kind: SKUManufacturer, Brand: "KTM"},
+			{Code: "KTM-OEM", Kind: SKUOEM, Brand: "KTM"},
+		}, []string{"KTM-OEM", "KTM-MFG", "KTM-RET", "KTM-OTHER", "MOTO"}},
+		{"no pack first, a blank OEM still first", "Brembo", []SKU{
+			{Code: "BR-1", Kind: SKUManufacturer, Brand: "Brembo", PackSize: pack(1)},
+			{Code: "LOUIS", Kind: SKURetailer, Brand: "Louis"},
+			{Code: "OEM", Kind: SKUOEM},
+			{Code: "BR", Kind: SKUManufacturer, Brand: "Brembo"},
+		}, []string{"OEM", "BR", "LOUIS", "BR-1"}},
+		{"empty", "KTM", nil, []string{}},
+		{"single", "KTM", []SKU{{Code: "123"}}, []string{"123"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := skuCodes(SortFormSKUs(tc.skus, tc.brand)); !slices.Equal(got, tc.want) {
+				t.Errorf("got  %v\nwant %v", got, tc.want)
+			}
+		})
+	}
 }

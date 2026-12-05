@@ -212,6 +212,54 @@ func TestItemShow_SKUDisplayOrder(t *testing.T) {
 	}
 }
 
+// TestItemForm_SKUOrder: the edit and duplicate forms list SKUs by pack
+// size, the OEM's brand first, then the item's (stock.SortFormSKUs), not
+// in the order they were added.
+func TestItemForm_SKUOrder(t *testing.T) {
+	a := newApp(t)
+	p1L, p4L := 1000.0, 4000.0
+	in := stock.ItemInput{
+		Name: "Engine Oil 10W-50", Brand: "Motorex", Unit: stock.UnitML, Quantity: 1500,
+		SKUs: []stock.SKU{
+			{Code: "MO 014621", Kind: stock.SKURetailer, Brand: "Motorex", PackSize: &p4L},
+			{Code: "305664", Kind: stock.SKUManufacturer, Brand: "Motorex", PackSize: &p4L},
+			{Code: "U6913033", Kind: stock.SKUOEM, Brand: "KTM", PackSize: &p4L},
+			{Code: "MO 014614", Kind: stock.SKURetailer, Brand: "Motorex", PackSize: &p1L},
+			{Code: "7611197124412", Kind: stock.SKUBarcode, Brand: "Motorex", PackSize: &p1L},
+			{Code: "308249", Kind: stock.SKUManufacturer, Brand: "Motorex", PackSize: &p1L},
+			{Code: "U6920032", Kind: stock.SKUOEM, Brand: "KTM", PackSize: &p1L},
+		},
+	}
+	in.Normalize()
+	id, err := a.store.CreateItem(context.Background(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"U6920032", "308249", "7611197124412", "MO 014614", "U6913033", "305664", "MO 014621"}
+	for _, page := range []string{itemPath(id) + "/edit", "/items/new?from=" + itoa(id)} {
+		rec := a.get(page)
+		expect(t, rec, http.StatusOK)
+		var got []string
+		for _, m := range regexp.MustCompile(`name="sku_code" value="([^"]+)"`).FindAllStringSubmatch(rec.Body.String(), -1) {
+			got = append(got, m[1])
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: SKU rows\n got %v\nwant %v", page, got, want)
+		}
+	}
+	// The item page reads them with the item's brand first.
+	rec := a.get(itemPath(id))
+	body := rec.Body.String()
+	last := 0
+	for _, code := range []string{"308249", "7611197124412", "MO 014614", "305664", "MO 014621", "U6920032", "U6913033"} {
+		i := strings.Index(body[last:], `>`+code+`</a>`)
+		if i < 0 {
+			t.Fatalf("item page: %q not found in order", code)
+		}
+		last += i
+	}
+}
+
 func TestSKUErrorsLandOnTheirRow(t *testing.T) {
 	a := newApp(t)
 	form := url.Values{"name": {"Filter"}, "unit": {"piece"},

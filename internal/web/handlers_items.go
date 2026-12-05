@@ -90,7 +90,7 @@ func itemFormFromItem(it stock.Item) itemForm {
 	if it.ExpiresOn != nil {
 		f.ExpiresOn = it.ExpiresOn.Format("2006-01-02")
 	}
-	for _, s := range it.SKUs {
+	for _, s := range it.FormSKUs() {
 		row := skuRow{Code: s.Code, Kind: string(s.Kind), Brand: s.Brand}
 		if s.PackSize != nil {
 			row.Pack, row.PackUnit = stock.SplitIn(*s.PackSize, it.Unit, s.PackUnit)
