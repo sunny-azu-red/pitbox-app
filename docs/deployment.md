@@ -129,39 +129,14 @@ Docker's `--env-file` keeps quotes as part of the value, so write `DB_PASSWORD=s
 
 New migrations are applied automatically on start; to apply them separately, run `pitbox -migrate-only`. With systemd, stop the service, replace the binary and start it again. With Docker, see [Portainer](#portainer).
 
-**00010 (settings).** The preferences move from the environment to a `settings` table, set on the Settings page, and `APP_ALLOWED_HOSTS` is gone (Pitbox is reached over the VPN). The table starts at the defaults (EUR, km, Google, no prefix, and the reminder and warranty thresholds as they were), so after deploying, open **Settings** and set what the stack's `APP_CURRENCY`, `APP_DISTANCE`, `APP_SKU_SEARCH_URL` and `APP_SKU_SEARCH_PREFIX` said (LEI and `site:ro` here), then remove those and `APP_ALLOWED_HOSTS` from the stack. Left there, they're ignored.
+**v0.1.0 (the squash).** The 19 migrations before v0.1.0 are one `00001_init.sql`, which builds the same schema (checked against the old files and a copy of `public`), with Tyres & Wheels in place of Tyres among the built-in categories. A schema they built records versions 0–19, and the new image moves it over when it starts, in one transaction, without touching a row: it takes 2–19 out of `goose_db_version` and gives `settings.categories` the new default (only a new settings row would take it). The log says "migration record moved over to the squashed init". Nothing needs doing on the server, and the pages show what they did.
 
-**00013 (distance unit per vehicle).** The Distance unit setting moves to each vehicle (km or mi, on its edit form after the VIN): every vehicle, and every vehicle in the trash, takes the setting's unit. The setting must be `km` or `mi` (any case): anything else stops the migration, changing nothing, so set it on the Settings page first. The two distance thresholds become one per unit: Due soon's "…but at least" (500 km, and 300 mi new) and the warranty's Ends soon (1 000 km, and 600 mi new); the km ones keep their values. A Settings page left open across the deploy is refused on save (its fields changed): reload it.
+- **An older image** (`sha-26ae350` or before) on a moved-over schema refuses to start: it tries its 00002 first, which fails on a column 00005 dropped, and changes nothing. To go back, restore a backup taken before the deploy and start the older image on it.
+- **A backup from before the deploy** at 0–19 is restored with `pg_restore` ([Backups](#backups)), and the new image moves it over when it starts. One at an earlier migration (the nightly backups before 4 Dec 2026) is refused with a message: start `sha-26ae350` on it once, which brings it to 19, then the new image.
+- **`dev`** moves over the first time a development build starts on it. Until then the sync from `dev` to `public` refuses (their migrations differ); from `public` to `dev` is fine.
+- The move is temporary code (`internal/db/squash.go`), deleted once no schema or backup from before is left, and before migration 00002.
 
-**00014 (VIN checked).** A VIN entered must be 17 letters and digits without I, O or Q, and no other vehicle's (empty VINs are fine). It first writes every VIN as a save now does, spaces dropped and in upper case (in the trash too), so one typed as "vbk ej5…" passes. A vehicle, or a vehicle in the trash, that breaks either stops the migration, changing nothing, and names it: correct or clear its VIN on its edit form first (restore a deleted one and do so, or empty it from the trash).
-
-**00015 (US imperial units).** Items and shopping entries may be counted in `fl_oz` or `oz` too; nothing there changes. Its Down stops while any item or entry uses them.
-
-**The squash.** Every migration up to 21 Nov 2026 is in `00001_init.sql` (goose version 1); later ones follow it from 00002. **Never start an image from before `a756c20`:** it would run its old migrations 00002–00022 again on the existing tables, and those before the first failure would stay applied. To go back to such an image, restore a backup taken before the move with it.
-
-**00003 (vehicle warranty).** It adds two empty warranty columns, so nothing changes until a warranty is entered, with one exception: a kit with an intermediate schedule whose Intermediate months is empty used to count as under warranty (the full service keeping its own deadline), and now the vehicle's warranty decides. Right after deploying it, open each vehicle under warranty and enter its end (Under warranty, Warranty ends on); until then its kits count as alternating.
-
-**00004 (kit schedules).** One migration for the kit schedule work (vehicle required fields, intermediate service, break-in):
-- A vehicle's odometer, purchase date and purchase reading become required (`NOT NULL`). Nothing is filled in: if a vehicle lacks any of them, the migration fails, changes nothing and the app doesn't start. Before deploying, check that every vehicle has them and fill in any that doesn't on its edit form (a deleted vehicle in the trash without them would fail to restore: restore it and fill them in, or empty it from the trash). The form also required make, model, year and VIN then (optional again since 00005's release).
-- A kit's intermediate distance and months become `intermediate`: a kit that had either now has one intermediate service, halfway through its distance at its months (deleted kits in the trash too). It needs the distance: a kit with intermediate intervals and no distance fails the migration; give it a distance, or empty its intermediate months, first (a deleted one in the trash restores without an intermediate service).
-- A service's `kit_intermediate` becomes `kit_tier` (`full`, `intermediate`, `break_in`), in the trash too; kits get an empty `break_in_at`, and a kit may have one break-in on a vehicle (a unique index).
-After deploying, enter **Break-in at** on a kit whose vehicle was bought new, and mark that vehicle's first service as **Break-in** on its edit form if it was one: the full schedule then counts from the purchase again.
-
-**00005 (every service has a reading).** A service's `odometer` becomes required (`NOT NULL`), and `odometer_at_log` and `odometer_moved` are dropped (`odometer_before` set says the service moved the odometer). Nothing is filled in: the migration stops, changes nothing and the app doesn't start when
-- a service has no reading: enter one on its edit form (in the image before this one);
-- a service says it moved the odometer from no reading (`odometer_moved` without `odometer_before`, possible only before 00004): open it and save it once, which records the move again;
-- a deleted service in the trash has no reading, or a deleted vehicle lacks its odometer, purchase date or purchase reading: restore it and fix it, or empty it from the trash.
-
-The error names the services or trash entries. Before deploying, check `public` read-only:
-
-```sql
-SELECT id FROM service_records WHERE odometer IS NULL OR (odometer_moved AND odometer_before IS NULL);
-SELECT t.id FROM trash t WHERE t.payload::text LIKE '%service_records%' OR t.payload::text LIKE '%vehicles%';
-```
-
-The second lists the trash entries holding a service or a vehicle: none means nothing there can stop it. On a stop, pin `PITBOX_TAG` to the image before and fix the data there.
-
-**00008 and 00009 (first registration; Bought New or Used).** 00008 adds an empty `first_registered_on`. 00009 gives every vehicle bought above 0 without one its purchase day (deleted vehicles in the trash too), then adds the CHECK that only a vehicle bought new, at 0, has none. Nothing is refused, so nothing can stop them. What changes at once, before a kit's first service on a vehicle bought used: its distance counts from the manual's milestones from 0, not from the purchase reading (LittleJoy's Valve Check: due at 15 000, no longer 17 148), and its months still count from the purchase day 00009 entered. After deploying, open each vehicle bought used (Purchased shows a reading, not "new") and set **First registered on** to the registration certificate's date (LittleJoy: 11 Nov 2021); its kits' months then count from it, so a kit never done may show a first service due sooner. A vehicle bought new that was entered at a few km shows as Used or demo, registered when bought: choose **New** on its edit form if you want it counted from 0 as new.
+The first squash, on 21 Nov 2026, took 22 migrations in the same way, by hand; **never start an image from before `a756c20`**, which would run those again.
 
 ## Health check
 
@@ -178,7 +153,7 @@ pg_dump -h <db-host> -U <db-user> -Fc --no-owner pitbox_app > pitbox_app-$(date 
 
 You can also download the current stock as CSV from the Stock page.
 
-**A backup from before 2026-11-21** holds goose versions 0–22 and the old `reorder_columns`. `sync_schema.sh --from-backup` refuses it for `public` (it has migrations `public` doesn't). Restore it with `pg_restore` as above, with the stack stopped, then run in one transaction on `public`: `CREATE OR REPLACE FUNCTION` with the `reorder_columns` from `00001_init.sql`, and `DELETE FROM goose_db_version WHERE version_id > 1`. Only nightly backups up to 2026-12-05 are that old (they are kept 14 days).
+**A backup from before v0.1.0** holds goose versions 0–19 (or fewer), and `sync_schema.sh --from-backup` refuses it for a moved-over `public` (it has migrations `public` doesn't). Restore it with `pg_restore` as above, with the stack stopped, and start the image: it moves the backup over (see [v0.1.0](#upgrades)). One from before 2026-11-21 (versions 0–22) can't be restored into this release.
 
 ## HTTPS
 

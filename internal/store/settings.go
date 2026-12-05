@@ -42,7 +42,7 @@ func scanSettings(row pgx.Row) (stock.Settings, error) {
 	return s, err
 }
 
-// GetSettings reads the settings row (made by migration 00010).
+// GetSettings reads the settings row (the init migration makes it).
 func (s *Store) GetSettings(ctx context.Context) (stock.Settings, error) {
 	return scanSettings(s.pool.QueryRow(ctx, `SELECT `+settingsSelect+` FROM settings WHERE id = 1`))
 }

@@ -561,7 +561,7 @@ func restoreService(ctx context.Context, tx pgx.Tx, p trashPayload, dropped *int
 	if err != nil {
 		return 0, err
 	}
-	reading := int(rec.int64("odometer")) // every service has one (00005)
+	reading := int(rec.int64("odometer")) // every service has one (NOT NULL)
 	in := stock.ServiceInput{VehicleID: vehicleID, PerformedOn: performed, Odometer: &reading}
 	if err := checkServiceOdometer(ctx, tx, in, 0); err != nil {
 		return 0, err

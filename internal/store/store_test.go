@@ -14,8 +14,8 @@ import (
 
 func ptr[T any](v T) *T { return &v }
 
-// anchored fills in what every vehicle has (the database requires them,
-// migration 00004) for a test that doesn't care: bought new on 1 Jan 2020,
+// anchored fills in what every vehicle has (the database requires them)
+// for a test that doesn't care: bought new on 1 Jan 2020,
 // before anything a test logs.
 func anchored(in stock.VehicleInput) stock.VehicleInput {
 	// A type is required (no default since Add vehicle picks none).

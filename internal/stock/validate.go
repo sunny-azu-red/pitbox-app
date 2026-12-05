@@ -311,7 +311,7 @@ func (in *VehicleInput) Normalize() {
 
 // vinPattern is a VIN (ISO 3779, every car and motorcycle since 1981):
 // 17 letters and digits, without I, O or Q, which read as 1 and 0. The
-// vehicles table's CHECK is the same (00014).
+// vehicles table's CHECK is the same (vehicles_vin_check).
 var vinPattern = regexp.MustCompile(`^[A-HJ-NPR-Z0-9]{17}$`)
 
 // Validate checks the fields of both vehicle forms (the odometer is

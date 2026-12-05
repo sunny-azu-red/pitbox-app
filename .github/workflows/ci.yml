@@ -78,6 +78,11 @@ jobs:
       # never change, rename or delete one. A push is compared with the
       # commit before it; a new tag (its commit was checked on master) or a
       # forced push has none to compare with.
+      #
+      # The one exception is a squash, which a commit in the range names
+      # with a trailer (Squashes-migrations: 00002-00019): then the change
+      # must be exactly that, 00001_init.sql rewritten and those files
+      # deleted, nothing else (internal/db/squash.go moves the schemas).
       - name: Committed migrations are unchanged
         if: github.event_name != 'workflow_dispatch'
         env:
@@ -93,6 +98,23 @@ jobs:
             exit 0
           fi
           changed=$(git diff --name-status --no-renames "$range" -- internal/db/migrations | grep -v '^A' || true)
+          squash=$(git log --format='%(trailers:key=Squashes-migrations,valueonly)' "$range" | grep -E '^00002-[0-9]{5}$' | tail -n 1 || true)
+          if [ -n "$changed" ] && [ -n "$squash" ]; then
+            base=$(git merge-base "${range%%..*}" HEAD)
+            last=$((10#${squash#*-}))
+            want=$( { printf 'M\tinternal/db/migrations/00001_init.sql\n'
+              git ls-tree --name-only "$base" internal/db/migrations/ | while read -r f; do
+                n=$((10#$(basename "$f" | cut -c1-5)))
+                if [ "$n" -ge 2 ] && [ "$n" -le "$last" ]; then printf 'D\t%s\n' "$f"; fi
+              done; } | sort)
+            if [ "$(sort <<<"$changed")" = "$want" ]; then
+              echo "::notice::Migrations 00002-$(printf %05d "$last") squashed into 00001_init.sql (Squashes-migrations trailer)."
+              exit 0
+            fi
+            echo "::error::The Squashes-migrations trailer says $squash, but the change is not exactly 00001_init.sql rewritten and those files deleted."
+            diff <(echo "$want") <(sort <<<"$changed") || true
+            exit 1
+          fi
           if [ -n "$changed" ]; then
             echo "::error::Migrations are append-only: add a new file instead of changing a committed one."
             echo "$changed"

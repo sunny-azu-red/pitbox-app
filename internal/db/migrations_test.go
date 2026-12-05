@@ -4,11 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"fmt"
 	"io/fs"
-	"maps"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +15,6 @@ import (
 	"github.com/pressly/goose/v3"
 
 	"github.com/sunny-azu-red/pitbox-app/internal/config"
-	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 )
 
 // migrationDB opens a throwaway test_* schema with no migrations applied,
@@ -139,8 +135,9 @@ var amountColumns = [][2]string{{"items", "quantity"}, {"items", "min_quantity"}
 
 // The rules AGENTS.md leans on the database for, as the migrations leave
 // it: amounts keep two decimals, no date column has a default (days are
-// decided in Go), a service's parts point at it and can't lose it, and a
-// service without labour holds none, never 0.
+// decided in Go), a service's parts point at it and can't lose it, a
+// service without labour holds none, never 0, and the vehicle, kit, item
+// and SKU rules the store and the schedules count on.
 func TestSchemaInvariants(t *testing.T) {
 	pool, provider := migrationDB(t)
 	ctx := context.Background()
@@ -184,10 +181,52 @@ func TestSchemaInvariants(t *testing.T) {
 		{"deleting its vehicle", `DELETE FROM vehicles WHERE id = 1`, "stock_movements_service_record_id_fkey"},
 		{"labour 0", `UPDATE service_records SET labor_cost = 0`, "service_records_labor_cost_check"},
 		{"a service without a reading", `UPDATE service_records SET odometer = NULL`, `null value in column "odometer"`},
+		{"an unknown kit tier", `UPDATE service_records SET kit_tier = 'half'`, "service_records_kit_tier_check"},
+		{"a second break-in of a kit on a vehicle", `
+			INSERT INTO service_kits (vehicle_id, name, interval_distance) VALUES (1, 'Oil', 5000);
+			INSERT INTO service_records (vehicle_id, kit_id, kit_tier, performed_on, odometer, title) VALUES
+				(1, 1, 'break_in', '2026-05-02', 1000, 'Break-in'), (1, 1, 'break_in', '2026-05-03', 1100, 'Break-in')`,
+			"service_records_one_break_in"},
+		{"a vehicle without an odometer", `UPDATE vehicles SET odometer = NULL`, `null value in column "odometer"`},
+		{"a vehicle without a purchase day", `UPDATE vehicles SET purchased_on = NULL`, `null value in column "purchased_on"`},
+		{"a vehicle without a purchase reading", `UPDATE vehicles SET odometer_at_purchase = NULL`, `null value in column "odometer_at_purchase"`},
+		{"bought above 0 without a registration", `UPDATE vehicles SET odometer_at_purchase = 5`, "vehicles_bought_new_at_0_check"},
+		{"registered after the purchase", `UPDATE vehicles SET first_registered_on = '2021-01-01', odometer_at_purchase = 5`,
+			"vehicles_first_registered_on_check"},
+		{"a distance unit of miles", `UPDATE vehicles SET distance_unit = 'miles'`, "vehicles_distance_unit_check"},
+		{"a VIN that isn't one", `UPDATE vehicles SET vin = 'VBK1'`, "vehicles_vin_check"},
+		{"a VIN with an O", `UPDATE vehicles SET vin = 'VBKTEST01234567O9'`, "vehicles_vin_check"},
+		{"a VIN another vehicle has", `
+			UPDATE vehicles SET vin = 'VBKTEST0123456789';
+			INSERT INTO vehicles (name, vin, odometer, purchased_on, odometer_at_purchase) VALUES ('Duke', 'VBKTEST0123456789', 0, '2020-01-01', 0)`,
+			"vehicles_vin_key"},
+		{"an intermediate service without an interval", `INSERT INTO service_kits (vehicle_id, name, intermediate) VALUES (1, 'Wash', true)`,
+			"service_kits_intermediate_needs_interval"},
+		{"a unit it doesn't know", `UPDATE items SET unit = 'l'`, "items_unit_check"},
+		{"shown in another unit's", `UPDATE items SET shown_in = 'qt'`, "items_shown_in_check"},
+		{"a free-text entry shown in another unit's", `INSERT INTO shopping_entries (free_text, unit, shown_in) VALUES ('Rags', 'g', 'l')`,
+			"shopping_entries_shown_in_check"},
+		{"a pack unit without a pack", `INSERT INTO item_skus (item_id, code, pack_unit) VALUES (1, 'X1', 'l')`, "item_skus_pack_unit_check"},
 	} {
 		if err := refused(t, pool, tc.sql); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v, want %s to refuse it", tc.name, err, tc.want)
 		}
+	}
+	// What the rules allow: two vehicles without a VIN, a used one with its
+	// registration, a kit with a time only and an intermediate service
+	// (halfway through the time), and US units shown in their larger ones.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO vehicles (name, odometer, first_registered_on, purchased_on, odometer_at_purchase, distance_unit) VALUES
+			('Golf', 9000, '2019-05-01', '2020-01-01', 8000, 'mi');
+		INSERT INTO service_kits (vehicle_id, name, interval_months, intermediate) VALUES (1, 'Coolant', 48, true);
+		INSERT INTO items (name, unit, shown_in) VALUES ('5W40', 'fl_oz', 'qt'), ('Grease', 'oz', 'lb'), ('Coolant', 'ml', 'l');
+		INSERT INTO item_skus (item_id, code, pack_size, pack_unit) VALUES (2, 'M1', 160, 'qt');
+		INSERT INTO shopping_entries (free_text, unit, shown_in) VALUES ('Degreaser', 'ml', NULL)`); err != nil {
+		t.Errorf("what the rules allow was refused: %v", err)
+	}
+	var rows int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM settings`).Scan(&rows); err != nil || rows != 1 {
+		t.Errorf("settings: %d rows (%v), want the one", rows, err)
 	}
 }
 
@@ -222,594 +261,5 @@ func TestMigrationsDownUp(t *testing.T) {
 	}
 	if got := columnOrder(t, pool); !mapsEqual(got, order) {
 		t.Errorf("after Down and Up: columns = %v, want %v", got, order)
-	}
-}
-
-// 00002 makes odometer_moved NOT NULL (default false): it stops, changing
-// nothing, on a row or a trash snapshot holding NULL there, and Down makes
-// the column nullable again.
-func TestOdometerMovedNotNullMigration(t *testing.T) {
-	pool, provider := migrationDB(t)
-	ctx := context.Background()
-	if _, err := provider.UpTo(ctx, 1); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO vehicles (name) VALUES ('KTM 390');
-		INSERT INTO service_records (vehicle_id, performed_on, title, odometer_moved) VALUES (1, '2026-05-01', 'Oil', NULL)`); err != nil {
-		t.Fatal(err)
-	}
-	stopped := func(when, want string) {
-		t.Helper()
-		_, err := provider.UpTo(ctx, 2)
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v, want it stopped with %q", when, err, want)
-		}
-		if v, err := provider.GetDBVersion(ctx); err != nil || v != 1 {
-			t.Errorf("%s: version %d (%v), want 1", when, v, err)
-		}
-	}
-	stopped("a row with NULL", "odometer_moved")
-
-	if _, err := pool.Exec(ctx, `
-		UPDATE service_records SET odometer_moved = false;
-		INSERT INTO trash (kind, label, payload) VALUES ('vehicle', 'Vehicle: Golf',
-			'{"vehicles": [{"id": 60, "name": "Golf"}], "service_records": [{"id": 61, "title": "Tyres", "odometer_moved": null}]}')`); err != nil {
-		t.Fatal(err)
-	}
-	stopped("a snapshot with null", "nothing was changed: trash entries 1 hold a service")
-
-	if _, err := pool.Exec(ctx, `UPDATE trash SET payload = jsonb_set(payload, '{service_records,0,odometer_moved}', 'false')`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.UpTo(ctx, 2); err != nil {
-		t.Fatal(err)
-	}
-	var moved bool
-	if err := pool.QueryRow(ctx, `INSERT INTO service_records (vehicle_id, performed_on, title) VALUES (1, '2026-06-01', 'Chain') RETURNING odometer_moved`).Scan(&moved); err != nil || moved {
-		t.Errorf("a new service: odometer_moved = %v (%v), want false by default", moved, err)
-	}
-	if err := refused(t, pool, `UPDATE service_records SET odometer_moved = NULL`); err == nil {
-		t.Error("after Up: NULL was taken")
-	}
-
-	if _, err := provider.DownTo(ctx, 1); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `UPDATE service_records SET odometer_moved = NULL WHERE title = 'Chain'`); err != nil {
-		t.Errorf("after Down: NULL refused: %v", err)
-	}
-}
-
-// 00004 makes a vehicle's odometer and purchase required, turns a kit's
-// intermediate intervals into intermediate and a service's
-// kit_intermediate into kit_tier (in the trash's snapshots too, so they
-// restore), keeps a kit to one break-in on a vehicle, and Down brings the
-// old columns back.
-func TestKitSchedulesMigration(t *testing.T) {
-	pool, provider := migrationDB(t)
-	ctx := context.Background()
-	if _, err := provider.UpTo(ctx, 3); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO vehicles (name, odometer, purchased_on, odometer_at_purchase) VALUES ('KTM 390', 12000, '2024-03-01', NULL);
-		INSERT INTO service_kits (vehicle_id, name, interval_distance, interval_months, inter_interval_distance, inter_interval_months) VALUES
-			(1, 'Oil', 8000, 12, 4000, 12), (1, 'Plugs', 15000, NULL, NULL, NULL);
-		INSERT INTO service_records (vehicle_id, kit_id, kit_intermediate, performed_on, odometer, title) VALUES
-			(1, 1, false, '2025-01-01', 4000, 'Oil'), (1, 1, true, '2025-06-01', 8000, 'Oil (Intermediate)'), (1, NULL, false, '2025-07-01', NULL, 'Wash');
-		INSERT INTO trash (kind, label, payload) VALUES ('kit', 'Kit: Gone',
-			'{"service_kits": [{"id": 60, "vehicle_id": 1, "name": "Gone", "interval_distance": 10000, "interval_months": 12, "inter_interval_distance": 5000, "inter_interval_months": 12}],
-			  "service_records": [{"id": 61, "vehicle_id": 1, "kit_id": 60, "kit_intermediate": true, "performed_on": "2025-03-01", "title": "Old"}]}'),
-			('kit', 'Kit: Coolant',
-			'{"service_kits": [{"id": 62, "vehicle_id": 1, "name": "Coolant", "interval_distance": null, "interval_months": 48, "inter_interval_distance": null, "inter_interval_months": 24}]}')`); err != nil {
-		t.Fatal(err)
-	}
-	// A vehicle without its purchase reading fails it, changing nothing.
-	if _, err := provider.UpTo(ctx, 4); err == nil || !strings.Contains(err.Error(), "odometer_at_purchase") {
-		t.Errorf("a vehicle without a purchase reading: %v, want it to fail", err)
-	}
-	if v, err := provider.GetDBVersion(ctx); err != nil || v != 3 {
-		t.Errorf("after the failure: version %d (%v), want 3", v, err)
-	}
-	if _, err := pool.Exec(ctx, `UPDATE vehicles SET odometer_at_purchase = 0`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.UpTo(ctx, 4); err != nil {
-		t.Fatal(err)
-	}
-
-	var kits, tiers, snapshot string
-	if err := pool.QueryRow(ctx, `SELECT string_agg(name || '=' || intermediate, ',' ORDER BY id) FROM service_kits`).Scan(&kits); err != nil || kits != "Oil=true,Plugs=false" {
-		t.Errorf("intermediate = %q (%v), want Oil=true,Plugs=false", kits, err)
-	}
-	if err := pool.QueryRow(ctx, `SELECT string_agg(kit_tier, ',' ORDER BY id) FROM service_records`).Scan(&tiers); err != nil || tiers != "full,intermediate,full" {
-		t.Errorf("kit_tier = %q (%v), want full,intermediate,full", tiers, err)
-	}
-	if err := pool.QueryRow(ctx, `SELECT (payload -> 'service_kits' -> 0 ->> 'intermediate') || ',' || (payload -> 'service_records' -> 0 ->> 'kit_tier')
-		|| ',' || (payload -> 'service_kits' -> 0 ? 'inter_interval_distance')::text FROM trash WHERE label = 'Kit: Gone'`).Scan(&snapshot); err != nil || snapshot != "true,intermediate,false" {
-		t.Errorf("trash snapshot = %q (%v), want true,intermediate,false", snapshot, err)
-	}
-	// A deleted kit without a distance keeps no intermediate service, so
-	// it still restores (the CHECK would refuse it).
-	if err := pool.QueryRow(ctx, `SELECT payload -> 'service_kits' -> 0 ->> 'intermediate' FROM trash WHERE label = 'Kit: Coolant'`).Scan(&snapshot); err != nil || snapshot != "false" {
-		t.Errorf("months-only trash snapshot intermediate = %q (%v), want false", snapshot, err)
-	}
-	for _, tc := range []struct{ name, sql string }{
-		{"a NULL odometer", `UPDATE vehicles SET odometer = NULL`},
-		{"intermediate without a distance", `INSERT INTO service_kits (vehicle_id, name, interval_months, intermediate) VALUES (1, 'Coolant', 48, true)`},
-		{"an unknown tier", `UPDATE service_records SET kit_tier = 'half'`},
-		{"a second break-in on a vehicle", `UPDATE service_records SET kit_tier = 'break_in' WHERE kit_id = 1`},
-	} {
-		if err := refused(t, pool, tc.sql); err == nil {
-			t.Errorf("after Up: %s was taken", tc.name)
-		}
-	}
-	if _, err := pool.Exec(ctx, `UPDATE service_records SET kit_tier = 'break_in' WHERE id = 1; UPDATE service_kits SET break_in_at = 1000`); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := provider.DownTo(ctx, 3); err != nil {
-		t.Fatal(err)
-	}
-	var dist, months *int
-	if err := pool.QueryRow(ctx, `SELECT inter_interval_distance, inter_interval_months FROM service_kits WHERE name = 'Oil'`).Scan(&dist, &months); err != nil ||
-		dist == nil || *dist != 4000 || months == nil || *months != 12 {
-		t.Errorf("after Down: Oil every %v / %v months (%v), want 4 000 / 12", dist, months, err)
-	}
-	var inter string
-	if err := pool.QueryRow(ctx, `SELECT string_agg(kit_intermediate::text, ',' ORDER BY id) FROM service_records`).Scan(&inter); err != nil || inter != "false,true,false" {
-		t.Errorf("after Down: kit_intermediate = %q (%v), want false,true,false", inter, err)
-	}
-	if err := pool.QueryRow(ctx, `SELECT (payload -> 'service_kits' -> 0 ->> 'inter_interval_distance') || ',' || (payload -> 'service_records' -> 0 ->> 'kit_intermediate')
-		|| ',' || (payload -> 'service_kits' -> 0 ? 'intermediate')::text FROM trash WHERE label = 'Kit: Gone'`).Scan(&snapshot); err != nil || snapshot != "5000,true,false" {
-		t.Errorf("after Down: trash snapshot = %q (%v), want 5000,true,false", snapshot, err)
-	}
-}
-
-// 00005 makes a service's reading required and drops odometer_at_log and
-// odometer_moved (odometer_before says it): it stops, changing nothing, on
-// a service without a reading, one that moved the odometer from none, and
-// a trash snapshot that would not restore after it (such a service, or a
-// vehicle without its odometer and purchase); it takes the dropped keys
-// out of the trash's snapshots, and Down brings both columns back.
-func TestServiceReadingRequiredMigration(t *testing.T) {
-	pool, provider := migrationDB(t)
-	ctx := context.Background()
-	if _, err := provider.UpTo(ctx, 4); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO vehicles (name, odometer, purchased_on, odometer_at_purchase) VALUES ('KTM 390', 12000, '2024-03-01', 0);
-		INSERT INTO service_records (vehicle_id, performed_on, odometer, odometer_before, odometer_moved, odometer_at_log, title) VALUES
-			(1, '2025-01-01', 4000, NULL, false, NULL, 'Oil'), (1, '2025-06-01', 12000, 8000, true, NULL, 'Chain'),
-			(1, '2025-07-01', NULL, NULL, false, 12000, 'Wash')`); err != nil {
-		t.Fatal(err)
-	}
-	stopped := func(when, want string) {
-		t.Helper()
-		_, err := provider.UpTo(ctx, 5)
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v, want it stopped with %q", when, err, want)
-		}
-		if v, err := provider.GetDBVersion(ctx); err != nil || v != 4 {
-			t.Errorf("%s: version %d (%v), want 4", when, v, err)
-		}
-	}
-	stopped("a service without a reading", "services 3 have no reading")
-	if _, err := pool.Exec(ctx, `UPDATE service_records SET odometer = 12000 WHERE id = 3; UPDATE service_records SET odometer_before = NULL WHERE id = 2`); err != nil {
-		t.Fatal(err)
-	}
-	stopped("a service that moved the odometer from none", "services 2 have no reading")
-	if _, err := pool.Exec(ctx, `
-		UPDATE service_records SET odometer_before = 8000 WHERE id = 2;
-		INSERT INTO trash (kind, label, payload) VALUES
-			('service', 'Service: Tyres', '{"service_records": [{"id": 60, "vehicle_id": 1, "title": "Tyres", "odometer": null, "odometer_moved": false}]}'),
-			('vehicle', 'Vehicle: Golf', '{"vehicles": [{"id": 61, "name": "Golf", "odometer": 100, "purchased_on": "2020-01-01"}]}')`); err != nil {
-		t.Fatal(err)
-	}
-	stopped("trash snapshots that would not restore", "trash entries 1, 2 hold")
-	if _, err := pool.Exec(ctx, `
-		UPDATE trash SET payload = jsonb_set(payload, '{service_records,0,odometer}', '9000') WHERE id = 1;
-		UPDATE trash SET payload = jsonb_set(payload, '{vehicles,0,odometer_at_purchase}', '0') WHERE id = 2`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.UpTo(ctx, 5); err != nil {
-		t.Fatal(err)
-	}
-	var keys string
-	if err := pool.QueryRow(ctx, `SELECT string_agg(k, ',' ORDER BY k) FROM trash, jsonb_object_keys(payload -> 'service_records' -> 0) k WHERE id = 1`).Scan(&keys); err != nil ||
-		keys != "id,odometer,title,vehicle_id" {
-		t.Errorf("trash snapshot keys = %q (%v), want id,odometer,title,vehicle_id", keys, err)
-	}
-	if err := refused(t, pool, `UPDATE service_records SET odometer = NULL`); err == nil {
-		t.Error("after Up: a service without a reading was taken")
-	}
-
-	if _, err := provider.DownTo(ctx, 4); err != nil {
-		t.Fatal(err)
-	}
-	var moved, snapshot string
-	if err := pool.QueryRow(ctx, `SELECT string_agg(odometer_moved::text, ',' ORDER BY id) FROM service_records`).Scan(&moved); err != nil || moved != "false,true,false" {
-		t.Errorf("after Down: odometer_moved = %q (%v), want false,true,false", moved, err)
-	}
-	if err := pool.QueryRow(ctx, `SELECT payload -> 'service_records' -> 0 ->> 'odometer_moved' FROM trash WHERE id = 1`).Scan(&snapshot); err != nil || snapshot != "false" {
-		t.Errorf("after Down: trash odometer_moved = %q (%v), want false", snapshot, err)
-	}
-	if _, err := pool.Exec(ctx, `UPDATE service_records SET odometer = NULL, odometer_at_log = 12000 WHERE id = 3`); err != nil {
-		t.Errorf("after Down: a service without a reading refused: %v", err)
-	}
-}
-
-// 00007 lets a kit with a time only have an intermediate service (halfway
-// through the time); Down stops, changing nothing, while one has, live or
-// in the trash, and then brings the old CHECK back.
-func TestHalfwayByTimeMigration(t *testing.T) {
-	pool, provider := migrationDB(t)
-	ctx := context.Background()
-	if _, err := provider.UpTo(ctx, 6); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `INSERT INTO vehicles (name, odometer, purchased_on, odometer_at_purchase) VALUES ('KTM 390', 12000, '2024-03-01', 0)`); err != nil {
-		t.Fatal(err)
-	}
-	coolant := `INSERT INTO service_kits (vehicle_id, name, interval_months, intermediate) VALUES (1, 'Coolant', 48, true)`
-	if err := refused(t, pool, coolant); err == nil {
-		t.Error("before 00007: a time-only intermediate service was taken")
-	}
-	if _, err := provider.UpTo(ctx, 7); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, coolant); err != nil {
-		t.Fatalf("after Up: %v", err)
-	}
-	if err := refused(t, pool, `INSERT INTO service_kits (vehicle_id, name, intermediate) VALUES (1, 'Nothing', true)`); err == nil {
-		t.Error("after Up: an intermediate service without a distance or time was taken")
-	}
-	stopped := func(when, want string) {
-		t.Helper()
-		_, err := provider.DownTo(ctx, 6)
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v, want it stopped with %q", when, err, want)
-		}
-		if v, err := provider.GetDBVersion(ctx); err != nil || v != 7 {
-			t.Errorf("%s: version %d (%v), want 7", when, v, err)
-		}
-	}
-	stopped("a live kit", "kits Coolant have an intermediate service by time only")
-	if _, err := pool.Exec(ctx, `
-		DELETE FROM service_kits;
-		INSERT INTO trash (kind, label, payload) VALUES ('kit', 'Kit: Coolant',
-			'{"service_kits": [{"id": 60, "vehicle_id": 1, "name": "Coolant", "interval_distance": null, "interval_months": 48, "intermediate": true}]}')`); err != nil {
-		t.Fatal(err)
-	}
-	stopped("a kit in the trash", "trash entries 1 hold")
-	if _, err := pool.Exec(ctx, `DELETE FROM trash`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.DownTo(ctx, 6); err != nil {
-		t.Fatal(err)
-	}
-	if err := refused(t, pool, coolant); err == nil {
-		t.Error("after Down: a time-only intermediate service was taken")
-	}
-}
-
-// 00009: an empty first_registered_on means bought new, at 0. A vehicle
-// bought above 0 without one gets its purchase day (what its schedules
-// counted from), its version moving on, and so does a trash snapshot of
-// one; then a vehicle above 0 needs a date.
-func TestBoughtNewMigration(t *testing.T) {
-	pool, provider := migrationDB(t)
-	ctx := context.Background()
-	if _, err := provider.UpTo(ctx, 8); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO vehicles (name, odometer, purchased_on, odometer_at_purchase, first_registered_on) VALUES
-			('LittleJoy', 27102, '2024-07-04', 2148, NULL), ('GreyJoy', 18937, '2025-04-04', 0, NULL),
-			('Demo', 900, '2025-02-01', 350, '2024-09-01');
-		INSERT INTO trash (kind, label, payload) VALUES ('vehicle', 'Vehicle: Sold',
-			'{"vehicles": [{"id": 60, "name": "Sold", "odometer": 9000, "purchased_on": "2023-05-01", "odometer_at_purchase": 5000}]}'),
-			('vehicle', 'Vehicle: Old new', '{"vehicles": [{"id": 61, "name": "Old new", "odometer": 10, "purchased_on": "2023-05-01", "odometer_at_purchase": 0}]}')`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.UpTo(ctx, 9); err != nil {
-		t.Fatal(err)
-	}
-	rows, err := pool.Query(ctx, `SELECT name, COALESCE(first_registered_on::text, ''), version FROM vehicles ORDER BY id`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got []string
-	for rows.Next() {
-		var name, reg string
-		var version int
-		if err := rows.Scan(&name, &reg, &version); err != nil {
-			t.Fatal(err)
-		}
-		got = append(got, fmt.Sprintf("%s %s v%d", name, reg, version))
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{"LittleJoy 2024-07-04 v2", "GreyJoy  v1", "Demo 2024-09-01 v1"}; !slices.Equal(got, want) {
-		t.Errorf("after Up: %q, want %q", got, want)
-	}
-	var sold, oldNew string
-	if err := pool.QueryRow(ctx, `SELECT COALESCE(payload -> 'vehicles' -> 0 ->> 'first_registered_on', '')
-		FROM trash WHERE label = 'Vehicle: Sold'`).Scan(&sold); err != nil || sold != "2023-05-01" {
-		t.Errorf("the snapshot of a vehicle bought used: %q (%v), want its purchase day", sold, err)
-	}
-	if err := pool.QueryRow(ctx, `SELECT COALESCE(payload -> 'vehicles' -> 0 ->> 'first_registered_on', '')
-		FROM trash WHERE label = 'Vehicle: Old new'`).Scan(&oldNew); err != nil || oldNew != "" {
-		t.Errorf("the snapshot of a vehicle bought new: %q (%v), want none", oldNew, err)
-	}
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO vehicles (id, name, odometer, purchased_on, odometer_at_purchase, first_registered_on) OVERRIDING SYSTEM VALUE
-		SELECT id, name, odometer, purchased_on, odometer_at_purchase, first_registered_on
-		FROM jsonb_populate_recordset(NULL::vehicles, (SELECT payload -> 'vehicles' FROM trash WHERE label = 'Vehicle: Sold'))`); err != nil {
-		t.Errorf("restoring the snapshot: %v", err)
-	}
-	if err := refused(t, pool, `INSERT INTO vehicles (name, odometer, purchased_on, odometer_at_purchase) VALUES ('Used', 3000, '2024-01-01', 2000)`); err == nil ||
-		!strings.Contains(err.Error(), "vehicles_bought_new_at_0_check") {
-		t.Errorf("after Up: a vehicle bought above 0 without a date: %v, want refused", err)
-	}
-	if _, err := provider.DownTo(ctx, 8); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `INSERT INTO vehicles (name, odometer, purchased_on, odometer_at_purchase) VALUES ('Used', 3000, '2024-01-01', 2000)`); err != nil {
-		t.Errorf("after Down: %v", err)
-	}
-	var lj string
-	if err := pool.QueryRow(ctx, `SELECT first_registered_on::text FROM vehicles WHERE name = 'LittleJoy'`).Scan(&lj); err != nil || lj != "2024-07-04" {
-		t.Errorf("after Down: LittleJoy's date %q (%v), want it kept", lj, err)
-	}
-}
-
-// 00013: the distance unit moves from the settings to each vehicle, and to
-// each vehicle in the trash; a setting that is neither km nor mi stops it.
-// The two distance thresholds become one per unit, the km ones keeping
-// their values.
-func TestDistanceUnitMigration(t *testing.T) {
-	pool, provider := migrationDB(t)
-	ctx := context.Background()
-	if _, err := provider.UpTo(ctx, 12); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `
-		UPDATE settings SET distance_unit = 'miles', due_soon_min_distance = 700, warranty_soon_distance = 1500;
-		INSERT INTO vehicles (name, odometer, purchased_on, odometer_at_purchase) VALUES ('GreyJoy', 12000, '2024-03-01', 0);
-		INSERT INTO trash (kind, label, payload) VALUES ('vehicle', 'Vehicle: Sold',
-			'{"vehicles": [{"id": 60, "name": "Sold", "odometer": 9000, "purchased_on": "2023-05-01", "odometer_at_purchase": 0}]}')`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.UpTo(ctx, 13); err == nil || !strings.Contains(err.Error(), "the Distance unit setting is miles") {
-		t.Errorf("a setting of miles: %v, want it stopped", err)
-	}
-	if v, err := provider.GetDBVersion(ctx); err != nil || v != 12 {
-		t.Errorf("version %d (%v), want 12", v, err)
-	}
-	if _, err := pool.Exec(ctx, `UPDATE settings SET distance_unit = ' MI '`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.UpTo(ctx, 13); err != nil {
-		t.Fatal(err)
-	}
-	var unit, snap string
-	var version, minKm, minMi, soonKm, soonMi int
-	if err := pool.QueryRow(ctx, `SELECT distance_unit, version FROM vehicles WHERE name = 'GreyJoy'`).Scan(&unit, &version); err != nil || unit != "mi" || version != 2 {
-		t.Errorf("GreyJoy: %q v%d (%v), want mi v2", unit, version, err)
-	}
-	if err := pool.QueryRow(ctx, `SELECT payload -> 'vehicles' -> 0 ->> 'distance_unit' FROM trash`).Scan(&snap); err != nil || snap != "mi" {
-		t.Errorf("the snapshot: %q (%v), want mi", snap, err)
-	}
-	if err := pool.QueryRow(ctx, `SELECT due_soon_min_km, due_soon_min_mi, warranty_soon_km, warranty_soon_mi FROM settings`).
-		Scan(&minKm, &minMi, &soonKm, &soonMi); err != nil || minKm != 700 || minMi != 300 || soonKm != 1500 || soonMi != 600 {
-		t.Errorf("thresholds %d %d %d %d (%v), want 700 300 1500 600", minKm, minMi, soonKm, soonMi, err)
-	}
-	if err := refused(t, pool, `UPDATE vehicles SET distance_unit = 'miles'`); err == nil {
-		t.Error("after Up: a unit of miles was taken")
-	}
-	if _, err := provider.DownTo(ctx, 12); err != nil {
-		t.Fatal(err)
-	}
-	var minDist int
-	if err := pool.QueryRow(ctx, `SELECT distance_unit, due_soon_min_distance FROM settings`).Scan(&unit, &minDist); err != nil || unit != "mi" || minDist != 700 {
-		t.Errorf("after Down: setting %q, at least %d (%v), want mi, 700", unit, minDist, err)
-	}
-	if err := pool.QueryRow(ctx, `SELECT COALESCE(payload -> 'vehicles' -> 0 ->> 'distance_unit', '') FROM trash`).Scan(&snap); err != nil || snap != "" {
-		t.Errorf("after Down: the snapshot's unit %q (%v), want none", snap, err)
-	}
-}
-
-// 00014: a VIN entered is 17 letters and digits without I, O or Q, and no
-// two vehicles share one; empty ones are many. It stops on a vehicle, or a
-// vehicle in the trash, that breaks either.
-func TestVINMigration(t *testing.T) {
-	pool, provider := migrationDB(t)
-	ctx := context.Background()
-	if _, err := provider.UpTo(ctx, 13); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO vehicles (name, vin, odometer, purchased_on, odometer_at_purchase) VALUES
-			('GreyJoy', 'VBKTEST0123456789', 0, '2024-03-01', 0), ('Pedal', '', 0, '2024-03-01', 0),
-			('Bike', '', 0, '2024-03-01', 0), ('LittleJoy', 'VBK1', 0, '2024-03-01', 0),
-			('Spaced', ' vbkt est 3456 789012 ', 0, '2024-03-01', 0)`); err != nil {
-		t.Fatal(err)
-	}
-	stopped := func(when, want string) {
-		t.Helper()
-		_, err := provider.UpTo(ctx, 14)
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v, want it stopped with %q", when, err, want)
-		}
-		if v, err := provider.GetDBVersion(ctx); err != nil || v != 13 {
-			t.Errorf("%s: version %d (%v), want 13", when, v, err)
-		}
-	}
-	stopped("a short VIN", "vehicles LittleJoy (VBK1) have")
-	if _, err := pool.Exec(ctx, `UPDATE vehicles SET vin = 'VBKTEST0123456789' WHERE name = 'LittleJoy'`); err != nil {
-		t.Fatal(err)
-	}
-	stopped("a VIN two vehicles share", "GreyJoy (VBKTEST0123456789), LittleJoy (VBKTEST0123456789)")
-	if _, err := pool.Exec(ctx, `
-		UPDATE vehicles SET vin = 'VBKTEST1234567890' WHERE name = 'LittleJoy';
-		INSERT INTO trash (kind, label, payload) VALUES ('vehicle', 'Vehicle: Sold',
-			'{"vehicles": [{"id": 60, "name": "Sold", "vin": "VBKTESTOOOO123456", "odometer": 0, "purchased_on": "2023-05-01", "odometer_at_purchase": 0}]}')`); err != nil {
-		t.Fatal(err)
-	}
-	stopped("a snapshot with an O in its VIN", "trash entries 1 hold a vehicle")
-	if _, err := pool.Exec(ctx, `UPDATE trash SET payload = jsonb_set(payload, '{vehicles,0,vin}', '"vbktest 2345678901"')`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.UpTo(ctx, 14); err != nil {
-		t.Fatal(err)
-	}
-	// A VIN saved with spaces or in lower case is written as a save now
-	// writes it, its version moving on; the snapshot's too.
-	var spaced, snap string
-	var version int
-	if err := pool.QueryRow(ctx, `SELECT vin, version FROM vehicles WHERE name = 'Spaced'`).Scan(&spaced, &version); err != nil ||
-		spaced != "VBKTEST3456789012" || version != 2 {
-		t.Errorf("Spaced: %q v%d (%v), want VBKTEST3456789012 v2", spaced, version, err)
-	}
-	if err := pool.QueryRow(ctx, `SELECT payload -> 'vehicles' -> 0 ->> 'vin' FROM trash`).Scan(&snap); err != nil || snap != "VBKTEST2345678901" {
-		t.Errorf("the snapshot's VIN: %q (%v)", snap, err)
-	}
-	for _, sql := range []string{
-		`UPDATE vehicles SET vin = 'VBKTEST0123456789' WHERE name = 'LittleJoy'`,
-		`UPDATE vehicles SET vin = 'vbktest0123456780' WHERE name = 'LittleJoy'`,
-		`UPDATE vehicles SET vin = 'VBKTESTI12345678' WHERE name = 'LittleJoy'`,
-	} {
-		if err := refused(t, pool, sql); err == nil {
-			t.Errorf("after Up: %s was taken", sql)
-		}
-	}
-	if _, err := pool.Exec(ctx, `INSERT INTO vehicles (name, vin, odometer, purchased_on, odometer_at_purchase) VALUES ('Trailer', '', 0, '2024-03-01', 0)`); err != nil {
-		t.Errorf("after Up: a third vehicle without a VIN: %v", err)
-	}
-	if _, err := provider.DownTo(ctx, 13); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `UPDATE vehicles SET vin = 'VBK1' WHERE name = 'LittleJoy'`); err != nil {
-		t.Errorf("after Down: %v", err)
-	}
-}
-
-// 00019: pieces and metric go back to Auto (NULL), items and free-text
-// shopping entries, in the trash too; fl oz and oz keep their unit. SKUs
-// from before 00018 get the unit their pack read in with NULL
-// (stock.FormatQuantity). What changes moves on a version.
-func TestShownInBackfillMigration(t *testing.T) {
-	pool, provider := migrationDB(t)
-	ctx := context.Background()
-	if _, err := provider.UpTo(ctx, 18); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `
-		INSERT INTO items (id, name, unit, shown_in, quantity) OVERRIDING SYSTEM VALUE VALUES
-			(1, 'Coolant', 'ml', 'ml', 1640), (2, 'Filter', 'piece', 'pcs', 3), (3, 'Grease', 'g', NULL, 400),
-			(4, 'Oil US', 'fl_oz', 'qt', 160), (5, 'Gear oil', 'oz', NULL, 8), (6, 'Fork oil', 'ml', 'l', 500),
-			(7, 'Brake fluid', 'ml', NULL, 0), (8, 'Gal oil', 'fl_oz', 'gal', 256);
-		INSERT INTO item_skus (item_id, code, pack_size, pack_unit) VALUES
-			(1, 'C250', 250, NULL), (1, 'C1', 1000, NULL), (1, 'C1475', 1475, NULL), (1, 'C4', 4000, NULL),
-			(2, 'F1', 1, NULL), (2, 'F0', NULL, NULL), (3, 'G1', 1000, NULL), (3, 'G400', 400, NULL),
-			(4, 'U128', 128, NULL), (4, 'U40', 40, NULL), (4, 'U33', 33, NULL), (5, 'O32', 32, NULL),
-			(5, 'O8', 8, NULL), (6, 'FK1', 1000, 'ml');
-		INSERT INTO shopping_entries (free_text, quantity, unit, shown_in) VALUES
-			('Coolant', 1000, 'ml', 'l'), ('Oil US', 160, 'fl_oz', 'qt'), ('Rags', NULL, 'piece', NULL);
-		INSERT INTO trash (kind, label, payload) VALUES ('item', 'Item: Old oil', '{
-			"items": [{"id": 60, "name": "Old oil", "unit": "fl_oz", "shown_in": "qt", "quantity": 64}],
-			"item_skus": [{"id": 90, "item_id": 60, "code": "Q", "pack_size": 64}, {"id": 91, "item_id": 60, "code": "N"}]}'),
-			('item', 'Item: Old coolant', '{"items": [{"id": 61, "name": "Old coolant", "unit": "ml", "shown_in": "l", "quantity": 500}]}'),
-			('shopping', 'Shopping: Coolant', '{"shopping_entries": [{"id": 70, "free_text": "Coolant", "unit": "ml", "shown_in": "l", "quantity": 500}]}')`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.UpTo(ctx, 19); err != nil {
-		t.Fatal(err)
-	}
-	rows, err := pool.Query(ctx, `SELECT name, COALESCE(shown_in, '-'), version FROM items ORDER BY id`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var items []string
-	for rows.Next() {
-		var name, shown string
-		var version int
-		if err := rows.Scan(&name, &shown, &version); err != nil {
-			t.Fatal(err)
-		}
-		items = append(items, fmt.Sprintf("%s %s v%d", name, shown, version))
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	// Grease and Gear oil only for their packs; Brake fluid and Gal oil
-	// unchanged.
-	want := []string{"Coolant - v2", "Filter - v2", "Grease - v2", "Oil US qt v2", "Gear oil - v2",
-		"Fork oil - v2", "Brake fluid - v1", "Gal oil gal v1"}
-	if !slices.Equal(items, want) {
-		t.Errorf("items:\n%s\nwant\n%s", strings.Join(items, "\n"), strings.Join(want, "\n"))
-	}
-	var entries string
-	if err := pool.QueryRow(ctx, `SELECT string_agg(free_text || ' ' || COALESCE(shown_in, '-') || ' v' || version, ', ' ORDER BY id) FROM shopping_entries`).
-		Scan(&entries); err != nil || entries != "Coolant - v2, Oil US qt v1, Rags - v1" {
-		t.Errorf("shopping entries: %q (%v)", entries, err)
-	}
-	rows, err = pool.Query(ctx, `SELECT code, COALESCE(pack_unit, '') FROM item_skus ORDER BY code`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := map[string]string{}
-	for rows.Next() {
-		var code, unit string
-		if err := rows.Scan(&code, &unit); err != nil {
-			t.Fatal(err)
-		}
-		got[code] = unit
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	wantPacks := map[string]string{"C250": "ml", "C1": "l", "C1475": "ml", "C4": "l", "F1": "pcs", "F0": "",
-		"G1": "kg", "G400": "g", "U128": "gal", "U40": "qt", "U33": "floz", "O32": "lb", "O8": "oz", "FK1": "ml"}
-	if !maps.Equal(got, wantPacks) {
-		t.Errorf("packs %v, want %v", got, wantPacks)
-	}
-	var snaps string
-	if err := pool.QueryRow(ctx, `SELECT string_agg(concat_ws(' ', COALESCE(payload -> 'items' -> 0 ->> 'shown_in', payload -> 'shopping_entries' -> 0 ->> 'shown_in', '-'),
-		payload -> 'item_skus' -> 0 ->> 'pack_unit', payload -> 'item_skus' -> 1 ->> 'pack_unit'), ', ' ORDER BY id) FROM trash`).Scan(&snaps); err != nil || snaps != "qt qt, -, -" {
-		t.Errorf("the snapshots: %q (%v), want qt qt, -, -", snaps, err)
-	}
-	// Every pack reads as it did with NULL.
-	rows, err = pool.Query(ctx, `SELECT s.pack_size::float8, i.unit, s.pack_unit FROM item_skus s JOIN items i ON i.id = s.item_id
-		WHERE s.pack_size IS NOT NULL AND s.code <> 'FK1'`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for rows.Next() {
-		var pack float64
-		var unit, packUnit string
-		if err := rows.Scan(&pack, &unit, &packUnit); err != nil {
-			t.Fatal(err)
-		}
-		if was, now := stock.FormatQuantity(pack, stock.Unit(unit)), stock.FormatIn(pack, stock.Unit(unit), packUnit); now != was {
-			t.Errorf("a pack of %v %s reads %q, was %q", pack, unit, now, was)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	if v, err := provider.GetDBVersion(ctx); err != nil || v != 19 {
-		t.Errorf("version %d (%v), want 19", v, err)
-	}
-	var left int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_proc WHERE pronamespace = current_schema()::regnamespace AND proname LIKE 'migration_%'`).Scan(&left); err != nil || left != 0 {
-		t.Errorf("functions left: %d (%v)", left, err)
-	}
-	if _, err := provider.DownTo(ctx, 18); err != nil {
-		t.Fatal(err)
 	}
 }

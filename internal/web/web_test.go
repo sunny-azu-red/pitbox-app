@@ -190,8 +190,8 @@ func vehicleFormDefaults(path string, form url.Values) url.Values {
 	return sent
 }
 
-// anchored fills in what every vehicle has (the database requires them,
-// migration 00004) for a test that doesn't care: bought on 1 Jan 2020,
+// anchored fills in what every vehicle has (the database requires them)
+// for a test that doesn't care: bought on 1 Jan 2020,
 // before anything a test logs, at its current reading. So a kit never
 // done is overdue by months and on track by distance, whatever the day.
 func anchored(in stock.VehicleInput) stock.VehicleInput {

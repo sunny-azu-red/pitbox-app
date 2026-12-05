@@ -88,7 +88,7 @@ func run() error {
 		return nil
 	}
 	st := store.New(pool)
-	// The Settings page's row (migration 00010 makes it): what the pages
+	// The Settings page's row (the init migration makes it): what the pages
 	// and rules use until the page saves another (stock.Use).
 	settings, err := st.GetSettings(ctx)
 	if err != nil {

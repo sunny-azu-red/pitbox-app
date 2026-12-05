@@ -25,7 +25,7 @@ func useSettings(t *testing.T, edit func(*stock.Settings)) {
 	t.Cleanup(func() { stock.Use(old) })
 }
 
-// The row migration 00010 makes holds the defaults, and the table has the
+// The row the init migration makes holds the defaults, and the table has the
 // columns GetSettings reads, in its order.
 func TestSettingsRow(t *testing.T) {
 	s, pool, ctx := newStorePool(t)

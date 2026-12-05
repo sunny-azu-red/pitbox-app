@@ -244,7 +244,7 @@ func TestDeleteServicePutsOdometerBack(t *testing.T) {
 			}
 			return v, svc
 		}, 12500},
-		// Every vehicle has a reading (migration 00004): one with no other
+		// Every vehicle has a reading (NOT NULL): one with no other
 		// service goes back to its purchase reading.
 		{"the only service goes back to the purchase reading", func() (int64, int64) {
 			v := vehicle(nil)

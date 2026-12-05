@@ -144,10 +144,10 @@ func DefaultSettings() Settings {
 		SKUSearchURL: DefaultSKUSearchURL,
 		ExpiringDays: 60,
 		Categories: []string{"Oil & Fluids", "Filters", "Brakes", "Gaskets & O-Rings", "Chain & Sprockets",
-			"Electrical", "Tyres", "Cleaning & Care", "Hardware", "Tools",
+			"Electrical", "Tyres & Wheels", "Cleaning & Care", "Hardware", "Tools",
 			"Maintenance Kits", "Bearings & Seals", "Controls & Cables", "Suspension"},
-		// 8 fl oz and 4 oz are a quarter of a qt and of a lb (migration
-		// 00016): the code had 4 and 2.
+		// 8 fl oz and 4 oz are a quarter of a qt and of a lb, so a stock in
+		// qt or lb still reads in it after a step.
 		StepPiece: 1, StepML: 100, StepGram: 50, StepFlOz: 8, StepOz: 4,
 		DueSoonDays: 30, DueSoonPercent: 10, DueSoonMinKm: 500, DueSoonMinMi: 300,
 		WorkNames: []string{"Oil Service", "Air Filter", "Brake Pads (Front)", "Brake Pads (Rear)",
