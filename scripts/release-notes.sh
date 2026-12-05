@@ -9,6 +9,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 tag="${1:?usage: scripts/release-notes.sh TAG}"
+# A shallow clone has no earlier tag to find, and would call any release
+# the first.
+if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+  echo "release-notes: shallow clone; the notes need the whole history (fetch-depth: 0)" >&2
+  exit 1
+fi
 repo="${GITHUB_REPOSITORY:-sunny-azu-red/pitbox-app}"
 image="ghcr.io/${repo%%/*}/pitbox"
 version="${tag#v}"
