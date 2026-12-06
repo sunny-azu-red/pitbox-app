@@ -44,11 +44,14 @@ func (f serviceForm) KitParts() string {
 
 // tierOption is a tier a service with a kit can be: its parts ("full" or
 // "inter", see serviceForm.KitParts) and the title it gives the service.
+// Book says it is offered only for a date before the purchase (the
+// service book): a break-in on a vehicle bought past Break-in at.
 type tierOption struct {
 	Tier         stock.KitTier
 	Label        string
 	Parts, Title string
 	Checked      bool
+	Book         bool
 }
 
 // kitTitle is the title of a service of the kit named name in tier t:
@@ -65,8 +68,11 @@ func kitTitle(name string, t stock.KitTier) string {
 // break-in on its vehicle (Kit.HasBreakIn: a Break-in at, the vehicle bought
 // below it): on a new service while none is logged (the store takes it only
 // as the kit's first service, so one dated before the services logged
-// backfills it), or the edit of its earliest (store.checkKitTier). The tier
-// the form holds is always among them.
+// backfills it), or the edit of its earliest (store.checkKitTier). On a
+// vehicle bought used past Break-in at, Break-in is offered the same way
+// for the service book only (tierOption.Book): the kit's first service
+// from before the purchase, read inside the window, is its break-in. The
+// tier the form holds is always among them.
 func kitTiers(k stock.Kit, f serviceForm) []tierOption {
 	tiers := []stock.KitTier{stock.TierFull}
 	editsFirst := f.ID != 0 && f.ID == k.FirstServiceID
@@ -75,7 +81,9 @@ func kitTiers(k stock.Kit, f serviceForm) []tierOption {
 	if (k.Intermediate && !first) || f.KitTier == stock.TierIntermediate {
 		tiers = append(tiers, stock.TierIntermediate)
 	}
-	if f.KitTier == stock.TierBreakIn || (k.HasBreakIn() && ((f.ID == 0 && k.BreakIn == nil) || editsFirst)) {
+	book := !k.HasBreakIn() // a break-in only from the service book
+	canBook := book && k.BreakInAt != nil && stock.Vehicle{FirstRegisteredOn: k.VehicleFirstRegisteredOn, PurchasedOn: k.VehiclePurchasedOn}.HasBookDays()
+	if f.KitTier == stock.TierBreakIn || ((k.HasBreakIn() || canBook) && ((f.ID == 0 && k.BreakIn == nil) || editsFirst)) {
 		tiers = append(tiers, stock.TierBreakIn)
 	}
 	var out []tierOption
@@ -84,7 +92,8 @@ func kitTiers(k stock.Kit, f serviceForm) []tierOption {
 		if t == stock.TierIntermediate {
 			parts = "inter"
 		}
-		out = append(out, tierOption{Tier: t, Label: t.Label(), Parts: parts, Title: kitTitle(k.Name, t), Checked: t == f.KitTier})
+		out = append(out, tierOption{Tier: t, Label: t.Label(), Parts: parts, Title: kitTitle(k.Name, t), Checked: t == f.KitTier,
+			Book: t == stock.TierBreakIn && book})
 	}
 	return out
 }
@@ -96,8 +105,11 @@ type serviceFormPage struct {
 	Picker        itemPicker // the part rows' items
 	ServiceTitles []string
 	// KitTiers: the tiers of its kit the service can be, when there is a
-	// choice (more than Full).
+	// choice (more than Full). TiersHidden: the choice is hidden, as only
+	// one of them is offered for the form's date (tierOption.Book).
 	KitTiers      []tierOption
+	TiersHidden   bool
+	Book          bool // the form's date is before its vehicle was bought (the service book): no parts or labour (app.js)
 	KitFullParts  []lineRow
 	KitInterParts []lineRow
 	// Kits: for a new service without a kit, the active kits to start
@@ -182,6 +194,16 @@ func (s *Server) renderServiceForm(w http.ResponseWriter, r *http.Request, statu
 			p.Vehicle = &vehicles[i]
 		}
 	}
+	if on, err := parseOptDate(f.PerformedOn); err == nil && on != nil && p.Vehicle != nil && p.Vehicle.HasBookDays() {
+		p.Book = on.Before(stock.DateOnly(p.Vehicle.PurchasedOn))
+	}
+	shown := 0
+	for _, t := range p.KitTiers {
+		if !t.Book || p.Book {
+			shown++
+		}
+	}
+	p.TiersHidden = shown < 2
 	if f.ID == 0 && f.KitID == 0 {
 		kits, err := s.store.ListKits(ctx, store.KitFilter{})
 		if err != nil {

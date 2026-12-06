@@ -918,7 +918,7 @@ func TestServiceFormHeader(t *testing.T) {
 	// Plain labels: on a form, nothing in the header is a link.
 	const chipText, kitBadge = `<span class="dot"></span>KTM 390</span>`, `<span class="badge badge-muted"><svg class="icon" aria-hidden="true"><use href="#i-list-checks"></use></svg> Oil service</span>`
 	expect(t, page, http.StatusOK, "<h1>Log service</h1>", chipText, kitBadge,
-		"<span>The parts below are taken from stock when you save.</span>")
+		"<span data-own-line>The parts below are taken from stock when you save.</span>")
 	expectNot(t, page, `target="_blank"`)
 	body := page.Body.String()
 	chip, badge, text := strings.Index(body, chipText), strings.Index(body, kitBadge), strings.Index(body, "The parts below")
@@ -927,7 +927,7 @@ func TestServiceFormHeader(t *testing.T) {
 	}
 	// From the vehicle, the form's Vehicle field still chooses it: no chip.
 	page = a.get("/services/new?vehicle=" + itoa(k390))
-	expect(t, page, http.StatusOK, "<h1>Log service</h1>", `<div class="sub"><span>The parts below are taken from stock when you save.</span></div>`)
+	expect(t, page, http.StatusOK, "<h1>Log service</h1>", `<div class="sub"><span data-own-line>The parts below are taken from stock when you save.</span>`)
 	expectNot(t, page, "<h1>Log service · ", "<title>Log service · KTM 390")
 }
 

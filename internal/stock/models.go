@@ -611,6 +611,13 @@ const (
 // registered when bought (no First registered on of its own).
 func (v Vehicle) BoughtNew() bool { return v.FirstRegisteredOn == nil }
 
+// HasBookDays reports whether services from before the purchase (the
+// service book) can be dated: the vehicle was first registered before the
+// day it was bought (store.checkServiceOdometer).
+func (v Vehicle) HasBookDays() bool {
+	return v.FirstRegisteredOn != nil && DateOnly(*v.FirstRegisteredOn).Before(DateOnly(v.PurchasedOn))
+}
+
 // Bought is how the vehicle was bought (BoughtNew).
 func (v Vehicle) Bought() Bought {
 	if v.BoughtNew() {
@@ -721,6 +728,7 @@ type ServiceRecord struct {
 	// VehicleDistanceUnit is what its odometer reading is in.
 	VehicleDistanceUnit DistanceUnit
 	VehicleColor        string
+	VehiclePurchasedOn  time.Time // a service before it is from the service book (BeforePurchase)
 	KitID               *int64
 	KitName             string
 	KitTier             KitTier // with a kit; TierFull without one
@@ -732,6 +740,13 @@ type ServiceRecord struct {
 	Parts               []ServicePart
 	PartCount           int
 	CreatedAt           time.Time
+}
+
+// BeforePurchase reports whether the service was done before its vehicle
+// was bought: a previous owner's, from the service book, with no parts or
+// labour (store.checkServiceOdometer).
+func (r ServiceRecord) BeforePurchase() bool {
+	return DateOnly(r.PerformedOn).Before(DateOnly(r.VehiclePurchasedOn))
 }
 
 // VehicleChip returns a Vehicle value with the service's vehicle chip fields.

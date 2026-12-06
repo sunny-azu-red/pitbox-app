@@ -2251,6 +2251,55 @@ test("a missed service the warranty asks for shows in a red card", async ({ page
   await expect(ends.locator(".lost")).toHaveText("lost");
 });
 
+// A service dated before the vehicle was bought is from the service book:
+// Log service hides Parts used and Labour cost for it (Work performed takes
+// Labour cost's room), and lists it under a "Previous owners" line on the
+// vehicle's page and its services, not on the services page for every
+// vehicle. KTM 1290 is first registered two years before it was bought
+// here, so the book has room (the later tests measure its page with it).
+test("a service from before the purchase is logged from the service book", async ({ page }) => {
+  await page.goto("/vehicles");
+  await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 1290") }) }).click();
+  const vehicle = page.url();
+  await (await headAction(page, "link", "Edit", true)).click();
+  await field(page, "First registered on").fill("2022-03-01");
+  await page.getByRole("button", { name: "Save vehicle" }).click();
+  await expect(page.locator(".flash-success")).toBeVisible();
+
+  await page.goto("/services/new");
+  await pickVehicle(page, "KTM 1290");
+  const parts = page.getByRole("heading", { name: "Parts used" });
+  const labour = page.locator("#labor_cost");
+  await expect(parts).toBeVisible();
+  await field(page, "Work performed").fill("Service book stamp");
+  await field(page, "Done on").fill("2023-03-10");
+  await expect(parts).toBeHidden();
+  await expect(labour).toBeHidden();
+  await expect(labour).toBeDisabled();
+  await expect(page.locator(".page-head")).toContainText("Before you bought it");
+  await expect(page.locator(".field:has(#title)")).toHaveClass(/\bspan-2\b/);
+  // Back after the purchase, they come back; then the book again.
+  await field(page, "Done on").fill("2024-03-02");
+  await expect(parts).toBeVisible();
+  await expect(labour).toBeEnabled();
+  await field(page, "Done on").fill("2023-03-10");
+  await page.getByRole("textbox", { name: "Odometer (km)", exact: true }).fill("15000");
+  await page.getByRole("button", { name: "Save service" }).click();
+  await expect(page.locator(".flash-success")).toBeVisible();
+
+  await page.goto(vehicle);
+  const pill = page.locator(".owners-rule .owners-pill");
+  await expect(pill).toHaveText("Previous owners");
+  expect((await pill.boundingBox())?.height).toBe(24);
+  // The line comes before the stamp.
+  const rows = await page.locator(".list:has(.owners-rule) > li").evaluateAll((lis) => lis.map((li) => li.classList.contains("owners-rule") ? "line" : (li.querySelector(".title")?.textContent ?? "").trim()));
+  expect(rows.indexOf("line")).toBeLessThan(rows.indexOf("Service book stamp"));
+  expect([...(await offGrid(page)), ...(await misaligned(page))]).toEqual([]);
+  await page.goto("/services");
+  await expect(page.locator(".owners-rule")).toHaveCount(0);
+  await expect(page.getByText("Service book stamp")).toHaveCount(0);
+});
+
 test("every box sits on whole pixels and its text lines up", async ({ page }) => {
   // Every page's offenders, so one run shows them all.
   const problems: string[] = [];
@@ -3086,11 +3135,14 @@ test("every form follows the Forms rules", async ({ page }, testInfo) => {
   const kit = await link("/services", "a.kit-row");
   const service = await link("/services", 'a.title[href^="/services/"]');
   const fromKit = await link(kit, '.page-head a[href^="/services/new?kit="]');
+  // Log service for a day before KTM 1290 was bought (the service book).
+  const v1290 = await link("/vehicles", 'a.vehicle-card:has(.name:text-is("KTM 1290"))');
+  const fromBook = `/services/new?vehicle=${v1290.split("/").pop()}&performed_on=2023-03-10`;
   await page.goto("/activity");
   const movements = [...new Set(await page.locator('a[href^="/movements/"]').evaluateAll((as) => as.map((a) => a.getAttribute("href") as string)))].slice(0, 8);
   // [path, the item page's tab to open first]
   const pages: [string, string?][] = [["/items/new"], [item + "/edit"], ["/vehicles/new"], [vehicle + "/edit"], ["/kits/new"], [kit + "/edit"],
-    ["/services/new"], [service + "/edit"], [fromKit], ["/shopping"], [item], [item, "Used"], [item, "Adjust"], ["/settings"], ...movements.map((m): [string] => [m])];
+    ["/services/new"], [service + "/edit"], [fromKit], [fromBook], ["/shopping"], [item], [item, "Used"], [item, "Adjust"], ["/settings"], ...movements.map((m): [string] => [m])];
   const problems: string[] = [];
   for (const width of phone(testInfo) ? [0] : [0, 1100, 900]) {
     if (width) await page.setViewportSize({ width, height: 900 });

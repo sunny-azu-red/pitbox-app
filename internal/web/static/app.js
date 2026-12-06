@@ -324,12 +324,17 @@
       e.target.dataset.picked = "";
       updateStockBadges(e.target);
     }
-    if (e.target.matches("input[data-kit-tier]")) switchKitTier(e.target);
+    if (e.target.matches("input[data-kit-tier]")) {
+      switchKitTier(e.target);
+      syncBook(e.target.form); // the rows it brings in
+    }
+    if (e.target.matches('input[name="performed_on"]')) syncBook(e.target.form);
     if (e.target.matches('input[name="distance_unit"]')) syncDistanceExamples(e.target.form);
     if (e.target.matches('input[name="vehicle_id"]')) {
       syncDistanceExamples(e.target.form);
       showKitStarts(e.target.form);
       followVehicle(e.target.form);
+      syncBook(e.target.form);
     }
     if (e.target.matches("input[data-autosubmit]")) sendPhoto(e.target);
     // A picker that filters the page (Activity's year).
@@ -502,6 +507,52 @@
         title.value = radio.getAttribute("data-kit-title");
       }
     }
+  }
+
+  // A service dated before its vehicle was bought (one bought used: its
+  // radio or hidden input carries data-bought, the purchase day) is from
+  // the service book: it takes no parts or labour, so those hide and
+  // aren't sent (data-own-only), Work performed takes Labour cost's room
+  // (never three fields a row), the page's line says so, and a choice of
+  // the kit offered only for the book shows (data-book-tier; with one
+  // choice left, none is asked). The store refuses parts and labour there
+  // anyway.
+  function syncBook(form) {
+    if (!form || !form.elements.performed_on || !form.querySelector("[data-own-only]")) return;
+    var v = form.querySelector('input[name="vehicle_id"]:checked, input[type="hidden"][name="vehicle_id"]');
+    var bought = v && v.getAttribute("data-bought");
+    var on = form.elements.performed_on.value;
+    var book = Boolean(bought && on && on < bought); // yyyy-mm-dd compares as text
+    // The kit's choices first: one hidden while checked hands over to the
+    // first shown, whose part rows the lines below then disable.
+    var tiers = form.querySelector("[data-kit-tiers]");
+    if (tiers) {
+      tiers.querySelectorAll("[data-book-tier]").forEach(function (l) { l.hidden = !book; });
+      var shown = Array.prototype.filter.call(tiers.querySelectorAll("label"), function (l) { return !l.hidden; });
+      tiers.hidden = shown.length < 2;
+      var checked = tiers.querySelector("input[data-kit-tier]:checked");
+      if (checked && checked.closest("label").hidden && shown.length) {
+        var first = shown[0].querySelector("input");
+        first.checked = true;
+        switchKitTier(first);
+      }
+    }
+    form.querySelectorAll("[data-own-only]").forEach(function (el) {
+      el.hidden = book;
+      el.querySelectorAll("input, select, textarea, button").forEach(function (c) {
+        if (book && !c.disabled) {
+          c.disabled = true;
+          c.setAttribute("data-book-off", "");
+        } else if (!book && c.hasAttribute("data-book-off")) {
+          c.disabled = false;
+          c.removeAttribute("data-book-off");
+        }
+      });
+    });
+    var title = form.elements.title;
+    if (title) title.closest(".field").classList.toggle("span-2", book);
+    document.querySelectorAll("[data-own-line]").forEach(function (el) { el.hidden = book; });
+    document.querySelectorAll("[data-book-line]").forEach(function (el) { el.hidden = !book; });
   }
 
   // ---- Photos -------------------------------------------------------------
@@ -1695,6 +1746,7 @@
     // Not forEach(syncUnits): its index would be taken for the select changed.
     root.querySelectorAll("form").forEach(function (f) { syncUnits(f); });
     root.querySelectorAll("form").forEach(syncDistanceExamples);
+    root.querySelectorAll("form").forEach(syncBook);
     root.querySelectorAll('input[list]:not([type="color"])').forEach(enhanceCombo);
     root.querySelectorAll("input[data-item-pick]").forEach(followItem);
     watchHeads(root);

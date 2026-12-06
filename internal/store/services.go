@@ -16,13 +16,17 @@ import (
 
 // ServiceFilter narrows ListServices.
 type ServiceFilter struct {
+	// VehicleID is the vehicle whose services to list. Without one, every
+	// vehicle's, but not those from before a vehicle was bought (the
+	// service book): their dates mix in with the others' and mean another
+	// owner's work.
 	VehicleID int64
 	Limit     int
 	Offset    int // skip this many, for paging
 }
 
 const serviceSelect = `
-SELECT sr.id, sr.version, sr.vehicle_id, v.name, v.distance_unit, v.color, sr.kit_id, COALESCE(k.name, ''), sr.kit_tier, sr.performed_on,
+SELECT sr.id, sr.version, sr.vehicle_id, v.name, v.distance_unit, v.color, v.purchased_on, sr.kit_id, COALESCE(k.name, ''), sr.kit_tier, sr.performed_on,
        sr.odometer, sr.title, sr.labor_cost::float8, sr.notes,
        (SELECT count(*) FROM stock_movements m WHERE m.service_record_id = sr.id),
        sr.created_at
@@ -32,7 +36,7 @@ LEFT JOIN service_kits k ON k.id = sr.kit_id`
 
 func scanService(row pgx.Row) (stock.ServiceRecord, error) {
 	var r stock.ServiceRecord
-	err := row.Scan(&r.ID, &r.Version, &r.VehicleID, &r.VehicleName, &r.VehicleDistanceUnit, &r.VehicleColor, &r.KitID, &r.KitName, &r.KitTier, &r.PerformedOn,
+	err := row.Scan(&r.ID, &r.Version, &r.VehicleID, &r.VehicleName, &r.VehicleDistanceUnit, &r.VehicleColor, &r.VehiclePurchasedOn, &r.KitID, &r.KitName, &r.KitTier, &r.PerformedOn,
 		&r.Odometer, &r.Title, &r.LaborCost, &r.Notes, &r.PartCount, &r.CreatedAt)
 	return r, err
 }
@@ -43,6 +47,8 @@ func (s *Store) ListServices(ctx context.Context, f ServiceFilter) ([]stock.Serv
 	sql := serviceSelect + " WHERE true"
 	if f.VehicleID != 0 {
 		sql += " AND sr.vehicle_id = " + args.add(f.VehicleID)
+	} else {
+		sql += " AND sr.performed_on >= v.purchased_on"
 	}
 	sql += " ORDER BY sr.performed_on DESC, sr.id DESC"
 	if f.Limit > 0 {
@@ -58,10 +64,13 @@ func (s *Store) ListServices(ctx context.Context, f ServiceFilter) ([]stock.Serv
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (stock.ServiceRecord, error) { return scanService(r) })
 }
 
-// CountServices counts a vehicle's logged services (all vehicles for 0).
+// CountServices counts a vehicle's logged services (all vehicles for 0,
+// as ListServices lists them: without the service book).
 func (s *Store) CountServices(ctx context.Context, vehicleID int64) (int, error) {
 	var n int
-	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM service_records WHERE $1 = 0 OR vehicle_id = $1`, vehicleID).Scan(&n)
+	err := s.pool.QueryRow(ctx, `
+		SELECT count(*) FROM service_records sr JOIN vehicles v ON v.id = sr.vehicle_id
+		WHERE ($1 = 0 AND sr.performed_on >= v.purchased_on) OR sr.vehicle_id = $1`, vehicleID).Scan(&n)
 	return n, err
 }
 
