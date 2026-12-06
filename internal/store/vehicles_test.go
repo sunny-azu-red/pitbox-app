@@ -352,6 +352,110 @@ func TestVehiclePurchaseBaseline(t *testing.T) {
 	}
 }
 
+// Services from before the purchase (the service book): dated from the
+// first registration to the day before the purchase, read at or below the
+// purchase reading, with no parts or labour, and they leave the odometer
+// alone. A vehicle bought new has none. The vehicle form keeps every
+// service on its side of the purchase: the purchase can't move before the
+// book's last service or below its highest reading, the first registration
+// can't move after its first, and the vehicle can't become one bought new.
+// Deleted and restored, a book service comes back; moved across the
+// purchase with parts, an own service is refused.
+func TestServiceBookServices(t *testing.T) {
+	s, ctx := newStore(t)
+	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
+	carIn := stock.VehicleInput{Name: "Car", Kind: stock.KindCar, Odometer: ptr(112300), OdometerAtPurchase: ptr(112250),
+		PurchasedOn: ptr(day(2025, 3, 1)), FirstRegisteredOn: ptr(day(2012, 5, 10))}
+	carIn.Normalize()
+	car, err := s.CreateVehicle(ctx, anchored(carIn))
+	if err != nil {
+		t.Fatal(err)
+	}
+	filter := mustItem(t, s, stock.ItemInput{Name: "Oil filter", Unit: stock.UnitPiece, Quantity: 3})
+	svc := func(on time.Time, odo int) stock.ServiceInput {
+		in := stock.ServiceInput{VehicleID: car, Title: "Service book stamp", PerformedOn: on, Odometer: ptr(odo)}
+		in.Normalize()
+		return in
+	}
+	var conflict *store.ConflictError
+	refused := func(what, field string, err error) {
+		t.Helper()
+		if !errors.As(err, &conflict) || conflict.Field != field {
+			t.Errorf("%s: %v, want it refused on %s", what, err, field)
+		}
+	}
+
+	stamp, err := s.CreateService(ctx, svc(day(2024, 3, 20), 105500))
+	if err != nil {
+		t.Fatalf("a stamp from the book: %v, want it saved", err)
+	}
+	if _, err := s.CreateService(ctx, svc(day(2025, 2, 28), 112250)); err != nil {
+		t.Errorf("the day before the purchase at its reading: %v, want it saved", err)
+	}
+	if v, _ := s.GetVehicle(ctx, car); v.Odometer != 112300 {
+		t.Errorf("odometer after the book's services: %d, want 112 300 (left alone)", v.Odometer)
+	}
+	_, err = s.CreateService(ctx, svc(day(2012, 5, 9), 10))
+	refused("before the first registration", "performed_on", err)
+	_, err = s.CreateService(ctx, svc(day(2024, 6, 1), 112251))
+	refused("above the purchase reading", "odometer", err)
+	withLabour := svc(day(2024, 6, 1), 108000)
+	withLabour.LaborCost = ptr(80.0)
+	_, err = s.CreateService(ctx, withLabour)
+	refused("with labour", "labor_cost", err)
+	withParts := svc(day(2024, 6, 1), 108000)
+	withParts.Parts = []stock.KitLineInput{{ItemID: filter, Quantity: 1}}
+	_, err = s.CreateService(ctx, withParts)
+	refused("with parts", "form", err)
+	if it := mustGet(t, s, filter); it.Quantity != 3 {
+		t.Errorf("the filter's stock: %v, want 3 (untouched)", it.Quantity)
+	}
+
+	// An own service with parts can't move before the purchase.
+	own := svc(day(2025, 4, 1), 113000)
+	own.Parts = []stock.KitLineInput{{ItemID: filter, Quantity: 1}}
+	ownID, err := s.CreateService(ctx, own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own.PerformedOn, own.Odometer = day(2025, 1, 10), ptr(111000)
+	refused("an own service with parts moved before the purchase", "form", s.UpdateService(ctx, ownID, serviceV(t, s, ownID, own)))
+
+	// The vehicle form keeps each service on its side.
+	edit := func(purchased time.Time, odo int, registered *time.Time) error {
+		in := carIn
+		in.PurchasedOn, in.OdometerAtPurchase, in.FirstRegisteredOn = ptr(purchased), ptr(odo), registered
+		in.Odometer = ptr(113000)
+		return s.UpdateVehicle(ctx, car, anchored(vehicleV(t, s, car, in)))
+	}
+	refused("the purchase on the book's last day", "purchased_on", edit(day(2025, 2, 28), 112250, ptr(day(2012, 5, 10))))
+	refused("the purchase after the own service", "purchased_on", edit(day(2025, 4, 2), 112250, ptr(day(2012, 5, 10))))
+	refused("the purchase reading below the book's", "odometer_at_purchase", edit(day(2025, 3, 1), 112000, ptr(day(2012, 5, 10))))
+	refused("the purchase reading above the own service's", "odometer_at_purchase", edit(day(2025, 3, 1), 113001, ptr(day(2012, 5, 10))))
+	refused("first registered after the book's first", "first_registered_on", edit(day(2025, 3, 1), 112250, ptr(day(2024, 3, 21))))
+	newIn := carIn
+	newIn.Bought, newIn.FirstRegisteredOn, newIn.OdometerAtPurchase = stock.BoughtNew, nil, ptr(0)
+	newIn.Odometer = ptr(113000)
+	refused("bought new", "bought", s.UpdateVehicle(ctx, car, vehicleV(t, s, car, newIn)))
+	if err := edit(day(2025, 3, 2), 112300, ptr(day(2024, 3, 20))); err != nil {
+		t.Errorf("the purchase a day later, the registration on the book's first day: %v, want it saved", err)
+	}
+
+	// Deleted and restored: back. A vehicle bought new has none.
+	trash, err := s.DeleteService(ctx, stamp, cur(t, s, store.WhatService, stamp))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RestoreTrash(ctx, trash); err != nil {
+		t.Errorf("restoring the stamp: %v, want it back", err)
+	}
+	bike := mustVehicle(t, s, "GreyJoy") // bought new on 1 Jan 2020
+	in := svc(day(2019, 12, 1), 0)
+	in.VehicleID = bike
+	_, err = s.CreateService(ctx, in)
+	refused("before the purchase of a vehicle bought new", "performed_on", err)
+}
+
 // A VIN finds one vehicle: one another vehicle has, archived or not, is
 // refused, naming it; two saves at once can't both take it; empty VINs are
 // many. A deleted vehicle whose VIN was taken since doesn't restore.

@@ -108,7 +108,8 @@ Without halfway it is always the Full (after the break-in).
 | Saving | Message |
 |---|---|
 | Intermediate with a kit without halfway | This kit has no intermediate service |
-| Break-in with a kit without Break-in at, or on a vehicle bought past it | This kit has no break-in on this vehicle |
+| Break-in with a kit without Break-in at, or on a vehicle bought past it (unless it is the kit's first service, from the service book, read by Break-in at + 10%) | This kit has no break-in on this vehicle |
+| Break-in from the service book read past Break-in at + 10%, as the kit's first service on a vehicle bought past it | The break-in was due by 1 000 km, and this one is 200 km overdue: log it as Full |
 | Break-in after another service with the kit | This kit has an earlier service: only its first is the break-in |
 | Another service with the kit before its break-in | This kit's first service is its break-in: date this one after it |
 | A second break-in | This kit has a break-in already |
@@ -116,7 +117,7 @@ Without halfway it is always the Full (after the break-in).
 | Break-in read past Break-in at + 10%, when it becomes a break-in or its reading changes | The break-in was due by 1 000 km, and this one is 101 km overdue: log it as Full |
 | Full as the kit's first service read by Break-in at + 10% (a kit with a break-in), when it becomes a Full or its reading changes | This close to 1 000 km, the kit's first service is its break-in: log it as Break-in |
 
-Log service offers Break-in on a new service until one is logged with the kit (`Kit.BreakIn`), also after other services, to backfill one done on time: the store takes it only as the kit's first service, so it must be dated before them, and refuses it dated after ("This kit has an earlier service: only its first is the break-in"). It starts with the kind due next, never Break-in once something is logged. Intermediate isn't offered as a break-in kit's first service. The order rules (a break-in after another service, another service before the break-in) apply when a service is new or changes its kind, day or reading, so one saved before them still saves unchanged; restoring a service from the trash dated before a break-in logged since is refused too. A break-in saved overdue before the 10% rule, or a Full saved in the window before the window rule, still saves while its kind and reading stay. Services before the purchase, and with an archived kit or vehicle, are refused too ([data-model.md](data-model.md)).
+Log service offers Break-in on a new service until one is logged with the kit (`Kit.BreakIn`), also after other services, to backfill one done on time: the store takes it only as the kit's first service, so it must be dated before them, and refuses it dated after ("This kit has an earlier service: only its first is the break-in"). It starts with the kind due next, never Break-in once something is logged. Intermediate isn't offered as a break-in kit's first service. The order rules (a break-in after another service, another service before the break-in) apply when a service is new or changes its kind, day or reading, so one saved before them still saves unchanged; restoring a service from the trash dated before a break-in logged since is refused too. A break-in saved overdue before the 10% rule, or a Full saved in the window before the window rule, still saves while its kind and reading stay. Services with an archived kit or vehicle are refused too; one before the purchase is from the service book, with its own rules ([data-model.md](data-model.md)).
 
 **The kit form** (`KitInput.Validate`, and `store.checkKitBreakIn` where the vehicle is needed):
 
@@ -132,9 +133,8 @@ Log service offers Break-in on a new service until one is logged with the kit (`
 | Break-in at at or past halfway (with halfway) | The break-in comes before the first 5 000 km: with Halfway ticked, the intermediate service is due there |
 | Break-in at at or past the distance | The break-in comes before the first 10 000 km |
 | Required by the warranty with no distance or time | Enter a distance or time: the warranty asks for the job at its interval |
-| Break-in at at or below the vehicle's purchase reading (store) | LittleJoy was bought at 2 148 km, past its break-in |
 
-The vehicle form refuses raising the purchase reading past a kit's Break-in at (`checkVehicleBreakIns`). A kit ticked Required by the warranty can't be archived, an archived kit can't be ticked, and a kit's vehicle can't change (above).
+A Break-in at at or below the vehicle's purchase reading saves: the kit has no break-in on the vehicle, unless its first service is from the service book and read by Break-in at + 10% (`Kit.HasBreakIn`). The vehicle form may raise the purchase reading past a kit's Break-in at. A kit ticked Required by the warranty can't be archived, an archived kit can't be ticked, and a kit's vehicle can't change (above).
 
 ## Decisions
 

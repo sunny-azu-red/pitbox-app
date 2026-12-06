@@ -562,7 +562,16 @@ func restoreService(ctx context.Context, tx pgx.Tx, p trashPayload, dropped *int
 		return 0, err
 	}
 	reading := int(rec.int64("odometer")) // every service has one (NOT NULL)
-	in := stock.ServiceInput{VehicleID: vehicleID, PerformedOn: performed, Odometer: &reading}
+	moves, err := decodeRows(p["stock_movements"])
+	if err != nil {
+		return 0, err
+	}
+	// Its parts and labour count too: a service now before the purchase (it
+	// moved since) is from the service book, which has none.
+	in := stock.ServiceInput{VehicleID: vehicleID, PerformedOn: performed, Odometer: &reading, Parts: make([]stock.KitLineInput, len(moves))}
+	if _, ok := rec["labor_cost"].(json.Number); ok {
+		in.LaborCost = new(float64)
+	}
 	if err := checkServiceOdometer(ctx, tx, in, 0); err != nil {
 		return 0, err
 	}
@@ -608,10 +617,6 @@ func restoreService(ctx context.Context, tx pgx.Tx, p trashPayload, dropped *int
 		}
 	}
 	if err := restoreRows(ctx, tx, "service_records", encodeRows([]snapshotRow{rec})); err != nil {
-		return 0, err
-	}
-	moves, err := decodeRows(p["stock_movements"])
-	if err != nil {
 		return 0, err
 	}
 	if err := takeMovements(ctx, tx, moves, true); err != nil {

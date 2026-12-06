@@ -454,14 +454,16 @@ func TestVehiclePurchaseBaselineEnforcedAcrossServicesAndOdometer(t *testing.T) 
 		t.Fatalf("SetOdometer below odometer_at_purchase: flash = %+v", f)
 	}
 
-	// Logging a service before purchased_on or below odometer_at_purchase is refused.
+	// A service before purchased_on is from the service book: never before
+	// the first registration (here the purchase day). One after it, below
+	// odometer_at_purchase, is refused.
 	rec = a.post("/services", url.Values{
 		"vehicle_id":   {itoa(k390)},
 		"title":        {"Early service"},
 		"performed_on": {"2026-05-01"},
 		"odometer":     {"1500"},
 	})
-	expect(t, rec, http.StatusUnprocessableEntity, "Earlier than 1 Jun 2026, when the vehicle was purchased")
+	expect(t, rec, http.StatusUnprocessableEntity, "Earlier than 1 Jun 2026, when the vehicle was first registered")
 
 	rec = a.post("/services", url.Values{
 		"vehicle_id":   {itoa(k390)},

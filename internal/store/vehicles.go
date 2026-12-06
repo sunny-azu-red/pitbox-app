@@ -123,8 +123,8 @@ func (s *Store) CreateVehicle(ctx context.Context, in stock.VehicleInput) (int64
 }
 
 // UpdateVehicle replaces a vehicle's fields, all but its odometer (see
-// SetOdometer). Its purchase may not be after a service or above the
-// odometer. A vehicle changed since in.Version fails with a *StaleError.
+// SetOdometer). Its purchase keeps every service on its side
+// (checkVehiclePurchase) and may not be above the odometer. A vehicle changed since in.Version fails with a *StaleError.
 // Call in.Validate first.
 func (s *Store) UpdateVehicle(ctx context.Context, id int64, in stock.VehicleInput) error {
 	return s.inFormTx(ctx, in.FormKey, WhatVehicle, &id, func(tx pgx.Tx) error {
@@ -140,13 +140,7 @@ func (s *Store) UpdateVehicle(ctx context.Context, id int64, in stock.VehicleInp
 			return &ConflictError{Field: "odometer_at_purchase", Message: fmt.Sprintf(
 				"Higher than the current odometer (%s). Change that on the vehicle's page first.", stock.FormatDistance(currentOdo, in.DistanceUnit))}
 		}
-		if err := checkVehicleOdometerAtPurchase(ctx, tx, id, *in.OdometerAtPurchase, in.DistanceUnit); err != nil {
-			return err
-		}
-		if err := checkVehicleBreakIns(ctx, tx, id, *in.OdometerAtPurchase, in.DistanceUnit); err != nil {
-			return err
-		}
-		if err := checkVehiclePurchasedOn(ctx, tx, id, *in.PurchasedOn); err != nil {
+		if err := checkVehiclePurchase(ctx, tx, id, *in.PurchasedOn, *in.OdometerAtPurchase, in.FirstRegisteredOn, in.DistanceUnit); err != nil {
 			return err
 		}
 		if err := checkVIN(ctx, tx, id, in.VIN); err != nil {
@@ -219,89 +213,114 @@ func checkVehicleOdometer(ctx context.Context, tx pgx.Tx, id int64, current, odo
 	return nil
 }
 
-// checkVehicleBreakIns refuses a purchase reading at or above a kit's
-// Break-in at (archived kits too: they can be restored), which would no
-// longer apply (checkKitBreakIn). The caller holds the vehicle's lock, which
-// kit saves take first too.
-func checkVehicleBreakIns(ctx context.Context, tx pgx.Tx, id int64, odo int, unit stock.DistanceUnit) error {
-	var name string
-	var at int
-	err := tx.QueryRow(ctx, `
-		SELECT name, break_in_at FROM service_kits
-		WHERE vehicle_id = $1 AND break_in_at <= $2
-		ORDER BY break_in_at DESC, id LIMIT 1`, id, odo).Scan(&name, &at)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
+// checkVehiclePurchase keeps every service of the vehicle on its side of
+// the purchase, as the purchase's date (purchasedOn), reading (odo) and
+// first registration (registered, nil bought new) change: a service of the
+// user's own (on the purchase day or after) not before the new purchase
+// nor below its reading, and one from before it (the service book) still
+// before it, at or below its reading and not before the first registration.
+// A vehicle with services from before its purchase can't become one bought
+// new. The caller holds the vehicle's lock, which every service change
+// takes first.
+func checkVehiclePurchase(ctx context.Context, tx pgx.Tx, id int64, purchasedOn time.Time, odo int, registered *time.Time, unit stock.DistanceUnit) error {
+	var was time.Time
+	if err := tx.QueryRow(ctx, `SELECT purchased_on FROM vehicles WHERE id = $1`, id).Scan(&was); err != nil {
+		return notFound(err)
 	}
-	if err != nil {
-		return err
+	// One query a rule: the service it names, on its side of the purchase
+	// as it was.
+	first := func(where, order string) (int, time.Time, bool, error) {
+		var reading int
+		var on time.Time
+		err := tx.QueryRow(ctx, `SELECT odometer, performed_on FROM service_records WHERE vehicle_id = $1 AND `+where+`
+			ORDER BY `+order+`, id LIMIT 1`, id, stock.DateOnly(was)).Scan(&reading, &on)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, time.Time{}, false, nil
+		}
+		return reading, on, err == nil, err
 	}
-	return &ConflictError{Field: "odometer_at_purchase", Message: fmt.Sprintf(
-		"Its kit %s has a break-in at %s: clear it there first", name, stock.FormatDistance(at, unit))}
-}
-
-// checkVehicleOdometerAtPurchase refuses a purchase odometer higher than any service logged.
-func checkVehicleOdometerAtPurchase(ctx context.Context, tx pgx.Tx, id int64, odo int, unit stock.DistanceUnit) error {
-	var lowestOdo int
-	var on time.Time
-	err := tx.QueryRow(ctx, `
-		SELECT odometer, performed_on FROM service_records
-		WHERE vehicle_id = $1
-		ORDER BY odometer ASC LIMIT 1`, id).Scan(&lowestOdo, &on)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if odo > lowestOdo {
+	own, book := "performed_on >= $2::date", "performed_on < $2::date"
+	if reading, on, ok, err := first(own, "odometer"); err != nil || ok && odo > reading {
+		if err != nil {
+			return err
+		}
 		return &ConflictError{Field: "odometer_at_purchase", Message: fmt.Sprintf(
-			"Higher than the %s logged on %s. Fix or delete that service first.", stock.FormatDistance(lowestOdo, unit), stock.FormatDate(on))}
+			"Higher than the %s logged on %s. Fix or delete that service first.", stock.FormatDistance(reading, unit), stock.FormatDate(on))}
 	}
-	return nil
-}
-
-// checkVehiclePurchasedOn refuses a purchase date later than any service logged.
-func checkVehiclePurchasedOn(ctx context.Context, tx pgx.Tx, id int64, purchasedOn time.Time) error {
-	var earliestDate time.Time
-	err := tx.QueryRow(ctx, `
-		SELECT performed_on FROM service_records
-		WHERE vehicle_id = $1
-		ORDER BY performed_on ASC LIMIT 1`, id).Scan(&earliestDate)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
+	if _, on, ok, err := first(own, "performed_on"); err != nil || ok && stock.DateOnly(purchasedOn).After(stock.DateOnly(on)) {
+		if err != nil {
+			return err
+		}
+		return &ConflictError{Field: "purchased_on", Message: fmt.Sprintf(
+			"Later than the service logged on %s. Fix or delete that service first.", stock.FormatDate(on))}
 	}
-	if err != nil {
+	_, earliest, ok, err := first(book, "performed_on")
+	if err != nil || !ok {
 		return err
 	}
-	if stock.DateOnly(purchasedOn).After(stock.DateOnly(earliestDate)) {
+	if registered == nil {
+		return &ConflictError{Field: "bought", Message: fmt.Sprintf(
+			"It has services from before you bought it, the first on %s. Delete them first.", stock.FormatDate(earliest))}
+	}
+	if stock.DateOnly(*registered).After(stock.DateOnly(earliest)) {
+		return &ConflictError{Field: "first_registered_on", Message: fmt.Sprintf(
+			"Later than the service logged on %s. Fix or delete that service first.", stock.FormatDate(earliest))}
+	}
+	if reading, on, ok, err := first(book, "odometer DESC"); err != nil || ok && odo < reading {
+		if err != nil {
+			return err
+		}
+		return &ConflictError{Field: "odometer_at_purchase", Message: fmt.Sprintf(
+			"Lower than the %s logged on %s, before you bought it. Fix or delete that service first.", stock.FormatDistance(reading, unit), stock.FormatDate(on))}
+	}
+	if _, on, ok, err := first(book, "performed_on DESC"); err != nil || ok && !stock.DateOnly(purchasedOn).After(stock.DateOnly(on)) {
+		if err != nil {
+			return err
+		}
 		return &ConflictError{Field: "purchased_on", Message: fmt.Sprintf(
-			"Later than the service logged on %s. Fix or delete that service first.", stock.FormatDate(earliestDate))}
+			"Not after the service logged on %s, before you bought it. Fix or delete that service first.", stock.FormatDate(on))}
 	}
 	return nil
 }
 
 // checkServiceOdometer refuses a service reading lower than one logged on
-// an earlier day, or higher than one logged on a later day, or before the
-// vehicle's purchase date or purchase odometer. Services of the same day
-// aren't compared; except skips the service being edited.
+// an earlier day, or higher than one logged on a later day. Services of the
+// same day aren't compared; except skips the service being edited. A
+// service on the purchase day or after (the user's own) is read at or above
+// the purchase reading; one before it is from the service book: not before
+// the first registration (so never on a vehicle bought new), read at or
+// below the purchase reading, and with no parts or labour (they weren't the
+// user's stock or money).
 // The caller holds the vehicle's lock (lockVehicle), so two services saved
 // at once take turns and can't both pass.
 func checkServiceOdometer(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, except int64) error {
 	var purchasedOn time.Time
+	var registered *time.Time
 	var purchasedOdo int
 	var unit stock.DistanceUnit
-	if err := tx.QueryRow(ctx, `SELECT purchased_on, odometer_at_purchase, distance_unit FROM vehicles WHERE id = $1`, in.VehicleID).
-		Scan(&purchasedOn, &purchasedOdo, &unit); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT purchased_on, first_registered_on, odometer_at_purchase, distance_unit FROM vehicles WHERE id = $1`, in.VehicleID).
+		Scan(&purchasedOn, &registered, &purchasedOdo, &unit); err != nil {
 		return notFound(err)
 	}
 	day := stock.DateOnly(in.PerformedOn)
-	if day.Before(stock.DateOnly(purchasedOn)) {
-		return &ConflictError{Field: "performed_on", Message: fmt.Sprintf(
-			"Earlier than %s, when the vehicle was purchased", stock.FormatDate(purchasedOn))}
-	}
 	odo := *in.Odometer
-	if odo < purchasedOdo {
+	if day.Before(stock.DateOnly(purchasedOn)) {
+		switch {
+		case registered == nil:
+			return &ConflictError{Field: "performed_on", Message: fmt.Sprintf(
+				"Earlier than %s, when the vehicle was bought new", stock.FormatDate(purchasedOn))}
+		case day.Before(stock.DateOnly(*registered)):
+			return &ConflictError{Field: "performed_on", Message: fmt.Sprintf(
+				"Earlier than %s, when the vehicle was first registered", stock.FormatDate(*registered))}
+		case odo > purchasedOdo:
+			return &ConflictError{Field: "odometer", Message: fmt.Sprintf(
+				"Higher than %s, the vehicle's purchase odometer, for a service before you bought it", stock.FormatDistance(purchasedOdo, unit))}
+		case len(in.Parts) > 0:
+			return &ConflictError{Field: "form", Message: "A service from before you bought it takes no parts from stock: remove them"}
+		case in.LaborCost != nil:
+			return &ConflictError{Field: "labor_cost", Message: "A service from before you bought it has no labour cost"}
+		}
+	} else if odo < purchasedOdo {
 		return &ConflictError{Field: "odometer", Message: fmt.Sprintf(
 			"Lower than %s, the vehicle's purchase odometer", stock.FormatDistance(purchasedOdo, unit))}
 	}

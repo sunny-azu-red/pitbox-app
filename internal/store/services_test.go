@@ -845,85 +845,73 @@ func TestServiceBeforeItsBreakIn(t *testing.T) {
 	}
 }
 
-// A kit's Break-in at is above its vehicle's purchase reading: a break-in
-// is a new vehicle's, and Pitbox tracks the work since it was bought. A kit
-// save refuses one at or below it (also one the kit already holds, saved
-// before the check, which a break-in can't be logged with either), moving a
-// kit to a vehicle bought past it is refused, and so is raising a
-// vehicle's purchase reading past a kit's.
-func TestBreakInAtAboveThePurchase(t *testing.T) {
+// A kit's Break-in at may be at or below its vehicle's purchase reading
+// (bought past it): then the kit has no break-in on the vehicle, unless its
+// first service is from the service book and read inside the window, which
+// makes that service the break-in. A break-in from the book past the window
+// says how overdue it is. Raising a purchase reading past a kit's Break-in
+// at is fine.
+func TestBreakInAtBelowThePurchase(t *testing.T) {
 	pool := testdb.New(t)
 	s, ctx := store.New(pool), context.Background()
-	usedIn := stock.VehicleInput{Name: "LittleJoy", Odometer: ptr(2500), OdometerAtPurchase: ptr(2148)}
+	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
+	usedIn := stock.VehicleInput{Name: "LittleJoy", Odometer: ptr(2500), OdometerAtPurchase: ptr(2148),
+		PurchasedOn: ptr(day(2024, 7, 4)), FirstRegisteredOn: ptr(day(2021, 11, 11))}
 	usedIn.Normalize()
 	used, err := s.CreateVehicle(ctx, anchored(usedIn))
 	if err != nil {
 		t.Fatal(err)
 	}
-	newBike := mustVehicle(t, s, "GreyJoy") // bought at 0
-	var conflict *store.ConflictError
-	for _, at := range []int{1000, 2148} {
-		in := stock.KitInput{VehicleID: used, Name: "Oil", IntervalDistance: ptr(8000), BreakInAt: ptr(at)}
-		in.Normalize()
-		if _, err := s.CreateKit(ctx, in); !errors.As(err, &conflict) || conflict.Field != "break_in_at" ||
-			conflict.Message != "LittleJoy was bought at 2\u202f148 km, past its break-in" {
-			t.Errorf("Break-in at %d on a vehicle bought at 2 148: %v, want it refused", at, err)
-		}
-	}
-	in := stock.KitInput{VehicleID: used, Name: "Oil", IntervalDistance: ptr(8000), BreakInAt: ptr(3000)}
-	in.Normalize()
-	if _, err := s.CreateKit(ctx, in); err != nil {
-		t.Errorf("Break-in at 3 000 on a vehicle bought at 2 148: %v, want it saved", err)
-	}
-
-	// A value saved before the check: no break-in with it, and the kit's
-	// next save asks to clear it.
-	in = stock.KitInput{VehicleID: used, Name: "Chain", IntervalDistance: ptr(8000)}
+	in := stock.KitInput{VehicleID: used, Name: "Oil", IntervalDistance: ptr(10000), IntervalMonths: ptr(12), BreakInAt: ptr(1000)}
 	in.Normalize()
 	kit, err := s.CreateKit(ctx, in)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("Break-in at 1 000 on a vehicle bought at 2 148: %v, want it saved", err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE service_kits SET break_in_at = 1000 WHERE id = $1`, kit); err != nil {
-		t.Fatal(err)
+	svc := func(tier stock.KitTier, on time.Time, odo int) stock.ServiceInput {
+		in := stock.ServiceInput{VehicleID: used, KitID: &kit, KitTier: tier, Title: "Oil", PerformedOn: on, Odometer: ptr(odo)}
+		in.Normalize()
+		return in
 	}
-	svc := stock.ServiceInput{VehicleID: used, KitID: &kit, KitTier: stock.TierBreakIn, Title: "Chain", PerformedOn: time.Now(), Odometer: ptr(2500)}
-	svc.Normalize()
-	if _, err := s.CreateService(ctx, svc); !errors.As(err, &conflict) || conflict.Message != "This kit has no break-in on this vehicle" {
-		t.Errorf("a break-in with a Break-in at below the purchase: %v, want it refused", err)
+	var conflict *store.ConflictError
+	if _, err := s.CreateService(ctx, svc(stock.TierBreakIn, day(2024, 8, 1), 2500)); !errors.As(err, &conflict) ||
+		conflict.Message != "This kit has no break-in on this vehicle" {
+		t.Errorf("a break-in after the purchase: %v, want it refused", err)
 	}
-	in.BreakInAt = ptr(1000)
-	if err := s.UpdateKit(ctx, kit, kitV(t, s, kit, in)); !errors.As(err, &conflict) || conflict.Field != "break_in_at" {
-		t.Errorf("saving the kit as it is: %v, want it refused", err)
+	// From the book: past the window, how overdue; inside it, a Full is the
+	// break-in; logged as one, it saves.
+	if _, err := s.CreateService(ctx, svc(stock.TierBreakIn, day(2022, 3, 20), 1200)); !errors.As(err, &conflict) || conflict.Field != "odometer" ||
+		conflict.Message != "The break-in was due by 1\u202f000 km, and this one is 200 km overdue: log it as Full" {
+		t.Errorf("a break-in from the book at 1 200: %v, want it refused as overdue", err)
 	}
-	in.BreakInAt = nil
-	if err := s.UpdateKit(ctx, kit, kitV(t, s, kit, in)); err != nil {
-		t.Errorf("saving the kit with it cleared: %v", err)
+	if _, err := s.CreateService(ctx, svc(stock.TierFull, day(2022, 3, 2), 1050)); !errors.As(err, &conflict) || conflict.Field != "kit_tier" {
+		t.Errorf("a Full from the book at 1 050: %v, want it refused (the window)", err)
 	}
-
-	// A new bike's kit with a break-in can't move to the used one (no kit
-	// moves), and the new bike's purchase reading can't go past it.
-	in = stock.KitInput{VehicleID: newBike, Name: "Oil", IntervalDistance: ptr(8000), BreakInAt: ptr(1000)}
-	in.Normalize()
-	oil, err := s.CreateKit(ctx, in)
+	breakIn, err := s.CreateService(ctx, svc(stock.TierBreakIn, day(2022, 3, 2), 980))
+	if err != nil {
+		t.Fatalf("a break-in from the book at 980: %v, want it saved", err)
+	}
+	k, err := s.GetKit(ctx, kit)
 	if err != nil {
 		t.Fatal(err)
 	}
-	in.VehicleID = used
-	if err := s.UpdateKit(ctx, oil, kitV(t, s, oil, in)); !errors.As(err, &conflict) || conflict.Field != "form" {
-		t.Errorf("moving it to a vehicle bought past it: %v, want it refused", err)
+	if !k.HasBreakIn() || k.FirstServiceID != breakIn {
+		t.Errorf("after the book's break-in: HasBreakIn %v, first %d; want a break-in, %d", k.HasBreakIn(), k.FirstServiceID, breakIn)
+	}
+
+	// A new bike's purchase reading may go past its kit's Break-in at.
+	newBike := mustVehicle(t, s, "GreyJoy") // bought at 0
+	in = stock.KitInput{VehicleID: newBike, Name: "Oil", IntervalDistance: ptr(8000), BreakInAt: ptr(1000)}
+	in.Normalize()
+	if _, err := s.CreateKit(ctx, in); err != nil {
+		t.Fatal(err)
 	}
 	if err := s.SetOdometer(ctx, newBike, 5000); err != nil {
 		t.Fatal(err)
 	}
 	bike := stock.VehicleInput{Name: "GreyJoy", OdometerAtPurchase: ptr(1000)}
 	bike.Normalize()
-	if err := s.UpdateVehicle(ctx, newBike, anchored(vehicleV(t, s, newBike, bike))); !errors.As(err, &conflict) ||
-		conflict.Field != "odometer_at_purchase" || conflict.Message != "Its kit Oil has a break-in at 1\u202f000 km: clear it there first" {
-		t.Errorf("purchase reading at the kit's break-in: %v, want it refused", err)
-	}
-	bike.OdometerAtPurchase = ptr(999)
 	if err := s.UpdateVehicle(ctx, newBike, anchored(vehicleV(t, s, newBike, bike))); err != nil {
-		t.Errorf("purchase reading below the kit's break-in: %v, want it saved", err)
+		t.Errorf("purchase reading at the kit's break-in: %v, want it saved", err)
 	}
 }
