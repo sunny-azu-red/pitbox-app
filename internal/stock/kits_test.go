@@ -818,3 +818,124 @@ func TestSortKey(t *testing.T) {
 		t.Errorf("by need: %v, want %v", got, want)
 	}
 }
+
+// bookKit is a kit with its services on its vehicle, oldest first, filled
+// in as store.ListKits does; required adds it to the vehicle's warranty
+// kits, as loadWarrantyKits does.
+func bookKit(k Kit, required bool, services ...ServiceRef) Kit {
+	for i := range services {
+		s := &services[i]
+		if i == 0 {
+			k.FirstService, k.FirstServiceID = s, s.ID
+		}
+		k.LastService = s
+		switch s.Tier {
+		case TierFull:
+			k.LastFullService = s
+			k.InterSinceFull = false
+		case TierBreakIn:
+			k.BreakIn = s
+		case TierIntermediate:
+			k.InterSinceFull = true
+		}
+	}
+	if required {
+		k.WarrantyRequired = true
+		w := WarrantyKit{KitID: k.ID, Name: k.Name, IntervalDistance: k.IntervalDistance, IntervalMonths: k.IntervalMonths,
+			Intermediate: k.Intermediate, BreakInAt: k.BreakInAt, First: k.FirstService}
+		for _, s := range services {
+			if s.Tier == TierFull || s.Tier == TierBreakIn {
+				w.Services = append(w.Services, s)
+			}
+			w.Readings = append(w.Readings, ServiceRef{ID: s.ID, PerformedOn: s.PerformedOn, Odometer: s.Odometer})
+		}
+		k.VehicleWarrantyKits = append(k.VehicleWarrantyKits, w)
+	}
+	return k
+}
+
+// Services from before the purchase (the service book; the matrix's H
+// cases): a kit whose first service is from before the purchase counts
+// from it in place of the purchase (Start.from), so a book kept to the
+// manual leaves the schedule where the milestones put it, and the last
+// service in the book is where the next one counts from. A break-in in the
+// book restarts nothing.
+func TestServiceBook(t *testing.T) {
+	d := func(y int, m time.Month, dd int) time.Time { return time.Date(y, m, dd, 0, 0, 0, 0, time.UTC) }
+	svc := func(id int64, tier KitTier, on time.Time, odo int) ServiceRef {
+		return ServiceRef{ID: id, PerformedOn: on, Odometer: odo, Tier: tier}
+	}
+	// LittleJoy: bought at 2 148 on 4 Jul 2024, first registered 11 Nov 2021.
+	lj := Kit{ID: 1, Name: "Oil Service", IntervalDistance: ptr(10000), IntervalMonths: ptr(12), Intermediate: true, BreakInAt: ptr(1000),
+		VehiclePurchasedOn: d(2024, 7, 4), VehicleOdometerAtPurchase: 2148, VehicleFirstRegisteredOn: ptr(d(2021, 11, 11)),
+		VehicleWarrantyEndsOn: ptr(d(2032, 11, 11))}
+	breakIn := svc(1, TierBreakIn, d(2022, 3, 2), 980)
+	full22 := svc(2, TierFull, d(2022, 11, 8), 1650)
+	full23 := svc(3, TierFull, d(2023, 11, 6), 2010)
+	day := d(2024, 7, 5)
+
+	// No book: no break-in here (bought past it), the milestones.
+	k := bookKit(lj, true)
+	if k.HasBreakIn() {
+		t.Error("no book: a break-in, want none (bought past Break-in at)")
+	}
+	checkNext(t, k, 2160, day, "inter", DueOK, ptr(5000), "2024-11-11")
+	// The whole book: from the last Full, as a dealer resets the dash.
+	k = bookKit(lj, true, breakIn, full22, full23)
+	if !k.HasBreakIn() {
+		t.Error("the book's break-in: none on the vehicle, want one")
+	}
+	checkNext(t, k, 2160, day, "inter", DueOK, ptr(7010), "2024-11-06")
+	if f := k.FullDue(2160, day); deref(f.DueOdometer) != 12010 || f.DueDate.Format(time.DateOnly) != "2024-11-06" {
+		t.Errorf("the whole book: Full due %v / %v, want 12 010 km / 2024-11-06", deref(f.DueOdometer), f.DueDate)
+	}
+	if w := k.Warranty(2160, day); w.State != WarrantyActive {
+		t.Errorf("the whole book: %s %+v, want under warranty", w.State, w.Misses)
+	}
+	// The 2023 Full missing: lost by the book, so services take turns.
+	k = bookKit(lj, true, breakIn, full22)
+	if w := k.Warranty(2160, day); w.State != WarrantyLost {
+		t.Errorf("the 2023 Full missing: %s, want lost", w.State)
+	}
+	checkNext(t, k, 2160, day, "inter", DueOverdue, ptr(6650), "2023-11-08")
+	// The break-in alone, bought in June 2022: it restarts nothing.
+	early := lj
+	early.VehiclePurchasedOn = d(2022, 6, 1)
+	k = bookKit(early, true, breakIn)
+	checkNext(t, k, 2160, d(2022, 6, 2), "inter", DueOK, ptr(5000), "2022-11-11")
+	if f := k.FullDue(2160, d(2022, 6, 2)); deref(f.DueOdometer) != 10000 || f.DueDate.Format(time.DateOnly) != "2022-11-11" {
+		t.Errorf("the break-in alone: Full due %v / %v, want 10 000 km / 2022-11-11", deref(f.DueOdometer), f.DueDate)
+	}
+
+	// The car: 15 000 km / 12 months, bought at 112 250 on 1 Mar 2025.
+	car := Kit{ID: 1, Name: "Oil Service", IntervalDistance: ptr(15000), IntervalMonths: ptr(12),
+		VehiclePurchasedOn: d(2025, 3, 1), VehicleOdometerAtPurchase: 112250, VehicleFirstRegisteredOn: ptr(d(2012, 5, 10))}
+	checkNext(t, bookKit(car, false), 112300, d(2025, 3, 2), "full", DueOK, ptr(120000), "2025-05-10")
+	// The 105 500 km stamp logged as the kit's Full: it counts from it.
+	checkNext(t, bookKit(car, false, svc(1, TierFull, d(2024, 3, 20), 105500)), 112300, d(2025, 3, 2), "full", DueSoon, ptr(120500), "2025-03-20")
+}
+
+// A kit has a break-in on its vehicle when the vehicle was bought below
+// Break-in at, or the kit's first service is from before the purchase and
+// read by Break-in at and its grace (the window: that is the break-in).
+func TestHasBreakInWithServiceBook(t *testing.T) {
+	d := func(y int, m time.Month, dd int) time.Time { return time.Date(y, m, dd, 0, 0, 0, 0, time.UTC) }
+	k := Kit{IntervalDistance: ptr(10000), BreakInAt: ptr(1000),
+		VehiclePurchasedOn: d(2024, 7, 4), VehicleOdometerAtPurchase: 2148, VehicleFirstRegisteredOn: ptr(d(2021, 11, 11))}
+	for _, tt := range []struct {
+		name  string
+		first *ServiceRef
+		want  bool
+	}{
+		{"nothing logged", nil, false},
+		{"first in the book at 980", &ServiceRef{PerformedOn: d(2022, 3, 2), Odometer: 980, Tier: TierBreakIn}, true},
+		{"first in the book at 1 100, the window's edge", &ServiceRef{PerformedOn: d(2022, 3, 2), Odometer: 1100, Tier: TierBreakIn}, true},
+		{"first in the book at 1 101", &ServiceRef{PerformedOn: d(2022, 3, 2), Odometer: 1101, Tier: TierFull}, false},
+		{"first after the purchase", &ServiceRef{PerformedOn: d(2024, 7, 4), Odometer: 2148, Tier: TierFull}, false},
+	} {
+		k.FirstService = tt.first
+		if got := k.HasBreakIn(); got != tt.want {
+			t.Errorf("%s: HasBreakIn = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}

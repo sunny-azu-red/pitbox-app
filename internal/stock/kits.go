@@ -200,9 +200,47 @@ func (v Vehicle) start() Start {
 	return startOf(v.FirstRegisteredOn, v.PurchasedOn, v.OdometerAtPurchase, v.DistanceUnit)
 }
 
-// start is the kit's vehicle's Start.
-func (k Kit) start() Start {
+// bought is the kit's vehicle's Start, the purchase's.
+func (k Kit) bought() Start {
 	return startOf(k.VehicleFirstRegisteredOn, k.VehiclePurchasedOn, k.VehicleOdometerAtPurchase, k.VehicleDistanceUnit)
+}
+
+// start is the kit's Start: its vehicle's, moved to the kit's first
+// service when that is before the purchase (Start.from).
+func (k Kit) start() Start {
+	return k.bought().from(k.FirstService)
+}
+
+// from is the Start of a kit whose first service is first: when that was
+// before the purchase (a previous owner's, from the service book), it takes
+// the purchase's place, so the kit counts from the last milestone at or
+// before it, and nothing before it is judged (the first service logged is
+// never overdue). Otherwise s.
+func (s Start) from(first *ServiceRef) Start {
+	if first != nil && first.before(s) {
+		s.Purchased, s.Odo = first.PerformedOn, first.Odometer
+	}
+	return s
+}
+
+// before reports whether the service was before the purchase: dated before
+// the day the vehicle was bought.
+func (r ServiceRef) before(s Start) bool {
+	return DateOnly(r.PerformedOn).Before(DateOnly(s.Purchased))
+}
+
+// breakInOn reports whether a kit with the reading at for its break-in has
+// one on its vehicle (bought at the reading s.Odo): bought below it, or its
+// first service (first) was before the purchase, by at and its grace (the
+// break-in window: that service is the break-in).
+func breakInOn(at *int, s Start, first *ServiceRef) bool {
+	if at == nil {
+		return false
+	}
+	if s.Odo < *at {
+		return true
+	}
+	return first != nil && first.before(s) && first.Odometer <= *at+WarrantyGrace(*at)
 }
 
 // dueFrom works out when a service is due: intervalDistance and
@@ -411,10 +449,12 @@ func (k Kit) breakInMissed(currentOdo int) bool {
 }
 
 // HasBreakIn reports whether the kit has a break-in on its vehicle: it says
-// at what reading (BreakInAt), and the vehicle was bought below it (new).
-// Only then can a service with it be one (store.checkKitTier).
+// at what reading (BreakInAt), and the vehicle was bought below it (new),
+// or the kit's first service is from before the purchase and read by it and
+// the grace (breakInOn). Only then can a service with it be one
+// (store.checkKitTier).
 func (k Kit) HasBreakIn() bool {
-	return k.BreakInAt != nil && k.VehicleOdometerAtPurchase < *k.BreakInAt
+	return breakInOn(k.BreakInAt, k.bought(), k.FirstService)
 }
 
 // BreakInDue computes when the break-in is due (NextIsBreakIn): at the

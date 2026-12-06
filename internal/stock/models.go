@@ -585,6 +585,9 @@ type Kit struct {
 	// FirstServiceID is the kit's earliest service on its vehicle (0 with
 	// none): the only one that can be its break-in.
 	FirstServiceID int64
+	// FirstService is that service, nil with none. One before the purchase
+	// (history) is where the kit's schedules count from (Kit.start).
+	FirstService *ServiceRef
 	// BreakIn is the break-in logged with the kit on its vehicle, nil
 	// before. Until then Log service offers one, to backfill a break-in
 	// done before the services already logged; one that is also the first

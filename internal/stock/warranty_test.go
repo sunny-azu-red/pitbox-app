@@ -408,3 +408,62 @@ func TestWarrantyMissKinds(t *testing.T) {
 		}
 	}
 }
+
+// The service book is judged like the user's own services (the matrix's
+// H10–H12): a Full in it past the interval and the grace loses the
+// warranty, logging the one missing in between gives it back, and the
+// kit's first service is never judged (nothing before it is known).
+func TestWarrantyFromServiceBook(t *testing.T) {
+	d := func(y int, m time.Month, dd int) time.Time { return time.Date(y, m, dd, 0, 0, 0, 0, time.UTC) }
+	full := func(id int64, on time.Time, odo int) ServiceRef {
+		return ServiceRef{ID: id, PerformedOn: on, Odometer: odo, Tier: TierFull}
+	}
+	kit := func(services ...ServiceRef) WarrantyKit {
+		k := WarrantyKit{KitID: 1, Name: "Oil Service", IntervalDistance: ptr(10000), IntervalMonths: ptr(12), Services: services, Readings: services}
+		if len(services) > 0 {
+			k.First = &services[0]
+		}
+		return k
+	}
+	v := Vehicle{Odometer: 25050, PurchasedOn: d(2025, 6, 1), OdometerAtPurchase: 25000, FirstRegisteredOn: ptr(d(2023, 1, 15)),
+		WarrantyEndsOn: ptr(d(2027, 1, 14))}
+	today := d(2025, 6, 2)
+
+	// 20 800 after 9 200: 1 600 km past the interval, more than the grace.
+	v.WarrantyKits = []WarrantyKit{kit(full(1, d(2023, 8, 1), 9200), full(2, d(2024, 5, 20), 20800))}
+	w := v.Warranty(today)
+	if w.State != WarrantyLost || len(w.Misses) != 1 {
+		t.Fatalf("a Full 1 600 km late in the book: %s %+v, want lost by one", w.State, w.Misses)
+	}
+	if m := w.Misses[0]; deref(m.DueOdometer) != 19200 || m.Done == nil || m.Done.ID != 2 || m.lostOn.After(v.PurchasedOn) {
+		t.Errorf("the miss: due %v, done %+v, lost %s; want 19 200, the 20 800 Full, before the purchase", deref(m.DueOdometer), m.Done, m.lostOn.Format(time.DateOnly))
+	}
+	// The missing Full at 18 400 logged: back.
+	v.WarrantyKits = []WarrantyKit{kit(full(1, d(2023, 8, 1), 9200), full(3, d(2024, 3, 1), 18400), full(2, d(2024, 5, 20), 20800))}
+	if w := v.Warranty(today); w.State != WarrantyActive {
+		t.Errorf("the missing Full logged: %s %+v, want under warranty", w.State, w.Misses)
+	}
+	// The book starts with a Full at 11 600: never judged; the next from it.
+	v.WarrantyKits = []WarrantyKit{kit(full(1, d(2023, 11, 1), 11600), full(2, d(2024, 9, 20), 21000))}
+	if w := v.Warranty(today); w.State != WarrantyActive {
+		t.Errorf("the book starting late: %s %+v, want under warranty", w.State, w.Misses)
+	}
+}
+
+// The kit page's warranty judges each kit from its own first service: a
+// kit with a book doesn't move another's Start. Bought at 12 000, the
+// Spark Plugs (never logged) are due at the 20 000 milestone; counted from
+// the Oil Service's first service (3 000, from the book) they would have
+// been due at 10 000, and missed.
+func TestKitWarrantyEachFromItsOwnStart(t *testing.T) {
+	d := func(y int, m time.Month, dd int) time.Time { return time.Date(y, m, dd, 0, 0, 0, 0, time.UTC) }
+	early := ServiceRef{ID: 1, PerformedOn: d(2023, 3, 1), Odometer: 3000, Tier: TierFull}
+	oil := WarrantyKit{KitID: 1, Name: "Oil Service", IntervalDistance: ptr(10000), First: &early, Services: []ServiceRef{early}, Readings: []ServiceRef{early}}
+	plugs := WarrantyKit{KitID: 2, Name: "Spark Plugs", IntervalDistance: ptr(10000), Readings: []ServiceRef{early}}
+	k := Kit{ID: 1, Name: "Oil Service", IntervalDistance: ptr(10000), FirstService: &early, FirstServiceID: 1, LastService: &early, LastFullService: &early,
+		VehiclePurchasedOn: d(2025, 6, 1), VehicleOdometerAtPurchase: 12000, VehicleFirstRegisteredOn: ptr(d(2023, 1, 15)),
+		VehicleWarrantyEndsOn: ptr(d(2027, 1, 14)), VehicleWarrantyKits: []WarrantyKit{oil, plugs}, WarrantyRequired: true}
+	if w := k.Warranty(12100, d(2025, 6, 2)); w.State != WarrantyActive {
+		t.Errorf("the Oil Service's page: %s %+v, want under warranty (the plugs due at 20 000)", w.State, w.Misses)
+	}
+}

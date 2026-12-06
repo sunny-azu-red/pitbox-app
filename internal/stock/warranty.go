@@ -44,7 +44,11 @@ type WarrantyKit struct {
 	// says the kit has more than one kind of service (WarrantyMiss.Kinds).
 	Intermediate bool
 	BreakInAt    *int
-	Services     []ServiceRef
+	// First is the kit's earliest service on the vehicle, of any kind, nil
+	// with none: one before the purchase is where its Start moves
+	// (Start.from).
+	First    *ServiceRef
+	Services []ServiceRef
 	// Readings are the vehicle's services with any kit or none, oldest
 	// first: the readings the app knows a day for, which date a reading
 	// passed with nothing logged (WarrantyMiss.lostOn).
@@ -132,10 +136,10 @@ func WarrantyOf(endsOn *time.Time, endsAt *int, unit DistanceUnit, odo int, toda
 // warrantyWithKits works out a warranty as WarrantyOf does, and, while it
 // runs, whether the kits it asks for (kits) missed a service: then it is
 // lost, and Misses lists them all, the earliest by lostOn first (kits in
-// their order on a tie). Every limit that passed fell while it ran (it runs
-// from the purchase to its end, and the first limit is the first milestone
-// after the purchase, Start), so once it has ended it shows as ended, lost
-// or not.
+// their order on a tie). Every limit that passed fell before it ended (the
+// first is the first milestone after the purchase, or after the kit's first
+// service from the service book, Start.from, never before the first
+// registration), so once it has ended it shows as ended, lost or not.
 func warrantyWithKits(endsOn *time.Time, endsAt *int, start Start, kits []WarrantyKit, odo int, today time.Time) Warranty {
 	w := WarrantyOf(endsOn, endsAt, start.Unit, odo, today)
 	if !w.Runs() {
@@ -154,18 +158,25 @@ func warrantyWithKits(endsOn *time.Time, endsAt *int, start Start, kits []Warran
 // misses returns the services of the kit the warranty asked for that were
 // done past their limit and the grace, or are past them now (the odometer
 // odo, the day today) and not done, oldest first.
-//   - The break-in, on a vehicle bought below the kit's Break-in at: by its
+//   - The break-in, when the kit has one on the vehicle (breakInOn): by its
 //     reading only, done as the kit's first break-in or full service (one
 //     logged as Full on time counts; an intermediate one doesn't).
 //   - Each full service: its distance and months after the last full one,
 //     overdue or not, or, before the first, after the interval's last
 //     milestone before the purchase (Start.base: the first owner's part is
-//     taken as kept). No schedule counts from the break-in, unless it is
-//     also the first full service (BreakInIsFull): then its time counts,
-//     the distance still from 0 (Kit.breakInFull).
-func (k WarrantyKit) misses(start Start, odo int, today time.Time) []WarrantyMiss {
+//     taken as kept), or before the kit's first service when that is from
+//     before the purchase (Start.from: it is never judged). No schedule
+//     counts from the break-in, unless it is also the first full service
+//     (BreakInIsFull): then its time counts, the distance still from 0
+//     (Kit.breakInFull).
+//
+// Services from before the purchase (the service book) are judged like the
+// user's own, so a miss may fall before the purchase.
+func (k WarrantyKit) misses(bought Start, odo int, today time.Time) []WarrantyMiss {
 	var out []WarrantyMiss
-	kinds := k.Intermediate || (k.BreakInAt != nil && *k.BreakInAt > start.Odo)
+	breakIn := breakInOn(k.BreakInAt, bought, k.First)
+	start := bought.from(k.First)
+	kinds := k.Intermediate || breakIn
 	var full []ServiceRef
 	for _, s := range k.Services {
 		if s.Tier == TierFull || s.Tier == TierBreakIn {
@@ -183,7 +194,7 @@ func (k WarrantyKit) misses(start Start, odo int, today time.Time) []WarrantyMis
 		}
 		return DateOnly(on)
 	}
-	if k.BreakInAt != nil && *k.BreakInAt > start.Odo {
+	if breakIn {
 		limit := *k.BreakInAt + WarrantyGrace(*k.BreakInAt)
 		miss := WarrantyMiss{KitID: k.KitID, Kit: k.Name, Tier: TierBreakIn, Kinds: kinds, DueOdometer: ptrTo(*k.BreakInAt), latestOdometer: &limit}
 		switch {
@@ -297,7 +308,9 @@ func (v Vehicle) Warranty(today time.Time) Warranty {
 }
 
 // Warranty works out the warranty of the kit's vehicle, from its odometer
-// reading currentOdo, on the day today.
+// reading currentOdo, on the day today. Each of the vehicle's kits moves
+// the purchase's Start to its own first service (WarrantyKit.misses), so
+// this passes the purchase's, never this kit's.
 func (k Kit) Warranty(currentOdo int, today time.Time) Warranty {
-	return warrantyWithKits(k.VehicleWarrantyEndsOn, k.VehicleWarrantyEndsAt, k.start(), k.VehicleWarrantyKits, currentOdo, today)
+	return warrantyWithKits(k.VehicleWarrantyEndsOn, k.VehicleWarrantyEndsAt, k.bought(), k.VehicleWarrantyKits, currentOdo, today)
 }

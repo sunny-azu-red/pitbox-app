@@ -38,9 +38,8 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 		       EXISTS (SELECT 1 FROM service_records sr
 		        WHERE sr.kit_id = k.id AND sr.vehicle_id = k.vehicle_id AND sr.kit_tier = 'intermediate'
 		          AND (lf.id IS NULL OR (sr.performed_on, sr.odometer, sr.id) > (lf.performed_on, lf.odometer, lf.id))),
-		       -- The earliest service, in the same order.
-		       COALESCE((SELECT sr.id FROM service_records sr WHERE sr.kit_id = k.id AND sr.vehicle_id = k.vehicle_id
-		                 ORDER BY sr.performed_on, sr.odometer, sr.id LIMIT 1), 0),
+		       -- The earliest service, in the same order (stock.Kit.start).
+		       fs.id, fs.performed_on, fs.odometer, fs.kit_tier,
 		       -- The break-in logged (Log service offers one until then;
 		       -- stock.Kit.breakInFull).
 		       bi.id, bi.performed_on, bi.odometer,
@@ -59,6 +58,12 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 			WHERE sr.kit_id = k.id AND sr.vehicle_id = k.vehicle_id AND sr.kit_tier = 'full' -- never a break-in
 			ORDER BY sr.performed_on DESC, sr.odometer DESC, sr.id DESC LIMIT 1
 		) lf ON true
+		LEFT JOIN LATERAL (
+			SELECT sr.id, sr.performed_on, sr.odometer, sr.kit_tier
+			FROM service_records sr
+			WHERE sr.kit_id = k.id AND sr.vehicle_id = k.vehicle_id
+			ORDER BY sr.performed_on, sr.odometer, sr.id LIMIT 1
+		) fs ON true
 		LEFT JOIN LATERAL (
 			SELECT sr.id, sr.performed_on, sr.odometer
 			FROM service_records sr
@@ -87,16 +92,16 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 	}
 	kits, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (stock.Kit, error) {
 		var k stock.Kit
-		var lsID, lfID, biID *int64
-		var lsDate, lfDate, biDate *time.Time
-		var lsOdo, lfOdo, biOdo *int
-		var lsTier *stock.KitTier
+		var lsID, lfID, fsID, biID *int64
+		var lsDate, lfDate, fsDate, biDate *time.Time
+		var lsOdo, lfOdo, fsOdo, biOdo *int
+		var lsTier, fsTier *stock.KitTier
 		err := r.Scan(&k.ID, &k.Version, &k.VehicleID, &k.VehicleName, &k.VehicleDistanceUnit, &k.VehicleColor, &k.VehicleOdometer,
 			&k.VehicleFirstRegisteredOn, &k.VehiclePurchasedOn, &k.VehicleOdometerAtPurchase, &k.VehicleWarrantyEndsOn, &k.VehicleWarrantyEndsAt,
 			&k.Name, &k.IntervalDistance, &k.IntervalMonths, &k.Intermediate, &k.BreakInAt, &k.WarrantyRequired, &k.Notes,
 			&lsID, &lsDate, &lsOdo, &lsTier,
 			&lfID, &lfDate, &lfOdo,
-			&k.InterSinceFull, &k.FirstServiceID, &biID, &biDate, &biOdo, &k.ArchivedAt)
+			&k.InterSinceFull, &fsID, &fsDate, &fsOdo, &fsTier, &biID, &biDate, &biOdo, &k.ArchivedAt)
 		if err != nil {
 			return k, err
 		}
@@ -105,6 +110,10 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 		}
 		if lfID != nil {
 			k.LastFullService = &stock.ServiceRef{ID: *lfID, PerformedOn: *lfDate, Odometer: *lfOdo, Tier: stock.TierFull}
+		}
+		if fsID != nil {
+			k.FirstServiceID = *fsID
+			k.FirstService = &stock.ServiceRef{ID: *fsID, PerformedOn: *fsDate, Odometer: *fsOdo, Tier: *fsTier}
 		}
 		if biID != nil {
 			k.BreakIn = &stock.ServiceRef{ID: *biID, PerformedOn: *biDate, Odometer: *biOdo, Tier: stock.TierBreakIn}
@@ -169,8 +178,15 @@ func loadWarrantyKits(ctx context.Context, q querier, vehicleIDs []int64) (map[i
 	}
 	rows, err := q.Query(ctx, `
 		SELECT k.vehicle_id, k.id, k.name, k.interval_distance, k.interval_months, k.intermediate, k.break_in_at,
+		       fs.id, fs.performed_on, fs.odometer, fs.kit_tier,
 		       sr.id, sr.performed_on, sr.odometer, sr.kit_tier
 		FROM service_kits k
+		-- The earliest service of any kind (stock.WarrantyKit.First).
+		LEFT JOIN LATERAL (
+			SELECT f.id, f.performed_on, f.odometer, f.kit_tier FROM service_records f
+			WHERE f.kit_id = k.id AND f.vehicle_id = k.vehicle_id
+			ORDER BY f.performed_on, f.odometer, f.id LIMIT 1
+		) fs ON true
 		LEFT JOIN service_records sr ON sr.kit_id = k.id AND sr.vehicle_id = k.vehicle_id AND sr.kit_tier IN ('full', 'break_in')
 		WHERE k.vehicle_id = ANY($1) AND k.warranty_required AND k.archived_at IS NULL
 		ORDER BY k.vehicle_id, k.id, sr.performed_on, sr.odometer, sr.id`, vehicleIDs)
@@ -181,13 +197,16 @@ func loadWarrantyKits(ctx context.Context, q querier, vehicleIDs []int64) (map[i
 	for rows.Next() {
 		var vid int64
 		var k stock.WarrantyKit
-		var srID *int64
-		var srDate *time.Time
-		var srOdo *int
-		var srTier *stock.KitTier
+		var fsID, srID *int64
+		var fsDate, srDate *time.Time
+		var fsOdo, srOdo *int
+		var fsTier, srTier *stock.KitTier
 		if err := rows.Scan(&vid, &k.KitID, &k.Name, &k.IntervalDistance, &k.IntervalMonths, &k.Intermediate, &k.BreakInAt,
-			&srID, &srDate, &srOdo, &srTier); err != nil {
+			&fsID, &fsDate, &fsOdo, &fsTier, &srID, &srDate, &srOdo, &srTier); err != nil {
 			return nil, err
+		}
+		if fsID != nil {
+			k.First = &stock.ServiceRef{ID: *fsID, PerformedOn: *fsDate, Odometer: *fsOdo, Tier: *fsTier}
 		}
 		list := out[vid]
 		if n := len(list); n == 0 || list[n-1].KitID != k.KitID {
