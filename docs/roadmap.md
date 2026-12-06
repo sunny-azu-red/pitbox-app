@@ -27,12 +27,6 @@ Ideas to come back to, with why they were left for later. Nothing here is decide
   - Month-by-month spending bar chart or breakdown;
   - Year-over-year comparison (this year vs last year).
 
-## A used vehicle bought under warranty
-
-**Now:** before the first service with a kit, its schedule counts from the manual's milestones (`stock.Start`): it takes the first owner's part as kept to them. A dealer resets the dash at each service, so a first owner serviced at 13 000 km on a 15 000 km kit is next due at 28 000, while Pitbox says 30 000. Under a warranty that still runs, aiming at 30 000 could leave the service overdue.
-
-**If it is wanted:** an optional per-kit *Last done before you bought it* (reading and date, from the service book's last stamp or the dash reminder), which the kit counts from instead of the milestones. It is a little of the first owner's history, which Pitbox otherwise leaves out (only the user's own work is logged), so it waits for a vehicle that needs it.
-
 ## Odometer readings from Pitbox Tap
 
 **Now:** a vehicle's odometer changes only by hand: the vehicle page's Odometer box (`store.SetOdometer`) or logging a service (`moveOdometer`). [Pitbox Tap](https://github.com/sunny-azu-red/pitbox-tap) (`~/pitbox-tap`, a separate repo; from here only its docs about Pitbox change, see AGENTS.md) is a CAN-to-BLE dongle for the KTMs whose last phase is a phone app that sends each bike's VIN and odometer here. Its roadmap (phase 8) lists what it expects from this side; it waits on the dongle's go/stop gate (can the odometer be read from the bike at all), so nothing is built yet.
