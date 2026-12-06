@@ -299,11 +299,13 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 	if idKey == 0 {
 		idKey = math.MaxInt64
 	}
-	var intermediate, breakIn, otherBreakIn, earlier bool
+	var intermediate, breakIn, otherBreakIn, earlier, laterBreakIn bool
 	var breakInAt, odometerWas *int
+	var dateWas *time.Time
 	var unit stock.DistanceUnit
 	err := tx.QueryRow(ctx, `
 		SELECT intermediate, break_in_at, (SELECT odometer FROM service_records WHERE id = $2),
+		       (SELECT performed_on FROM service_records WHERE id = $2),
 		       (SELECT distance_unit FROM vehicles WHERE id = $3),
 		       -- A break-in on the service's vehicle (stock.Kit.HasBreakIn).
 		       COALESCE(break_in_at > (SELECT odometer_at_purchase FROM vehicles WHERE id = $3), false),
@@ -311,20 +313,33 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 		               WHERE kit_id = $1 AND vehicle_id = $3 AND kit_tier = 'break_in' AND id <> $2),
 		       EXISTS (SELECT 1 FROM service_records
 		               WHERE kit_id = $1 AND vehicle_id = $3 AND id <> $2
-		                 AND (performed_on, odometer, id) < ($4::date, $5::integer, $6::bigint))
+		                 AND (performed_on, odometer, id) < ($4::date, $5::integer, $6::bigint)),
+		       -- The kit's break-in, after this service.
+		       EXISTS (SELECT 1 FROM service_records
+		               WHERE kit_id = $1 AND vehicle_id = $3 AND kit_tier = 'break_in' AND id <> $2
+		                 AND (performed_on, odometer, id) > ($4::date, $5::integer, $6::bigint))
 		FROM service_kits WHERE id = $1 FOR SHARE`, *in.KitID, serviceID, in.VehicleID, in.PerformedOn, in.Odometer, idKey).
-		Scan(&intermediate, &breakInAt, &odometerWas, &unit, &breakIn, &otherBreakIn, &earlier)
+		Scan(&intermediate, &breakInAt, &odometerWas, &dateWas, &unit, &breakIn, &otherBreakIn, &earlier, &laterBreakIn)
 	if err != nil {
 		return notFound(err)
 	}
 	changed := in.KitTier != tierWas
+	// moved says the service is new, or changes its kind, day or reading:
+	// the order checks below apply then, so one saved before them still
+	// saves unchanged.
+	moved := changed || odometerWas == nil || in.Odometer == nil || *odometerWas != *in.Odometer ||
+		dateWas == nil || !stock.DateOnly(*dateWas).Equal(stock.DateOnly(in.PerformedOn))
 	switch {
 	case changed && in.KitTier == stock.TierIntermediate && !intermediate:
 		return &ConflictError{Field: "kit_id", Message: "This kit has no intermediate service"}
 	case changed && in.KitTier == stock.TierBreakIn && !breakIn:
 		return &ConflictError{Field: "kit_tier", Message: "This kit has no break-in on this vehicle"}
-	case changed && in.KitTier == stock.TierBreakIn && earlier:
+	case moved && in.KitTier == stock.TierBreakIn && earlier:
 		return &ConflictError{Field: "kit_tier", Message: "This kit has an earlier service: only its first is the break-in"}
+	case moved && in.KitTier != stock.TierBreakIn && laterBreakIn:
+		// The break-in is the kit's first service: nothing with the kit
+		// comes before it (a stamp from before it is a service with no kit).
+		return &ConflictError{Field: "performed_on", Message: "This kit's first service is its break-in: date this one after it"}
 	case changed && in.KitTier == stock.TierBreakIn && otherBreakIn:
 		return &ConflictError{Field: "kit_tier", Message: "This kit has a break-in already"}
 	case changed && in.KitTier == stock.TierIntermediate && breakIn && !earlier:

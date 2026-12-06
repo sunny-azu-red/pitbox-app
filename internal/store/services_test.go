@@ -769,6 +769,82 @@ func TestServiceTierChecks(t *testing.T) {
 	}
 }
 
+// A kit's break-in is its first service: another service with the kit
+// dated before it is refused, logged, moved there on its edit, or restored
+// from the trash, and so is the break-in moved after another. One already
+// there (saved before the rule) still saves unchanged.
+func TestServiceBeforeItsBreakIn(t *testing.T) {
+	s, pool, ctx := newStorePool(t)
+	v := mustVehicle(t, s, "KTM 390")
+	// Break-in at 5 000, so the break-in can move to 4 500.
+	kitIn := stock.KitInput{VehicleID: v, Name: "Oil", IntervalDistance: ptr(8000), IntervalMonths: ptr(6), BreakInAt: ptr(5000)}
+	kitIn.Normalize()
+	kit, err := s.CreateKit(ctx, kitIn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := func(tier stock.KitTier, on time.Time, odo int) stock.ServiceInput {
+		in := stock.ServiceInput{VehicleID: v, KitID: &kit, KitTier: tier, Title: "Oil", PerformedOn: on, Odometer: ptr(odo)}
+		in.Normalize()
+		return in
+	}
+	day := func(m time.Month, d int) time.Time { return time.Date(2025, m, d, 0, 0, 0, 0, time.UTC) }
+	refused := func(what string, err error) {
+		t.Helper()
+		var conflict *store.ConflictError
+		if !errors.As(err, &conflict) || conflict.Field != "performed_on" || conflict.Message != "This kit's first service is its break-in: date this one after it" {
+			t.Errorf("%s: %v, want it refused", what, err)
+		}
+	}
+
+	breakIn, err := s.CreateService(ctx, svc(stock.TierBreakIn, day(2, 1), 1000))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.CreateService(ctx, svc(stock.TierFull, day(1, 20), 500))
+	refused("a Full dated before the break-in", err)
+	full, err := s.CreateService(ctx, svc(stock.TierFull, day(7, 1), 4000))
+	if err != nil {
+		t.Fatalf("a Full after the break-in: %v", err)
+	}
+	refused("the Full moved before the break-in", s.UpdateService(ctx, full, serviceV(t, s, full, svc(stock.TierFull, day(1, 20), 500))))
+	// The same day as the break-in, at a lower reading: before it too.
+	refused("the Full at a lower reading on the break-in's day", s.UpdateService(ctx, full, serviceV(t, s, full, svc(stock.TierFull, day(2, 1), 900))))
+	var conflict *store.ConflictError
+	if err := s.UpdateService(ctx, breakIn, serviceV(t, s, breakIn, svc(stock.TierBreakIn, day(8, 1), 4500))); !errors.As(err, &conflict) || conflict.Field != "kit_tier" {
+		t.Errorf("the break-in moved after the Full: %v, want it refused", err)
+	}
+
+	// A Full before the break-in, saved before the rule: unchanged, it saves.
+	old, err := s.CreateService(ctx, svc(stock.TierFull, day(3, 1), 1500))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE service_records SET performed_on = '2025-01-10', odometer = 400 WHERE id = $1`, old); err != nil {
+		t.Fatal(err)
+	}
+	notes := svc(stock.TierFull, day(1, 10), 400)
+	notes.Notes = "from the receipt"
+	if err := s.UpdateService(ctx, old, serviceV(t, s, old, notes)); err != nil {
+		t.Errorf("an unchanged service before the break-in: %v, want it saved", err)
+	}
+
+	// Deleted, then the break-in moved after its day: it can't come back.
+	trash, err := s.DeleteService(ctx, full, cur(t, s, store.WhatService, full))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DeleteService(ctx, old, cur(t, s, store.WhatService, old)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateService(ctx, breakIn, serviceV(t, s, breakIn, svc(stock.TierBreakIn, day(8, 1), 4500))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RestoreTrash(ctx, trash); !errors.As(err, &conflict) || !strings.Contains(conflict.Message, "break-in dated after it") {
+		t.Errorf("restoring a Full from before the break-in: %v, want it refused", err)
+	}
+}
+
 // A kit's Break-in at is above its vehicle's purchase reading: a break-in
 // is a new vehicle's, and Pitbox tracks the work since it was bought. A kit
 // save refuses one at or below it (also one the kit already holds, saved

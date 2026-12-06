@@ -819,6 +819,32 @@ func TestBreakInBackfill(t *testing.T) {
 	expectNot(t, a.get("/services/new?kit="+kitID), `value="break_in"`)
 }
 
+// A kit's break-in is its first service: a Full with the kit dated before
+// it is refused on Done on, on Log service and on its edit; one after it
+// saves.
+func TestServiceBeforeItsBreakIn(t *testing.T) {
+	a := warrantyApp(t) // 23 Nov 2026
+	rec := a.post("/vehicles", url.Values{"name": {"GreyJoy"}, "kind": {"motorcycle"}, "color": {"#d65151"}, "odometer": {"4000"},
+		"purchased_on": {"2026-01-01"}, "odometer_at_purchase": {"0"}, "has_warranty": {"1"}, "warranty_ends_on": {"2029-12-31"}})
+	expect(t, rec, http.StatusSeeOther)
+	id := itoa(mustID(t, rec.Header().Get("Location")))
+	rec = a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Oil Service"}, "interval_distance": {"8000"}, "interval_months": {"6"},
+		"break_in_at": {"1000"}})
+	expect(t, rec, http.StatusSeeOther)
+	kitID := itoa(mustID(t, rec.Header().Get("Location")))
+	svc := func(tier, on, odo string) url.Values {
+		return url.Values{"vehicle_id": {id}, "kit_id": {kitID}, "kit_tier": {tier}, "title": {"Oil Service"}, "performed_on": {on}, "odometer": {odo}}
+	}
+	expect(t, a.post("/services", svc("break_in", "2026-02-01", "1000")), http.StatusSeeOther)
+	expect(t, a.post("/services", svc("full", "2026-01-20", "500")), http.StatusUnprocessableEntity,
+		"This kit&#39;s first service is its break-in: date this one after it")
+	rec = a.post("/services", svc("full", "2026-07-01", "4000"))
+	expect(t, rec, http.StatusSeeOther)
+	full := rec.Header().Get("Location")
+	expect(t, a.postV(full, svc("full", "2026-01-20", "500")), http.StatusUnprocessableEntity,
+		"This kit&#39;s first service is its break-in: date this one after it")
+}
+
 // The vehicle page lists every service the warranty asked for that was
 // missed, in a red card under the odometer, the first to lose it first: the
 // kit (linked), what was due, and what happened (the overdue service linked).

@@ -110,12 +110,13 @@ Without halfway it is always the Full (after the break-in).
 | Intermediate with a kit without halfway | This kit has no intermediate service |
 | Break-in with a kit without Break-in at, or on a vehicle bought past it | This kit has no break-in on this vehicle |
 | Break-in after another service with the kit | This kit has an earlier service: only its first is the break-in |
+| Another service with the kit before its break-in | This kit's first service is its break-in: date this one after it |
 | A second break-in | This kit has a break-in already |
 | Intermediate as the first service of a kit with a break-in | This kit's first service is its break-in: log it as Break-in or Full |
 | Break-in read past Break-in at + 10%, when it becomes a break-in or its reading changes | The break-in was due by 1 000 km, and this one is 101 km overdue: log it as Full |
 | Full as the kit's first service read by Break-in at + 10% (a kit with a break-in), when it becomes a Full or its reading changes | This close to 1 000 km, the kit's first service is its break-in: log it as Break-in |
 
-Log service offers Break-in on a new service until one is logged with the kit (`Kit.BreakIn`), also after other services, to backfill one done on time: the store takes it only as the kit's first service, so it must be dated before them, and refuses it dated after ("This kit has an earlier service: only its first is the break-in"). It starts with the kind due next, never Break-in once something is logged. Intermediate isn't offered as a break-in kit's first service. A break-in saved overdue before the 10% rule, or a Full saved in the window before the window rule, still saves while its kind and reading stay. Services before the purchase, and with an archived kit or vehicle, are refused too ([data-model.md](data-model.md)).
+Log service offers Break-in on a new service until one is logged with the kit (`Kit.BreakIn`), also after other services, to backfill one done on time: the store takes it only as the kit's first service, so it must be dated before them, and refuses it dated after ("This kit has an earlier service: only its first is the break-in"). It starts with the kind due next, never Break-in once something is logged. Intermediate isn't offered as a break-in kit's first service. The order rules (a break-in after another service, another service before the break-in) apply when a service is new or changes its kind, day or reading, so one saved before them still saves unchanged; restoring a service from the trash dated before a break-in logged since is refused too. A break-in saved overdue before the 10% rule, or a Full saved in the window before the window rule, still saves while its kind and reading stay. Services before the purchase, and with an archived kit or vehicle, are refused too ([data-model.md](data-model.md)).
 
 **The kit form** (`KitInput.Validate`, and `store.checkKitBreakIn` where the vehicle is needed):
 
@@ -179,14 +180,16 @@ The vehicle form refuses raising the purchase reading past a kit's Break-in at (
   - The grace is applied, never shown: the card says "Was due by" the limits missed (not one still ahead) and what happened, not the latest or when it was lost, and the service form's refusals name only the limit. A user would take the grace for the limit to plan to, and a dealer may not give it.
   - The facts' *Warranty lost* is gone (the badge and the card say it); *Warranty ends* says "· lost" in red while it is lost.
 
+- 2026-12-06 (before logging service history): a kit service dated before the kit's break-in is refused. Only the break-in was checked for order (it must be the kit's first service), so a Full logged afterwards dated before it made it the second: the schedules and the warranty then read a break-in after a Full (the matrix's F4). A stamp from before the break-in is logged without a kit.
+
 ## Tests
 
 - `internal/stock/kits_test.go`: `TestFullAndHalfService`, `TestBreakIn`, `TestBreakInWaitOwnInterval`, `TestBreakInWindow`, `TestHalfwayByTime`, `TestFullTakesOver`, `TestScheduleStart` (the milestones).
 - `internal/stock/warranty_test.go`: `TestWarrantyLost` (the grace edges), `TestWarrantyLostSchedulesInTurns`, `TestWarrantyLostNamesTheEarliestMiss`, `TestWarrantyMisses` (every miss, `lostOn` and the grace edge), `TestWarrantyMissesFromStart`.
 - `internal/store/archive_test.go`: `TestArchiveKitRequiredByWarranty` (also: an archived kit can't be ticked).
-- `internal/store/services_test.go`: `TestKitStaysWithItsVehicle`; `locks_test.go`: `TestSavingAKitAndLoggingAServiceWithItTakeTurns`.
+- `internal/store/services_test.go`: `TestKitStaysWithItsVehicle`, `TestServiceBeforeItsBreakIn`; `locks_test.go`: `TestSavingAKitAndLoggingAServiceWithItTakeTurns`.
 - `internal/db/migrations_test.go`: `TestHalfwayByTimeMigration`, `TestBoughtNewMigration`.
 - `internal/stock/validate_test.go`: the kit form rows above.
-- Over HTTP, `internal/web/warranty_test.go`: `TestBought`, `TestBreakIn`, `TestBreakInLateRefused`, `TestBreakInWindowOverHTTP`, `TestBreakInMarkedOnEdit`, `TestBreakInBackfill`, `TestWarrantyLostAndBackfilled`, `TestWarrantyLostHistory`, `TestWarrantyLostCard`, `TestArchiveRequiredKit`, `TestKitStaysWithItsVehicle`, `TestHalfwayByTime`, `TestWarrantyDecidesKitSchedule`.
+- Over HTTP, `internal/web/warranty_test.go`: `TestBought`, `TestBreakIn`, `TestBreakInLateRefused`, `TestBreakInWindowOverHTTP`, `TestBreakInMarkedOnEdit`, `TestBreakInBackfill`, `TestServiceBeforeItsBreakIn`, `TestWarrantyLostAndBackfilled`, `TestWarrantyLostHistory`, `TestWarrantyLostCard`, `TestArchiveRequiredKit`, `TestKitStaysWithItsVehicle`, `TestHalfwayByTime`, `TestWarrantyDecidesKitSchedule`.
 - e2e, `e2e/tests/garage.spec.ts`: "a missed service the warranty asks for shows in a red card" (and the page-wide tests then measure the card).
 - The full scan (the matrix's last section): every kit shape `KitInput.Validate` accepts × every kind of vehicle the vehicle form can save (New at 0; Used or demo bought at 0 to 31 000 km and first registered the same day to almost five years before, on a 31st or a 29 Feb) × riders on time, late inside the grace and late past it, every day for four years, against R1–R12 and N1–N3 (what is due first falls after the purchase; a vehicle bought New behaves as at 5e62f20, checked by a second build of the old code; no warranty miss has a limit before the purchase), with a throwaway harness run through `go run -overlay`.
