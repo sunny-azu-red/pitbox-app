@@ -122,3 +122,198 @@ func TestServiceBookWarranty(t *testing.T) {
 	expect(t, page, http.StatusOK, "Under warranty")
 	expectNot(t, page, "Warranty lost")
 }
+
+// The edit form of a break-in always shows Break-in, checked, even once the
+// kit's Break-in at or the vehicle's purchase reading has moved past it
+// since: hidden as a book-only choice, app.js would check Full instead and
+// the save would turn it into one. The break-in stays the kit's break-in,
+// judged by the numbers as they are now.
+func TestBreakInEditKeepsItsKind(t *testing.T) {
+	a := warrantyApp(t) // 23 Nov 2026
+	rec := a.post("/vehicles", url.Values{"name": {"Duke"}, "kind": {"motorcycle"}, "color": {"#d65151"}, "odometer": {"3000"},
+		"purchased_on": {"2026-01-10"}, "odometer_at_purchase": {"500"}, "first_registered_on": {"2025-12-01"},
+		"has_warranty": {"1"}, "warranty_ends_on": {"2028-01-09"}})
+	expect(t, rec, http.StatusSeeOther)
+	vPath := rec.Header().Get("Location")
+	id := itoa(mustID(t, vPath))
+	kit := url.Values{"vehicle_id": {id}, "name": {"Oil Service"}, "interval_distance": {"10000"}, "interval_months": {"12"},
+		"intermediate": {"1"}, "break_in_at": {"1000"}, "warranty_required": {"1"}}
+	rec = a.post("/kits", kit)
+	expect(t, rec, http.StatusSeeOther)
+	kitPath := rec.Header().Get("Location")
+	rec = a.post("/services", url.Values{"vehicle_id": {id}, "kit_id": {itoa(mustID(t, kitPath))}, "kit_tier": {"break_in"},
+		"title": {"Oil Service (Break-in)"}, "performed_on": {"2026-02-20"}, "odometer": {"1050"}})
+	expect(t, rec, http.StatusSeeOther)
+	svc := rec.Header().Get("Location")
+	shown := `<label title="Break-in"><input type="radio" name="kit_tier" value="break_in" autocomplete="off" data-kit-tier="full" data-kit-title="Oil Service (Break-in)" checked>`
+
+	// The purchase reading raised past Break-in at: still the break-in.
+	edit := url.Values{"name": {"Duke"}, "kind": {"motorcycle"}, "color": {"#d65151"}, "purchased_on": {"2026-01-10"},
+		"odometer_at_purchase": {"1020"}, "first_registered_on": {"2025-12-01"}, "has_warranty": {"1"}, "warranty_ends_on": {"2028-01-09"}}
+	expect(t, a.postV(vPath, edit), http.StatusSeeOther)
+	form := a.get(svc + "/edit")
+	expect(t, form, http.StatusOK, shown)
+	expectNot(t, form, "data-book-tier", "data-kit-tiers hidden")
+	expect(t, a.get(vPath), http.StatusOK, "Under warranty")
+
+	// Break-in at lowered past it: judged by it, as on a vehicle bought new
+	// (the warranty asks for it by 900 km now).
+	kit.Set("break_in_at", "800")
+	expect(t, a.postV(kitPath, kit), http.StatusSeeOther)
+	expect(t, a.get(svc+"/edit"), http.StatusOK, shown)
+	expect(t, a.get(vPath), http.StatusOK, "Warranty lost", "800 km")
+
+	// Break-in at cleared: no break-in to judge, and its edit still keeps it
+	// and saves it unchanged.
+	kit.Del("break_in_at")
+	expect(t, a.postV(kitPath, kit), http.StatusSeeOther)
+	form = a.get(svc + "/edit")
+	expect(t, form, http.StatusOK, shown)
+	expectNot(t, form, "data-book-tier")
+	expect(t, a.get(vPath), http.StatusOK, "Under warranty")
+	expect(t, a.postV(svc, url.Values{"vehicle_id": {id}, "kit_id": {itoa(mustID(t, kitPath))}, "kit_tier": {"break_in"},
+		"title": {"Oil Service (Break-in)"}, "performed_on": {"2026-02-20"}, "odometer": {"1050"}, "notes": {"At the dealer"}}), http.StatusSeeOther)
+	expect(t, a.get(svc+"/edit"), http.StatusOK, shown)
+}
+
+// A Full left the kit's first service inside the break-in window by a delete
+// (the break-in's) counts as the break-in, as one saved before the window
+// did (the matrix's B7): the warranty holds, it saves unchanged, and a
+// change of its day or reading meets the window. Undo brings the break-in
+// back.
+func TestBreakInWindowLeftByDelete(t *testing.T) {
+	a := warrantyApp(t) // 23 Nov 2026
+	rec := a.post("/vehicles", url.Values{"name": {"Duke"}, "kind": {"motorcycle"}, "color": {"#d65151"}, "odometer": {"3000"},
+		"purchased_on": {"2026-01-10"}, "odometer_at_purchase": {"500"}, "first_registered_on": {"2025-12-01"},
+		"has_warranty": {"1"}, "warranty_ends_on": {"2028-01-09"}})
+	expect(t, rec, http.StatusSeeOther)
+	vPath := rec.Header().Get("Location")
+	id := itoa(mustID(t, vPath))
+	rec = a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Oil Service"}, "interval_distance": {"10000"}, "interval_months": {"12"},
+		"intermediate": {"1"}, "break_in_at": {"1000"}, "warranty_required": {"1"}})
+	expect(t, rec, http.StatusSeeOther)
+	kitID := itoa(mustID(t, rec.Header().Get("Location")))
+	svc := func(tier, on, odo, notes string) url.Values {
+		return url.Values{"vehicle_id": {id}, "kit_id": {kitID}, "kit_tier": {tier}, "title": {"Oil Service"},
+			"performed_on": {on}, "odometer": {odo}, "notes": {notes}}
+	}
+	rec = a.post("/services", svc("break_in", "2026-02-20", "900", ""))
+	expect(t, rec, http.StatusSeeOther)
+	breakIn := rec.Header().Get("Location")
+	rec = a.post("/services", svc("full", "2026-03-10", "1050", ""))
+	expect(t, rec, http.StatusSeeOther)
+	full := rec.Header().Get("Location")
+
+	undo := flashOf(t, a.postV(breakIn+"/delete", nil)).Undo
+	expect(t, a.get(vPath), http.StatusOK, "Under warranty")
+	expect(t, a.postV(full, svc("full", "2026-03-10", "1050", "Dealer")), http.StatusSeeOther)
+	expect(t, a.postV(full, svc("full", "2026-03-10", "1060", "Dealer")), http.StatusUnprocessableEntity,
+		"This close to 1 000 km, the kit&#39;s first service is its break-in: log it as Break-in")
+	expect(t, a.postV(full, svc("full", "2026-03-11", "1050", "Dealer")), http.StatusUnprocessableEntity, "This close to 1 000 km")
+	expect(t, a.post("/trash/"+itoa(undo)+"/restore", nil), http.StatusSeeOther)
+	expect(t, a.get(breakIn), http.StatusOK)
+	expect(t, a.postV(full, svc("full", "2026-03-11", "1060", "Dealer")), http.StatusSeeOther)
+}
+
+// A service whose day moves is checked where it lands, as a new one there
+// would be: an intermediate or a Full moved to be a kit's first service
+// inside the break-in window, and a break-in moved out of the service book
+// on a vehicle bought past Break-in at, are refused.
+func TestServiceBookMovedByItsDay(t *testing.T) {
+	a := warrantyApp(t) // 23 Nov 2026
+	rec := a.post("/vehicles", url.Values{"name": {"LittleJoy"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
+		"purchased_on": {"2024-07-04"}, "odometer_at_purchase": {"2148"}, "first_registered_on": {"2021-11-11"},
+		"has_warranty": {"1"}, "warranty_ends_on": {"2032-11-11"}})
+	expect(t, rec, http.StatusSeeOther)
+	vPath := rec.Header().Get("Location")
+	id := itoa(mustID(t, vPath))
+	rec = a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Oil Service"}, "interval_distance": {"10000"}, "interval_months": {"12"},
+		"intermediate": {"1"}, "break_in_at": {"1000"}, "warranty_required": {"1"}})
+	expect(t, rec, http.StatusSeeOther)
+	kitID := itoa(mustID(t, rec.Header().Get("Location")))
+	svc := func(tier, on, odo string) url.Values {
+		return url.Values{"vehicle_id": {id}, "kit_id": {kitID}, "kit_tier": {tier}, "title": {"Oil Service"}, "performed_on": {on}, "odometer": {odo}}
+	}
+	// A book from its second entry (the break-in isn't in it).
+	expect(t, a.post("/services", svc("full", "2022-11-08", "1500")), http.StatusSeeOther)
+	rec = a.post("/services", svc("intermediate", "2023-05-01", "2000"))
+	expect(t, rec, http.StatusSeeOther)
+	inter := rec.Header().Get("Location")
+	expect(t, a.post("/services", svc("full", "2023-11-06", "2010")), http.StatusSeeOther)
+	expect(t, a.post("/services", svc("full", "2024-11-08", "2550")), http.StatusSeeOther)
+	expect(t, a.post("/services", svc("full", "2025-11-07", "2600")), http.StatusSeeOther)
+	expect(t, a.get(vPath), http.StatusOK, "Under warranty")
+
+	// The intermediate moved to be the first, inside the window: refused, as
+	// a new one there is (it would lose the warranty by a break-in missed).
+	expect(t, a.post("/services", svc("intermediate", "2022-03-01", "1000")), http.StatusUnprocessableEntity, "first service is its break-in")
+	expect(t, a.postV(inter, svc("intermediate", "2022-03-02", "1000")), http.StatusUnprocessableEntity, "first service is its break-in")
+	expect(t, a.get(vPath), http.StatusOK, "Under warranty")
+
+	// A Full of the user's own, on the purchase day at its reading, moved a
+	// day back into the book: the first inside the window on a vehicle
+	// bought at 1 050, refused as a new one there is.
+	rec = a.post("/vehicles", url.Values{"name": {"Demo"}, "kind": {"motorcycle"}, "color": {"#3d8be8"}, "odometer": {"1200"},
+		"purchased_on": {"2024-07-04"}, "odometer_at_purchase": {"1050"}, "first_registered_on": {"2024-01-15"}})
+	expect(t, rec, http.StatusSeeOther)
+	demo := itoa(mustID(t, rec.Header().Get("Location")))
+	rec = a.post("/kits", url.Values{"vehicle_id": {demo}, "name": {"Oil Service"}, "interval_distance": {"10000"}, "break_in_at": {"1000"}})
+	expect(t, rec, http.StatusSeeOther)
+	demoKit := itoa(mustID(t, rec.Header().Get("Location")))
+	dsvc := func(tier, on, odo string) url.Values {
+		return url.Values{"vehicle_id": {demo}, "kit_id": {demoKit}, "kit_tier": {tier}, "title": {"Oil Service"}, "performed_on": {on}, "odometer": {odo}}
+	}
+	rec = a.post("/services", dsvc("full", "2024-07-04", "1050"))
+	expect(t, rec, http.StatusSeeOther)
+	full := rec.Header().Get("Location")
+	expect(t, a.postV(full, dsvc("full", "2024-07-03", "1050")), http.StatusUnprocessableEntity,
+		"This close to 1 000 km, the kit&#39;s first service is its break-in: log it as Break-in")
+	// Logged as the break-in from the book, then moved after the purchase:
+	// refused, the vehicle was bought past it.
+	expect(t, a.postV(full, dsvc("break_in", "2024-07-03", "1050")), http.StatusSeeOther)
+	expect(t, a.postV(full, dsvc("break_in", "2024-07-10", "1100")), http.StatusUnprocessableEntity, "This kit has no break-in on this vehicle")
+}
+
+// A service from the book read past the purchase reading is refused for
+// that first: the kit's refusals depend on its side of the purchase.
+func TestServiceBookFloorFirst(t *testing.T) {
+	a := warrantyApp(t) // 23 Nov 2026
+	rec := a.post("/vehicles", url.Values{"name": {"LittleJoy"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
+		"purchased_on": {"2024-07-04"}, "odometer_at_purchase": {"2148"}, "first_registered_on": {"2021-11-11"}})
+	expect(t, rec, http.StatusSeeOther)
+	id := itoa(mustID(t, rec.Header().Get("Location")))
+	rec = a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Oil Service"}, "interval_distance": {"10000"}, "break_in_at": {"1000"}})
+	expect(t, rec, http.StatusSeeOther)
+	kitID := itoa(mustID(t, rec.Header().Get("Location")))
+	body := a.post("/services", url.Values{"vehicle_id": {id}, "kit_id": {kitID}, "kit_tier": {"break_in"}, "title": {"Oil Service"},
+		"performed_on": {"2022-03-02"}, "odometer": {"2200"}})
+	expect(t, body, http.StatusUnprocessableEntity, "Higher than 2 148 km, the vehicle&#39;s purchase odometer")
+	expectNot(t, body, "overdue")
+}
+
+// The edit of a service with parts or labour moved before the purchase
+// keeps them on the form, so the store's refusal says to remove them,
+// rather than the save putting the parts back in stock unasked.
+func TestServiceBookEditKeepsLabour(t *testing.T) {
+	a := warrantyApp(t) // 23 Nov 2026
+	rec := a.post("/vehicles", url.Values{"name": {"LittleJoy"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
+		"purchased_on": {"2024-07-04"}, "odometer_at_purchase": {"2148"}, "first_registered_on": {"2021-11-11"}})
+	expect(t, rec, http.StatusSeeOther)
+	id := itoa(mustID(t, rec.Header().Get("Location")))
+	own := url.Values{"vehicle_id": {id}, "title": {"Chain clean"}, "performed_on": {"2024-08-01"}, "odometer": {"2600"}, "labor_cost": {"20"}}
+	rec = a.post("/services", own)
+	expect(t, rec, http.StatusSeeOther)
+	svc := rec.Header().Get("Location")
+	form := a.get(svc + "/edit")
+	expect(t, form, http.StatusOK, "data-keeps-own")
+	// Moved into the book with its labour: refused, and the form keeps it.
+	own.Set("performed_on", "2023-08-01")
+	own.Set("odometer", "2000")
+	rec = a.postV(svc, own)
+	expect(t, rec, http.StatusUnprocessableEntity, "A service from before you bought it has no labour cost", "data-keeps-own", `name="labor_cost" value="20"`)
+	expectNot(t, rec, "data-own-only hidden")
+	// Without it, it saves; its edit then has nothing to keep.
+	own.Del("labor_cost")
+	expect(t, a.postV(svc, own), http.StatusSeeOther)
+	expectNot(t, a.get(svc+"/edit"), "data-keeps-own")
+}

@@ -117,10 +117,12 @@ func (s *Store) CreateService(ctx context.Context, in stock.ServiceInput) (int64
 		if err := checkActiveVehicle(ctx, tx, in.VehicleID); err != nil {
 			return err
 		}
-		if err := checkServiceKit(ctx, tx, in, 0, ""); err != nil {
+		// Its side of the purchase first: the kit's kinds depend on it (a
+		// break-in from the service book), so its refusals would mislead.
+		if err := checkServiceOdometer(ctx, tx, in, 0); err != nil {
 			return err
 		}
-		if err := checkServiceOdometer(ctx, tx, in, 0); err != nil {
+		if err := checkServiceKit(ctx, tx, in, 0, ""); err != nil {
 			return err
 		}
 		// The vehicle is locked (checkActiveVehicle); then the parts, in id
@@ -191,6 +193,10 @@ func (s *Store) UpdateService(ctx context.Context, id int64, in stock.ServiceInp
 		if _, _, err := lockVehicle(ctx, tx, in.VehicleID); err != nil {
 			return err
 		}
+		// Its side of the purchase first, as CreateService.
+		if err := checkServiceOdometer(ctx, tx, in, id); err != nil {
+			return err
+		}
 		// The service keeps its kit even if the kit has moved to another
 		// vehicle since; only a newly chosen kit must fit the vehicle.
 		if in.KitID == nil || kitWas == nil || *in.KitID != *kitWas {
@@ -198,9 +204,6 @@ func (s *Store) UpdateService(ctx context.Context, id int64, in stock.ServiceInp
 				return err
 			}
 		} else if err := checkKitTier(ctx, tx, in, id, tierWas); err != nil {
-			return err
-		}
-		if err := checkServiceOdometer(ctx, tx, in, id); err != nil {
 			return err
 		}
 		// Lock the old and new parts together in id order, like CreateService.
@@ -313,6 +316,7 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 	var intermediate, otherBreakIn, earlier, laterBreakIn bool
 	var breakInAt, odometerWas, firstOdo *int
 	var dateWas, firstDate *time.Time
+	var firstTier *stock.KitTier
 	var purchasedOn time.Time
 	var purchasedOdo int
 	var unit stock.DistanceUnit
@@ -321,7 +325,7 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 		       (SELECT performed_on FROM service_records WHERE id = $2),
 		       v.distance_unit, v.purchased_on, v.odometer_at_purchase,
 		       -- The kit's first other service (stock.Kit.FirstService).
-		       f.performed_on, f.odometer,
+		       f.performed_on, f.odometer, f.kit_tier,
 		       EXISTS (SELECT 1 FROM service_records
 		               WHERE kit_id = $1 AND vehicle_id = $3 AND kit_tier = 'break_in' AND id <> $2),
 		       EXISTS (SELECT 1 FROM service_records
@@ -334,25 +338,26 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 		FROM service_kits k
 		JOIN vehicles v ON v.id = $3
 		LEFT JOIN LATERAL (
-			SELECT performed_on, odometer FROM service_records
+			SELECT performed_on, odometer, kit_tier FROM service_records
 			WHERE kit_id = $1 AND vehicle_id = $3 AND id <> $2
 			ORDER BY performed_on, odometer, id LIMIT 1
 		) f ON true
 		WHERE k.id = $1 FOR SHARE OF k`, *in.KitID, serviceID, in.VehicleID, in.PerformedOn, in.Odometer, idKey).
-		Scan(&intermediate, &breakInAt, &odometerWas, &dateWas, &unit, &purchasedOn, &purchasedOdo, &firstDate, &firstOdo,
+		Scan(&intermediate, &breakInAt, &odometerWas, &dateWas, &unit, &purchasedOn, &purchasedOdo, &firstDate, &firstOdo, &firstTier,
 			&otherBreakIn, &earlier, &laterBreakIn)
 	if err != nil {
 		return notFound(err)
 	}
 	// The kit's first service with this one saved: this, unless another is
-	// earlier.
+	// earlier. This one has no kind yet: whether the kit has a break-in
+	// decides which kinds it can be.
 	odo := 0 // every service has a reading (stock.ServiceInput.Validate)
 	if in.Odometer != nil {
 		odo = *in.Odometer
 	}
 	first := &stock.ServiceRef{PerformedOn: in.PerformedOn, Odometer: odo}
 	if earlier {
-		first = &stock.ServiceRef{PerformedOn: *firstDate, Odometer: *firstOdo}
+		first = &stock.ServiceRef{PerformedOn: *firstDate, Odometer: *firstOdo, Tier: *firstTier}
 	}
 	k := stock.Kit{BreakInAt: breakInAt, VehiclePurchasedOn: purchasedOn, VehicleOdometerAtPurchase: purchasedOdo, FirstService: first}
 	breakIn := k.HasBreakIn()
@@ -367,8 +372,10 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 	readingMoved := odometerWas == nil || *odometerWas != odo
 	changed := in.KitTier != tierWas
 	// moved says the service is new, or changes its kind, day or reading:
-	// the order checks below apply then, so one saved before them still
-	// saves unchanged.
+	// the checks of where it stands among the kit's services (its order, and
+	// whether the kit has a break-in with it first) apply then, so one saved
+	// before them still saves unchanged. Its day decides those too: one
+	// moved before the purchase is from the service book.
 	moved := changed || odometerWas == nil || in.Odometer == nil || *odometerWas != *in.Odometer ||
 		dateWas == nil || !stock.DateOnly(*dateWas).Equal(stock.DateOnly(in.PerformedOn))
 	switch {
@@ -376,7 +383,7 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 		return &ConflictError{Field: "kit_id", Message: "This kit has no intermediate service"}
 	case in.KitTier == stock.TierBreakIn && !breakIn && bookOverdue && (changed || readingMoved):
 		return overdue()
-	case changed && in.KitTier == stock.TierBreakIn && !breakIn:
+	case moved && in.KitTier == stock.TierBreakIn && !breakIn:
 		return &ConflictError{Field: "kit_tier", Message: "This kit has no break-in on this vehicle"}
 	case moved && in.KitTier == stock.TierBreakIn && earlier:
 		return &ConflictError{Field: "kit_tier", Message: "This kit has an earlier service: only its first is the break-in"}
@@ -386,20 +393,19 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 		return &ConflictError{Field: "performed_on", Message: "This kit's first service is its break-in: date this one after it"}
 	case changed && in.KitTier == stock.TierBreakIn && otherBreakIn:
 		return &ConflictError{Field: "kit_tier", Message: "This kit has a break-in already"}
-	case changed && in.KitTier == stock.TierIntermediate && breakIn && !earlier:
+	case moved && in.KitTier == stock.TierIntermediate && breakIn && !earlier:
 		// A new vehicle's first service with the kit is its break-in, or a
 		// full one in its place (stock.WarrantyKit counts it as the
 		// break-in); an intermediate one first would leave the break-in
 		// unloggable and the warranty lost without a reminder.
 		return &ConflictError{Field: "kit_tier", Message: "This kit's first service is its break-in: log it as Break-in or Full"}
-	case in.KitTier == stock.TierFull && breakIn && !earlier && !otherBreakIn && in.Odometer != nil &&
-		(changed || odometerWas == nil || *odometerWas != *in.Odometer) &&
-		*in.Odometer <= *breakInAt+stock.WarrantyGrace(*breakInAt):
+	case moved && in.KitTier == stock.TierFull && breakIn && !earlier && !otherBreakIn &&
+		odo <= *breakInAt+stock.WarrantyGrace(*breakInAt):
 		// The kit's first service read by Break-in at + the grace is its
 		// break-in: a light rider's, done when the year is close, counts as
 		// the first full service too (stock.BreakInIsFull). Checked when it
-		// becomes a full service or its reading changes, so one saved before
-		// this rule still saves unchanged.
+		// becomes a full service or its day or reading changes (moved), so
+		// one saved before this rule still saves unchanged.
 		// The messages name the limit, never the grace: it is what to aim
 		// at (stock.WarrantyMiss).
 		return &ConflictError{Field: "kit_tier", Message: fmt.Sprintf("This close to %s, the kit's first service is its break-in: log it as Break-in",

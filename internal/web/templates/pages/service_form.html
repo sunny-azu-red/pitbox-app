@@ -24,7 +24,10 @@
   {{end}}
 </form>
 {{end}}
-<form class="card page-form" method="post" action="{{if $f.ID}}/services/{{$f.ID}}{{else}}/services{{end}}" novalidate>
+{{/* An edit with parts or labour keeps them shown before the purchase
+     (KeepsOwn): the store's refusal then says to remove them. */}}
+{{$own := not (and $d.Book (not $d.KeepsOwn))}}
+<form class="card page-form" method="post" action="{{if $f.ID}}/services/{{$f.ID}}{{else}}/services{{end}}"{{if $d.KeepsOwn}} data-keeps-own{{end}} novalidate>
   {{if $f.ID}}<input type="hidden" name="version" value="{{$f.Version}}">{{end}}
   {{template "form-key" $f.FormKey}}
   {{template "form-banners" $f}}
@@ -74,7 +77,7 @@
     <div class="form-grid">
       {{/* Without Labour cost (the service book), Work performed takes its
          room: never three fields a row. */}}
-      <div class="field{{if $d.Book}} span-2{{end}}{{if index $e "title"}} has-error{{end}}">
+      <div class="field{{if not $own}} span-2{{end}}{{if index $e "title"}} has-error{{end}}">
         <div class="label-row"><label for="title">Work performed</label>{{template "req"}}</div>
         <input class="input" id="title" name="title" value="{{$f.Title}}" required placeholder="e.g. Oil Service" list="service-titles" autocomplete="off"{{if and $f.VehicleID (not (or $f.ID $f.Title))}} autofocus{{end}} {{invalid (index $e "title") "title"}}>
         {{template "datalist" (dict "ID" "service-titles" "Options" $d.ServiceTitles)}}
@@ -90,14 +93,14 @@
         <input class="input" id="odometer" name="odometer" value="{{$f.Odometer}}" required inputmode="numeric" placeholder="{{if and (not $f.ID) $d.Vehicle}}Last reading {{distance $d.Vehicle.Odometer $d.Vehicle.DistanceUnit}}{{else}}e.g. 15000{{end}}" data-last-reading data-example-km="e.g. 15000" data-example-mi="e.g. 9000" {{invalid (index $e "odometer") "odometer"}}>
         {{template "field-err" (fieldErr (index $e "odometer") "odometer")}}
       </div>
-      <div class="field{{if index $e "labor_cost"}} has-error{{end}}" data-own-only{{if $d.Book}} hidden{{end}}>
+      <div class="field{{if index $e "labor_cost"}} has-error{{end}}" data-own-only{{if not $own}} hidden{{end}}>
         <label for="labor_cost">Labour cost ({{.Currency}})</label>
         <input class="input" id="labor_cost" name="labor_cost" value="{{$f.LaborCost}}" inputmode="decimal" placeholder="e.g. 80" {{invalid (index $e "labor_cost") "labor_cost"}}>
         {{template "field-err" (fieldErr (index $e "labor_cost") "labor_cost")}}
       </div>
     </div>
   </div>
-  <div class="form-section" data-own-only{{if $d.Book}} hidden{{end}}>
+  <div class="form-section" data-own-only{{if not $own}} hidden{{end}}>
     <div class="flex between">
       <h2>Parts used</h2>
       {{if $f.ShortParts}}

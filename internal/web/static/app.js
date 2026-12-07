@@ -523,6 +523,10 @@
     var bought = v && v.getAttribute("data-bought");
     var on = form.elements.performed_on.value;
     var book = Boolean(bought && on && on < bought); // yyyy-mm-dd compares as text
+    // The edit of a service with parts or labour keeps them (data-keeps-own):
+    // the store then says to remove them, rather than the save putting the
+    // parts back in stock unasked.
+    var own = !book || form.hasAttribute("data-keeps-own");
     // The kit's choices first: one hidden while checked hands over to the
     // first shown, whose part rows the lines below then disable.
     var tiers = form.querySelector("[data-kit-tiers]");
@@ -538,19 +542,19 @@
       }
     }
     form.querySelectorAll("[data-own-only]").forEach(function (el) {
-      el.hidden = book;
+      el.hidden = !own;
       el.querySelectorAll("input, select, textarea, button").forEach(function (c) {
-        if (book && !c.disabled) {
+        if (!own && !c.disabled) {
           c.disabled = true;
           c.setAttribute("data-book-off", "");
-        } else if (!book && c.hasAttribute("data-book-off")) {
+        } else if (own && c.hasAttribute("data-book-off")) {
           c.disabled = false;
           c.removeAttribute("data-book-off");
         }
       });
     });
     var title = form.elements.title;
-    if (title) title.closest(".field").classList.toggle("span-2", book);
+    if (title) title.closest(".field").classList.toggle("span-2", !own);
     document.querySelectorAll("[data-own-line]").forEach(function (el) { el.hidden = book; });
     document.querySelectorAll("[data-book-line]").forEach(function (el) { el.hidden = !book; });
   }
