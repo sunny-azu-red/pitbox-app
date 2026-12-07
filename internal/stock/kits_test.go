@@ -932,10 +932,48 @@ func TestHasBreakInWithServiceBook(t *testing.T) {
 		{"first in the book at 1 100, the window's edge", &ServiceRef{PerformedOn: d(2022, 3, 2), Odometer: 1100, Tier: TierBreakIn}, true},
 		{"first in the book at 1 101", &ServiceRef{PerformedOn: d(2022, 3, 2), Odometer: 1101, Tier: TierFull}, false},
 		{"first after the purchase", &ServiceRef{PerformedOn: d(2024, 7, 4), Odometer: 2148, Tier: TierFull}, false},
+		// A break-in logged stays one, judged by the numbers as they are
+		// now: Break-in at lowered past it, or the purchase reading raised.
+		{"a break-in in the book at 1 101 (Break-in at lowered)", &ServiceRef{PerformedOn: d(2022, 3, 2), Odometer: 1101, Tier: TierBreakIn}, true},
+		{"a break-in after the purchase (its reading raised)", &ServiceRef{PerformedOn: d(2024, 7, 4), Odometer: 2148, Tier: TierBreakIn}, true},
+		{"one being saved, no kind yet", &ServiceRef{PerformedOn: d(2024, 7, 4), Odometer: 2148}, false},
 	} {
 		k.FirstService = tt.first
 		if got := k.HasBreakIn(); got != tt.want {
 			t.Errorf("%s: HasBreakIn = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+// A previous owner's break-in counts as the first full service as it would
+// on a bike bought new (breakInStart): one done just past the year counts as
+// that year's, so the next Full counts a year from it.
+func TestBookBreakInIsFull(t *testing.T) {
+	d := func(y int, m time.Month, dd int) time.Time { return time.Date(y, m, dd, 0, 0, 0, 0, time.UTC) }
+	kit := Kit{ID: 1, Name: "Oil Service", IntervalDistance: ptr(10000), IntervalMonths: ptr(12), Intermediate: true, BreakInAt: ptr(1000),
+		VehicleWarrantyEndsOn: ptr(d(2030, 1, 1))}
+	bought := kit
+	bought.VehiclePurchasedOn = d(2023, 1, 1)
+	used := kit
+	used.VehiclePurchasedOn, used.VehicleOdometerAtPurchase, used.VehicleFirstRegisteredOn = d(2024, 6, 1), 1500, ptr(d(2023, 1, 1))
+	for _, tt := range []struct {
+		on       time.Time
+		full     string
+		warranty WarrantyState
+	}{
+		{d(2023, 11, 20), "2024-11-20", WarrantyLost}, // the year's last quarter: the Full, its next a year on
+		{d(2024, 1, 10), "2025-01-10", WarrantyLost},  // past the year, inside the grace
+		{d(2024, 1, 25), "2025-01-25", WarrantyActive},
+		{d(2024, 1, 31), "2025-01-31", WarrantyActive},
+	} {
+		s := ServiceRef{ID: 1, PerformedOn: tt.on, Odometer: 1050, Tier: TierBreakIn}
+		for name, k := range map[string]Kit{"bought new": bookKit(bought, true, s), "from the book": bookKit(used, true, s)} {
+			if f := k.FullDue(1500, d(2024, 6, 2)); f.DueDate == nil || f.DueDate.Format(time.DateOnly) != tt.full || deref(f.DueOdometer) != 10000 {
+				t.Errorf("break-in on %s, %s: Full due %v / %v, want 10 000 km / %s", tt.on.Format(time.DateOnly), name, deref(f.DueOdometer), f.DueDate, tt.full)
+			}
+			if w := k.Warranty(1500, d(2025, 2, 10)); w.State != tt.warranty {
+				t.Errorf("break-in on %s, %s: %s on 10 Feb 2025 %+v, want %s", tt.on.Format(time.DateOnly), name, w.State, w.Misses, tt.warranty)
+			}
 		}
 	}
 }

@@ -264,7 +264,7 @@ func (k WarrantyKit) misses(bought Start, odo int, today time.Time) []WarrantyMi
 		// A break-in that is also the first full service (a light rider's,
 		// done once that service's time was close) counts as it, by its
 		// time: the distance still counts from 0 (Start).
-		if !isFull && !BreakInIsFull(s, start, k.IntervalMonths) {
+		if !isFull && !BreakInIsFull(s, breakInStart(bought, start, s), k.IntervalMonths) {
 			continue
 		}
 		if m := overdue(s.Odometer, s.PerformedOn); m != nil {
