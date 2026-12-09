@@ -13,3 +13,5 @@ coverage.*
 *.out
 # Worktrees of agents and editors, full copies of the repository.
 .claude
+# Kit schedule scans: their outputs (scripts/kitscan.sh)
+.kitscan

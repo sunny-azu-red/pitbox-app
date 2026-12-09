@@ -17,7 +17,8 @@ internal/store/       all SQL; multi-row writes in one transaction
 internal/web/         routes, middleware, handlers_*.go, templates/, static/, photo.go (runs vips)
 internal/testdb/      throwaway schema helper for integration tests
 e2e/                  Playwright tests (Node is only used here)
-scripts/              check.sh (all checks), screenshots.sh, test-db-server.sh, release-notes.sh (CI); db-server/ is the Postgres host's, never run it
+tools/kitscan/        the kit schedule scans behind docs/kit-schedules.md (scripts/kitscan.sh; results in docs/kit-matrix/)
+scripts/              check.sh (all checks), screenshots.sh, kitscan.sh, test-db-server.sh, release-notes.sh (CI); db-server/ is the Postgres host's, never run it
 docs/                 documentation; ideas for later go in docs/roadmap.md
 .github/workflows/    CI: checks, lint, govulncheck, Docker smoke test, e2e; images to GHCR (latest from master,
                       after CI passes) and, for an optional v* tag, a GitHub Release; dependabot.yml proposes updates
@@ -37,6 +38,7 @@ Go lives at `~/.local/go/bin` on the dev machine. Prefix commands with `PATH=$HO
 | Web platform guidance (CSS, HTML, browser JS) | `npx -y modern-web-guidance@latest search "<query>"`, then `retrieve "<id>"` |
 | Docker image | `docker build -t pitbox .` |
 | Screenshots (docs/screenshots, README) | `scripts/screenshots.sh` ([docs/development.md](docs/development.md#screenshots)) |
+| Kit schedule scans (the matrix) | `scripts/kitscan.sh` ([docs/development.md](docs/development.md#kit-schedule-scans)) |
 | Deploy | push to `master`; once CI is green, Portainer's re-pull gets `latest` ([docs/deployment.md](docs/deployment.md#updates-and-versions)) |
 
 ## Browser support and the web platform
@@ -75,7 +77,7 @@ Go lives at `~/.local/go/bin` on the dev machine. Prefix commands with `PATH=$HO
   - Check the key before the version and before anything else the first save may have changed: handlers call `savedBefore` right after parsing the form, and the claim precedes the version check. A retried edit must say "saved already", not "changed since you opened this".
   - A form without a key is refused with 422 (`checkFormKey`): it can't be told from a repeat of itself. Undoing a Bought frees its key (it's in the trash snapshot). Keys are pruned after a day.
   - Test repeats over HTTP (`internal/web/formkeys_test.go`): at once, after the save, after a failed save, after Undo.
-- **Kit schedules and the warranty follow [docs/kit-schedules.md](docs/kit-schedules.md):** which service is next (break-in, inspection, halfway or full), when it is due, what loses the warranty (`Warranty lost`, from the history of kits ticked Required by the warranty, with the grace setting: 10% / 30 days by default), and what the service and kit forms refuse. Change the code (`internal/stock/kits.go`, `warranty.go`) and that file together, with a test per rule.
+- **Kit schedules and the warranty follow [docs/kit-schedules.md](docs/kit-schedules.md):** which service is next (break-in, inspection, halfway or full), when it is due, what loses the warranty (`Warranty lost`, from the history of kits ticked Required by the warranty, with the grace setting: 10% / 30 days by default), and what the service and kit forms refuse. Change the code (`internal/stock/kits.go`, `warranty.go`) and that file together, with a test per rule; a change to what is next or due also gets the scans (`scripts/kitscan.sh diff`, and `insp` for inspections) before it is committed.
 - **A service's parts always point at it; the database enforces it.** `kind = 'service'` exactly when `service_record_id` is set (a CHECK), and its foreign key is `ON DELETE RESTRICT`, so return and delete a service's parts before the service (`returnServiceParts`), never the other way round. Only non-`service` stock changes are edited on their own (`Movement.Editable`).
 - Business rules belong in `internal/stock` (pure, unit tested). SQL belongs in `internal/store`. HTTP and HTML belong in `internal/web`.
 - Pages are server-rendered and forms are plain HTML forms (POST, then a redirect), so Back, refresh and "saved already" behave. JavaScript (htmx, `app.js`) may be required for enhancements such as auto-submitting pickers and tabs; no `<noscript>` fallbacks.

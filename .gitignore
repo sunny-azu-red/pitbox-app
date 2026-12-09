@@ -32,3 +32,6 @@ e2e/.cache/
 Thumbs.db
 desktop.ini
 *:Zone.Identifier
+
+# Kit schedule scans (scripts/kitscan.sh)
+/.kitscan/

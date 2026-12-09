@@ -99,3 +99,17 @@ This retakes `docs/screenshots`: every page and form, on desktop and phone, in l
 - **Pinned version and date** (`6b1ea22`, shown in the sidebar, and `2026-11-02T16:00:00+02:00`), so a re-run only changes the pages that changed. The script passes them as `SCREENSHOT_VERSION` and `SCREENSHOT_DATE` to `e2e/playwright.config.ts`, which builds the app with `-ldflags "-X main.version=… -X main.date=…"`. The clock runs on from that moment, and the app makes the e2e schema's own timestamps follow it (column defaults and update triggers, `cmd/pitbox/simdate.go`); such a build refuses to start on anything but an `e2e_*` schema.
 - **Anti-aliasing noise is ignored:** Chromium's varies between runs (a level or two anywhere, up to about ten on a rounded corner or an icon's edge), so a screenshot within that of the committed one (at most 2 levels off, or fewer than 100 pixels off by at most 16) keeps the committed file. Each shot is taken with transitions ended.
 - The README shows four of them by path, so it stays up to date. A new page goes in the `shots` list of the `screenshots` test in `e2e/tests/garage.spec.ts`.
+
+## Kit schedule scans
+
+```bash
+scripts/kitscan.sh diff                                   # kits without inspections unchanged since b66292d
+nohup scripts/kitscan.sh run insp -mode insp -no-books &  # a long run, in the background
+scripts/kitscan.sh status                                 # each run's last progress line
+```
+
+`tools/kitscan` follows every kit shape the kit form accepts × vehicles × riders (× service books) through `internal/stock` every day for four years and checks the rules of [kit-schedules.md](kit-schedules.md) (`-mode rules` lists them). Its results are the kit schedule matrix, whose page source is in `docs/kit-matrix/`. It isn't part of the app or of CI's tests, but it is built, vetted and linted with the rest.
+
+- **Modes:** `diff` (digests of every day's answers, for comparing two builds), `scan` (R, N and H rules), `insp` (every rule on kits with inspections; `-no-books` and `-books-only` split it), `sims` and `samples` (riders' timelines), `icases` (the inspection cases I1–I15), `real` (dev's own kits, from `scripts/kitscan.sh export`, which reads `DB_SCHEMA=dev` only, in a read-only transaction), `rules`. `-years N` shortens a run; `SCAN_SHAPE=<part of a shape's name>` and `SCAN_VEH=…` filter it.
+- **Progress:** every 30 seconds a long run writes a line ("insp: 120000 of 696204 done (17.2%), 38m0s elapsed, about 3h2m0s left") to its log and to `.kitscan/<name>.json.progress`; `status` shows them all. Each long mode uses every core: run one at a time. On 8 cores `diff` takes about 20 minutes a build and `insp -no-books` about 3.5 hours; `insp -books-only` over every shape takes more than 7, so run it by `SCAN_SHAPE`.
+- **The differential's baseline** is built from `git archive b66292d` (`KITSCAN_BASE` to change it) with the `kitscan_base` tag: `compat_base.go` gives the old code the names `compat.go` gives the current one. A change to `internal/stock` that renames what the harness calls goes in `compat.go` (and the old name in `compat_base.go`).
