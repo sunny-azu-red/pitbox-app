@@ -77,14 +77,29 @@
     <template id="kit-line-template">{{template "line-row" (dict "Row" (emptyLine) "Prefix" "line")}}</template>
     <button class="btn btn-sm mt" type="button" data-add-row="kit-line-template" data-rows="kit-lines">{{icon "plus"}} Add part</button>
   </div>
-  {{/* The intermediate service comes halfway through the distance, or the
-       time without one, so its section shows once there is either, and its
-       parts while its box is ticked (CSS). The server drops the parts when
-       it isn't. */}}
+  {{/* What comes between full services: Halfway (stock.Kit.Intermediate) or
+       inspections (stock.Kit.Inspections), one or the other, so one choice.
+       The section shows once there is a distance or time, How many while
+       Inspections is picked, and the intermediate parts while Halfway is
+       (CSS). The server drops what the choice doesn't keep. */}}
   <div class="form-section" id="inter-schedule">
-    <h2>Intermediate service</h2>
-    <p class="hint">A lighter job halfway between full services (like an oil &amp; filter change), with its own, smaller set of parts. It comes at half the distance (an even one) at the full time, or, with a time only, at half the time (an even number of months).</p>
-    <label class="toggle"><input type="checkbox" id="intermediate" name="intermediate" value="1"{{if $f.Intermediate}} checked{{end}}> Halfway between full services</label>
+    <h2>Between full services</h2>
+    <p class="hint">Something done between full services, if the manual or you ask for it: a halfway service, a lighter job with its own, smaller set of parts (like an oil &amp; filter change), or 1 to {{$d.MaxInspections}} inspections, checks with no parts that divide the interval into equal steps (a manual's I, I, R).</p>
+    <div class="form-grid">
+      <fieldset class="field span-2">
+        <legend>Kind {{template "tip" (dict "For" "Kind" "ID" "between-tip" "Text" "Halfway comes at half the distance (an even one) at the full time, or, with a time only, at half the time (an even number of months). Inspections come at each equal step of the distance and the time: 2 on 60 000 / 36 months are at 20 000 and 12 months, then 40 000 and 24 months. An inspection never counts for the warranty.")}}</legend>
+        <span class="segmented">
+          {{range $d.Betweens}}<label title="{{.Label}}"><input type="radio" name="between" value="{{.Value}}" autocomplete="off"{{if eq .Value $f.Between}} checked{{end}}><span class="seg-text">{{.Label}}</span></label>{{end}}
+        </span>
+      </fieldset>
+      <fieldset class="field span-2{{if index $e "inspections"}} has-error{{end}}" id="inspections-field"{{with index $e "inspections"}} aria-describedby="inspections-err"{{end}}>
+        <legend>How many</legend>
+        <span class="segmented">
+          {{range $d.InspectionCounts}}<label title="{{.}}"><input type="radio" name="inspections" value="{{.}}" autocomplete="off"{{if eq (print .) $f.Inspections}} checked{{end}}><span class="seg-text">{{.}}</span></label>{{end}}
+        </span>
+        {{template "field-err" (fieldErr (index $e "inspections") "inspections")}}
+      </fieldset>
+    </div>
     <div class="toggled-fields">
       <h3>Intermediate parts</h3>
       {{template "err" (index $e "inter_lines")}}

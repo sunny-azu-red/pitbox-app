@@ -205,16 +205,20 @@ type kitForm struct {
 	VehicleID                              int64
 	Name, IntervalDistance, IntervalMonths string
 	Intermediate                           bool // see stock.Kit.Intermediate
-	BreakInAt                              string
-	WarrantyRequired                       bool // see stock.Kit.WarrantyRequired
-	Notes                                  string
-	Lines                                  []lineRow
-	InterLines                             []lineRow
-	Stored                                 string // the saved name while editing, for the heading
-	Version                                int    // as the edit form was opened (see itemForm)
-	Stale                                  *staleNote
-	FormKey                                string // see itemForm
-	Errors                                 stock.Errors
+	// Between is what comes between full services, as the form picks it:
+	// "" (nothing), "halfway" (Intermediate) or "inspections" (Inspections,
+	// how many: "1" to stock.MaxInspections, kept while another is picked).
+	Between, Inspections string
+	BreakInAt            string
+	WarrantyRequired     bool // see stock.Kit.WarrantyRequired
+	Notes                string
+	Lines                []lineRow
+	InterLines           []lineRow
+	Stored               string // the saved name while editing, for the heading
+	Version              int    // as the edit form was opened (see itemForm)
+	Stale                *staleNote
+	FormKey              string // see itemForm
+	Errors               stock.Errors
 }
 
 type kitFormPage struct {
@@ -226,7 +230,23 @@ type kitFormPage struct {
 	Vehicle  *stock.Vehicle
 	Picker   itemPicker // the part rows' items
 	KitNames []string
+	// Betweens are the choices of what comes between full services, and
+	// InspectionCounts how many inspections a kit can have.
+	Betweens         []betweenOption
+	InspectionCounts []int
+	MaxInspections   int
 }
+
+// betweenOption is a choice of what comes between a kit's full services
+// (kitForm.Between).
+type betweenOption struct{ Value, Label string }
+
+var betweens = []betweenOption{{"", "None"}, {betweenHalfway, "Halfway"}, {betweenInspections, "Inspections"}}
+
+const (
+	betweenHalfway     = "halfway"
+	betweenInspections = "inspections"
+)
 
 func (s *Server) renderKitForm(w http.ResponseWriter, r *http.Request, status int, f kitForm, isNew bool) error {
 	ctx := r.Context()
@@ -251,7 +271,13 @@ func (s *Server) renderKitForm(w http.ResponseWriter, r *http.Request, status in
 		title = "Edit " + f.Stored
 	}
 	p := kitFormPage{Form: f, IsNew: isNew, Vehicles: activeVehicles(vehicles, f.VehicleID), Picker: newItemPicker("part-items", items, vehicles, nil, true),
-		KitNames: names}
+		KitNames: names, Betweens: betweens, MaxInspections: stock.MaxInspections}
+	for n := 1; n <= stock.MaxInspections; n++ {
+		p.InspectionCounts = append(p.InspectionCounts, n)
+	}
+	if p.Form.Inspections == "" {
+		p.Form.Inspections = "1" // picked while Inspections isn't, ready for it
+	}
 	if !isNew {
 		p.Vehicle = findVehicle(vehicles, f.VehicleID)
 	}
@@ -266,7 +292,7 @@ func (s *Server) parseKitForm(r *http.Request) (kitForm, stock.KitInput, error) 
 	}
 	f := kitForm{
 		Name: formText(r, "name"), IntervalDistance: formText(r, "interval_distance"), IntervalMonths: formText(r, "interval_months"),
-		Intermediate: formText(r, "intermediate") == "1", BreakInAt: formText(r, "break_in_at"),
+		Between: formText(r, "between"), Inspections: formText(r, "inspections"), BreakInAt: formText(r, "break_in_at"),
 		WarrantyRequired: formText(r, "warranty_required") == "1",
 		Notes:            formText(r, "notes"), Version: parseVersion(r), FormKey: parseFormKey(r), Errors: stock.Errors{},
 	}
@@ -274,8 +300,18 @@ func (s *Server) parseKitForm(r *http.Request) (kitForm, stock.KitInput, error) 
 	if id := parseOptID(formText(r, "vehicle_id")); id != nil {
 		f.VehicleID = *id
 	}
+	f.Intermediate = f.Between == betweenHalfway
 	in := stock.KitInput{VehicleID: f.VehicleID, Name: f.Name, Intermediate: f.Intermediate, WarrantyRequired: f.WarrantyRequired,
 		Notes: f.Notes, Version: f.Version, FormKey: f.FormKey}
+	if f.Between == betweenInspections {
+		// How many only with Inspections picked; otherwise it is kept for
+		// the form, not saved.
+		n, err := strconv.Atoi(f.Inspections)
+		if err != nil || n < 1 {
+			f.Errors.Add("inspections", "Choose how many inspections")
+		}
+		in.Inspections = n
+	}
 	if in.IntervalDistance, err = parseOptInt(f.IntervalDistance); err != nil {
 		f.Errors.Add("interval_distance", err.Error())
 	}
@@ -312,10 +348,23 @@ func (s *Server) parseKitForm(r *http.Request) (kitForm, stock.KitInput, error) 
 
 func kitPath(id int64) string { return fmt.Sprintf("/kits/%d", id) }
 
+// kitBetween is what comes between kit k's full services, as its form picks
+// it (kitForm.Between).
+func kitBetween(k stock.Kit) string {
+	switch {
+	case k.Intermediate:
+		return betweenHalfway
+	case k.Inspections > 0:
+		return betweenInspections
+	}
+	return ""
+}
+
 func kitFormFrom(k stock.Kit) kitForm {
 	f := kitForm{
 		ID: k.ID, VehicleID: k.VehicleID, Name: k.Name, Stored: k.Name, IntervalDistance: optIntString(k.IntervalDistance),
 		IntervalMonths: optIntString(k.IntervalMonths), Intermediate: k.Intermediate, BreakInAt: optIntString(k.BreakInAt),
+		Between: kitBetween(k), Inspections: strconv.Itoa(max(k.Inspections, 1)),
 		WarrantyRequired: k.WarrantyRequired, Notes: k.Notes, Version: k.Version,
 	}
 	for _, l := range k.Lines {
@@ -688,11 +737,13 @@ func (s *Server) kitShortfall(w http.ResponseWriter, r *http.Request) error {
 		if err := addShort(k.ActiveLines(k.VehicleOdometer, s.now())); err != nil {
 			return err
 		}
-		// Nothing missing for the schedule due next: offer the other one's.
-		// Parts that are missing but already listed don't count as nothing.
-		if missing == 0 && k.Intermediate {
+		// Nothing missing for the schedule due next: offer the other one's
+		// (an inspection takes none: the full service's). Parts that are
+		// missing but already listed don't count as nothing.
+		insp := k.NextIsInspection(k.VehicleOdometer, s.now())
+		if missing == 0 && (k.Intermediate || insp) {
 			other := k.InterLines
-			if k.NextIsIntermediate(k.VehicleOdometer, s.now()) {
+			if insp || k.NextIsIntermediate(k.VehicleOdometer, s.now()) {
 				other = k.Lines
 			}
 			if err := addShort(other); err != nil {

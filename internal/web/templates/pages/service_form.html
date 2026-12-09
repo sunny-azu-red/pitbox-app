@@ -107,7 +107,9 @@
       <button class="btn btn-sm" type="submit" form="service-short-form" title="Put the missing parts on the shopping list">{{icon "shopping-cart"}} Add missing</button>
       {{end}}
     </div>
-    <p class="hint">Remove rows for parts you did not use, or that did not come from your stock.</p>
+    {{/* An inspection's note while Inspection is picked (CSS): its kit gives
+         it no parts, but a top-up still comes from stock. */}}
+    <p class="hint"><span class="parts-hint">Remove rows for parts you did not use, or that did not come from your stock.</span><span class="inspection-hint">An inspection takes no parts from the kit. Add any you used, like a top-up.</span></p>
     {{template "err" (index $e "lines")}}
     <div class="rows" id="part-lines" data-stock-need data-kit-parts="{{$f.KitParts}}">
       {{template "part-line-head"}}
@@ -121,6 +123,10 @@
     <template id="kit-inter-parts">
       {{template "part-line-head"}}
       {{range $d.KitInterParts}}{{template "line-row" (dict "Row" . "Prefix" "part")}}{{end}}
+    </template>
+    <template id="kit-none-parts">
+      {{template "part-line-head"}}
+      {{template "line-row" (dict "Row" (emptyLine) "Prefix" "part")}}
     </template>
     {{end}}
     {{template "stock-badge-templates"}}

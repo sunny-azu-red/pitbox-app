@@ -516,6 +516,7 @@ type kitView struct {
 	Due             stock.Due
 	FullDue         stock.Due
 	NextInter       bool
+	NextInsp        bool // stock.Kit.NextIsInspection
 	NextBreakIn     bool // stock.Kit.NextIsBreakIn
 	VehicleArchived bool
 	// Warranty is the kit's vehicle's (stock.Kit.Warranty).
@@ -568,6 +569,7 @@ func (s *Server) kitViews(kits []stock.Kit, vehicles []stock.Vehicle) []kitView 
 			Due:             k.Due(odo, today),
 			FullDue:         k.FullDue(odo, today),
 			NextInter:       k.NextIsIntermediate(odo, today),
+			NextInsp:        k.NextIsInspection(odo, today),
 			NextBreakIn:     k.NextIsBreakIn(odo, today),
 			VehicleArchived: v.Archived(),
 			Warranty:        k.Warranty(odo, today),

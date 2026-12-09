@@ -283,7 +283,7 @@ func TestWarrantyDecidesKitSchedule(t *testing.T) {
 	path := rec.Header().Get("Location")
 	id := itoa(mustID(t, path))
 	rec = a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Oil Service"}, "interval_distance": {"15000"}, "interval_months": {"12"},
-		"intermediate": {"1"}})
+		"between": {"halfway"}})
 	expect(t, rec, http.StatusSeeOther)
 	kit := rec.Header().Get("Location")
 	// An overdue intermediate service, at 8 000 km instead of 7 500.
@@ -335,7 +335,7 @@ func TestBreakIn(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	id := itoa(mustID(t, rec.Header().Get("Location")))
 	rec = a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Oil Service"}, "interval_distance": {"8000"}, "interval_months": {"12"},
-		"intermediate": {"1"}, "break_in_at": {"1000"}})
+		"between": {"halfway"}, "break_in_at": {"1000"}})
 	expect(t, rec, http.StatusSeeOther)
 	kit := rec.Header().Get("Location")
 	kitID := mustID(t, kit)
@@ -419,7 +419,7 @@ func TestBreakInMarkedOnEdit(t *testing.T) {
 		"purchased_on": {"2025-04-04"}, "odometer_at_purchase": {"0"}, "has_warranty": {"1"}, "warranty_ends_on": {"2028-04-03"}})
 	expect(t, rec, http.StatusSeeOther)
 	id := itoa(mustID(t, rec.Header().Get("Location")))
-	rec = a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Oil Service"}, "interval_distance": {"15000"}, "interval_months": {"12"}, "intermediate": {"1"},
+	rec = a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Oil Service"}, "interval_distance": {"15000"}, "interval_months": {"12"}, "between": {"halfway"},
 		"break_in_at": {"1000"}})
 	expect(t, rec, http.StatusSeeOther)
 	kit := rec.Header().Get("Location")
@@ -472,7 +472,7 @@ func TestBreakInLateRefused(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	id := itoa(mustID(t, rec.Header().Get("Location")))
 	rec = a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Oil Service"}, "interval_distance": {"10000"}, "interval_months": {"12"},
-		"intermediate": {"1"}, "break_in_at": {"1000"}})
+		"between": {"halfway"}, "break_in_at": {"1000"}})
 	expect(t, rec, http.StatusSeeOther)
 	kitID := itoa(mustID(t, rec.Header().Get("Location")))
 	// Past its grace with nothing logged: the full service is next, overdue
@@ -501,7 +501,7 @@ func TestBreakInLateRefused(t *testing.T) {
 	expect(t, a.postV(breakIn, service), http.StatusUnprocessableEntity, "log it as Full")
 
 	// The kit form refuses a Break-in at past halfway.
-	expect(t, a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Oil Service 2"}, "interval_distance": {"10000"}, "intermediate": {"1"},
+	expect(t, a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Oil Service 2"}, "interval_distance": {"10000"}, "between": {"halfway"},
 		"break_in_at": {"6000"}}), http.StatusUnprocessableEntity,
 		"The break-in comes before the first 5 000 km: with Halfway ticked, the intermediate service is due there")
 }
@@ -520,7 +520,7 @@ func TestWarrantyLostAndBackfilled(t *testing.T) {
 	path := rec.Header().Get("Location")
 	id := itoa(mustID(t, path))
 	kitForm := url.Values{"vehicle_id": {id}, "name": {"Oil Service"}, "interval_distance": {"10000"}, "interval_months": {"12"},
-		"intermediate": {"1"}, "break_in_at": {"1000"}}
+		"between": {"halfway"}, "break_in_at": {"1000"}}
 	rec = a.post("/kits", kitForm)
 	expect(t, rec, http.StatusSeeOther)
 	kit := rec.Header().Get("Location")
@@ -595,7 +595,7 @@ func TestWarrantyLostHistory(t *testing.T) {
 	path := rec.Header().Get("Location")
 	id := itoa(mustID(t, path))
 	kitForm := url.Values{"vehicle_id": {id}, "name": {"Oil Service"}, "interval_distance": {"10000"}, "interval_months": {"12"},
-		"intermediate": {"1"}, "break_in_at": {"1000"}, "warranty_required": {"1"}}
+		"between": {"halfway"}, "break_in_at": {"1000"}, "warranty_required": {"1"}}
 	rec = a.post("/kits", kitForm)
 	expect(t, rec, http.StatusSeeOther)
 	kit := rec.Header().Get("Location")
@@ -667,7 +667,7 @@ func TestBreakInWindowOverHTTP(t *testing.T) {
 		rec := a.post("/vehicles", vehicle)
 		expect(t, rec, http.StatusSeeOther)
 		form := url.Values{"vehicle_id": {itoa(mustID(t, rec.Header().Get("Location")))}, "name": {"Oil Service"},
-			"interval_distance": {"10000"}, "interval_months": {"12"}, "intermediate": {"1"}, "break_in_at": {"1000"}}
+			"interval_distance": {"10000"}, "interval_months": {"12"}, "between": {"halfway"}, "break_in_at": {"1000"}}
 		if required {
 			form.Set("warranty_required", "1")
 		}
@@ -791,7 +791,7 @@ func TestBreakInBackfill(t *testing.T) {
 	path := rec.Header().Get("Location")
 	id := itoa(mustID(t, path))
 	rec = a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Oil Service"}, "interval_distance": {"10000"}, "interval_months": {"12"},
-		"intermediate": {"1"}, "break_in_at": {"1000"}, "warranty_required": {"1"}})
+		"between": {"halfway"}, "break_in_at": {"1000"}, "warranty_required": {"1"}})
 	expect(t, rec, http.StatusSeeOther)
 	kitID := itoa(mustID(t, rec.Header().Get("Location")))
 	svc := func(tier, on, odo string) url.Values {
@@ -944,11 +944,11 @@ func TestHalfwayByTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	form := url.Values{"vehicle_id": {id}, "name": {"Coolant"}, "interval_months": {"9"}, "intermediate": {"1"},
+	form := url.Values{"vehicle_id": {id}, "name": {"Coolant"}, "interval_months": {"9"}, "between": {"halfway"},
 		"line_item": {itoa(item)}, "line_qty": {"2"}, "inter_line_item": {itoa(item)}, "inter_line_qty": {"1"}}
 	expect(t, a.post("/kits", form), http.StatusUnprocessableEntity,
 		"Enter an even number of months: the intermediate service comes halfway through the time",
-		`name="interval_months" value="9"`, `id="intermediate" name="intermediate" value="1" checked`)
+		`name="interval_months" value="9"`, `name="between" value="halfway" autocomplete="off" checked`)
 	form.Set("interval_months", "48")
 	rec = a.post("/kits", form)
 	expect(t, rec, http.StatusSeeOther)

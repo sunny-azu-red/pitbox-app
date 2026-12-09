@@ -29,7 +29,7 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 	sql := `
 		SELECT k.id, k.version, k.vehicle_id, v.name, v.distance_unit, v.color, v.odometer, v.first_registered_on, v.purchased_on, v.odometer_at_purchase,
 		       v.warranty_ends_on, v.warranty_ends_at,
-		       k.name, k.interval_distance, k.interval_months, k.intermediate, k.break_in_at, k.warranty_required, k.notes,
+		       k.name, k.interval_distance, k.interval_months, k.intermediate, k.inspections, k.break_in_at, k.warranty_required, k.notes,
 		       ls.id, ls.performed_on, ls.odometer, ls.kit_tier,
 		       lf.id, lf.performed_on, lf.odometer,
 		       -- An intermediate service after the last full one, in the
@@ -38,6 +38,9 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 		        WHERE sr.kit_id = k.id AND sr.vehicle_id = k.vehicle_id AND sr.kit_tier = 'intermediate'
 		          AND (lf.id IS NULL OR (sr.performed_on, sr.odometer, sr.id) > (lf.performed_on, lf.odometer, lf.id))),
 		       -- The earliest service, in the same order (stock.Kit.start).
+		       -- Here and in ls, an inspection is as a service with no kit:
+		       -- only the inspections' own schedule reads them
+		       -- (InspectionsSinceFull, below).
 		       fs.id, fs.performed_on, fs.odometer, fs.kit_tier,
 		       -- The break-in logged (Log service offers one until then;
 		       -- stock.Kit.breakInFull).
@@ -49,6 +52,7 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 			SELECT sr.id, sr.performed_on, sr.odometer, sr.kit_tier
 			FROM service_records sr
 			WHERE sr.kit_id = k.id AND sr.vehicle_id = k.vehicle_id -- a kit can be moved to another vehicle
+			  AND sr.kit_tier <> 'inspection'
 			ORDER BY sr.performed_on DESC, sr.odometer DESC, sr.id DESC LIMIT 1
 		) ls ON true
 		LEFT JOIN LATERAL (
@@ -60,7 +64,7 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 		LEFT JOIN LATERAL (
 			SELECT sr.id, sr.performed_on, sr.odometer, sr.kit_tier
 			FROM service_records sr
-			WHERE sr.kit_id = k.id AND sr.vehicle_id = k.vehicle_id
+			WHERE sr.kit_id = k.id AND sr.vehicle_id = k.vehicle_id AND sr.kit_tier <> 'inspection'
 			ORDER BY sr.performed_on, sr.odometer, sr.id LIMIT 1
 		) fs ON true
 		LEFT JOIN LATERAL (
@@ -97,7 +101,7 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 		var lsTier, fsTier *stock.KitTier
 		err := r.Scan(&k.ID, &k.Version, &k.VehicleID, &k.VehicleName, &k.VehicleDistanceUnit, &k.VehicleColor, &k.VehicleOdometer,
 			&k.VehicleFirstRegisteredOn, &k.VehiclePurchasedOn, &k.VehicleOdometerAtPurchase, &k.VehicleWarrantyEndsOn, &k.VehicleWarrantyEndsAt,
-			&k.Name, &k.IntervalDistance, &k.IntervalMonths, &k.Intermediate, &k.BreakInAt, &k.WarrantyRequired, &k.Notes,
+			&k.Name, &k.IntervalDistance, &k.IntervalMonths, &k.Intermediate, &k.Inspections, &k.BreakInAt, &k.WarrantyRequired, &k.Notes,
 			&lsID, &lsDate, &lsOdo, &lsTier,
 			&lfID, &lfDate, &lfOdo,
 			&k.InterSinceFull, &fsID, &fsDate, &fsOdo, &fsTier, &biID, &biDate, &biOdo, &k.ArchivedAt)
@@ -137,6 +141,34 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 	}
 	for i := range kits {
 		kits[i].VehicleWarrantyKits = warrantyKits[kits[i].VehicleID]
+	}
+	// The inspections after each kit's last full service (all of them
+	// before its first), oldest first (stock.Kit.InspectionsSinceFull).
+	rows, err = s.pool.Query(ctx, `
+		SELECT sr.kit_id, sr.id, sr.performed_on, sr.odometer
+		FROM service_records sr
+		JOIN service_kits k ON k.id = sr.kit_id AND k.vehicle_id = sr.vehicle_id
+		WHERE sr.kit_id = ANY($1) AND sr.kit_tier = 'inspection'
+		  AND NOT EXISTS (SELECT 1 FROM service_records f
+		                  WHERE f.kit_id = sr.kit_id AND f.vehicle_id = sr.vehicle_id AND f.kit_tier = 'full'
+		                    AND (f.performed_on, f.odometer, f.id) > (sr.performed_on, sr.odometer, sr.id))
+		ORDER BY sr.kit_id, sr.performed_on, sr.odometer, sr.id`, ids)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var kitID int64
+		r := stock.ServiceRef{Tier: stock.TierInspection}
+		if err := rows.Scan(&kitID, &r.ID, &r.PerformedOn, &r.Odometer); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		k := &kits[pos[kitID]]
+		k.InspectionsSinceFull = append(k.InspectionsSinceFull, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	rows, err = s.pool.Query(ctx, `
 		SELECT l.kit_id, l.item_id, i.brand, i.name, i.unit, COALESCE(i.shown_in, ''), l.quantity, i.quantity, i.archived_at, l.intermediate
@@ -180,10 +212,11 @@ func loadWarrantyKits(ctx context.Context, q querier, vehicleIDs []int64) (map[i
 		       fs.id, fs.performed_on, fs.odometer, fs.kit_tier,
 		       sr.id, sr.performed_on, sr.odometer, sr.kit_tier
 		FROM service_kits k
-		-- The earliest service of any kind (stock.WarrantyKit.First).
+		-- The earliest service of any kind but an inspection, which the
+		-- warranty never reads (stock.WarrantyKit.First).
 		LEFT JOIN LATERAL (
 			SELECT f.id, f.performed_on, f.odometer, f.kit_tier FROM service_records f
-			WHERE f.kit_id = k.id AND f.vehicle_id = k.vehicle_id
+			WHERE f.kit_id = k.id AND f.vehicle_id = k.vehicle_id AND f.kit_tier <> 'inspection'
 			ORDER BY f.performed_on, f.odometer, f.id LIMIT 1
 		) fs ON true
 		LEFT JOIN service_records sr ON sr.kit_id = k.id AND sr.vehicle_id = k.vehicle_id AND sr.kit_tier IN ('full', 'break_in')
@@ -288,9 +321,9 @@ func (s *Store) CreateKit(ctx context.Context, in stock.KitInput) (int64, error)
 		}
 		in.Name = name
 		err = tx.QueryRow(ctx, `
-			INSERT INTO service_kits (vehicle_id, name, interval_distance, interval_months, intermediate, break_in_at, warranty_required, notes)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-			in.VehicleID, in.Name, in.IntervalDistance, in.IntervalMonths, in.Intermediate, in.BreakInAt, in.WarrantyRequired, in.Notes).Scan(&id)
+			INSERT INTO service_kits (vehicle_id, name, interval_distance, interval_months, intermediate, inspections, break_in_at, warranty_required, notes)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+			in.VehicleID, in.Name, in.IntervalDistance, in.IntervalMonths, in.Intermediate, in.Inspections, in.BreakInAt, in.WarrantyRequired, in.Notes).Scan(&id)
 		if isForeignKeyViolation(err) {
 			return ErrNotFound
 		}
@@ -348,9 +381,9 @@ func (s *Store) UpdateKit(ctx context.Context, id int64, in stock.KitInput) erro
 		// before this save is stale now.
 		tag, err := tx.Exec(ctx, `
 			UPDATE service_kits SET version = version + 1, name = $2, interval_distance = $3,
-			       interval_months = $4, intermediate = $5, break_in_at = $6, warranty_required = $7, notes = $8,
+			       interval_months = $4, intermediate = $5, inspections = $6, break_in_at = $7, warranty_required = $8, notes = $9,
 			       updated_at = now()
-			WHERE id = $1`, id, in.Name, in.IntervalDistance, in.IntervalMonths, in.Intermediate, in.BreakInAt,
+			WHERE id = $1`, id, in.Name, in.IntervalDistance, in.IntervalMonths, in.Intermediate, in.Inspections, in.BreakInAt,
 			in.WarrantyRequired, in.Notes)
 		if err := checkAffected(tag, err); err != nil {
 			return err

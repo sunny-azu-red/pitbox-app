@@ -22,7 +22,7 @@ func TestServiceBookOverHTTP(t *testing.T) {
 	vPath := rec.Header().Get("Location")
 	id := itoa(mustID(t, vPath))
 	rec = a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Oil Service"}, "interval_distance": {"10000"}, "interval_months": {"12"},
-		"intermediate": {"1"}, "break_in_at": {"1000"}})
+		"between": {"halfway"}, "break_in_at": {"1000"}})
 	expect(t, rec, http.StatusSeeOther)
 	kitPath := rec.Header().Get("Location")
 	kitID := itoa(mustID(t, kitPath))
@@ -137,7 +137,7 @@ func TestBreakInEditKeepsItsKind(t *testing.T) {
 	vPath := rec.Header().Get("Location")
 	id := itoa(mustID(t, vPath))
 	kit := url.Values{"vehicle_id": {id}, "name": {"Oil Service"}, "interval_distance": {"10000"}, "interval_months": {"12"},
-		"intermediate": {"1"}, "break_in_at": {"1000"}, "warranty_required": {"1"}}
+		"between": {"halfway"}, "break_in_at": {"1000"}, "warranty_required": {"1"}}
 	rec = a.post("/kits", kit)
 	expect(t, rec, http.StatusSeeOther)
 	kitPath := rec.Header().Get("Location")
@@ -190,7 +190,7 @@ func TestBreakInWindowLeftByDelete(t *testing.T) {
 	vPath := rec.Header().Get("Location")
 	id := itoa(mustID(t, vPath))
 	rec = a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Oil Service"}, "interval_distance": {"10000"}, "interval_months": {"12"},
-		"intermediate": {"1"}, "break_in_at": {"1000"}, "warranty_required": {"1"}})
+		"between": {"halfway"}, "break_in_at": {"1000"}, "warranty_required": {"1"}})
 	expect(t, rec, http.StatusSeeOther)
 	kitID := itoa(mustID(t, rec.Header().Get("Location")))
 	svc := func(tier, on, odo, notes string) url.Values {
@@ -228,7 +228,7 @@ func TestServiceBookMovedByItsDay(t *testing.T) {
 	vPath := rec.Header().Get("Location")
 	id := itoa(mustID(t, vPath))
 	rec = a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Oil Service"}, "interval_distance": {"10000"}, "interval_months": {"12"},
-		"intermediate": {"1"}, "break_in_at": {"1000"}, "warranty_required": {"1"}})
+		"between": {"halfway"}, "break_in_at": {"1000"}, "warranty_required": {"1"}})
 	expect(t, rec, http.StatusSeeOther)
 	kitID := itoa(mustID(t, rec.Header().Get("Location")))
 	svc := func(tier, on, odo string) url.Values {

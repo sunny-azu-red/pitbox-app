@@ -83,12 +83,18 @@ async function pickVehicle(page: Page, name: string) {
 }
 
 // Shows a kit form's intermediate service: it comes halfway through the
-// distance, so its section shows once one is entered; then its box ticked.
+// distance, so its section shows once one is entered; then Halfway picked.
 async function showInter(page: Page) {
   const distance = page.locator("#interval_distance");
   if (!(await distance.count())) return;
   if (!(await distance.inputValue())) await distance.fill("8000");
-  await page.locator("#intermediate").check();
+  await between(page, "Halfway");
+}
+
+// Picks what comes between a kit's full services: None, Halfway or
+// Inspections.
+async function between(page: Page, kind: string) {
+  await page.locator("#inter-schedule .segmented label").filter({ hasText: exact(kind) }).click();
 }
 
 // The headings of an open item list, in order.
@@ -2349,6 +2355,8 @@ test("every box sits on whole pixels and its text lines up", async ({ page }) =>
   await page.goto(kit + "/edit");
   await showInter(page);
   await check(kit + "/edit with an intermediate service");
+  await between(page, "Inspections");
+  await check(kit + "/edit with inspections");
   // Working on a vehicle: the bar on every page.
   await workingCookie(page, test.info().project.use.baseURL as string, "KTM 390");
   for (const p of ["/", "/stock", "/stock?v=all", "/services", "/activity", "/shopping", item]) {
@@ -2706,7 +2714,8 @@ test("a form's gaps are 10px or 17px as you see them", async ({ page }, testInfo
     ["/vehicles/new", "Add vehicle"], ["/vehicles/new", "Add vehicle with errors", submit("Save vehicle")],
     ["/vehicles/new", "Add vehicle under warranty", async () => { await page.locator("#has_warranty").check(); }],
     ["/vehicles/new", "Add vehicle under warranty with errors", async () => { await page.locator("#has_warranty").check(); await submit("Save vehicle")(); }], [vehicle + "/edit", "Edit vehicle"], [vehicle, "a vehicle's page"],
-    ["/kits/new", "Add kit", async () => { await showInter(page); }], ["/kits/new", "Add kit with errors", submit("Save kit")], [kit + "/edit", "Edit kit"],
+    ["/kits/new", "Add kit", async () => { await showInter(page); }],
+    ["/kits/new", "Add kit with inspections", async () => { await showInter(page); await between(page, "Inspections"); }], ["/kits/new", "Add kit with errors", submit("Save kit")], [kit + "/edit", "Edit kit"],
     ["/services/new", "Log service", async () => { await pickVehicle(page, "KTM 390"); }], [service + "/edit", "Edit service"],
     ["/services/new", "Log service with a part that names no item", async () => {
       await pickVehicle(page, "KTM 390");
@@ -3048,13 +3057,22 @@ test("a kit's break-in shows with a distance, its intermediate service with a di
   await expect(inter).toBeHidden();
   await page.locator("#interval_distance").fill("8000");
   await page.locator("#break_in_at").fill("1000");
-  await page.locator("#intermediate").check();
+  await between(page, "Halfway");
   // The distance cleared: both stay, so they can be cleared too.
   await page.locator("#interval_distance").fill("");
   await expect(breakIn).toBeVisible();
   await expect(inter).toBeVisible();
+  // Inspections ask how many, and take no parts of their own.
+  const howMany = page.locator("#inspections-field"), interLines = page.locator("#inter-lines");
+  await expect(howMany).toBeHidden();
+  await expect(interLines).toBeVisible();
+  await between(page, "Inspections");
+  await expect(howMany).toBeVisible();
+  await expect(interLines).toBeHidden();
+  await between(page, "Halfway");
+  await expect(howMany).toBeHidden();
   await page.locator("#break_in_at").fill("");
-  await page.locator("#intermediate").uncheck();
+  await between(page, "None");
   await expect(breakIn).toBeHidden();
   await expect(inter).toBeHidden();
 });
@@ -3516,4 +3534,49 @@ test("a scan fills a Barcode row, opens its item, or offers a new one", async ({
   await expect(scanner.locator(".scanner-msg")).toContainText("can't use the camera");
   await page.keyboard.press("Escape");
   await expect(scanner).toBeHidden();
+});
+
+// Last, so the kit it adds is in no earlier test's lists.
+test("a kit's inspections come between its full ones", async ({ page }) => {
+  // The manual's grid: replaced every 60 000 km or 36 months, inspected at
+  // the two visits in between (every 20 000 km or 12 months).
+  await page.goto("/kits/new");
+  await pickVehicle(page, "KTM 390");
+  await field(page, "Name").fill("Air Filter");
+  await page.locator("#interval_distance").fill("60000");
+  await page.locator("#interval_months").fill("36");
+  await between(page, "Inspections");
+  await page.locator("#inspections-field .segmented label").filter({ hasText: exact("2") }).click();
+  await page.getByRole("button", { name: "Save kit" }).click();
+  await expect(page).toHaveURL(/\/kits\/\d+$/);
+  const kit = new URL(page.url()).pathname;
+  await expect(page.locator('dt:text-is("Inspection every") + dd')).toHaveText("20\u202f000 km or 12 months (2 between full services)");
+
+  // Log its first full service today.
+  await page.locator(".page-head").getByRole("link", { name: "Log service" }).click();
+  await page.locator(".segmented label").filter({ hasText: exact("Full") }).click();
+  const odometer = page.getByLabel("Odometer", { exact: true });
+  await odometer.fill(((await odometer.getAttribute("placeholder")) ?? "").replace(/\D/g, ""));
+  await page.getByRole("button", { name: "Save service" }).click();
+  await expect(page.locator(".error-summary")).toHaveCount(0);
+
+  // After it, an inspection, a step on.
+  await page.goto(kit);
+  await expect(page.locator(".page-head")).toContainText("Next: Inspection");
+  await expect(page.locator('dt:text-is("Last inspection") + dd')).toHaveText("Not since the last full");
+
+  // Log service from the kit picks Inspection: no parts from the kit,
+  // and the note says so; Full brings back the hint.
+  await page.locator(".page-head").getByRole("link", { name: "Log service" }).click();
+  await expect(page.locator('input[name="kit_tier"][value="inspection"]')).toBeChecked();
+  await expect(page.getByLabel("Work performed")).toHaveValue("Air Filter (Inspection)");
+  await expect(page.locator(".inspection-hint")).toBeVisible();
+  await expect(page.locator(".parts-hint")).toBeHidden();
+  const items = page.locator('#part-lines input[name="part_item_text"]');
+  expect(await items.evaluateAll((l) => l.filter((i) => (i as HTMLInputElement).value).length)).toBe(0);
+  await page.locator(".segmented label").filter({ hasText: exact("Full") }).click();
+  await expect(page.getByLabel("Work performed")).toHaveValue("Air Filter");
+  await expect(page.locator(".inspection-hint")).toBeHidden();
+  await page.locator(".segmented label").filter({ hasText: exact("Inspection") }).click();
+  await expect(page.getByLabel("Work performed")).toHaveValue("Air Filter (Inspection)");
 });

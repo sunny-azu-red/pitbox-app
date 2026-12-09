@@ -3,6 +3,7 @@ package stock
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -578,6 +579,7 @@ type KitInput struct {
 	IntervalDistance *int
 	IntervalMonths   *int
 	Intermediate     bool // see Kit.Intermediate
+	Inspections      int  // see Kit.Inspections
 	BreakInAt        *int // see Kit.BreakInAt
 	WarrantyRequired bool // see Kit.WarrantyRequired
 	Notes            string
@@ -606,6 +608,12 @@ func (in *KitInput) Normalize() {
 		in.InterLines = nil
 	}
 }
+
+// MaxInspections is the most inspections a kit has between full services
+// (Kit.Inspections): a validation limit matching the column's CHECK. The
+// Full takes over within half a step (Kit.inspectionClose), so the last
+// one, a whole step before it, is never left out.
+const MaxInspections = 3
 
 // Validate checks the input. Call Normalize first.
 func (in KitInput) Validate() Errors {
@@ -638,6 +646,24 @@ func (in KitInput) Validate() Errors {
 			errs.Add("interval_distance", "Enter an even distance: the intermediate service comes halfway through it")
 		}
 	}
+	if in.Inspections != 0 {
+		n := in.Inspections + 1
+		switch {
+		case in.Inspections < 0 || in.Inspections > MaxInspections:
+			errs.Add("inspections", "Choose up to "+strconv.Itoa(MaxInspections)+" inspections")
+		case in.Intermediate:
+			// Each has its own grid; a kit keeps to one (two kits for both).
+			errs.Add("inspections", "Choose Halfway or inspections, not both")
+		case in.IntervalDistance == nil && in.IntervalMonths == nil:
+			errs.Add("interval_distance", "Enter a distance or time: the inspections divide it")
+		case in.IntervalDistance != nil && *in.IntervalDistance > 0 && *in.IntervalDistance%n != 0:
+			// Whole steps, so the last inspection and the full service always
+			// add up to the distance.
+			errs.Add("interval_distance", "Enter a distance that divides into "+strconv.Itoa(n)+" equal steps: an inspection comes at each")
+		case in.IntervalMonths != nil && *in.IntervalMonths > 0 && *in.IntervalMonths%n != 0:
+			errs.Add("interval_months", "Enter a number of months that divides into "+strconv.Itoa(n)+" equal steps: an inspection comes at each")
+		}
+	}
 	if in.BreakInAt != nil {
 		switch {
 		case *in.BreakInAt <= 0:
@@ -650,6 +676,11 @@ func (in KitInput) Validate() Errors {
 			// so a break-in past it would leave it overdue.
 			errs.Add("break_in_at", "The break-in comes before the first "+FormatDistance(*in.IntervalDistance/2, in.Unit)+
 				": with Halfway ticked, the intermediate service is due there")
+		case in.Inspections > 0 && in.Inspections <= MaxInspections && *in.BreakInAt >= *in.IntervalDistance/(in.Inspections+1):
+			// The inspections count from new too (stock.Start), so a break-in
+			// past the first would leave it overdue.
+			errs.Add("break_in_at", "The break-in comes before the first "+FormatDistance(*in.IntervalDistance/(in.Inspections+1), in.Unit)+
+				": the first inspection is due there")
 		case *in.BreakInAt >= *in.IntervalDistance:
 			errs.Add("break_in_at", "The break-in comes before the first "+FormatDistance(*in.IntervalDistance, in.Unit))
 		}

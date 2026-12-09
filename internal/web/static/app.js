@@ -4,8 +4,8 @@
 // clipboard, toasts, tabs, the Appearance panel without a reload, the
 // double-submit guard, keyboard shortcuts and the vehicle cards' glow
 // under the cursor. Dialogs,
-// popovers, the "?" hints and the kit form's intermediate service and
-// Break-in at need none of it. JavaScript is assumed
+// popovers, the "?" hints and the kit form's choice of what comes between
+// full services and Break-in at need none of it. JavaScript is assumed
 // (docs/conventions.md); the server never relies on what it did.
 (function () {
   "use strict";
@@ -471,8 +471,9 @@
   });
 
   // On a new service form for a kit with more than one tier (Full,
-  // Intermediate, Break-in), choosing one swaps the pre-filled part rows (a
-  // break-in takes the full ones, data-kit-tier) and the title
+  // Intermediate or Inspection, Break-in), choosing one swaps the
+  // pre-filled part rows (a break-in takes the full ones, an inspection
+  // none: data-kit-tier, whose template is kit-<parts>-parts) and the title
   // (data-kit-title), unless it was changed. The rows left are kept, as
   // typed, and come back when their parts are chosen again. An edit has no
   // kit templates: its parts and title stay.
@@ -480,7 +481,7 @@
   function switchKitTier(radio) {
     var form = radio.form;
     var parts = radio.getAttribute("data-kit-tier");
-    var tpl = document.getElementById(parts === "inter" ? "kit-inter-parts" : "kit-full-parts");
+    var tpl = document.getElementById("kit-" + parts + "-parts");
     var rows = document.getElementById("part-lines");
     if (!form || !tpl || !rows) return;
     var was = rows.getAttribute("data-kit-parts") || "full";

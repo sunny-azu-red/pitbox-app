@@ -118,7 +118,7 @@ var oldOrder = []struct {
 	{"items", []string{"id", "name", "brand", "category", "unit", "quantity", "min_quantity", "expires_on",
 		"location", "notes", "created_at", "updated_at", "archived_at", "version", "shown_in"}},
 	{"service_kits", []string{"id", "vehicle_id", "name", "interval_distance", "interval_months", "notes",
-		"created_at", "updated_at", "archived_at", "version", "intermediate", "break_in_at", "warranty_required"}},
+		"created_at", "updated_at", "archived_at", "version", "intermediate", "break_in_at", "warranty_required", "inspections"}},
 	{"service_records", []string{"id", "vehicle_id", "kit_id", "performed_on", "odometer", "title", "notes",
 		"labor_cost", "created_at", "odometer_before", "version", "kit_tier"}},
 	{"stock_movements", []string{"id", "item_id", "kind", "delta", "total_price", "supplier", "note",
@@ -176,9 +176,11 @@ func TestReorderColumnsKeepsEverything(t *testing.T) {
 		INSERT INTO item_photos (item_id, content_type, image, thumb) VALUES (1, 'image/jpeg', '\xffd8ff', '\xffd8');
 		INSERT INTO service_kits (vehicle_id, name, interval_distance, interval_months, intermediate, archived_at)
 			VALUES (1, 'Oil service', 7500, 12, true, NULL), (1, 'Old kit', NULL, 6, false, now());
+		INSERT INTO service_kits (vehicle_id, name, interval_distance, interval_months, inspections) VALUES (2, 'Air filter', 60000, 36, 2);
 		INSERT INTO service_kit_lines (kit_id, item_id, quantity, intermediate) VALUES (1, 2, 1700, false), (1, 2, 1000, true);
 		INSERT INTO service_records (vehicle_id, kit_id, kit_tier, performed_on, odometer, odometer_before, title, labor_cost)
-			VALUES (1, 1, 'intermediate', '2026-05-01', 12000, 11000, 'Oil service', 80), (2, NULL, 'full', '2026-05-02', 300, NULL, 'Wash', NULL);
+			VALUES (1, 1, 'intermediate', '2026-05-01', 12000, 11000, 'Oil service', 80), (2, NULL, 'full', '2026-05-02', 300, NULL, 'Wash', NULL),
+			(2, 3, 'inspection', '2026-05-03', 310, NULL, 'Air filter (Inspection)', NULL);
 		INSERT INTO stock_movements (item_id, kind, delta, total_price, supplier, occurred_on, service_record_id) VALUES
 			(1, 'starting', 2, NULL, '', '2026-01-01', NULL), (2, 'bought', 2525.5, 19.90, 'Moto shop', '2026-03-01', NULL),
 			(2, 'service', -1000, NULL, '', '2026-05-01', 1);

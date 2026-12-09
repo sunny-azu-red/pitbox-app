@@ -63,6 +63,9 @@ func ToList(lines []KitLine, listed map[int64]float64) int {
 // ActiveLines returns the lines of the service due next: the intermediate
 // one's, or the full ones (a break-in's too).
 func (k Kit) ActiveLines(currentOdo int, today time.Time) []KitLine {
+	if k.NextIsInspection(currentOdo, today) {
+		return nil // an inspection takes no parts
+	}
 	if k.NextIsIntermediate(currentOdo, today) {
 		return k.InterLines
 	}
@@ -581,11 +584,119 @@ func dueBefore(a, b Due) bool {
 	return a.DueDate != nil && (b.DueDate == nil || a.DueDate.Before(*b.DueDate))
 }
 
-// Due computes when the kit's next service (break-in, intermediate or full)
-// is due, given the vehicle's current odometer reading and today's date.
+// fullFrom is the service the full one counts from (FullDue), nil before
+// the first (the Start's milestones): on a kit without an intermediate
+// service, the last full one or, without a warranty, the last service; a
+// break-in only when it is also the first full service (counted,
+// lastFull).
+func (k Kit) fullFrom(currentOdo int, today time.Time) *ServiceRef {
+	if k.UnderWarranty(currentOdo, today) {
+		return k.lastFull()
+	}
+	return k.counted()
+}
+
+// InspectionDue computes when the kit's next inspection is due: a step
+// (InspectionStep, InspectionMonths) after the later of the last inspection
+// and the service the full one counts from (fullFrom), or after the step's
+// last milestone before the purchase (Start) before either, like a dash
+// reset. No other schedule reads an inspection.
+func (k Kit) InspectionDue(currentOdo int, today time.Time) Due {
+	if k.Inspections == 0 || k.Archived() {
+		return Due{State: DueNone}
+	}
+	from := k.fullFrom(currentOdo, today)
+	if since := k.inspectionsSince(from); len(since) > 0 {
+		from = &since[len(since)-1]
+	}
+	return dueFrom(from, k.start(), k.InspectionStep(), k.InspectionMonths(), currentOdo, today)
+}
+
+// inspectionsSince are the inspections after from, the service the full
+// one counts from (all of them since the last full service when nil).
+func (k Kit) inspectionsSince(from *ServiceRef) []ServiceRef {
+	since := k.InspectionsSinceFull
+	for from != nil && len(since) > 0 && !from.earlier(since[0]) {
+		since = since[1:]
+	}
+	return since
+}
+
+// earlier reports whether r was done before o: by day, then reading.
+func (r ServiceRef) earlier(o ServiceRef) bool {
+	a, b := DateOnly(r.PerformedOn), DateOnly(o.PerformedOn)
+	if !a.Equal(b) {
+		return a.Before(b)
+	}
+	return r.Odometer < o.Odometer
+}
+
+// NextIsInspection reports whether an inspection is next: not while the
+// break-in is waited for, nor once the kit has had its Inspections since
+// the service the full one counts from (like a service indicator counting
+// visits: one done early by distance and the next by time would otherwise
+// fit one more in), and only when it falls due strictly before the full
+// service (dueBefore), which isn't overdue or within half a step
+// (inspectionClose).
+func (k Kit) NextIsInspection(currentOdo int, today time.Time) bool {
+	if k.Inspections == 0 || k.Archived() || k.breakInPending(currentOdo) {
+		return false
+	}
+	if len(k.inspectionsSince(k.fullFrom(currentOdo, today))) >= k.Inspections {
+		return false
+	}
+	full := k.FullDue(currentOdo, today)
+	if full.State == DueOverdue || k.inspectionClose(full) {
+		return false
+	}
+	return dueWellBefore(k.InspectionDue(currentOdo, today), full)
+}
+
+// dueWellBefore reports whether a falls due strictly before b in every
+// odometer target and date both have. An inspection and the full service
+// of a kit count the same distance and months, so an inspection whose
+// milestone falls on the full service's day (a used vehicle bought between
+// a step's milestone and the full one's) is never next, whatever its
+// reading. (dueBefore, for the intermediate service, takes either: a full
+// service missing a date must not hide the intermediate one's.)
+func dueWellBefore(a, b Due) bool {
+	if a.DueOdometer != nil && b.DueOdometer != nil && *a.DueOdometer >= *b.DueOdometer {
+		return false
+	}
+	if a.DueDate != nil && b.DueDate != nil && !a.DueDate.Before(*b.DueDate) {
+		return false
+	}
+	return a.DueOdometer != nil || a.DueDate != nil
+}
+
+// inspectionClose reports whether the full service (full, FullDue) is
+// within half an inspection's step, by distance or by date: a quarter of
+// the interval with one inspection (as the last quarter, FullTakesOver), a
+// sixth with two, an eighth with three. The last inspection on time is a
+// whole step before the full one, so it is never left out; one overdue or
+// skipped doesn't come right before the full service.
+func (k Kit) inspectionClose(full Due) bool {
+	if step := k.InspectionStep(); step != nil && full.DistanceLeft != nil && *full.DistanceLeft <= *step/2 {
+		return true
+	}
+	if m := k.InspectionMonths(); m != nil && full.DaysLeft != nil {
+		days := int(full.DueDate.Sub(addMonths(*full.DueDate, -*m)).Hours() / 24)
+		if *full.DaysLeft <= days/2 {
+			return true
+		}
+	}
+	return false
+}
+
+// Due computes when the kit's next service (break-in, inspection,
+// intermediate or full) is due, given the vehicle's current odometer
+// reading and today's date.
 func (k Kit) Due(currentOdo int, today time.Time) Due {
 	if k.NextIsBreakIn(currentOdo, today) {
 		return k.BreakInDue(currentOdo, today)
+	}
+	if k.NextIsInspection(currentOdo, today) {
+		return k.InspectionDue(currentOdo, today)
 	}
 	if k.NextIsIntermediate(currentOdo, today) {
 		return k.InterDue(currentOdo, today)

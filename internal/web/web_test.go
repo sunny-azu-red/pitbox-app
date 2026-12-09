@@ -922,7 +922,7 @@ func TestKitIntermediateWebFlow(t *testing.T) {
 		"interval_months":   {"12"},
 		"line_item":         {itoa(oil)},
 		"line_qty":          {"3.6 L"},
-		"intermediate":      {"1"},
+		"between":           {"halfway"},
 		"inter_line_item":   {itoa(hiflo), itoa(oring), itoa(oil)},
 		"inter_line_qty":    {"1", "2", "3.6 L"},
 	})
@@ -931,8 +931,8 @@ func TestKitIntermediateWebFlow(t *testing.T) {
 	kitID := strings.TrimPrefix(kitPath, "/kits/")
 
 	// The edit page has its 1 intermediate service chosen; a new kit has none.
-	expect(t, a.get(kitPath+"/edit"), http.StatusOK, `name="intermediate" value="1" checked`, "Halfway between full services")
-	expect(t, a.get("/kits/new"), http.StatusOK, `name="intermediate" value="1">`)
+	expect(t, a.get(kitPath+"/edit"), http.StatusOK, `name="between" value="halfway" autocomplete="off" checked`, "Between full services")
+	expect(t, a.get("/kits/new"), http.StatusOK, `name="between" value="" autocomplete="off" checked`)
 
 	// Kit page initially says Next: Full and shows both Full parts and Intermediate parts with package icon.
 	expect(t, a.get(kitPath), http.StatusOK,

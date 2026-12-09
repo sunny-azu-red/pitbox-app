@@ -301,8 +301,9 @@ func serviceTier(in stock.ServiceInput) stock.KitTier {
 // grace) and is the kit's first service on this vehicle (none
 // earlier by date, reading and id, the order ListKits keeps) and its only
 // break-in there (serviceID is the service being saved, 0 for a new one; a
-// partial unique index keeps it to one too). A tier it keeps stays, so an old
-// service saves unchanged.
+// partial unique index keeps it to one too). An inspection needs the kit to
+// have them, and nothing else: to the other rules it is a service with no
+// kit. A tier it keeps stays, so an old service saves unchanged.
 func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, serviceID int64, tierWas stock.KitTier) error {
 	if in.KitID == nil {
 		return nil
@@ -314,6 +315,7 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 		idKey = math.MaxInt64
 	}
 	var intermediate, otherBreakIn, earlier, laterBreakIn bool
+	var inspections int
 	var breakInAt, odometerWas, firstOdo *int
 	var dateWas, firstDate *time.Time
 	var firstTier *stock.KitTier
@@ -321,15 +323,16 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 	var purchasedOdo int
 	var unit stock.DistanceUnit
 	err := tx.QueryRow(ctx, `
-		SELECT intermediate, break_in_at, (SELECT odometer FROM service_records WHERE id = $2),
+		SELECT intermediate, inspections, break_in_at, (SELECT odometer FROM service_records WHERE id = $2),
 		       (SELECT performed_on FROM service_records WHERE id = $2),
 		       v.distance_unit, v.purchased_on, v.odometer_at_purchase,
-		       -- The kit's first other service (stock.Kit.FirstService).
+		       -- The kit's first other service (stock.Kit.FirstService). Here
+		       -- an inspection is as a service with no kit, as in ListKits.
 		       f.performed_on, f.odometer, f.kit_tier,
 		       EXISTS (SELECT 1 FROM service_records
 		               WHERE kit_id = $1 AND vehicle_id = $3 AND kit_tier = 'break_in' AND id <> $2),
 		       EXISTS (SELECT 1 FROM service_records
-		               WHERE kit_id = $1 AND vehicle_id = $3 AND id <> $2
+		               WHERE kit_id = $1 AND vehicle_id = $3 AND id <> $2 AND kit_tier <> 'inspection'
 		                 AND (performed_on, odometer, id) < ($4::date, $5::integer, $6::bigint)),
 		       -- The kit's break-in, after this service.
 		       EXISTS (SELECT 1 FROM service_records
@@ -339,14 +342,22 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 		JOIN vehicles v ON v.id = $3
 		LEFT JOIN LATERAL (
 			SELECT performed_on, odometer, kit_tier FROM service_records
-			WHERE kit_id = $1 AND vehicle_id = $3 AND id <> $2
+			WHERE kit_id = $1 AND vehicle_id = $3 AND id <> $2 AND kit_tier <> 'inspection'
 			ORDER BY performed_on, odometer, id LIMIT 1
 		) f ON true
 		WHERE k.id = $1 FOR SHARE OF k`, *in.KitID, serviceID, in.VehicleID, in.PerformedOn, in.Odometer, idKey).
-		Scan(&intermediate, &breakInAt, &odometerWas, &dateWas, &unit, &purchasedOn, &purchasedOdo, &firstDate, &firstOdo, &firstTier,
+		Scan(&intermediate, &inspections, &breakInAt, &odometerWas, &dateWas, &unit, &purchasedOn, &purchasedOdo, &firstDate, &firstOdo, &firstTier,
 			&otherBreakIn, &earlier, &laterBreakIn)
 	if err != nil {
 		return notFound(err)
+	}
+	if in.KitTier == stock.TierInspection {
+		// An inspection is as a service with no kit to every other rule:
+		// nothing about where it stands among the kit's services.
+		if in.KitTier != tierWas && inspections == 0 {
+			return &ConflictError{Field: "kit_id", Message: "This kit has no inspections"}
+		}
+		return nil
 	}
 	// The kit's first service with this one saved: this, unless another is
 	// earlier. This one has no kind yet: whether the kit has a break-in

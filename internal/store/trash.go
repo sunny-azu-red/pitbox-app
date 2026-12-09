@@ -602,9 +602,10 @@ func restoreService(ctx context.Context, tx pgx.Tx, p trashPayload, dropped *int
 			if other {
 				return 0, &ConflictError{Field: "form", Message: "Its kit has a break-in again since. Make that one a full service first, then restore this one."}
 			}
-		} else {
+		} else if stock.KitTier(rec.string("kit_tier")) != stock.TierInspection {
 			// The break-in is the kit's first service (store.checkKitTier):
-			// one logged since, dated after this, keeps it.
+			// one logged since, dated after this, keeps it. An inspection
+			// has no place among the kit's services.
 			var later bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM service_records WHERE kit_id = $1 AND vehicle_id = $2 AND kit_tier = 'break_in'
 				AND (performed_on, odometer, id) > ($3::date, $4::integer, $5::bigint))`,

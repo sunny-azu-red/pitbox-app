@@ -34,16 +34,26 @@ type serviceForm struct {
 }
 
 // KitParts says whose parts the form's rows start from: the intermediate
-// ones ("inter") or the full ones ("full", a break-in's too).
+// ones ("inter"), none for an inspection ("none"), or the full ones
+// ("full", a break-in's too).
 func (f serviceForm) KitParts() string {
-	if f.KitTier == stock.TierIntermediate {
+	return tierParts(f.KitTier)
+}
+
+// tierParts is the parts a service of tier t starts from
+// (serviceForm.KitParts).
+func tierParts(t stock.KitTier) string {
+	switch t {
+	case stock.TierIntermediate:
 		return "inter"
+	case stock.TierInspection:
+		return "none"
 	}
 	return "full"
 }
 
-// tierOption is a tier a service with a kit can be: its parts ("full" or
-// "inter", see serviceForm.KitParts) and the title it gives the service.
+// tierOption is a tier a service with a kit can be: its parts ("full",
+// "inter" or "none", see serviceForm.KitParts) and the title it gives the service.
 // Book says it is offered only for a date before the purchase (the
 // service book): a break-in on a vehicle bought past Break-in at.
 type tierOption struct {
@@ -64,7 +74,9 @@ func kitTitle(name string, t stock.KitTier) string {
 }
 
 // kitTiers lists the tiers a service of kit k can be: Full; Intermediate
-// when the kit has an intermediate service; Break-in, for a kit with a
+// when the kit has an intermediate service; Inspection when it has
+// inspections (anywhere among its services: to every other rule it is a
+// service with no kit, store.checkKitTier); Break-in, for a kit with a
 // break-in on its vehicle (Kit.HasBreakIn: a Break-in at, the vehicle bought
 // below it): on a new service while none is logged (the store takes it only
 // as the kit's first service, so one dated before the services logged
@@ -81,6 +93,9 @@ func kitTiers(k stock.Kit, f serviceForm) []tierOption {
 	if (k.Intermediate && !first) || f.KitTier == stock.TierIntermediate {
 		tiers = append(tiers, stock.TierIntermediate)
 	}
+	if k.Inspections > 0 || f.KitTier == stock.TierInspection {
+		tiers = append(tiers, stock.TierInspection)
+	}
 	book := !k.HasBreakIn() // a break-in only from the service book
 	canBook := book && k.BreakInAt != nil && stock.Vehicle{FirstRegisteredOn: k.VehicleFirstRegisteredOn, PurchasedOn: k.VehiclePurchasedOn}.HasBookDays()
 	if f.KitTier == stock.TierBreakIn || ((k.HasBreakIn() || canBook) && ((f.ID == 0 && k.BreakIn == nil) || editsFirst)) {
@@ -88,10 +103,7 @@ func kitTiers(k stock.Kit, f serviceForm) []tierOption {
 	}
 	var out []tierOption
 	for _, t := range tiers {
-		parts := "full"
-		if t == stock.TierIntermediate {
-			parts = "inter"
-		}
+		parts := tierParts(t)
 		// The saved kind of a service edited always shows: hidden, app.js
 		// would check another and the save would change it.
 		out = append(out, tierOption{Tier: t, Label: t.Label(), Parts: parts, Title: kitTitle(k.Name, t), Checked: t == f.KitTier,
@@ -269,15 +281,20 @@ func (s *Server) serviceNew(w http.ResponseWriter, r *http.Request) error {
 		switch {
 		case k.NextIsBreakIn(k.VehicleOdometer, s.now()):
 			f.KitTier = stock.TierBreakIn
+		case k.NextIsInspection(k.VehicleOdometer, s.now()):
+			f.KitTier = stock.TierInspection
 		case k.NextIsIntermediate(k.VehicleOdometer, s.now()):
 			f.KitTier = stock.TierIntermediate
 		default:
 			f.KitTier = stock.TierFull
 		}
 		f.Title = kitTitle(k.Name, f.KitTier)
-		lines := k.Lines
-		if f.KitTier == stock.TierIntermediate {
+		var lines []stock.KitLine // an inspection takes none
+		switch f.KitTier {
+		case stock.TierIntermediate:
 			lines = k.InterLines
+		case stock.TierFull, stock.TierBreakIn:
+			lines = k.Lines
 		}
 		f.Parts = kitPartRows(lines)
 	}

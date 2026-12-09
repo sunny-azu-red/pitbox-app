@@ -708,10 +708,10 @@ func TestRefusedFormsKeepNewFields(t *testing.T) {
 	// No name: refused.
 	rec := a.post("/kits", url.Values{
 		"vehicle_id": {itoa(k390)}, "interval_distance": {"4000"},
-		"intermediate":    {"1"},
+		"between":         {"halfway"},
 		"inter_line_item": {itoa(oil)}, "inter_line_qty": {"1 L"},
 	})
-	expect(t, rec, http.StatusUnprocessableEntity, `name="intermediate" value="1" checked`)
+	expect(t, rec, http.StatusUnprocessableEntity, `name="between" value="halfway" autocomplete="off" checked`)
 	if !regexp.MustCompile(`(?s)id="inter-lines".*?name="inter_line_item" value="` + itoa(oil) + `" data-item-id>.*?id="inter-line-template"`).MatchString(rec.Body.String()) {
 		t.Error("the kit form lost the intermediate part")
 	}

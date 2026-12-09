@@ -565,6 +565,13 @@ type Kit struct {
 	// (InterStep), or, with a time only, halfway through the time
 	// (InterMonths). It needs a distance or a time.
 	Intermediate bool
+	// Inspections is how many inspections come between two full services
+	// (0 to MaxInspections, never with Intermediate): the interval's
+	// distance and time divided into Inspections + 1 equal steps
+	// (InspectionStep, InspectionMonths), as a manual's grid of visits.
+	// They take no parts, and no other schedule or the warranty reads them
+	// (InspectionDue).
+	Inspections int
 	// BreakInAt is the reading a new vehicle's break-in service is due at
 	// (NextIsBreakIn); nil without one.
 	BreakInAt *int
@@ -575,7 +582,15 @@ type Kit struct {
 	Notes            string
 	Lines            []KitLine
 	InterLines       []KitLine
-	LastService      *ServiceRef
+	// LastService and every field below but LastInspection leave out the
+	// kit's inspections: for every rule but the inspections' own schedule,
+	// an inspection is as a service with no kit.
+	LastService *ServiceRef
+	// InspectionsSinceFull are the kit's inspections after its last full
+	// service (all of them before the first), oldest first: the full
+	// service is next once the kit has had its Inspections since the one
+	// it counts from (NextIsInspection).
+	InspectionsSinceFull []ServiceRef
 	// LastFullService is the latest full service performed with this kit
 	// (never an intermediate one or the break-in).
 	LastFullService *ServiceRef
@@ -643,6 +658,48 @@ func (k Kit) InterMonths() *int {
 	return &half
 }
 
+// InspectionStep is the distance from one inspection, or the full service,
+// to the next: the kit's distance divided into Inspections + 1 equal steps
+// (KitInput.Validate keeps it whole). Nil without inspections or a distance.
+func (k Kit) InspectionStep() *int {
+	if k.Inspections == 0 || k.IntervalDistance == nil {
+		return nil
+	}
+	step := *k.IntervalDistance / (k.Inspections + 1)
+	return &step
+}
+
+// InspectionMonths is the time from one inspection, or the full service, to
+// the next: the kit's months divided as InspectionStep divides its distance.
+// Nil without inspections or months.
+func (k Kit) InspectionMonths() *int {
+	if k.Inspections == 0 || k.IntervalMonths == nil {
+		return nil
+	}
+	m := *k.IntervalMonths / (k.Inspections + 1)
+	return &m
+}
+
+// LastInspection is the kit's latest inspection since its last full
+// service (InspectionsSinceFull), nil without one.
+func (k Kit) LastInspection() *ServiceRef {
+	if n := len(k.InspectionsSinceFull); n > 0 {
+		return &k.InspectionsSinceFull[n-1]
+	}
+	return nil
+}
+
+// LastDone is the kit's latest service of any kind, an inspection too:
+// what a list says it was last done on. (LastService leaves inspections
+// out, for the schedules.)
+func (k Kit) LastDone() *ServiceRef {
+	last := k.LastService
+	if i := k.LastInspection(); i != nil && (last == nil || last.earlier(*i)) {
+		last = i
+	}
+	return last
+}
+
 // InterStep is the distance from one service to the next when the kit has
 // an intermediate service: half the full distance, which is even
 // (KitInput.Validate). Nil without one, or on a kit with a time only
@@ -683,6 +740,10 @@ const (
 	// TierBreakIn is a new vehicle's first service: the full parts, but the
 	// full schedule doesn't count from it (Kit.FullDue).
 	TierBreakIn KitTier = "break_in"
+	// TierInspection is an inspection between full services
+	// (Kit.Inspections): no parts, and no other schedule or the warranty
+	// reads it.
+	TierInspection KitTier = "inspection"
 )
 
 // Label names the tier in a service's title and on its page.
@@ -692,12 +753,16 @@ func (t KitTier) Label() string {
 		return "Intermediate"
 	case TierBreakIn:
 		return "Break-in"
+	case TierInspection:
+		return "Inspection"
 	}
 	return "Full"
 }
 
 // Valid reports whether t is one of the tiers.
-func (t KitTier) Valid() bool { return t == TierFull || t == TierIntermediate || t == TierBreakIn }
+func (t KitTier) Valid() bool {
+	return t == TierFull || t == TierIntermediate || t == TierBreakIn || t == TierInspection
+}
 
 // KitLine is one item (and needed quantity) of a kit.
 type KitLine struct {

@@ -522,7 +522,7 @@ func TestKitIntermediateShortfallAndItemSuggestion(t *testing.T) {
 		"name":              {"Warranty service"},
 		"interval_distance": {"15000"},
 		"interval_months":   {"12"},
-		"intermediate":      {"1"},
+		"between":           {"halfway"},
 		"line_item":         {itoa(oil)},
 		"line_qty":          {"500 ml"},
 		"inter_line_item":   {itoa(washerID)},
@@ -605,8 +605,8 @@ func TestServiceFormShowsKitError(t *testing.T) {
 	oil := itemID(t, a.store, "Silkolene")
 	kit := url.Values{
 		"vehicle_id": {itoa(k390)}, "name": {"Oil Service"}, "interval_distance": {"4000"},
-		"intermediate": {"1"},
-		"line_item":    {itoa(oil)}, "line_qty": {"100 ml"},
+		"between":   {"halfway"},
+		"line_item": {itoa(oil)}, "line_qty": {"100 ml"},
 	}
 	rec := a.post("/kits", kit)
 	expect(t, rec, http.StatusSeeOther)
@@ -614,7 +614,7 @@ func TestServiceFormShowsKitError(t *testing.T) {
 	kitID := mustID(t, kitURL)
 
 	// Another tab removes the intermediate service.
-	kit.Del("intermediate")
+	kit.Del("between")
 	expect(t, a.postV(kitURL, kit), http.StatusSeeOther)
 
 	rec = a.post("/services", url.Values{"odometer": {"10000"},
@@ -645,7 +645,7 @@ func TestKitPerTierShortfall(t *testing.T) {
 		"name":              {"Major & Minor"},
 		"interval_distance": {"15000"},
 		"interval_months":   {"12"},
-		"intermediate":      {"1"},
+		"between":           {"halfway"},
 		"line_item":         {itoa(oil)},
 		"line_qty":          {"1.7 L"},
 		"inter_line_item":   {itoa(plugID)},
@@ -737,8 +737,8 @@ func TestKitAddMissingInPartsCard(t *testing.T) {
 	// A kit with two schedules names the one its header counts.
 	rec = a.post("/kits", url.Values{
 		"vehicle_id": {itoa(k390)}, "name": {"Major & Minor"}, "interval_distance": {"15000"},
-		"intermediate": {"1"},
-		"line_item":    {itoa(oil)}, "line_qty": {"5 L"},
+		"between":   {"halfway"},
+		"line_item": {itoa(oil)}, "line_qty": {"5 L"},
 		"inter_line_item": {itoa(pads)}, "inter_line_qty": {"4"},
 	})
 	expect(t, rec, http.StatusSeeOther)
@@ -806,8 +806,8 @@ func TestKitMissingStates(t *testing.T) {
 	// turns) and misses 2 pads (the list asks for 2 of the 4); the header
 	// names only it, as the full one is ready.
 	interURL, _ := kitOf(url.Values{"vehicle_id": {itoa(k390)}, "name": {"Major & Minor"}, "interval_distance": {"15000"},
-		"intermediate": {"1"},
-		"line_item":    {itoa(oil)}, "line_qty": {"100 ml"}, "inter_line_item": {itoa(pads)}, "inter_line_qty": {"4"}})
+		"between":   {"halfway"},
+		"line_item": {itoa(oil)}, "line_qty": {"100 ml"}, "inter_line_item": {itoa(pads)}, "inter_line_qty": {"4"}})
 	page = a.get(interURL)
 	expect(t, page, http.StatusOK, "1 part · all in stock", "Add 1 missing</button>", `name="intermediate" value="1"`)
 	head := pageHead(t, page)
@@ -840,8 +840,8 @@ func TestKitMissingStates(t *testing.T) {
 	otherURL, _ := kitOf(url.Values{"vehicle_id": {itoa(k1290)}, "name": {"Chain"},
 		"line_item": {itoa(coolant)}, "line_qty": {"2 L"}})
 	twoURL, _ := kitOf(url.Values{"vehicle_id": {itoa(k1290)}, "name": {"Major & Minor"}, "interval_distance": {"15000"},
-		"intermediate": {"1"},
-		"line_item":    {itoa(coolant)}, "line_qty": {"5 L"}, "inter_line_item": {itoa(coolant)}, "inter_line_qty": {"100 ml"}})
+		"between":   {"halfway"},
+		"line_item": {itoa(coolant)}, "line_qty": {"5 L"}, "inter_line_item": {itoa(coolant)}, "inter_line_qty": {"100 ml"}})
 	v, err := a.store.GetVehicle(ctx, k1290)
 	if err != nil {
 		t.Fatal(err)
@@ -875,8 +875,8 @@ func TestKitShortfallDoesNotFallBackWhenListed(t *testing.T) {
 	plugID := mustID(t, rec.Header().Get("Location"))
 	rec = a.post("/kits", url.Values{
 		"vehicle_id": {itoa(k390)}, "name": {"Major & Minor"}, "interval_distance": {"15000"},
-		"intermediate": {"1"},
-		"line_item":    {itoa(oil)}, "line_qty": {"1.7 L"},
+		"between":   {"halfway"},
+		"line_item": {itoa(oil)}, "line_qty": {"1.7 L"},
 		"inter_line_item": {itoa(plugID)}, "inter_line_qty": {"2"},
 	})
 	expect(t, rec, http.StatusSeeOther)
@@ -941,8 +941,8 @@ func TestKitWithBothSchedulesRoundTripsTheTrash(t *testing.T) {
 	ring := itemID(t, a.store, "O-Ring")
 	rec := a.post("/kits", url.Values{
 		"vehicle_id": {itoa(k390)}, "name": {"Oil Service"}, "interval_distance": {"4000"}, "interval_months": {"12"},
-		"intermediate": {"1"},
-		"line_item":    {itoa(oil), itoa(ring)}, "line_qty": {"1.7 L", "1"},
+		"between":   {"halfway"},
+		"line_item": {itoa(oil), itoa(ring)}, "line_qty": {"1.7 L", "1"},
 		"inter_line_item": {itoa(oil)}, "inter_line_qty": {"1 L"},
 	})
 	expect(t, rec, http.StatusSeeOther)
@@ -1012,8 +1012,8 @@ func TestServiceFormFromAKit(t *testing.T) {
 	filter := itemID(t, a.store, "Hiflofiltro")
 	rec := a.post("/kits", url.Values{
 		"vehicle_id": {itoa(k1290)}, "name": {"Oil Service"}, "interval_distance": {"15000"}, "interval_months": {"12"},
-		"intermediate": {"1"},
-		"line_item":    {itoa(oil)}, "line_qty": {"1 L"},
+		"between":   {"halfway"},
+		"line_item": {itoa(oil)}, "line_qty": {"1 L"},
 		"inter_line_item": {itoa(filter)}, "inter_line_qty": {"1"},
 	})
 	expect(t, rec, http.StatusSeeOther)
