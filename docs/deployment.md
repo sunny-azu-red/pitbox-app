@@ -70,9 +70,9 @@ journalctl -u pitbox -f
 
 ## Run with Docker
 
-The image is Debian 13 slim (`debian:trixie-slim`) upgraded to Debian's current packages at build time, with `libvips-tools` (and libheif's HEVC decoder for HEIC photos), `ca-certificates` and `tzdata`, and runs as a non-root user (uid 65532). It is about 360 MB unpacked (92 MB to download), almost all of it libvips and its libraries; the earlier distroless image without photo tools was 29 MB. It has a `HEALTHCHECK` (the binary runs `/pitbox -healthcheck`), so `docker ps` and Portainer show it as *healthy* once it has reached the database.
+The image is Debian 13 slim (`debian:trixie-slim`) upgraded to Debian's current packages at build time, with `libvips-tools` (and libheif's HEVC decoder for HEIC photos), `ca-certificates` and `tzdata`, and runs as a non-root user (uid 65532). It is about 360 MB unpacked (92 MB to download), almost all of it libvips and its libraries. It has a `HEALTHCHECK` (the binary runs `/pitbox -healthcheck`), so `docker ps` and Portainer show it as *healthy* once it has reached the database.
 
-CI publishes it as `ghcr.io/sunny-azu-red/pitbox` for `linux/amd64` only (see [Updates and versions](#updates-and-versions)): `latest` for the newest `master` that passed CI, `sha-<commit>` for every push, and `1.2.3` and `1.2` for an optional `v1.2.3` tag. Each image carries an SBOM and provenance attestation and is scanned for known vulnerabilities. [`compose.yaml`](../compose.yaml) runs it with a read-only root filesystem (photos are processed in a `tmpfs` at `/tmp`) and `no-new-privileges`.
+CI publishes it as `ghcr.io/sunny-azu-red/pitbox` for `linux/amd64` only, with an SBOM and provenance attestation ([Updates and versions](#updates-and-versions) has the tags). [`compose.yaml`](../compose.yaml) runs it with a read-only root filesystem (photos are processed in a `tmpfs` at `/tmp`) and `no-new-privileges`.
 
 ### Portainer
 
@@ -87,14 +87,14 @@ CI publishes it as `ghcr.io/sunny-azu-red/pitbox` for `linux/amd64` only (see [U
    | `DB_HOST` | `192.168.1.10` | required: the Postgres server's LAN address |
    | `DB_PASSWORD` | | required |
    | `DB_PORT`, `DB_DATABASE`, `DB_SCHEMA`, `DB_USERNAME` | | default `5432`, `pitbox_app`, `public`, `postgres` |
-   | `TZ` | `Europe/Berlin` | the app's zone: when "today" starts (form dates, date checks, expiring, reminders, spending, "Deleted today"), and the times pages show. Default the Docker host's zone (`compose.yaml` mounts its `/etc/localtime`); empty or unknown also means that. The database's own zone doesn't matter: the app's sessions are in UTC and timestamps are stored in UTC |
+   | `TZ` | `Europe/Berlin` | the app's zone: when "today" starts (form dates, reminders, spending, …) and the times pages show. Default, and when empty or unknown, the Docker host's zone (`compose.yaml` mounts its `/etc/localtime`). The database's own zone doesn't matter |
    | `PITBOX_PORT` | `3002` | port on the Docker host; default `3002` |
    | `PITBOX_TAG` | `sha-7e8f96f` | default `latest`, the newest `master` that passed CI; pin `sha-<commit>` (or a tagged version) to stay on it |
 
    Type values without quotes. That's all the stack needs: the currency, number and date formats, part number search and the rest are on the app's **Settings** page (the gear beside Appearance), kept in the database.
 4. **Deploy the stack** and open `http://<docker-host>:3002` (or the `PITBOX_PORT` you set). Don't add `PORT`: the compose file doesn't pass it to the container, so it changes nothing.
 
-**Updating:** after a push to `master` whose CI passed, open the stack, click **Update the stack** and turn on **Re-pull image and redeploy**. New migrations run on start, so take a [backup](#backups) first when the update adds a file to `internal/db/migrations`. Going back to an older tag is only safe if no migration came in between; otherwise restore the backup.
+**Updating:** after a push to `master` whose CI passed, open the stack, click **Update the stack** and turn on **Re-pull image and redeploy**. New migrations run on start, so take a [backup](#backups) first when the update adds a file to `internal/db/migrations`.
 
 **The image is private?** GitHub makes a new package private on its first publish. Set `pitbox` to public under the package's settings on GitHub, or add `ghcr.io` with a personal access token (scope `read:packages`) under **Registries** in Portainer.
 
@@ -104,7 +104,7 @@ CI publishes it as `ghcr.io/sunny-azu-red/pitbox` for `linux/amd64` only (see [U
 
 With a `.env` next to `compose.yaml` (Compose reads it for the `${…}` values). Three things differ from the development `.env`:
 
-- `DB_SCHEMA` must be `public`, as in `.env.example` (or left out: that is the compose default), not a development `.env`'s `dev`.
+- `DB_SCHEMA` is `public` (or left out: the compose default), not `dev`.
 - `DB_HOST` must be the Postgres server's LAN address, not `127.0.0.1` as in `.env.example`: inside the container that is the container itself.
 - Compose ignores `HOST` and `PORT`; the app listens on 8080 inside the container, and `PITBOX_PORT` (default 3002) picks the port on the Docker host. Plain `docker run --env-file` passes them through, so leave them out of that file (or match `-p` to `PORT`).
 
@@ -129,12 +129,10 @@ Docker's `--env-file` keeps quotes as part of the value, so write `DB_PASSWORD=s
 
 New migrations are applied automatically on start; to apply them separately, run `pitbox -migrate-only`. With systemd, stop the service, replace the binary and start it again. With Docker, see [Portainer](#portainer).
 
-**v0.1.0 (the squash).** The 19 migrations before v0.1.0 are one `00001_init.sql`, which builds the same schema (checked against the old files and a copy of `public`), with Tyres & Wheels in place of Tyres among the built-in categories. Image `0.1.0` moved every schema over when it started (it took 2–19 out of `goose_db_version`, without touching a row); `public` and `dev` record 0–1 since. Images after it no longer carry that move.
+**v0.1.0 (the squash).** The 19 migrations before v0.1.0 are one `00001_init.sql`, which builds the same schema. Image `0.1.0` moved every schema over when it started (it took 2–19 out of `goose_db_version`, without touching a row); images after it no longer do, and those with migration 00002 refuse a schema still at 0–19 (goose finds 00002 below its 19).
 
-- **A backup from before v0.1.0** (it records 0–19) is restored with `pg_restore` ([Backups](#backups)) and started once on image `0.1.0`, which moves it over, then on `latest`. One at an earlier migration (the nightly backups before 4 Dec 2026) goes on `sha-26ae350` first, which brings it to 19. Once migration 00002 exists, `latest` refuses a schema at 0–19: goose finds 00002 below its 19.
-- **An older image** (`sha-26ae350` or before) on a moved-over schema refuses to start: it tries its 00002 first, which fails on a column 00005 dropped, and changes nothing. To go back, restore a backup taken before v0.1.0 and start the older image on it.
-
-The first squash, on 21 Nov 2026, took 22 migrations in the same way, by hand; **never start an image from before `a756c20`**, which would run those again.
+- **A backup from before v0.1.0** (it records 0–19) is restored with `pg_restore` ([Backups](#backups)), with the stack stopped, and started once on image `0.1.0`, which moves it over, then on `latest`. One at an earlier migration (the nightly backups before 4 Dec 2026) goes on `sha-26ae350` first, which brings it to 19. One from before 2026-11-21 (versions 0–22, the first squash's) can't be restored into this release.
+- **An older image** (`sha-26ae350` or before) on a moved-over schema refuses to start and changes nothing. To go back, restore a backup taken before v0.1.0 and start the older image on it. **Never start an image from before `a756c20`**: it would run the 22 migrations of the first squash (21 Nov 2026) again.
 
 ## Health check
 
@@ -151,7 +149,7 @@ pg_dump -h <db-host> -U <db-user> -Fc --no-owner pitbox_app > pitbox_app-$(date 
 
 You can also download the current stock as CSV from the Stock page.
 
-**A backup from before v0.1.0** holds goose versions 0–19 (or fewer), and `sync_schema.sh --from-backup` refuses it for a moved-over `public` (it has migrations `public` doesn't). Restore it with `pg_restore` as above, with the stack stopped, and start the image: it moves the backup over (see [v0.1.0](#upgrades)). One from before 2026-11-21 (versions 0–22) can't be restored into this release.
+**A backup from before v0.1.0** holds goose versions 0–19 (or fewer): `sync_schema.sh --from-backup` refuses it (it has migrations `public` doesn't), so restore it with `pg_restore` as above and follow [v0.1.0](#upgrades).
 
 ## HTTPS
 

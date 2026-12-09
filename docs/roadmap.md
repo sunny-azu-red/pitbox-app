@@ -4,28 +4,14 @@ Ideas to come back to, with why they were left for later. Nothing here is decide
 
 ## Spending: items, labour and the total
 
-**Now:** the dashboard's "Spent in YEAR" tile counts only what was paid for items (priced purchases, `store.GetVehicleStats`), and opens that year's purchases in Activity, so the tile and its list add up. Labour costs are shown on the Services page (the "Labour in total" footer of Service history, there and on each vehicle's page), not on the dashboard. The dashboard's tiles are about the items.
+**Now:** the dashboard's "Spent in YEAR" tile counts only what was paid for items (priced purchases, `store.GetVehicleStats`) and opens that year's purchases in Activity, so the tile and its list add up. Labour shows only in the "Labour in total" footer of Service history (the Services page and each vehicle's page).
 
-**Planned design & details:** one place that shows what the vehicles cost, all together:
+**Planned:** one place that shows what the vehicles cost, all together:
 
-- **Formula & no double-counting:**
-  - Total Spending = Items bought + Service labour.
-  - Parts taken from stock for a service were already paid for when bought (`kind = 'bought'`), so they are *never* counted twice. A service's parts cost is displayed on the service detail page for insight into job cost, but garage-wide and vehicle spending summaries add only `Priced purchases + Service labour`.
-- **Per-vehicle attribution** (not yet what the dashboard shows while working on a vehicle: there "Stock value" and "Spent" count the items its stock list shows, its own, shared and General, so each tile adds up to the list it opens; revisit that when this is built):
-  - Items tagged exclusively to one vehicle attribute their purchase cost to that vehicle.
-  - Items tagged with multiple vehicles or untagged (general garage stock such as cleaners, grease, zip ties, bulk fluid) belong to *Shared & General stock*.
-  - A vehicle's total cost = *Items bought for this vehicle + Labour on its services*.
-  - Garage total = *All vehicle items + Shared/general items + All service labour*.
-- **Surfaces & views:**
-  - **Services page (`/services`):** A summary card (e.g. at the top or beside the filter) for the active year (or all-time), showing:
-    - *Items bought* (links to `/activity?kind=bought&year=YYYY`)
-    - *Service labour* (links to `/services?v=...`)
-    - *Total* (`Items + Labour`)
-  - **Vehicle page (`/vehicles/{id}`):** Under the Facts/Odometer column, a Spending breakdown for that vehicle (items purchased for it + total labour recorded on its services = vehicle total).
-  - Filterable by year (matching the Activity and Services year filters) and all-time.
-- **Future extensions:**
-  - Month-by-month spending bar chart or breakdown;
-  - Year-over-year comparison (this year vs last year).
+- **Total = items bought + service labour.** Parts taken from stock for a service were paid for when bought (`kind = 'bought'`), so they are never counted twice: a service's parts cost may show on its own page, for the job's cost, but spending summaries add only priced purchases and labour.
+- **Per vehicle:** items tagged to that vehicle alone count for it; items for several vehicles or none (cleaners, grease, bulk fluid) are *Shared & General stock*. A vehicle's cost = its items + the labour on its services; the garage total = every vehicle's items + shared and General items + all labour. (While working on a vehicle, the dashboard's "Stock value" and "Spent" count the items its stock list shows, its own, shared and General, so each tile adds up to the list it opens; revisit that when this is built.)
+- **Where:** a summary card on the Services page (*Items bought*, linking to `/activity?kind=bought&year=YYYY`; *Service labour*; *Total*), and a Spending breakdown on the vehicle page under the Facts/Odometer column; by year (as the Activity and Services filters) and all-time.
+- **Later:** a month-by-month chart, and this year against last.
 
 ## Odometer readings from Pitbox Tap
 
@@ -34,7 +20,7 @@ Ideas to come back to, with why they were left for later. Nothing here is decide
 **When the phone app is built**, Pitbox needs:
 - **An endpoint.** Pitbox has no JSON API and no login: plain HTTP on the home server, reached on the home network or over the VPN, never directly from the internet ([deployment.md](deployment.md)). Still open: the phone joins the VPN (it then posts on home Wi-Fi or over the VPN, keeping the last reading until it can), or the endpoint alone is published behind a reverse proxy with a token (one per dongle, made on the Settings page, say). Whether a request over the VPN needs a token too is decided with it.
 - **Which vehicle.** By VIN. It stays optional, but one entered is 17 letters and digits without I, O or Q, saved upper case without spaces, and no two vehicles (archived ones too) share it, so a VIN finds exactly one vehicle or none; the endpoint refuses one it doesn't find. Fill it in on each bike. Where the dongle can't read the VIN, the owner enters it, or picks the vehicle, once per dongle in the phone app.
-- **Units.** The odometer is a whole number in the vehicle's own unit, km or mi (a fixed choice on its form). The dongle reads km, so for a vehicle in mi the endpoint converts the reading and rounds it to a whole mile.
+- **Units.** The odometer is a whole number in the vehicle's own unit, km or mi (chosen on its form). The dongle reads km, so for a vehicle in mi the endpoint converts the reading and rounds it to a whole mile.
 - **The same rules as the box.** `SetOdometer` refuses a reading below the purchase reading or the highest logged service, and an unchanged one changes nothing. A lower reading from the dongle is a decoding error: the endpoint says why, and the phone app shows it instead of retrying. It goes through `SetOdometer` (no version bump, so an open edit form stays good), and the vehicle page could show when the last reading came from the dongle.
 
 ## Small things
