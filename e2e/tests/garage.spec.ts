@@ -1977,6 +1977,34 @@ test("screenshots", async ({ page }, testInfo) => {
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.locator('a[href$="/bought"]')).toHaveCount(1);
   const bought = await link("/shopping", 'a[href$="/bought"]');
+  // A kit with an inspection next, whose full service needs a part that
+  // isn't in stock: its row judges only the inspection, its page names the
+  // Full's missing part. Deleted after the shots, so the later tests' lists
+  // stay as they were (the kit test at the end adds its own).
+  await page.goto("/kits/new");
+  await pickVehicle(page, "KTM 390");
+  await field(page, "Name").fill("Air Filter");
+  await page.locator("#interval_distance").fill("40000");
+  await page.locator("#interval_months").fill("24");
+  await between(page, "Inspections");
+  await page.locator("#inspections-field .segmented label").filter({ hasText: exact("1") }).click();
+  await page.getByRole("button", { name: "Save kit" }).click();
+  await expect(page).toHaveURL(/\/kits\/\d+$/);
+  const inspKit = new URL(page.url()).pathname;
+  // Its full service today, before it has parts: Log service would take them.
+  await page.locator(".page-head").getByRole("link", { name: "Log service" }).click();
+  await page.locator(".segmented label").filter({ hasText: exact("Full") }).click();
+  const odometer = page.getByLabel("Odometer", { exact: true });
+  await odometer.fill(((await odometer.getAttribute("placeholder")) ?? "").replace(/\D/g, ""));
+  await page.getByRole("button", { name: "Save service" }).click();
+  await expect(page).toHaveURL(/\/services\/\d+$/);
+  const inspService = new URL(page.url()).pathname;
+  await page.goto(inspKit + "/edit");
+  await pickPart(page.locator('input[name="line_item_text"]').first(), "KTM Air Filter");
+  await page.locator('input[name="line_qty"]').first().fill("2");
+  await page.getByRole("button", { name: "Save kit" }).click();
+  await expect(page.locator(".page-head")).toContainText("Next: Inspection");
+  await expect(page.locator(".page-head")).toContainText("Full: 1 part missing");
   const shots: [string, string][] = [
     ["dashboard", "/"],
     ["stock", "/stock"],
@@ -2001,6 +2029,7 @@ test("screenshots", async ({ page }, testInfo) => {
     ["kit-sorted", kit + "?sort=missing"],
     ["kit-new", "/kits/new"],
     ["kit-edit", kit + "/edit"],
+    ["kit-inspection", inspKit],
     ["shopping", "/shopping"],
     ["shopping-bought", bought],
     ["activity", "/activity"],
@@ -2034,6 +2063,15 @@ test("screenshots", async ({ page }, testInfo) => {
       await fullShot(page, `${dir}/${device}/${scheme}/${name}.png`);
     }
   }
+  // The inspection kit goes, its service first (a kit with services is
+  // archived, not deleted).
+  await page.context().clearCookies({ name: "working_on" });
+  await page.goto(inspService);
+  await (await headAction(page, "button", "Delete")).click();
+  await expect(page.locator(".flash-success")).toBeVisible();
+  await page.goto(inspKit);
+  await (await headAction(page, "button", "Delete")).click();
+  await expect(page.locator(".flash-success")).toBeVisible();
 });
 
 // fullPageStyles readies a page for a full-page shot (see above). A
