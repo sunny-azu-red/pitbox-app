@@ -1,6 +1,7 @@
 package stock
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -148,5 +149,95 @@ func TestInspectionsValidate(t *testing.T) {
 		if got := errs[tt.field]; got != tt.msg {
 			t.Errorf("%+v: %s = %q, want %q (all: %v)", tt.in, tt.field, got, tt.msg, errs)
 		}
+	}
+}
+
+// A used vehicle's distance and time can be at different steps: bought at
+// 45 000 km on a 60 000 km / 36 month kit, the next step's reading is the
+// full service's, but the months ask for an inspection first. (The rule
+// took both the reading and the date, and skipped them all: 29 months with
+// nothing due; found by the review of 2026-12-09.) A light rider (10 km a
+// day) gets the first; the second gives way to the full service, which is
+// then within half a step by distance (the takeover, by distance or by
+// days). A heavy rider reaches the full service's reading first.
+func TestInspectionsOnAUsedVehicle(t *testing.T) {
+	d := func(y int, m time.Month, dd int) time.Time { return time.Date(y, m, dd, 0, 0, 0, 0, time.UTC) }
+	ride := func(odoAt, perDay int) string {
+		bought := d(2024, 7, 1)
+		k := Kit{IntervalDistance: ptr(60000), IntervalMonths: ptr(36), Inspections: 2,
+			VehicleFirstRegisteredOn: ptr(bought), VehiclePurchasedOn: bought, VehicleOdometerAtPurchase: odoAt}
+		var done []string
+		for day := range 365 * 3 {
+			today, odo := bought.AddDate(0, 0, day), odoAt+perDay*day
+			if s := k.Due(odo, today).State; s != DueSoon && s != DueOverdue {
+				continue
+			}
+			ref := ServiceRef{ID: int64(day + 1), PerformedOn: today, Odometer: odo, Tier: TierFull}
+			if k.NextIsInspection(odo, today) {
+				ref.Tier = TierInspection
+				k.InspectionsSinceFull = append(k.InspectionsSinceFull, ref)
+				done = append(done, "I "+today.Format("2006-01"))
+				continue
+			}
+			k.LastService, k.LastFullService, k.InspectionsSinceFull = &ref, &ref, nil
+			if k.FirstService == nil {
+				k.FirstService = &ref
+			}
+			done = append(done, "F "+today.Format("2006-01"))
+		}
+		return strings.Join(done, ", ")
+	}
+	for _, tt := range []struct {
+		odoAt, perDay int
+		want          string
+	}{
+		{5000, 10, "I 2025-06, I 2026-05, F 2027-06"},
+		{45000, 10, "I 2025-06, F 2026-12"},
+		{45000, 100, "F 2024-09, I 2025-03, I 2025-09, F 2026-03, I 2026-09, I 2027-03"},
+	} {
+		if got := ride(tt.odoAt, tt.perDay); got != tt.want {
+			t.Errorf("bought at %d, %d km a day: %s; want %s", tt.odoAt, tt.perDay, got, tt.want)
+		}
+	}
+}
+
+// Before the first full service, the inspections that count are those since
+// the Start's last milestone: a previous owner's from an earlier cycle (the
+// service book) don't stand in for this one's, as the full service doesn't
+// count that cycle either; one from this cycle does, as on the vehicle
+// bought new.
+func TestInspectionsFromBeforeTheStart(t *testing.T) {
+	d := func(y int, m time.Month, dd int) time.Time { return time.Date(y, m, dd, 0, 0, 0, 0, time.UTC) }
+	k := Kit{IntervalDistance: ptr(60000), IntervalMonths: ptr(36), Inspections: 2,
+		VehicleFirstRegisteredOn: ptr(d(2018, 1, 1)), VehiclePurchasedOn: d(2024, 1, 1), VehicleOdometerAtPurchase: 121000}
+	without := k.InspectionDue(139000, d(2025, 2, 1))
+	k.InspectionsSinceFull = []ServiceRef{
+		{ID: 1, PerformedOn: d(2022, 1, 1), Odometer: 100000, Tier: TierInspection},
+		{ID: 2, PerformedOn: d(2022, 7, 1), Odometer: 110000, Tier: TierInspection}}
+	with := k.InspectionDue(139000, d(2025, 2, 1))
+	if !k.NextIsInspection(139000, d(2025, 2, 1)) || deref(with.DueOdometer) != 140000 || deref(without.DueOdometer) != 140000 {
+		t.Errorf("with a previous cycle's inspections: next inspection %v, due at %v (%v without); want it, at 140 000",
+			k.NextIsInspection(139000, d(2025, 2, 1)), deref(with.DueOdometer), deref(without.DueOdometer))
+	}
+	// This cycle's (from 120 000 km and 1 Jan 2024): the next is a step
+	// after it.
+	k.VehiclePurchasedOn = d(2024, 3, 1)
+	k.InspectionsSinceFull = append(k.InspectionsSinceFull, ServiceRef{ID: 3, PerformedOn: d(2024, 1, 20), Odometer: 120500, Tier: TierInspection})
+	if due := k.InspectionDue(130000, d(2024, 6, 1)); deref(due.DueOdometer) != 140500 {
+		t.Errorf("after this cycle's inspection at 120 500: due at %v, want 140 500", deref(due.DueOdometer))
+	}
+
+	// Bought on the day of the 36-month milestone at 600 km: the first
+	// owner's inspections at 12 and 24 months are the cycle before by date,
+	// though not by distance (still under 60 000), so this cycle's
+	// inspections are asked for, not three years with nothing.
+	bought := d(2025, 1, 1)
+	used := Kit{IntervalDistance: ptr(60000), IntervalMonths: ptr(36), Inspections: 2,
+		VehicleFirstRegisteredOn: ptr(d(2022, 1, 1)), VehiclePurchasedOn: bought, VehicleOdometerAtPurchase: 600,
+		InspectionsSinceFull: []ServiceRef{
+			{ID: 1, PerformedOn: d(2023, 1, 1), Odometer: 200, Tier: TierInspection},
+			{ID: 2, PerformedOn: d(2024, 1, 1), Odometer: 400, Tier: TierInspection}}}
+	if due := used.InspectionDue(700, bought.AddDate(0, 0, 10)); !used.NextIsInspection(700, bought.AddDate(0, 0, 10)) || due.DueDate == nil || !due.DueDate.Equal(d(2026, 1, 1)) {
+		t.Errorf("bought on the milestone: inspection next %v, due %v; want it, by 1 Jan 2026", used.NextIsInspection(700, bought.AddDate(0, 0, 10)), due.DueDate)
 	}
 }

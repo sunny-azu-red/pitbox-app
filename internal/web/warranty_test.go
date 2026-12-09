@@ -503,7 +503,7 @@ func TestBreakInLateRefused(t *testing.T) {
 	// The kit form refuses a Break-in at past halfway.
 	expect(t, a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Oil Service 2"}, "interval_distance": {"10000"}, "between": {"halfway"},
 		"break_in_at": {"6000"}}), http.StatusUnprocessableEntity,
-		"The break-in comes before the first 5 000 km: with Halfway ticked, the intermediate service is due there")
+		"The break-in comes before the first 5 000 km: with Halfway, the intermediate service is due there")
 }
 
 // A kit ticked "Required by the warranty" whose break-in or full service

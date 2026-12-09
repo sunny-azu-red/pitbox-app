@@ -561,15 +561,22 @@ func (s *Server) kitViews(kits []stock.Kit, vehicles []stock.Vehicle) []kitView 
 	for i, k := range kits {
 		odo := k.VehicleOdometer
 		v := byVehicle[k.VehicleID]
+		full, insp := stock.ReadinessOf(k.Lines), k.NextIsInspection(odo, today)
+		ready := k.ReadinessAt(odo, today)
+		if insp {
+			// An inspection takes no parts: a row says whether the full
+			// service's are in stock, as the kit page does, not "No parts".
+			ready = full
+		}
 		out[i] = kitView{
 			Kit:             k,
-			Readiness:       k.ReadinessAt(odo, today),
-			FullReadiness:   stock.ReadinessOf(k.Lines),
+			Readiness:       ready,
+			FullReadiness:   full,
 			InterReadiness:  stock.ReadinessOf(k.InterLines),
 			Due:             k.Due(odo, today),
 			FullDue:         k.FullDue(odo, today),
 			NextInter:       k.NextIsIntermediate(odo, today),
-			NextInsp:        k.NextIsInspection(odo, today),
+			NextInsp:        insp,
 			NextBreakIn:     k.NextIsBreakIn(odo, today),
 			VehicleArchived: v.Archived(),
 			Warranty:        k.Warranty(odo, today),

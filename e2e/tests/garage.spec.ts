@@ -3082,8 +3082,7 @@ test("a kit's intermediate service comes between its full ones", async ({ page }
   await page.locator("a.kit-row").first().click();
   await (await headAction(page, "link", "Edit", true)).click();
 
-  // Its parts show once its box is ticked (halfway: every 3 750 km of the
-  // 7 500).
+  // Its parts show once Halfway is picked (every 3 750 km of the 7 500).
   await expect(page.locator("#inter-lines")).toBeHidden();
   await showInter(page);
   await expect(page.locator("#inter-lines")).toBeVisible();

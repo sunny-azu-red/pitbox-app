@@ -51,7 +51,7 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 		LEFT JOIN LATERAL (
 			SELECT sr.id, sr.performed_on, sr.odometer, sr.kit_tier
 			FROM service_records sr
-			WHERE sr.kit_id = k.id AND sr.vehicle_id = k.vehicle_id -- a kit can be moved to another vehicle
+			WHERE sr.kit_id = k.id AND sr.vehicle_id = k.vehicle_id -- this vehicle's only: kits could move between vehicles before they stayed with theirs
 			  AND sr.kit_tier <> 'inspection'
 			ORDER BY sr.performed_on DESC, sr.odometer DESC, sr.id DESC LIMIT 1
 		) ls ON true

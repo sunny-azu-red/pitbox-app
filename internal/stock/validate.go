@@ -675,7 +675,7 @@ func (in KitInput) Validate() Errors {
 			// The intermediate service counts from new too (stock.Start),
 			// so a break-in past it would leave it overdue.
 			errs.Add("break_in_at", "The break-in comes before the first "+FormatDistance(*in.IntervalDistance/2, in.Unit)+
-				": with Halfway ticked, the intermediate service is due there")
+				": with Halfway, the intermediate service is due there")
 		case in.Inspections > 0 && in.Inspections <= MaxInspections && *in.BreakInAt >= *in.IntervalDistance/(in.Inspections+1):
 			// The inspections count from new too (stock.Start), so a break-in
 			// past the first would leave it overdue.
@@ -753,7 +753,7 @@ func (in *ServiceInput) Normalize() {
 func (in ServiceInput) Validate() Errors {
 	errs := Errors{}
 	if !in.KitTier.Valid() {
-		errs.Add("kit_tier", "Choose Full, Intermediate or Break-in")
+		errs.Add("kit_tier", "Choose Full, Intermediate, Inspection or Break-in")
 	}
 	if in.VehicleID == 0 {
 		errs.Add("vehicle_id", "Choose a vehicle")

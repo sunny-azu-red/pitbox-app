@@ -1099,7 +1099,7 @@ func TestServiceFormWhenItsKitIsDeleted(t *testing.T) {
 }
 
 // Smaller holes: the kit form drops the intermediate service's parts when
-// its box isn't ticked, even if they still come; "Add missing" from
+// Halfway isn't picked, even if they still come; "Add missing" from
 // a tab opened before the kit was archived does nothing; a vehicle bought
 // before 1990 can say so, but not one bought in the future.
 func TestKitAndVehicleFormEdges(t *testing.T) {
@@ -1119,7 +1119,7 @@ func TestKitAndVehicleFormEdges(t *testing.T) {
 		t.Fatal(err)
 	}
 	if k.Intermediate || len(k.InterLines) != 0 {
-		t.Errorf("an unticked box saved the intermediate service: %v, lines %+v", k.Intermediate, k.InterLines)
+		t.Errorf("without Halfway, the intermediate service was saved: %v, lines %+v", k.Intermediate, k.InterLines)
 	}
 
 	expect(t, a.post("/services", url.Values{"vehicle_id": {itoa(k1290)}, "kit_id": {itoa(k.ID)}, "title": {"Oil Service"},

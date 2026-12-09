@@ -582,7 +582,7 @@ type Kit struct {
 	Notes            string
 	Lines            []KitLine
 	InterLines       []KitLine
-	// LastService and every field below but LastInspection leave out the
+	// LastService and every field below but InspectionsSinceFull leave out the
 	// kit's inspections: for every rule but the inspections' own schedule,
 	// an inspection is as a service with no kit.
 	LastService *ServiceRef
@@ -730,6 +730,9 @@ func (r ServiceRef) Intermediate() bool { return r.Tier == TierIntermediate }
 
 // BreakIn reports whether it was the kit's break-in.
 func (r ServiceRef) BreakIn() bool { return r.Tier == TierBreakIn }
+
+// Inspection reports whether it was one of the kit's inspections.
+func (r ServiceRef) Inspection() bool { return r.Tier == TierInspection }
 
 // KitTier is which of its kit's services a service is.
 type KitTier string

@@ -99,7 +99,7 @@
         {{end}}
         {{if $k.HasBreakIn}}<div><dt>Break-in at</dt><dd>{{distance $k.BreakInAt $k.VehicleDistanceUnit}}</dd></div>{{end}}
         {{if $k.WarrantyRequired}}<div><dt>Warranty</dt><dd>Required</dd></div>{{end}}
-        {{if not (gt $k.Inspections 0)}}<div><dt>Last done</dt><dd>{{with $k.LastService}}<a href="/services/{{.ID}}">{{date .PerformedOn}}</a>{{if and $k.Intermediate .Intermediate}} <span class="muted small">(intermediate)</span>{{else if .BreakIn}} <span class="muted small">(break-in)</span>{{end}} <span class="muted small">({{distance .Odometer $k.VehicleDistanceUnit}})</span>{{else}}Never{{end}}</dd></div>{{end}}
+        <div><dt>Last done</dt><dd>{{with $k.LastDone}}<a href="/services/{{.ID}}">{{date .PerformedOn}}</a>{{if and $k.Intermediate .Intermediate}} <span class="muted small">(intermediate)</span>{{else if .BreakIn}} <span class="muted small">(break-in)</span>{{else if .Inspection}} <span class="muted small">(inspection)</span>{{end}} <span class="muted small">({{distance .Odometer $k.VehicleDistanceUnit}})</span>{{else}}Never{{end}}</dd></div>
         {{if $due.DueOdometer}}<div><dt>Due at</dt><dd>{{distance $due.DueOdometer $k.VehicleDistanceUnit}}</dd></div>{{end}}
         {{if $due.DueDate}}<div><dt>Due by</dt><dd>{{date $due.DueDate}}</dd></div>{{end}}
         {{if or (and $k.Intermediate $d.View.NextInter) $d.View.NextInsp}}{{with $d.View.FullDue}}{{if or .DueOdometer .DueDate}}<div><dt>Full due</dt><dd>{{with .DueOdometer}}{{distance . $k.VehicleDistanceUnit}}{{end}}{{if and .DueOdometer .DueDate}} or {{end}}{{with .DueDate}}{{date .}}{{end}}</dd></div>{{end}}{{end}}{{end}}

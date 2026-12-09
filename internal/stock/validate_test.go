@@ -531,7 +531,7 @@ func TestKitBreakInAndWarrantyAccepted(t *testing.T) {
 		}
 	}
 	errs := KitInput{VehicleID: 1, Unit: UnitKm, Name: "A", IntervalDistance: ptr(10000), Intermediate: true, BreakInAt: ptr(6000)}.Validate()
-	if want := "The break-in comes before the first 5\u202f000 km: with Halfway ticked, the intermediate service is due there"; errs["break_in_at"] != want {
+	if want := "The break-in comes before the first 5\u202f000 km: with Halfway, the intermediate service is due there"; errs["break_in_at"] != want {
 		t.Errorf("break-in past halfway: %q, want %q", errs["break_in_at"], want)
 	}
 }
