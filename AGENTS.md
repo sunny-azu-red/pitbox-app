@@ -111,14 +111,14 @@ Go lives at `~/.local/go/bin` on the dev machine. Prefix commands with `PATH=$HO
 
 ## Pitbox Tap, the sister project
 
-[Pitbox Tap](https://github.com/sunny-azu-red/pitbox-tap) (`~/pitbox-tap` on the owner's machine) is a CAN-to-BLE dongle for the owner's KTMs, with an Android probe app and later firmware and a phone app that sends each bike's VIN and odometer here (its ROADMAP.md, phase 8).
+[Pitbox Tap](https://github.com/sunny-azu-red/pitbox-tap) (`~/pitbox-tap` on the owner's machine) is a CAN-to-BLE dongle for the owner's KTMs, with an Android app called the probe (`probe/`, for research), and later firmware (`firmware/`) and a second Android app, the companion (`companion/`), that saves each bike from its dongle and syncs its odometer here (its ROADMAP.md, "Who does what" and phase 8).
 - It is a separate repo with its own agent rules. You may read all of it. From a session in this repo you may change only its docs about Pitbox, so the two sides stay in step without a round trip through the owner:
   - the "pitbox-app, the sister project" section of its AGENTS.md;
   - its `docs/ROADMAP.md` phase about Pitbox (phase 8), and the README and DECISIONS.md lines that mention Pitbox;
   - its `.gitignore` and `.gitattributes`, to keep the two repos' conventions alike.
   
-  Never its code, design, enclosure, probe app, scripts, `fabrication/`, CI or other docs. Its own session may be working there: run `git status` in it first and leave any file with uncommitted changes alone. Commit there separately, only the files you changed (`git commit -- <paths>`), in its commit format; never push or tag. Tell the owner the commit.
-- What Pitbox needs from it is in [docs/roadmap.md](docs/roadmap.md#odometer-readings-from-pitbox-tap). Its facts (phases, what the phone app sends) are summed up there; check them against its docs before relying on them, as they may have changed.
+  Never its code, design, enclosure, probe, companion, firmware, scripts, `fabrication/`, CI or other docs. Its own session may be working there: run `git status` in it first and leave any file with uncommitted changes alone. Commit there separately, only the files you changed (`git commit -- <paths>`), in its commit format; never push or tag. Tell the owner the commit.
+- What Pitbox needs from it is in [docs/roadmap.md](docs/roadmap.md#odometer-readings-from-pitbox-tap). Its facts (phases, what the companion sends) are summed up there; check them against its docs before relying on them, as they may have changed.
 - Its agents may likewise change this repo's docs about Tap: this section, the roadmap entry "Odometer readings from Pitbox Tap", and the README's Related section, plus `.gitignore` and `.gitattributes`.
 - The two repos keep the same conventions (AGENTS.md as the one rules file, commit messages, CI actions pinned to a commit, `.gitattributes`).
 
