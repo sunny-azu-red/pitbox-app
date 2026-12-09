@@ -129,12 +129,10 @@ Docker's `--env-file` keeps quotes as part of the value, so write `DB_PASSWORD=s
 
 New migrations are applied automatically on start; to apply them separately, run `pitbox -migrate-only`. With systemd, stop the service, replace the binary and start it again. With Docker, see [Portainer](#portainer).
 
-**v0.1.0 (the squash).** The 19 migrations before v0.1.0 are one `00001_init.sql`, which builds the same schema (checked against the old files and a copy of `public`), with Tyres & Wheels in place of Tyres among the built-in categories. A schema they built records versions 0–19, and the new image moves it over when it starts, in one transaction, without touching a row: it takes 2–19 out of `goose_db_version` and gives `settings.categories` the new default (only a new settings row would take it). The log says "migration record moved over to the squashed init". Nothing needs doing on the server, and the pages show what they did.
+**v0.1.0 (the squash).** The 19 migrations before v0.1.0 are one `00001_init.sql`, which builds the same schema (checked against the old files and a copy of `public`), with Tyres & Wheels in place of Tyres among the built-in categories. Image `0.1.0` moved every schema over when it started (it took 2–19 out of `goose_db_version`, without touching a row); `public` and `dev` record 0–1 since. Images after it no longer carry that move.
 
-- **An older image** (`sha-26ae350` or before) on a moved-over schema refuses to start: it tries its 00002 first, which fails on a column 00005 dropped, and changes nothing. To go back, restore a backup taken before the deploy and start the older image on it.
-- **A backup from before the deploy** at 0–19 is restored with `pg_restore` ([Backups](#backups)), and the new image moves it over when it starts. One at an earlier migration (the nightly backups before 4 Dec 2026) is refused with a message: start `sha-26ae350` on it once, which brings it to 19, then the new image.
-- **`dev`** moves over the first time a development build starts on it. Until then the sync from `dev` to `public` refuses (their migrations differ); from `public` to `dev` is fine.
-- The move is temporary code (`internal/db/squash.go`), deleted once no schema or backup from before is left, and before migration 00002.
+- **A backup from before v0.1.0** (it records 0–19) is restored with `pg_restore` ([Backups](#backups)) and started once on image `0.1.0`, which moves it over, then on `latest`. One at an earlier migration (the nightly backups before 4 Dec 2026) goes on `sha-26ae350` first, which brings it to 19. Once migration 00002 exists, `latest` refuses a schema at 0–19: goose finds 00002 below its 19.
+- **An older image** (`sha-26ae350` or before) on a moved-over schema refuses to start: it tries its 00002 first, which fails on a column 00005 dropped, and changes nothing. To go back, restore a backup taken before v0.1.0 and start the older image on it.
 
 The first squash, on 21 Nov 2026, took 22 migrations in the same way, by hand; **never start an image from before `a756c20`**, which would run those again.
 

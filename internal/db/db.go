@@ -56,12 +56,8 @@ func Open(ctx context.Context, cfg config.DB) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
-// Migrate applies all pending migrations, after moving a schema from
-// before the v0.1.0 squash over to it (resetSquashed).
+// Migrate applies all pending migrations.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
-	if err := resetSquashed(ctx, pool); err != nil {
-		return err
-	}
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	defer sqlDB.Close()
 

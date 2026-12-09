@@ -82,7 +82,8 @@ jobs:
       # The one exception is a squash, which a commit in the range names
       # with a trailer (Squashes-migrations: 00002-00019): then the change
       # must be exactly that, 00001_init.sql rewritten and those files
-      # deleted, nothing else (internal/db/squash.go moves the schemas).
+      # deleted, nothing else (the release that squashes moves the schemas'
+      # migration record over).
       - name: Committed migrations are unchanged
         if: github.event_name != 'workflow_dispatch'
         env:
