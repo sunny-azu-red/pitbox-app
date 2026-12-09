@@ -287,7 +287,7 @@ func TestWarrantyDecidesKitSchedule(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	kit := rec.Header().Get("Location")
 	// An overdue halfway service, at 8 000 km instead of 7 500.
-	expect(t, a.post("/services", url.Values{"vehicle_id": {id}, "kit_id": {itoa(mustID(t, kit))}, "kit_tier": {"intermediate"},
+	expect(t, a.post("/services", url.Values{"vehicle_id": {id}, "kit_id": {itoa(mustID(t, kit))}, "kit_tier": {"halfway"},
 		"title": {"Oil Service (Halfway)"}, "performed_on": {"2026-08-01"}, "odometer": {"8000"}}), http.StatusSeeOther)
 
 	// Under warranty: the full service is still due at 15 000 km or a year after the purchase.
@@ -605,8 +605,8 @@ func TestWarrantyLostHistory(t *testing.T) {
 	}
 
 	// No halfway service first: not offered, and refused.
-	expectNot(t, a.get("/services/new?kit="+kitID), `value="intermediate"`)
-	expect(t, a.post("/services", svc("intermediate", "2025-12-01", "900")), http.StatusUnprocessableEntity,
+	expectNot(t, a.get("/services/new?kit="+kitID), `value="halfway"`)
+	expect(t, a.post("/services", svc("halfway", "2025-12-01", "900")), http.StatusUnprocessableEntity,
 		"This kit&#39;s first service is its break-in: log it as Break-in or Full")
 
 	// A break-in saved at 1 500 before the 10% rule (as old data may
@@ -959,10 +959,10 @@ func TestHalfwayByTime(t *testing.T) {
 		"Next: Halfway", "<dt>Due by</dt><dd>1 Jan 2027</dd>")
 	expectNot(t, page, "<dt>Due at</dt>")
 	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK,
-		`value="intermediate" autocomplete="off" data-kit-tier="halfway" data-kit-title="Coolant (Halfway)" checked`)
+		`value="halfway" autocomplete="off" data-kit-tier="halfway" data-kit-title="Coolant (Halfway)" checked`)
 
 	// Done today: the Full a step (24 months) after it, no warranty.
-	expect(t, a.post("/services", url.Values{"vehicle_id": {id}, "kit_id": {kitID}, "kit_tier": {"intermediate"}, "title": {"Coolant (Halfway)"},
+	expect(t, a.post("/services", url.Values{"vehicle_id": {id}, "kit_id": {kitID}, "kit_tier": {"halfway"}, "title": {"Coolant (Halfway)"},
 		"performed_on": {"2026-11-23"}, "odometer": {"20000"}, "part_item": {itoa(item)}, "part_qty": {"1"}}), http.StatusSeeOther)
 	expect(t, a.get(kit), http.StatusOK, "Next: Full", "<dt>Due by</dt><dd>23 Nov 2028</dd>")
 

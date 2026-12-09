@@ -3101,7 +3101,7 @@ test("a kit's halfway service comes between its full ones", async ({ page }) => 
   // Clicking "Log service" on the kit pre-selects Halfway and pre-fills the halfway parts and title.
   await page.locator(".page-head").getByRole("link", { name: "Log service" }).click();
   await expect(page.getByLabel("Work performed")).toHaveValue("Oil Service (Halfway)");
-  await expect(page.locator('input[name="kit_tier"][value="intermediate"]')).toBeChecked();
+  await expect(page.locator('input[name="kit_tier"][value="halfway"]')).toBeChecked();
 
   // The header names the vehicle (a chip) and the kit (a badge), as plain labels.
   await expect(page.locator(".page-head .chip")).toHaveCount(1);

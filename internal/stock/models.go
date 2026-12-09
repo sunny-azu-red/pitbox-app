@@ -738,10 +738,8 @@ func (r ServiceRef) Inspection() bool { return r.Tier == TierInspection }
 type KitTier string
 
 const (
-	TierFull KitTier = "full"
-	// TierHalfway is the kit's halfway service. Its stored value keeps the
-	// tier's first name, which services and trash snapshots hold.
-	TierHalfway KitTier = "intermediate"
+	TierFull    KitTier = "full"
+	TierHalfway KitTier = "halfway"
 	// TierBreakIn is a new vehicle's first service: the full parts, but the
 	// full schedule doesn't count from it (Kit.FullDue).
 	TierBreakIn KitTier = "break_in"

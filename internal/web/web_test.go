@@ -971,7 +971,7 @@ func TestKitHalfwayWebFlow(t *testing.T) {
 
 	// New service from kit now pre-selects Halfway and pre-fills Halfway parts & title.
 	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK,
-		`name="kit_tier" value="intermediate" autocomplete="off" data-kit-tier="halfway" data-kit-title="Oil service (Halfway)" checked`,
+		`name="kit_tier" value="halfway" autocomplete="off" data-kit-tier="halfway" data-kit-title="Oil service (Halfway)" checked`,
 		`id="title" name="title" value="Oil service (Halfway)"`)
 
 	// Log the Halfway service at 12,000 km on 2026-06-10.
@@ -979,7 +979,7 @@ func TestKitHalfwayWebFlow(t *testing.T) {
 		"vehicle_id":   {itoa(k1290)},
 		"kit_id":       {kitID},
 		"kit_name":     {"Oil service"},
-		"kit_tier":     {"intermediate"},
+		"kit_tier":     {"halfway"},
 		"title":        {"Oil service (Halfway)"},
 		"performed_on": {"2026-06-10"},
 		"odometer":     {"12000"},

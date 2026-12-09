@@ -200,12 +200,12 @@ func TestSchemaInvariants(t *testing.T) {
 			UPDATE vehicles SET vin = 'VBKTEST0123456789';
 			INSERT INTO vehicles (name, vin, odometer, purchased_on, odometer_at_purchase) VALUES ('Duke', 'VBKTEST0123456789', 0, '2020-01-01', 0)`,
 			"vehicles_vin_key"},
-		{"a halfway service without an interval", `INSERT INTO service_kits (vehicle_id, name, intermediate) VALUES (1, 'Wash', true)`,
-			"service_kits_intermediate_needs_interval"},
+		{"a halfway service without an interval", `INSERT INTO service_kits (vehicle_id, name, halfway) VALUES (1, 'Wash', true)`,
+			"service_kits_halfway_needs_interval"},
 		{"four inspections", `INSERT INTO service_kits (vehicle_id, name, interval_distance, inspections) VALUES (1, 'Filter', 50000, 4)`,
 			"service_kits_inspections_check"},
-		{"inspections and a halfway service", `INSERT INTO service_kits (vehicle_id, name, interval_distance, intermediate, inspections) VALUES (1, 'Filter', 40000, true, 1)`,
-			"service_kits_inspections_not_intermediate"},
+		{"inspections and a halfway service", `INSERT INTO service_kits (vehicle_id, name, interval_distance, halfway, inspections) VALUES (1, 'Filter', 40000, true, 1)`,
+			"service_kits_inspections_not_halfway"},
 		{"inspections without an interval", `INSERT INTO service_kits (vehicle_id, name, inspections) VALUES (1, 'Filter', 1)`,
 			"service_kits_inspections_need_interval"},
 		{"inspections in uneven steps of the distance", `INSERT INTO service_kits (vehicle_id, name, interval_distance, inspections) VALUES (1, 'Filter', 50000, 2)`,
@@ -229,7 +229,7 @@ func TestSchemaInvariants(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO vehicles (name, odometer, first_registered_on, purchased_on, odometer_at_purchase, distance_unit) VALUES
 			('Golf', 9000, '2019-05-01', '2020-01-01', 8000, 'mi');
-		INSERT INTO service_kits (vehicle_id, name, interval_months, intermediate) VALUES (1, 'Coolant', 48, true);
+		INSERT INTO service_kits (vehicle_id, name, interval_months, halfway) VALUES (1, 'Coolant', 48, true);
 		INSERT INTO service_kits (vehicle_id, name, interval_distance, interval_months, inspections) VALUES (1, 'Air filter', 60000, 36, 2), (1, 'Cabin filter', NULL, 12, 3);
 		INSERT INTO service_records (vehicle_id, kit_id, kit_tier, performed_on, odometer, title) SELECT 1, id, 'inspection', '2026-05-04', 200, 'Air filter (Inspection)' FROM service_kits WHERE name = 'Air filter';
 		INSERT INTO items (name, unit, shown_in) VALUES ('5W40', 'fl_oz', 'qt'), ('Grease', 'oz', 'lb'), ('Coolant', 'ml', 'l');
@@ -274,5 +274,84 @@ func TestMigrationsDownUp(t *testing.T) {
 	}
 	if got := columnOrder(t, pool); !mapsEqual(got, order) {
 		t.Errorf("after Down and Up: columns = %v, want %v", got, order)
+	}
+}
+
+// 00003 renames the intermediate service Halfway in the data too: the
+// columns, the kind, the titles the app gave, and the trash's snapshots,
+// which still restore (restoring inserts a snapshot's own keys). Its Down
+// puts every row back as it was.
+func TestHalfwayMigration(t *testing.T) {
+	pool, provider := migrationDB(t)
+	ctx := context.Background()
+	if _, err := provider.UpTo(ctx, 2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO vehicles (name, odometer, purchased_on, odometer_at_purchase) VALUES ('KTM 390', 12000, '2024-03-01', 0);
+		INSERT INTO items (name, unit, quantity) VALUES ('15W50', 'ml', 0);
+		INSERT INTO service_kits (vehicle_id, name, interval_distance, interval_months, intermediate) VALUES
+			(1, 'Oil Service', 7500, 12, true), (1, 'Old oil', 7500, 12, true);
+		INSERT INTO service_kit_lines (kit_id, item_id, quantity, intermediate) VALUES (1, 1, 1700, false), (1, 1, 1000, true), (2, 1, 900, true);
+		INSERT INTO service_records (vehicle_id, kit_id, kit_tier, performed_on, odometer, title) VALUES
+			(1, 1, 'intermediate', '2026-05-01', 7500, 'Oil Service (Intermediate)'),
+			(1, 1, 'full', '2026-06-01', 9000, 'Notes (Intermediate)'),
+			(1, 1, 'intermediate', '2026-07-01', 11000, 'Oil change'),
+			(1, 1, 'intermediate', '2026-08-01', 11500, 'Oil Service (Intermediate)');
+		INSERT INTO trash (kind, label, payload) SELECT 'kit', 'Kit: Old oil · KTM 390', jsonb_build_object(
+			'service_kits', (SELECT jsonb_agg(to_jsonb(k)) FROM service_kits k WHERE id = 2),
+			'service_kit_lines', (SELECT jsonb_agg(to_jsonb(l)) FROM service_kit_lines l WHERE kit_id = 2));
+		INSERT INTO trash (kind, label, payload) SELECT 'service', 'Service: Oil Service (Intermediate) · KTM 390 · 1 Aug 2026', jsonb_build_object(
+			'service_records', (SELECT jsonb_agg(to_jsonb(s)) FROM service_records s WHERE id = 4), 'stock_movements', '[]'::jsonb);
+		DELETE FROM service_records WHERE id = 4;
+		DELETE FROM service_kit_lines WHERE kit_id = 2;
+		DELETE FROM service_kits WHERE id = 2;`); err != nil {
+		t.Fatal(err)
+	}
+	before := dump(t, pool, "")
+	if _, err := provider.UpTo(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := pool.QueryRow(ctx, `
+		SELECT (SELECT string_agg(halfway::text, ',' ORDER BY id) FROM service_kits) || ' | ' ||
+		       (SELECT string_agg(halfway::text, ',' ORDER BY id) FROM service_kit_lines) || ' | ' ||
+		       (SELECT string_agg(kit_tier || ' ' || title, ', ' ORDER BY id) FROM service_records) || ' | ' ||
+		       (SELECT string_agg(label, ', ' ORDER BY id) FROM trash)`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "true | false,true | halfway Oil Service (Halfway), full Notes (Intermediate), halfway Oil change | " +
+		"Kit: Old oil · KTM 390, Service: Oil Service (Halfway) · KTM 390 · 1 Aug 2026"; got != want {
+		t.Errorf("after 00003:\n got %s\nwant %s", got, want)
+	}
+	// Undo, as store.restoreRows does it: the snapshot's keys are the columns.
+	for _, table := range []string{"service_kits", "service_kit_lines", "service_records"} {
+		var cols, fields string
+		if err := pool.QueryRow(ctx, `SELECT string_agg(c, ', '), string_agg('r.' || c, ', ') FROM (
+			SELECT DISTINCT quote_ident(k) AS c FROM trash, jsonb_array_elements(payload -> $1) e, jsonb_object_keys(e) k) s`,
+			table).Scan(&cols, &fields); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO `+table+` (`+cols+`) OVERRIDING SYSTEM VALUE
+			SELECT `+fields+` FROM trash t, jsonb_populate_recordset(NULL::`+table+`, t.payload -> $1) r WHERE t.payload ? $1`, table); err != nil {
+			t.Errorf("restoring %s from the trash: %v", table, err)
+		}
+	}
+	if err := pool.QueryRow(ctx, `
+		SELECT (SELECT string_agg(name || ' ' || halfway::text, ', ' ORDER BY id) FROM service_kits) || ' | ' ||
+		       (SELECT kit_tier || ' ' || title FROM service_records WHERE id = 4)`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Oil Service true, Old oil true | halfway Oil Service (Halfway)"; got != want {
+		t.Errorf("restored after 00003: %s, want %s", got, want)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM service_records WHERE id = 4; DELETE FROM service_kit_lines WHERE kit_id = 2; DELETE FROM service_kits WHERE id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.DownTo(ctx, 2); err != nil {
+		t.Fatal(err)
+	}
+	if after := dump(t, pool, ""); after != before {
+		t.Errorf("after 00003's Down:\n%s", lineDiff(after, before))
 	}
 }

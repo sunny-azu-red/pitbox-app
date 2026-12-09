@@ -29,13 +29,13 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 	sql := `
 		SELECT k.id, k.version, k.vehicle_id, v.name, v.distance_unit, v.color, v.odometer, v.first_registered_on, v.purchased_on, v.odometer_at_purchase,
 		       v.warranty_ends_on, v.warranty_ends_at,
-		       k.name, k.interval_distance, k.interval_months, k.intermediate, k.inspections, k.break_in_at, k.warranty_required, k.notes,
+		       k.name, k.interval_distance, k.interval_months, k.halfway, k.inspections, k.break_in_at, k.warranty_required, k.notes,
 		       ls.id, ls.performed_on, ls.odometer, ls.kit_tier,
 		       lf.id, lf.performed_on, lf.odometer,
 		       -- A halfway service after the last full one, in the
 		       -- order below.
 		       EXISTS (SELECT 1 FROM service_records sr
-		        WHERE sr.kit_id = k.id AND sr.vehicle_id = k.vehicle_id AND sr.kit_tier = 'intermediate'
+		        WHERE sr.kit_id = k.id AND sr.vehicle_id = k.vehicle_id AND sr.kit_tier = 'halfway'
 		          AND (lf.id IS NULL OR (sr.performed_on, sr.odometer, sr.id) > (lf.performed_on, lf.odometer, lf.id))),
 		       -- The earliest service, in the same order (stock.Kit.start).
 		       -- Here and in ls, an inspection is as a service with no kit:
@@ -171,7 +171,7 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 		return nil, err
 	}
 	rows, err = s.pool.Query(ctx, `
-		SELECT l.kit_id, l.item_id, i.brand, i.name, i.unit, COALESCE(i.shown_in, ''), l.quantity, i.quantity, i.archived_at, l.intermediate
+		SELECT l.kit_id, l.item_id, i.brand, i.name, i.unit, COALESCE(i.shown_in, ''), l.quantity, i.quantity, i.archived_at, l.halfway
 		FROM service_kit_lines l JOIN items i ON i.id = l.item_id
 		WHERE l.kit_id = ANY($1)
 		ORDER BY l.id`, ids)
@@ -208,7 +208,7 @@ func loadWarrantyKits(ctx context.Context, q querier, vehicleIDs []int64) (map[i
 		return out, nil
 	}
 	rows, err := q.Query(ctx, `
-		SELECT k.vehicle_id, k.id, k.name, k.interval_distance, k.interval_months, k.intermediate, k.break_in_at,
+		SELECT k.vehicle_id, k.id, k.name, k.interval_distance, k.interval_months, k.halfway, k.break_in_at,
 		       fs.id, fs.performed_on, fs.odometer, fs.kit_tier,
 		       sr.id, sr.performed_on, sr.odometer, sr.kit_tier
 		FROM service_kits k
@@ -321,7 +321,7 @@ func (s *Store) CreateKit(ctx context.Context, in stock.KitInput) (int64, error)
 		}
 		in.Name = name
 		err = tx.QueryRow(ctx, `
-			INSERT INTO service_kits (vehicle_id, name, interval_distance, interval_months, intermediate, inspections, break_in_at, warranty_required, notes)
+			INSERT INTO service_kits (vehicle_id, name, interval_distance, interval_months, halfway, inspections, break_in_at, warranty_required, notes)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
 			in.VehicleID, in.Name, in.IntervalDistance, in.IntervalMonths, in.Halfway, in.Inspections, in.BreakInAt, in.WarrantyRequired, in.Notes).Scan(&id)
 		if isForeignKeyViolation(err) {
@@ -381,7 +381,7 @@ func (s *Store) UpdateKit(ctx context.Context, id int64, in stock.KitInput) erro
 		// before this save is stale now.
 		tag, err := tx.Exec(ctx, `
 			UPDATE service_kits SET version = version + 1, name = $2, interval_distance = $3,
-			       interval_months = $4, intermediate = $5, inspections = $6, break_in_at = $7, warranty_required = $8, notes = $9,
+			       interval_months = $4, halfway = $5, inspections = $6, break_in_at = $7, warranty_required = $8, notes = $9,
 			       updated_at = now()
 			WHERE id = $1`, id, in.Name, in.IntervalDistance, in.IntervalMonths, in.Halfway, in.Inspections, in.BreakInAt,
 			in.WarrantyRequired, in.Notes)
@@ -431,7 +431,7 @@ func replaceKitLines(ctx context.Context, tx pgx.Tx, kitID int64, lines, halfway
 	}
 	insertLines := func(ls []stock.KitLineInput, halfway bool) error {
 		for _, l := range ls {
-			_, err := tx.Exec(ctx, `INSERT INTO service_kit_lines (kit_id, item_id, quantity, intermediate) VALUES ($1, $2, $3, $4)`,
+			_, err := tx.Exec(ctx, `INSERT INTO service_kit_lines (kit_id, item_id, quantity, halfway) VALUES ($1, $2, $3, $4)`,
 				kitID, l.ItemID, l.Quantity, halfway)
 			if isForeignKeyViolation(err) {
 				return ErrNotFound

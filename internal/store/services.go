@@ -323,7 +323,7 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 	var purchasedOdo int
 	var unit stock.DistanceUnit
 	err := tx.QueryRow(ctx, `
-		SELECT intermediate, inspections, break_in_at, (SELECT odometer FROM service_records WHERE id = $2),
+		SELECT halfway, inspections, break_in_at, (SELECT odometer FROM service_records WHERE id = $2),
 		       (SELECT performed_on FROM service_records WHERE id = $2),
 		       v.distance_unit, v.purchased_on, v.odometer_at_purchase,
 		       -- The kit's first other service (stock.Kit.FirstService). Here

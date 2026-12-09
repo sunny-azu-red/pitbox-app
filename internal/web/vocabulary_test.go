@@ -54,8 +54,7 @@ func TestVocabulary(t *testing.T) {
 		{re: `>\s*(Something new|Item in stock)\s*<`, use: `"Item": one field that suggests your stock and takes anything else as something new`, uiOnly: true},
 		{re: `<noscript`, use: "nothing: JavaScript is assumed", uiOnly: true},
 		{re: `[Ii]ntermediate schedule|services in between|[Hh]alf-way|[Hh]alf service|at thirds`, use: `"halfway service" (a kit's one halfway between full ones; "Halfway" for the kind)`},
-		// The database still names it intermediate (service_kits.intermediate, kit_tier 'intermediate').
-		{re: `\bIntermediates?\b|\b(an?|the|its|no) intermediates?\b|\bintermediates? (service|services|parts|part|one|ones|first|every|is)\b`, use: `"halfway service", "Halfway" (the kind): "intermediate" sounded too close to "inspection"`},
+		{re: `\b[Ii]ntermediates?\b`, use: `"halfway service", "Halfway" (the kind; kit_tier 'halfway'): "intermediate" sounded too close to "inspection"`},
 		{re: `this many months|every X (km|mi) / months`, use: `a kit's "interval": its "distance or time"`},
 		{re: `<label for="interval_months">Months<|<h2>Schedule</h2>`, use: `"Time (months)", in the kit form's "Interval" section`, uiOnly: true},
 		{re: `\b[Ll]ate\b`, use: `"overdue": "300 km overdue", "done overdue", "how overdue"`},

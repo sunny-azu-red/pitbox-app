@@ -236,7 +236,7 @@ func TestServiceBookMovedByItsDay(t *testing.T) {
 	}
 	// A book from its second entry (the break-in isn't in it).
 	expect(t, a.post("/services", svc("full", "2022-11-08", "1500")), http.StatusSeeOther)
-	rec = a.post("/services", svc("intermediate", "2023-05-01", "2000"))
+	rec = a.post("/services", svc("halfway", "2023-05-01", "2000"))
 	expect(t, rec, http.StatusSeeOther)
 	halfway := rec.Header().Get("Location")
 	expect(t, a.post("/services", svc("full", "2023-11-06", "2010")), http.StatusSeeOther)
@@ -246,8 +246,8 @@ func TestServiceBookMovedByItsDay(t *testing.T) {
 
 	// The halfway service moved to be the first, inside the window: refused, as
 	// a new one there is (it would lose the warranty by a break-in missed).
-	expect(t, a.post("/services", svc("intermediate", "2022-03-01", "1000")), http.StatusUnprocessableEntity, "first service is its break-in")
-	expect(t, a.postV(halfway, svc("intermediate", "2022-03-02", "1000")), http.StatusUnprocessableEntity, "first service is its break-in")
+	expect(t, a.post("/services", svc("halfway", "2022-03-01", "1000")), http.StatusUnprocessableEntity, "first service is its break-in")
+	expect(t, a.postV(halfway, svc("halfway", "2022-03-02", "1000")), http.StatusUnprocessableEntity, "first service is its break-in")
 	expect(t, a.get(vPath), http.StatusOK, "Under warranty")
 
 	// A Full of the user's own, on the purchase day at its reading, moved a
