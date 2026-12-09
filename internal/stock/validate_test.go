@@ -333,11 +333,11 @@ func TestKitAndServiceMergeDuplicateLines(t *testing.T) {
 	if len(in.Lines) != 2 || in.Lines[0].Quantity != 2 {
 		t.Errorf("lines = %+v", in.Lines)
 	}
-	// Intermediate parts go with the intermediate service, and without it.
-	in.InterLines = []KitLineInput{{ItemID: 2, Quantity: 1000}}
+	// Halfway parts go with the halfway service, and without it.
+	in.HalfwayLines = []KitLineInput{{ItemID: 2, Quantity: 1000}}
 	in.Normalize()
-	if in.InterLines != nil {
-		t.Errorf("no intermediate service, intermediate parts = %+v", in.InterLines)
+	if in.HalfwayLines != nil {
+		t.Errorf("no halfway service, halfway parts = %+v", in.HalfwayLines)
 	}
 	svc := ServiceInput{VehicleID: 1}
 	svc.Normalize()
@@ -469,14 +469,14 @@ func TestTextAndNumberLimits(t *testing.T) {
 			in.Normalize()
 			return in.Validate()
 		}(), "lines"},
-		{"kit intermediate service with no distance or time", KitInput{VehicleID: 1, Name: "A", Intermediate: true}.Validate(), "interval_distance"},
-		{"kit intermediate service with an odd time only", KitInput{VehicleID: 1, Name: "A", IntervalMonths: ptr(9), Intermediate: true}.Validate(), "interval_months"},
-		{"kit intermediate service with an odd distance", KitInput{VehicleID: 1, Name: "A", IntervalDistance: ptr(2999), Intermediate: true}.Validate(), "interval_distance"},
+		{"kit halfway service with no distance or time", KitInput{VehicleID: 1, Name: "A", Halfway: true}.Validate(), "interval_distance"},
+		{"kit halfway service with an odd time only", KitInput{VehicleID: 1, Name: "A", IntervalMonths: ptr(9), Halfway: true}.Validate(), "interval_months"},
+		{"kit halfway service with an odd distance", KitInput{VehicleID: 1, Name: "A", IntervalDistance: ptr(2999), Halfway: true}.Validate(), "interval_distance"},
 		{"kit break-in without a distance", KitInput{VehicleID: 1, Name: "A", BreakInAt: ptr(1000)}.Validate(), "interval_distance"},
 		{"kit break-in past the distance", KitInput{VehicleID: 1, Name: "A", IntervalDistance: ptr(8000), BreakInAt: ptr(8000)}.Validate(), "break_in_at"},
 		{"kit break-in at 0", KitInput{VehicleID: 1, Name: "A", IntervalDistance: ptr(8000), BreakInAt: ptr(0)}.Validate(), "break_in_at"},
-		{"kit break-in at halfway", KitInput{VehicleID: 1, Name: "A", IntervalDistance: ptr(10000), Intermediate: true, BreakInAt: ptr(5000)}.Validate(), "break_in_at"},
-		{"kit break-in past halfway", KitInput{VehicleID: 1, Name: "A", IntervalDistance: ptr(10000), Intermediate: true, BreakInAt: ptr(6000)}.Validate(), "break_in_at"},
+		{"kit break-in at halfway", KitInput{VehicleID: 1, Name: "A", IntervalDistance: ptr(10000), Halfway: true, BreakInAt: ptr(5000)}.Validate(), "break_in_at"},
+		{"kit break-in past halfway", KitInput{VehicleID: 1, Name: "A", IntervalDistance: ptr(10000), Halfway: true, BreakInAt: ptr(6000)}.Validate(), "break_in_at"},
 		{"kit required by the warranty without a schedule", KitInput{VehicleID: 1, Name: "A", WarrantyRequired: true}.Validate(), "interval_distance"},
 		{"service tier unknown", ServiceInput{VehicleID: 1, Title: "A", PerformedOn: time.Now(), KitTier: "half"}.Validate(), "kit_tier"},
 		{"service part over the maximum", func() Errors {
@@ -521,7 +521,7 @@ func TestIsColor(t *testing.T) {
 // What the kit form accepts around the break-in and the warranty box.
 func TestKitBreakInAndWarrantyAccepted(t *testing.T) {
 	for name, in := range map[string]KitInput{
-		"break-in below halfway":            {VehicleID: 1, Name: "A", IntervalDistance: ptr(10000), Intermediate: true, BreakInAt: ptr(4999)},
+		"break-in below halfway":            {VehicleID: 1, Name: "A", IntervalDistance: ptr(10000), Halfway: true, BreakInAt: ptr(4999)},
 		"break-in past halfway, no halfway": {VehicleID: 1, Name: "A", IntervalDistance: ptr(10000), BreakInAt: ptr(6000)},
 		"required with months only":         {VehicleID: 1, Name: "A", IntervalMonths: ptr(24), WarrantyRequired: true},
 		"required with a distance only":     {VehicleID: 1, Name: "A", IntervalDistance: ptr(10000), WarrantyRequired: true},
@@ -530,8 +530,8 @@ func TestKitBreakInAndWarrantyAccepted(t *testing.T) {
 			t.Errorf("%s: %v", name, errs)
 		}
 	}
-	errs := KitInput{VehicleID: 1, Unit: UnitKm, Name: "A", IntervalDistance: ptr(10000), Intermediate: true, BreakInAt: ptr(6000)}.Validate()
-	if want := "The break-in comes before the first 5\u202f000 km: with Halfway, the intermediate service is due there"; errs["break_in_at"] != want {
+	errs := KitInput{VehicleID: 1, Unit: UnitKm, Name: "A", IntervalDistance: ptr(10000), Halfway: true, BreakInAt: ptr(6000)}.Validate()
+	if want := "The break-in comes before the first 5\u202f000 km: with Halfway, the halfway service is due there"; errs["break_in_at"] != want {
 		t.Errorf("break-in past halfway: %q, want %q", errs["break_in_at"], want)
 	}
 }

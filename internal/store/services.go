@@ -294,7 +294,7 @@ func serviceTier(in stock.ServiceInput) stock.KitTier {
 // checkKitTier checks what a service with a kit needs from it (the kit is
 // locked FOR SHARE, as checkServiceKit does). A tier it takes now (tierWas
 // is the one it had with this kit, "" for a new service or kit) must fit
-// the kit: an intermediate service needs the kit to have one, and a
+// the kit: a halfway service needs the kit to have one, and a
 // break-in needs the kit to have one on the vehicle (stock.Kit.HasBreakIn,
 // with this service saved: a Break-in at above the purchase reading, or
 // the kit's first service from before the purchase and read by it and the
@@ -314,7 +314,7 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 	if idKey == 0 {
 		idKey = math.MaxInt64
 	}
-	var intermediate, otherBreakIn, earlier, laterBreakIn bool
+	var halfway, otherBreakIn, earlier, laterBreakIn bool
 	var inspections int
 	var breakInAt, odometerWas, firstOdo *int
 	var dateWas, firstDate *time.Time
@@ -346,7 +346,7 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 			ORDER BY performed_on, odometer, id LIMIT 1
 		) f ON true
 		WHERE k.id = $1 FOR SHARE OF k`, *in.KitID, serviceID, in.VehicleID, in.PerformedOn, in.Odometer, idKey).
-		Scan(&intermediate, &inspections, &breakInAt, &odometerWas, &dateWas, &unit, &purchasedOn, &purchasedOdo, &firstDate, &firstOdo, &firstTier,
+		Scan(&halfway, &inspections, &breakInAt, &odometerWas, &dateWas, &unit, &purchasedOn, &purchasedOdo, &firstDate, &firstOdo, &firstTier,
 			&otherBreakIn, &earlier, &laterBreakIn)
 	if err != nil {
 		return notFound(err)
@@ -390,8 +390,8 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 	moved := changed || odometerWas == nil || in.Odometer == nil || *odometerWas != *in.Odometer ||
 		dateWas == nil || !stock.DateOnly(*dateWas).Equal(stock.DateOnly(in.PerformedOn))
 	switch {
-	case changed && in.KitTier == stock.TierIntermediate && !intermediate:
-		return &ConflictError{Field: "kit_id", Message: "This kit has no intermediate service"}
+	case changed && in.KitTier == stock.TierHalfway && !halfway:
+		return &ConflictError{Field: "kit_id", Message: "This kit has no halfway service"}
 	case in.KitTier == stock.TierBreakIn && !breakIn && bookOverdue && (changed || readingMoved):
 		return overdue()
 	case moved && in.KitTier == stock.TierBreakIn && !breakIn:
@@ -404,10 +404,10 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 		return &ConflictError{Field: "performed_on", Message: "This kit's first service is its break-in: date this one after it"}
 	case changed && in.KitTier == stock.TierBreakIn && otherBreakIn:
 		return &ConflictError{Field: "kit_tier", Message: "This kit has a break-in already"}
-	case moved && in.KitTier == stock.TierIntermediate && breakIn && !earlier:
+	case moved && in.KitTier == stock.TierHalfway && breakIn && !earlier:
 		// A new vehicle's first service with the kit is its break-in, or a
 		// full one in its place (stock.WarrantyKit counts it as the
-		// break-in); an intermediate one first would leave the break-in
+		// break-in); a halfway one first would leave the break-in
 		// unloggable and the warranty lost without a reminder.
 		return &ConflictError{Field: "kit_tier", Message: "This kit's first service is its break-in: log it as Break-in or Full"}
 	case moved && in.KitTier == stock.TierFull && breakIn && !earlier && !otherBreakIn &&

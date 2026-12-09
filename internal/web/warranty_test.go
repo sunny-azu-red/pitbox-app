@@ -271,7 +271,7 @@ func TestVehicleWarrantyArchived(t *testing.T) {
 	expectNot(t, a.get(kit), "<dt>Warranty ends</dt>")
 }
 
-// The warranty decides how an intermediate service counts: while it runs, a
+// The warranty decides how a halfway service counts: while it runs, a
 // overdue one doesn't move the full service; once it has ended, the full one
 // comes a step after it, in distance and in the full months.
 func TestWarrantyDecidesKitSchedule(t *testing.T) {
@@ -286,9 +286,9 @@ func TestWarrantyDecidesKitSchedule(t *testing.T) {
 		"between": {"halfway"}})
 	expect(t, rec, http.StatusSeeOther)
 	kit := rec.Header().Get("Location")
-	// An overdue intermediate service, at 8 000 km instead of 7 500.
+	// An overdue halfway service, at 8 000 km instead of 7 500.
 	expect(t, a.post("/services", url.Values{"vehicle_id": {id}, "kit_id": {itoa(mustID(t, kit))}, "kit_tier": {"intermediate"},
-		"title": {"Oil Service (Intermediate)"}, "performed_on": {"2026-08-01"}, "odometer": {"8000"}}), http.StatusSeeOther)
+		"title": {"Oil Service (Halfway)"}, "performed_on": {"2026-08-01"}, "odometer": {"8000"}}), http.StatusSeeOther)
 
 	// Under warranty: the full service is still due at 15 000 km or a year after the purchase.
 	expect(t, a.get(kit), http.StatusOK, "Next: Full", "<dt>Due at</dt><dd>15\u202f000 km</dd>", "<dt>Due by</dt><dd>1 Jan 2027</dd>")
@@ -360,7 +360,7 @@ func TestBreakIn(t *testing.T) {
 	// Done: no schedule counts from it. The half one next, from the
 	// purchase (4 000 km, or a year on); the full one, under warranty,
 	// 8 000 km or 1 Jun 2027, not 8 960.
-	expect(t, a.get(kit), http.StatusOK, "Next: Intermediate", "<dt>Due at</dt><dd>4\u202f000 km</dd>", "<dt>Due by</dt><dd>1 Jun 2027</dd>",
+	expect(t, a.get(kit), http.StatusOK, "Next: Halfway", "<dt>Due at</dt><dd>4\u202f000 km</dd>", "<dt>Due by</dt><dd>1 Jun 2027</dd>",
 		"<dt>Full due</dt><dd>8\u202f000 km or 1 Jun 2027</dd>", `(break-in)`)
 	expectNot(t, a.get(kit), "Next: Break-in")
 	// Log service no longer offers a break-in; a second one is refused:
@@ -503,7 +503,7 @@ func TestBreakInLateRefused(t *testing.T) {
 	// The kit form refuses a Break-in at past halfway.
 	expect(t, a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Oil Service 2"}, "interval_distance": {"10000"}, "between": {"halfway"},
 		"break_in_at": {"6000"}}), http.StatusUnprocessableEntity,
-		"The break-in comes before the first 5 000 km: with Halfway, the intermediate service is due there")
+		"The break-in comes before the first 5 000 km: with Halfway, the halfway service is due there")
 }
 
 // A kit ticked "Required by the warranty" whose break-in or full service
@@ -579,10 +579,10 @@ func TestWarrantyLostAndBackfilled(t *testing.T) {
 		"performed_on": {"2026-10-01"}, "odometer": {"10900"}}), http.StatusSeeOther)
 	expect(t, a.get(path), http.StatusOK, `<span class="badge badge-ok">`, "Under warranty", "<dt>Warranty ends</dt><dd>31 Dec 2029</dd>")
 	expectNot(t, a.get(path), "Warranty lost")
-	expect(t, a.get(kit), http.StatusOK, "Next: Intermediate", "<dt>Due at</dt><dd>15 900 km</dd>")
+	expect(t, a.get(kit), http.StatusOK, "Next: Halfway", "<dt>Due at</dt><dd>15 900 km</dd>")
 }
 
-// The history behind Warranty lost, over HTTP: an intermediate can't be a
+// The history behind Warranty lost, over HTTP: a halfway service can't be a
 // break-in kit's first service, a break-in saved overdue before that rule
 // still saves unchanged, deleting and restoring an overdue Full is seen at
 // once, unticking the kit gives the warranty back, and a duplicate isn't
@@ -604,7 +604,7 @@ func TestWarrantyLostHistory(t *testing.T) {
 		return url.Values{"vehicle_id": {id}, "kit_id": {kitID}, "kit_tier": {tier}, "title": {"Oil Service"}, "performed_on": {on}, "odometer": {odo}}
 	}
 
-	// No intermediate first: not offered, and refused.
+	// No halfway service first: not offered, and refused.
 	expectNot(t, a.get("/services/new?kit="+kitID), `value="intermediate"`)
 	expect(t, a.post("/services", svc("intermediate", "2025-12-01", "900")), http.StatusUnprocessableEntity,
 		"This kit&#39;s first service is its break-in: log it as Break-in or Full")
@@ -692,7 +692,7 @@ func TestBreakInWindowOverHTTP(t *testing.T) {
 
 	// Under warranty, ticked, 900 km 39 days before the year: the break-in,
 	// due soon. A Full there is refused; the break-in saves, keeps the
-	// warranty, and is the first Full too: the intermediate service next at
+	// warranty, and is the first Full too: the halfway service next at
 	// 5 000 km (from the purchase) or 23 Nov 2027 (a year after it).
 	kit, kitID = kitFor(url.Values{"name": {"KillJoy"}, "kind": {"motorcycle"}, "color": {"#2563eb"}, "odometer": {"900"},
 		"purchased_on": {"2026-01-01"}, "odometer_at_purchase": {"0"}, "has_warranty": {"1"}, "warranty_ends_on": {"2030-12-31"}}, true)
@@ -710,7 +710,7 @@ func TestBreakInWindowOverHTTP(t *testing.T) {
 	expect(t, a.post("/services", service), http.StatusSeeOther)
 	expect(t, a.get(vehicle), http.StatusOK, "Under warranty")
 	expectNot(t, a.get(vehicle), "Warranty lost")
-	expect(t, a.get(kit), http.StatusOK, "Next: Intermediate", "<dt>Due at</dt><dd>5 000 km</dd>", "<dt>Due by</dt><dd>23 Nov 2027</dd>")
+	expect(t, a.get(kit), http.StatusOK, "Next: Halfway", "<dt>Due at</dt><dd>5 000 km</dd>", "<dt>Due by</dt><dd>23 Nov 2027</dd>")
 }
 
 // A kit ticked Required by the warranty can't be archived: archiving would
@@ -929,7 +929,7 @@ func TestWarrantyLostCard(t *testing.T) {
 }
 
 // A kit with a time only (Coolant every 48 months) can have an
-// intermediate service, halfway through the time: an odd time is refused
+// halfway service, halfway through the time: an odd time is refused
 // (keeping what was typed), the kit page says every 24 months and reminds
 // it first, Log service starts as it with its parts, and the Full comes a
 // step after it. A distance added later makes it halfway by distance, at
@@ -945,9 +945,9 @@ func TestHalfwayByTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	form := url.Values{"vehicle_id": {id}, "name": {"Coolant"}, "interval_months": {"9"}, "between": {"halfway"},
-		"line_item": {itoa(item)}, "line_qty": {"2"}, "inter_line_item": {itoa(item)}, "inter_line_qty": {"1"}}
+		"line_item": {itoa(item)}, "line_qty": {"2"}, "halfway_line_item": {itoa(item)}, "halfway_line_qty": {"1"}}
 	expect(t, a.post("/kits", form), http.StatusUnprocessableEntity,
-		"Enter an even number of months: the intermediate service comes halfway through the time",
+		"Enter an even number of months: Halfway divides the time in two",
 		`name="interval_months" value="9"`, `name="between" value="halfway" autocomplete="off" checked`)
 	form.Set("interval_months", "48")
 	rec = a.post("/kits", form)
@@ -955,19 +955,19 @@ func TestHalfwayByTime(t *testing.T) {
 	kit := rec.Header().Get("Location")
 	kitID := itoa(mustID(t, kit))
 	page := a.get(kit)
-	expect(t, page, http.StatusOK, "<dt>Full every</dt><dd>48 months</dd>", "<dt>Intermediate every</dt><dd>24 months</dd>",
-		"Next: Intermediate", "<dt>Due by</dt><dd>1 Jan 2027</dd>")
+	expect(t, page, http.StatusOK, "<dt>Full every</dt><dd>48 months</dd>", "<dt>Halfway every</dt><dd>24 months</dd>",
+		"Next: Halfway", "<dt>Due by</dt><dd>1 Jan 2027</dd>")
 	expectNot(t, page, "<dt>Due at</dt>")
 	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK,
-		`value="intermediate" autocomplete="off" data-kit-tier="inter" data-kit-title="Coolant (Intermediate)" checked`)
+		`value="intermediate" autocomplete="off" data-kit-tier="halfway" data-kit-title="Coolant (Halfway)" checked`)
 
 	// Done today: the Full a step (24 months) after it, no warranty.
-	expect(t, a.post("/services", url.Values{"vehicle_id": {id}, "kit_id": {kitID}, "kit_tier": {"intermediate"}, "title": {"Coolant (Intermediate)"},
+	expect(t, a.post("/services", url.Values{"vehicle_id": {id}, "kit_id": {kitID}, "kit_tier": {"intermediate"}, "title": {"Coolant (Halfway)"},
 		"performed_on": {"2026-11-23"}, "odometer": {"20000"}, "part_item": {itoa(item)}, "part_qty": {"1"}}), http.StatusSeeOther)
 	expect(t, a.get(kit), http.StatusOK, "Next: Full", "<dt>Due by</dt><dd>23 Nov 2028</dd>")
 
 	// A distance added: halfway by distance, at the full time.
 	form.Set("interval_distance", "10000")
 	expect(t, a.postV(kit, form), http.StatusSeeOther)
-	expect(t, a.get(kit), http.StatusOK, "<dt>Intermediate every</dt><dd>5 000 km or 48 months</dd>")
+	expect(t, a.get(kit), http.StatusOK, "<dt>Halfway every</dt><dd>5 000 km or 48 months</dd>")
 }

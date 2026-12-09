@@ -33,8 +33,8 @@ type serviceForm struct {
 	Errors      stock.Errors
 }
 
-// KitParts says whose parts the form's rows start from: the intermediate
-// ones ("inter"), none for an inspection ("none"), or the full ones
+// KitParts says whose parts the form's rows start from: the halfway service
+// ones ("halfway"), none for an inspection ("none"), or the full ones
 // ("full", a break-in's too).
 func (f serviceForm) KitParts() string {
 	return tierParts(f.KitTier)
@@ -44,8 +44,8 @@ func (f serviceForm) KitParts() string {
 // (serviceForm.KitParts).
 func tierParts(t stock.KitTier) string {
 	switch t {
-	case stock.TierIntermediate:
-		return "inter"
+	case stock.TierHalfway:
+		return "halfway"
 	case stock.TierInspection:
 		return "none"
 	}
@@ -53,7 +53,7 @@ func tierParts(t stock.KitTier) string {
 }
 
 // tierOption is a tier a service with a kit can be: its parts ("full",
-// "inter" or "none", see serviceForm.KitParts) and the title it gives the service.
+// "halfway" or "none", see serviceForm.KitParts) and the title it gives the service.
 // Book says it is offered only for a date before the purchase (the
 // service book): a break-in on a vehicle bought past Break-in at.
 type tierOption struct {
@@ -65,7 +65,7 @@ type tierOption struct {
 }
 
 // kitTitle is the title of a service of the kit named name in tier t:
-// "Oil Service", "Oil Service (Intermediate)", "Oil Service (Break-in)".
+// "Oil Service", "Oil Service (Halfway)", "Oil Service (Break-in)".
 func kitTitle(name string, t stock.KitTier) string {
 	if t == stock.TierFull || t == "" {
 		return name
@@ -73,8 +73,8 @@ func kitTitle(name string, t stock.KitTier) string {
 	return name + " (" + t.Label() + ")"
 }
 
-// kitTiers lists the tiers a service of kit k can be: Full; Intermediate
-// when the kit has an intermediate service; Inspection when it has
+// kitTiers lists the tiers a service of kit k can be: Full; Halfway
+// when the kit has a halfway service; Inspection when it has
 // inspections (anywhere among its services: to every other rule it is a
 // service with no kit, store.checkKitTier); Break-in, for a kit with a
 // break-in on its vehicle (Kit.HasBreakIn: a Break-in at, the vehicle bought
@@ -90,8 +90,8 @@ func kitTiers(k stock.Kit, f serviceForm) []tierOption {
 	editsFirst := f.ID != 0 && f.ID == k.FirstServiceID
 	// Not as the first service of a kit with a break-in (store.checkKitTier).
 	first := k.HasBreakIn() && ((f.ID == 0 && k.FirstServiceID == 0) || editsFirst)
-	if (k.Intermediate && !first) || f.KitTier == stock.TierIntermediate {
-		tiers = append(tiers, stock.TierIntermediate)
+	if (k.Halfway && !first) || f.KitTier == stock.TierHalfway {
+		tiers = append(tiers, stock.TierHalfway)
 	}
 	if k.Inspections > 0 || f.KitTier == stock.TierInspection {
 		tiers = append(tiers, stock.TierInspection)
@@ -128,9 +128,9 @@ type serviceFormPage struct {
 	// when its date moves before the purchase, so the store's refusal says
 	// to remove them, rather than the save putting them back in stock
 	// unasked (app.js).
-	KeepsOwn      bool
-	KitFullParts  []lineRow
-	KitInterParts []lineRow
+	KeepsOwn        bool
+	KitFullParts    []lineRow
+	KitHalfwayParts []lineRow
 	// Kits: for a new service without a kit, the active kits to start
 	// from instead, most urgent first; the form shows the chosen vehicle's.
 	Kits []kitView
@@ -202,9 +202,9 @@ func (s *Server) renderServiceForm(w http.ResponseWriter, r *http.Request, statu
 				p.KitFullParts = kitPartRows(k.Lines)
 				describeRows(p.KitFullParts, items, true)
 				p.KitFullParts = withEmptyRow(p.KitFullParts)
-				p.KitInterParts = kitPartRows(k.InterLines)
-				describeRows(p.KitInterParts, items, true)
-				p.KitInterParts = withEmptyRow(p.KitInterParts)
+				p.KitHalfwayParts = kitPartRows(k.HalfwayLines)
+				describeRows(p.KitHalfwayParts, items, true)
+				p.KitHalfwayParts = withEmptyRow(p.KitHalfwayParts)
 			}
 		}
 	}
@@ -283,16 +283,16 @@ func (s *Server) serviceNew(w http.ResponseWriter, r *http.Request) error {
 			f.KitTier = stock.TierBreakIn
 		case k.NextIsInspection(k.VehicleOdometer, s.now()):
 			f.KitTier = stock.TierInspection
-		case k.NextIsIntermediate(k.VehicleOdometer, s.now()):
-			f.KitTier = stock.TierIntermediate
+		case k.NextIsHalfway(k.VehicleOdometer, s.now()):
+			f.KitTier = stock.TierHalfway
 		default:
 			f.KitTier = stock.TierFull
 		}
 		f.Title = kitTitle(k.Name, f.KitTier)
 		var lines []stock.KitLine // an inspection takes none
 		switch f.KitTier {
-		case stock.TierIntermediate:
-			lines = k.InterLines
+		case stock.TierHalfway:
+			lines = k.HalfwayLines
 		case stock.TierFull, stock.TierBreakIn:
 			lines = k.Lines
 		}

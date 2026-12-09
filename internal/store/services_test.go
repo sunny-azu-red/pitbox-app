@@ -552,7 +552,7 @@ func TestKitNamesAndServiceTitles(t *testing.T) {
 	}
 }
 
-func TestKitIntermediateStoreFlow(t *testing.T) {
+func TestKitHalfwayStoreFlow(t *testing.T) {
 	s, ctx := newStore(t)
 	// Under warranty: the full service keeps its own deadline.
 	vin := stock.VehicleInput{Name: "KTM 1290", HasWarranty: true, WarrantyEndsOn: ptr(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC))}
@@ -569,9 +569,9 @@ func TestKitIntermediateStoreFlow(t *testing.T) {
 	kitIn := stock.KitInput{
 		VehicleID: k1290, Name: "Oil service",
 		IntervalDistance: ptr(4000), IntervalMonths: ptr(12),
-		Intermediate: true, // every 2 000 km
+		Halfway:      true, // every 2 000 km
 		Lines:        []stock.KitLineInput{{ItemID: oemKit, Quantity: 1}, {ItemID: oil, Quantity: 3600}},
-		InterLines:   []stock.KitLineInput{{ItemID: hiflo, Quantity: 1}, {ItemID: oring, Quantity: 2}, {ItemID: oil, Quantity: 3600}},
+		HalfwayLines: []stock.KitLineInput{{ItemID: hiflo, Quantity: 1}, {ItemID: oring, Quantity: 2}, {ItemID: oil, Quantity: 3600}},
 	}
 	kitIn.Normalize()
 	kitID, err := s.CreateKit(ctx, kitIn)
@@ -583,15 +583,15 @@ func TestKitIntermediateStoreFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !kit.Intermediate || len(kit.Lines) != 2 || len(kit.InterLines) != 3 {
+	if !kit.Halfway || len(kit.Lines) != 2 || len(kit.HalfwayLines) != 3 {
 		t.Fatalf("kit = %+v", kit)
 	}
 	today := time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)
 	if kit.VehicleWarrantyEndsOn == nil || !kit.UnderWarranty(kit.VehicleOdometer, today) {
 		t.Fatalf("the kit doesn't see its vehicle's warranty: %v", kit.VehicleWarrantyEndsOn)
 	}
-	if kit.NextIsIntermediate(kit.VehicleOdometer, today) {
-		t.Errorf("want NextIsIntermediate = false before any service")
+	if kit.NextIsHalfway(kit.VehicleOdometer, today) {
+		t.Errorf("want NextIsHalfway = false before any service")
 	}
 
 	// Log Full service at 10,000 km on 2026-01-10.
@@ -607,55 +607,55 @@ func TestKitIntermediateStoreFlow(t *testing.T) {
 	}
 
 	kit, _ = s.GetKit(ctx, kitID)
-	if kit.LastService == nil || kit.LastService.ID != fullID || kit.LastService.Intermediate() {
+	if kit.LastService == nil || kit.LastService.ID != fullID || kit.LastService.Halfway() {
 		t.Fatalf("LastService = %+v", kit.LastService)
 	}
 	if kit.LastFullService == nil || kit.LastFullService.ID != fullID {
 		t.Fatalf("LastFullService = %+v", kit.LastFullService)
 	}
-	if !kit.NextIsIntermediate(kit.VehicleOdometer, today) {
-		t.Errorf("want NextIsIntermediate = true after full service")
+	if !kit.NextIsHalfway(kit.VehicleOdometer, today) {
+		t.Errorf("want NextIsHalfway = true after full service")
 	}
 
-	// Log Intermediate service at 12,000 km on 2026-06-10.
-	interDate := time.Date(2026, 6, 10, 0, 0, 0, 0, time.UTC)
-	interSvc := stock.ServiceInput{
-		VehicleID: k1290, KitID: &kitID, KitTier: stock.TierIntermediate,
-		PerformedOn: interDate, Odometer: ptr(12000), Title: "Oil service (Intermediate)",
+	// Log Halfway service at 12,000 km on 2026-06-10.
+	halfwayDate := time.Date(2026, 6, 10, 0, 0, 0, 0, time.UTC)
+	halfwaySvc := stock.ServiceInput{
+		VehicleID: k1290, KitID: &kitID, KitTier: stock.TierHalfway,
+		PerformedOn: halfwayDate, Odometer: ptr(12000), Title: "Oil service (Halfway)",
 		Parts: []stock.KitLineInput{{ItemID: hiflo, Quantity: 1}, {ItemID: oring, Quantity: 2}, {ItemID: oil, Quantity: 3600}},
 	}
-	interSvc.Normalize()
-	interID, err := s.CreateService(ctx, interSvc)
+	halfwaySvc.Normalize()
+	halfwayID, err := s.CreateService(ctx, halfwaySvc)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	kit, _ = s.GetKit(ctx, kitID)
-	if kit.LastService == nil || kit.LastService.ID != interID || !kit.LastService.Intermediate() {
+	if kit.LastService == nil || kit.LastService.ID != halfwayID || !kit.LastService.Halfway() {
 		t.Fatalf("LastService = %+v", kit.LastService)
 	}
 	if kit.LastFullService == nil || kit.LastFullService.ID != fullID || kit.LastFullService.Odometer != 10000 {
 		t.Fatalf("LastFullService = %+v", kit.LastFullService)
 	}
-	if !kit.InterSinceFull {
-		t.Error("InterSinceFull = false, want true")
+	if !kit.HalfwaySinceFull {
+		t.Error("HalfwaySinceFull = false, want true")
 	}
-	if kit.NextIsIntermediate(kit.VehicleOdometer, interDate) {
-		t.Errorf("want NextIsIntermediate = false after intermediate service")
+	if kit.NextIsHalfway(kit.VehicleOdometer, halfwayDate) {
+		t.Errorf("want NextIsHalfway = false after halfway service")
 	}
-	due := kit.Due(kit.VehicleOdometer, interDate)
+	due := kit.Due(kit.VehicleOdometer, halfwayDate)
 	if due.DueOdometer == nil || *due.DueOdometer != 14000 || due.DueDate == nil || !due.DueDate.Equal(time.Date(2027, 1, 10, 0, 0, 0, 0, time.UTC)) {
-		t.Errorf("due after intermediate = %+v, want 14000 km / 2027-01-10", due)
+		t.Errorf("due after halfway service = %+v, want 14000 km / 2027-01-10", due)
 	}
 
-	// Deleting the intermediate service reverts the schedule back to Intermediate and odometer back to 10,000 km.
-	trashID, err := s.DeleteService(ctx, interID, cur(t, s, store.WhatService, interID))
+	// Deleting the halfway service reverts the schedule back to Halfway and odometer back to 10,000 km.
+	trashID, err := s.DeleteService(ctx, halfwayID, cur(t, s, store.WhatService, halfwayID))
 	if err != nil {
 		t.Fatal(err)
 	}
 	kit, _ = s.GetKit(ctx, kitID)
-	if !kit.NextIsIntermediate(kit.VehicleOdometer, interDate) || kit.VehicleOdometer != 10000 || kit.InterSinceFull {
-		t.Errorf("after deleting intermediate: NextIsIntermediate = %v, odo = %v", kit.NextIsIntermediate(kit.VehicleOdometer, interDate), kit.VehicleOdometer)
+	if !kit.NextIsHalfway(kit.VehicleOdometer, halfwayDate) || kit.VehicleOdometer != 10000 || kit.HalfwaySinceFull {
+		t.Errorf("after deleting halfway service: NextIsHalfway = %v, odo = %v", kit.NextIsHalfway(kit.VehicleOdometer, halfwayDate), kit.VehicleOdometer)
 	}
 
 	// Restoring from trash restores its tier and the odometer.
@@ -663,22 +663,22 @@ func TestKitIntermediateStoreFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	kit, _ = s.GetKit(ctx, kitID)
-	if kit.NextIsIntermediate(kit.VehicleOdometer, interDate) || kit.VehicleOdometer != 12000 {
-		t.Errorf("after restoring intermediate: NextIsIntermediate = %v, odo = %v", kit.NextIsIntermediate(kit.VehicleOdometer, interDate), kit.VehicleOdometer)
+	if kit.NextIsHalfway(kit.VehicleOdometer, halfwayDate) || kit.VehicleOdometer != 12000 {
+		t.Errorf("after restoring halfway service: NextIsHalfway = %v, odo = %v", kit.NextIsHalfway(kit.VehicleOdometer, halfwayDate), kit.VehicleOdometer)
 	}
 	assertLedger(t, s)
 }
 
 // A service's tier is checked against its kit only when it changes: an
-// intermediate service saves unchanged after its kit dropped its
-// intermediate service. A kit has one break-in on a vehicle: a second is
+// halfway service saves unchanged after its kit dropped its
+// halfway service. A kit has one break-in on a vehicle: a second is
 // refused, also from the trash, and a kit moved to another vehicle may
 // have its own there; a kit without a Break-in at has none.
 func TestServiceTierChecks(t *testing.T) {
 	s, pool, ctx := newStorePool(t)
 	v1 := mustVehicle(t, s, "KTM 390")
 	v2 := mustVehicle(t, s, "KTM 690")
-	kitIn := stock.KitInput{VehicleID: v1, Name: "Oil", IntervalDistance: ptr(6000), Intermediate: true, BreakInAt: ptr(1000)}
+	kitIn := stock.KitInput{VehicleID: v1, Name: "Oil", IntervalDistance: ptr(6000), Halfway: true, BreakInAt: ptr(1000)}
 	kitIn.Normalize()
 	kit, err := s.CreateKit(ctx, kitIn)
 	if err != nil {
@@ -691,35 +691,35 @@ func TestServiceTierChecks(t *testing.T) {
 	}
 	day := func(m time.Month, d int) time.Time { return time.Date(2025, m, d, 0, 0, 0, 0, time.UTC) }
 
-	// An intermediate service (after a Full: a break-in kit's first
-	// service can't be one), then the kit drops its intermediate service.
-	if _, err := log(v1, stock.TierIntermediate, day(2, 1), 2000); !errors.As(err, new(*store.ConflictError)) {
-		t.Errorf("an intermediate as the break-in kit's first service: %v, want it refused", err)
+	// A halfway service (after a Full: a break-in kit's first
+	// service can't be one), then the kit drops its halfway service.
+	if _, err := log(v1, stock.TierHalfway, day(2, 1), 2000); !errors.As(err, new(*store.ConflictError)) {
+		t.Errorf("a halfway service as the break-in kit's first service: %v, want it refused", err)
 	}
 	if _, err := log(v1, stock.TierFull, day(2, 1), 2000); err != nil {
 		t.Fatal(err)
 	}
-	inter, err := log(v1, stock.TierIntermediate, day(3, 1), 3000)
+	halfway, err := log(v1, stock.TierHalfway, day(3, 1), 3000)
 	if err != nil {
 		t.Fatal(err)
 	}
-	kitIn.Intermediate = false
+	kitIn.Halfway = false
 	if err := s.UpdateKit(ctx, kit, kitV(t, s, kit, kitIn)); err != nil {
 		t.Fatal(err)
 	}
-	edit := stock.ServiceInput{VehicleID: v1, KitID: &kit, KitTier: stock.TierIntermediate, Title: "Oil", Notes: "typo fixed", PerformedOn: day(3, 1), Odometer: ptr(3000)}
-	if err := s.UpdateService(ctx, inter, serviceV(t, s, inter, edit)); err != nil {
-		t.Errorf("an unchanged intermediate service: %v, want it saved", err)
+	edit := stock.ServiceInput{VehicleID: v1, KitID: &kit, KitTier: stock.TierHalfway, Title: "Oil", Notes: "typo fixed", PerformedOn: day(3, 1), Odometer: ptr(3000)}
+	if err := s.UpdateService(ctx, halfway, serviceV(t, s, halfway, edit)); err != nil {
+		t.Errorf("an unchanged halfway service: %v, want it saved", err)
 	}
 	// Made Full and back: refused, the kit has none now.
 	edit.KitTier = stock.TierFull
-	if err := s.UpdateService(ctx, inter, serviceV(t, s, inter, edit)); err != nil {
+	if err := s.UpdateService(ctx, halfway, serviceV(t, s, halfway, edit)); err != nil {
 		t.Fatal(err)
 	}
-	edit.KitTier = stock.TierIntermediate
+	edit.KitTier = stock.TierHalfway
 	var conflict *store.ConflictError
-	if err := s.UpdateService(ctx, inter, serviceV(t, s, inter, edit)); !errors.As(err, &conflict) || conflict.Field != "kit_id" {
-		t.Errorf("made intermediate on a kit without: %v, want it refused", err)
+	if err := s.UpdateService(ctx, halfway, serviceV(t, s, halfway, edit)); !errors.As(err, &conflict) || conflict.Field != "kit_id" {
+		t.Errorf("made halfway service on a kit without: %v, want it refused", err)
 	}
 
 	// One break-in on a vehicle; deleted, another logged, the first can't

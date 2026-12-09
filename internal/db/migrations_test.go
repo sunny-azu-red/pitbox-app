@@ -200,11 +200,11 @@ func TestSchemaInvariants(t *testing.T) {
 			UPDATE vehicles SET vin = 'VBKTEST0123456789';
 			INSERT INTO vehicles (name, vin, odometer, purchased_on, odometer_at_purchase) VALUES ('Duke', 'VBKTEST0123456789', 0, '2020-01-01', 0)`,
 			"vehicles_vin_key"},
-		{"an intermediate service without an interval", `INSERT INTO service_kits (vehicle_id, name, intermediate) VALUES (1, 'Wash', true)`,
+		{"a halfway service without an interval", `INSERT INTO service_kits (vehicle_id, name, intermediate) VALUES (1, 'Wash', true)`,
 			"service_kits_intermediate_needs_interval"},
 		{"four inspections", `INSERT INTO service_kits (vehicle_id, name, interval_distance, inspections) VALUES (1, 'Filter', 50000, 4)`,
 			"service_kits_inspections_check"},
-		{"inspections and an intermediate service", `INSERT INTO service_kits (vehicle_id, name, interval_distance, intermediate, inspections) VALUES (1, 'Filter', 40000, true, 1)`,
+		{"inspections and a halfway service", `INSERT INTO service_kits (vehicle_id, name, interval_distance, intermediate, inspections) VALUES (1, 'Filter', 40000, true, 1)`,
 			"service_kits_inspections_not_intermediate"},
 		{"inspections without an interval", `INSERT INTO service_kits (vehicle_id, name, inspections) VALUES (1, 'Filter', 1)`,
 			"service_kits_inspections_need_interval"},
@@ -223,7 +223,7 @@ func TestSchemaInvariants(t *testing.T) {
 		}
 	}
 	// What the rules allow: two vehicles without a VIN, a used one with its
-	// registration, a kit with a time only and an intermediate service
+	// registration, a kit with a time only and a halfway service
 	// (halfway through the time), kits with inspections in whole steps and a
 	// service logged as one, and US units shown in their larger ones.
 	if _, err := pool.Exec(ctx, `

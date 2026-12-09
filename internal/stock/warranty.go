@@ -34,16 +34,16 @@ type Warranty struct {
 
 // WarrantyKit is a kit the warranty asks for on time (Kit.WarrantyRequired),
 // as the warranty checks it: its schedule, and its break-in and full
-// services on the vehicle, oldest first (intermediate services never count).
+// services on the vehicle, oldest first (halfway services never count).
 type WarrantyKit struct {
 	KitID            int64
 	Name             string
 	IntervalDistance *int
 	IntervalMonths   *int
-	// Intermediate is Kit.Intermediate: with a break-in on the vehicle, it
+	// Halfway is Kit.Halfway: with a break-in on the vehicle, it
 	// says the kit has more than one kind of service (WarrantyMiss.Kinds).
-	Intermediate bool
-	BreakInAt    *int
+	Halfway   bool
+	BreakInAt *int
 	// First is the kit's earliest service on the vehicle, of any kind, nil
 	// with none: one before the purchase is where its Start moves
 	// (Start.from).
@@ -160,7 +160,7 @@ func warrantyWithKits(endsOn *time.Time, endsAt *int, start Start, kits []Warran
 // odo, the day today) and not done, oldest first.
 //   - The break-in, when the kit has one on the vehicle (breakInOn): by its
 //     reading only, done as the kit's first break-in or full service (one
-//     logged as Full on time counts; an intermediate one doesn't).
+//     logged as Full on time counts; a halfway one doesn't).
 //   - Each full service: its distance and months after the last full one,
 //     overdue or not, or, before the first, after the interval's last
 //     milestone before the purchase (Start.base: the first owner's part is
@@ -176,7 +176,7 @@ func (k WarrantyKit) misses(bought Start, odo int, today time.Time) []WarrantyMi
 	var out []WarrantyMiss
 	breakIn := breakInOn(k.BreakInAt, bought, k.First)
 	start := bought.from(k.First)
-	kinds := k.Intermediate || breakIn
+	kinds := k.Halfway || breakIn
 	var full []ServiceRef
 	for _, s := range k.Services {
 		if s.Tier == TierFull || s.Tier == TierBreakIn {

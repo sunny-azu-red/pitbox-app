@@ -897,7 +897,7 @@ func TestAccessibilityDetails(t *testing.T) {
 	expect(t, a.do(page), http.StatusOK, `class="flash flash-error" role="alert"`)
 }
 
-func TestKitIntermediateWebFlow(t *testing.T) {
+func TestKitHalfwayWebFlow(t *testing.T) {
 	a := newAppAt(t, func() time.Time { return time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC) })
 	_, k1290 := a.seed()
 	hiflo := itemID(t, a.store, "Hiflofiltro")
@@ -914,7 +914,7 @@ func TestKitIntermediateWebFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Create a kit with Full (4000 km / 12 months) and 1 intermediate service (every 2000 km, at the 12 months).
+	// Create a kit with Full (4000 km / 12 months) and 1 halfway service (every 2000 km, at the 12 months).
 	rec := a.post("/kits", url.Values{
 		"vehicle_id":        {itoa(k1290)},
 		"name":              {"Oil service"},
@@ -923,22 +923,22 @@ func TestKitIntermediateWebFlow(t *testing.T) {
 		"line_item":         {itoa(oil)},
 		"line_qty":          {"3.6 L"},
 		"between":           {"halfway"},
-		"inter_line_item":   {itoa(hiflo), itoa(oring), itoa(oil)},
-		"inter_line_qty":    {"1", "2", "3.6 L"},
+		"halfway_line_item": {itoa(hiflo), itoa(oring), itoa(oil)},
+		"halfway_line_qty":  {"1", "2", "3.6 L"},
 	})
 	expect(t, rec, http.StatusSeeOther)
 	kitPath := rec.Header().Get("Location")
 	kitID := strings.TrimPrefix(kitPath, "/kits/")
 
-	// The edit page has its 1 intermediate service chosen; a new kit has none.
+	// The edit page has its 1 halfway service chosen; a new kit has none.
 	expect(t, a.get(kitPath+"/edit"), http.StatusOK, `name="between" value="halfway" autocomplete="off" checked`, "Between full services")
 	expect(t, a.get("/kits/new"), http.StatusOK, `name="between" value="" autocomplete="off" checked`)
 
-	// Kit page initially says Next: Full and shows both Full parts and Intermediate parts with package icon.
+	// Kit page initially says Next: Full and shows both Full parts and Halfway parts with package icon.
 	expect(t, a.get(kitPath), http.StatusOK,
 		"Next: Full",
 		`<h2><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg> Full parts</h2>`,
-		`<h2><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg> Intermediate parts</h2>`,
+		`<h2><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg> Halfway parts</h2>`,
 		stock.FormatDistance(4000, stock.UnitKm)+" or 12 months", stock.FormatDistance(2000, stock.UnitKm),
 		// Each part's stock against what the kit needs is a <meter>.
 		`<meter class="meter" min="0" max="3600" value="`,
@@ -950,7 +950,7 @@ func TestKitIntermediateWebFlow(t *testing.T) {
 		`<input type="hidden" name="vehicle_id" value="`+itoa(k1290)+`" data-name="KTM 1290" data-unit="km">`,
 		`name="kit_tier" value="full" autocomplete="off" data-kit-tier="full" data-kit-title="Oil service" checked`,
 		`id="title" name="title" value="Oil service"`,
-		`id="kit-full-parts"`, `id="kit-inter-parts"`)
+		`id="kit-full-parts"`, `id="kit-halfway-parts"`)
 
 	// Log the Full service at 10,000 km on 2026-01-10.
 	rec = a.post("/services", url.Values{
@@ -966,34 +966,34 @@ func TestKitIntermediateWebFlow(t *testing.T) {
 	})
 	expect(t, rec, http.StatusSeeOther)
 
-	// Now the kit page automatically advances to Next: Intermediate (due at 12,000 km) and still shows Full due (14,000 km or 10 Jan 2027).
-	expect(t, a.get(kitPath), http.StatusOK, "Next: Intermediate", stock.FormatDistance(12000, stock.UnitKm), stock.FormatDistance(14000, stock.UnitKm)+" or 10 Jan 2027")
+	// Now the kit page automatically advances to Next: Halfway (due at 12,000 km) and still shows Full due (14,000 km or 10 Jan 2027).
+	expect(t, a.get(kitPath), http.StatusOK, "Next: Halfway", stock.FormatDistance(12000, stock.UnitKm), stock.FormatDistance(14000, stock.UnitKm)+" or 10 Jan 2027")
 
-	// New service from kit now pre-selects Intermediate and pre-fills Intermediate parts & title.
+	// New service from kit now pre-selects Halfway and pre-fills Halfway parts & title.
 	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK,
-		`name="kit_tier" value="intermediate" autocomplete="off" data-kit-tier="inter" data-kit-title="Oil service (Intermediate)" checked`,
-		`id="title" name="title" value="Oil service (Intermediate)"`)
+		`name="kit_tier" value="intermediate" autocomplete="off" data-kit-tier="halfway" data-kit-title="Oil service (Halfway)" checked`,
+		`id="title" name="title" value="Oil service (Halfway)"`)
 
-	// Log the Intermediate service at 12,000 km on 2026-06-10.
+	// Log the Halfway service at 12,000 km on 2026-06-10.
 	rec = a.post("/services", url.Values{
 		"vehicle_id":   {itoa(k1290)},
 		"kit_id":       {kitID},
 		"kit_name":     {"Oil service"},
 		"kit_tier":     {"intermediate"},
-		"title":        {"Oil service (Intermediate)"},
+		"title":        {"Oil service (Halfway)"},
 		"performed_on": {"2026-06-10"},
 		"odometer":     {"12000"},
 		"part_item":    {itoa(hiflo), itoa(oring), itoa(oil)},
 		"part_qty":     {"1", "2", "3.6 L"},
 	})
 	expect(t, rec, http.StatusSeeOther)
-	interSvcPath := rec.Header().Get("Location")
+	halfwaySvcPath := rec.Header().Get("Location")
 
-	// Service page badges it as Intermediate.
-	expect(t, a.get(interSvcPath), http.StatusOK, "Oil service · Intermediate")
+	// Service page badges it as Halfway.
+	expect(t, a.get(halfwaySvcPath), http.StatusOK, "Oil service · Halfway")
 
 	// Kit page now switches back to Next: Full, due at 14,000 km or 10 Jan 2027, from the last full service.
-	// (Done on time, the intermediate service would give the same without the warranty: see
+	// (Done on time, the halfway service would give the same without the warranty: see
 	// TestWarrantyDecidesKitSchedule for one that moves it.)
-	expect(t, a.get(kitPath), http.StatusOK, "Next: Full", stock.FormatDistance(14000, stock.UnitKm), "10 Jan 2027", "(intermediate)")
+	expect(t, a.get(kitPath), http.StatusOK, "Next: Full", stock.FormatDistance(14000, stock.UnitKm), "10 Jan 2027", "(halfway)")
 }

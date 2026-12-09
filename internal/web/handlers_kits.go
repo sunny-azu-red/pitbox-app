@@ -135,8 +135,8 @@ func parseLines(r *http.Request, prefix string, items map[int64]stock.Item, vehi
 		}
 		if row.Error != "" {
 			errField := "lines"
-			if prefix == "inter_line" {
-				errField = "inter_lines"
+			if prefix == "halfway_line" {
+				errField = "halfway_lines"
 			}
 			errs.Add(errField, "Check the highlighted rows")
 		}
@@ -204,16 +204,16 @@ type kitForm struct {
 	ID                                     int64
 	VehicleID                              int64
 	Name, IntervalDistance, IntervalMonths string
-	Intermediate                           bool // see stock.Kit.Intermediate
+	Halfway                                bool // see stock.Kit.Halfway
 	// Between is what comes between full services, as the form picks it:
-	// "" (nothing), "halfway" (Intermediate) or "inspections" (Inspections,
+	// "" (nothing), "halfway" (Halfway) or "inspections" (Inspections,
 	// how many: "1" to stock.MaxInspections, kept while another is picked).
 	Between, Inspections string
 	BreakInAt            string
 	WarrantyRequired     bool // see stock.Kit.WarrantyRequired
 	Notes                string
 	Lines                []lineRow
-	InterLines           []lineRow
+	HalfwayLines         []lineRow
 	Stored               string // the saved name while editing, for the heading
 	Version              int    // as the edit form was opened (see itemForm)
 	Stale                *staleNote
@@ -254,7 +254,7 @@ func (s *Server) renderKitForm(w http.ResponseWriter, r *http.Request, status in
 	if err != nil {
 		return err
 	}
-	items, err := s.pickerItems(ctx, append(slices.Clone(f.Lines), f.InterLines...))
+	items, err := s.pickerItems(ctx, append(slices.Clone(f.Lines), f.HalfwayLines...))
 	if err != nil {
 		return err
 	}
@@ -263,9 +263,9 @@ func (s *Server) renderKitForm(w http.ResponseWriter, r *http.Request, status in
 		return err
 	}
 	describeRows(f.Lines, items, false)
-	describeRows(f.InterLines, items, false)
+	describeRows(f.HalfwayLines, items, false)
 	f.Lines = withEmptyRow(f.Lines)
-	f.InterLines = withEmptyRow(f.InterLines)
+	f.HalfwayLines = withEmptyRow(f.HalfwayLines)
 	title := "Add kit"
 	if !isNew {
 		title = "Edit " + f.Stored
@@ -300,8 +300,8 @@ func (s *Server) parseKitForm(r *http.Request) (kitForm, stock.KitInput, error) 
 	if id := parseOptID(formText(r, "vehicle_id")); id != nil {
 		f.VehicleID = *id
 	}
-	f.Intermediate = f.Between == betweenHalfway
-	in := stock.KitInput{VehicleID: f.VehicleID, Name: f.Name, Intermediate: f.Intermediate, WarrantyRequired: f.WarrantyRequired,
+	f.Halfway = f.Between == betweenHalfway
+	in := stock.KitInput{VehicleID: f.VehicleID, Name: f.Name, Halfway: f.Halfway, WarrantyRequired: f.WarrantyRequired,
 		Notes: f.Notes, Version: f.Version, FormKey: f.FormKey}
 	if f.Between == betweenInspections {
 		// How many only with Inspections picked; otherwise it is kept for
@@ -332,12 +332,12 @@ func (s *Server) parseKitForm(r *http.Request) (kitForm, stock.KitInput, error) 
 	// A kit is for jobs to come: its parts must fit its vehicle, so one
 	// retagged since is flagged at its row rather than kept.
 	f.Lines, in.Lines = parseLines(r, "line", byID, vehicle, nil, f.Errors)
-	f.InterLines, in.InterLines = parseLines(r, "inter_line", byID, vehicle, nil, f.Errors)
-	if !in.Intermediate {
-		// No intermediate service (or no longer): its parts are dropped
+	f.HalfwayLines, in.HalfwayLines = parseLines(r, "halfway_line", byID, vehicle, nil, f.Errors)
+	if !in.Halfway {
+		// No halfway service (or no longer): its parts are dropped
 		// here, not only hidden by the page.
-		f.InterLines, in.InterLines = nil, nil
-		delete(f.Errors, "inter_lines")
+		f.HalfwayLines, in.HalfwayLines = nil, nil
+		delete(f.Errors, "halfway_lines")
 	}
 	in.Normalize()
 	for k, v := range in.Validate() {
@@ -352,7 +352,7 @@ func kitPath(id int64) string { return fmt.Sprintf("/kits/%d", id) }
 // it (kitForm.Between).
 func kitBetween(k stock.Kit) string {
 	switch {
-	case k.Intermediate:
+	case k.Halfway:
 		return betweenHalfway
 	case k.Inspections > 0:
 		return betweenInspections
@@ -363,15 +363,15 @@ func kitBetween(k stock.Kit) string {
 func kitFormFrom(k stock.Kit) kitForm {
 	f := kitForm{
 		ID: k.ID, VehicleID: k.VehicleID, Name: k.Name, Stored: k.Name, IntervalDistance: optIntString(k.IntervalDistance),
-		IntervalMonths: optIntString(k.IntervalMonths), Intermediate: k.Intermediate, BreakInAt: optIntString(k.BreakInAt),
+		IntervalMonths: optIntString(k.IntervalMonths), Halfway: k.Halfway, BreakInAt: optIntString(k.BreakInAt),
 		Between: kitBetween(k), Inspections: strconv.Itoa(max(k.Inspections, 1)),
 		WarrantyRequired: k.WarrantyRequired, Notes: k.Notes, Version: k.Version,
 	}
 	for _, l := range k.Lines {
 		f.Lines = append(f.Lines, partRow(l.ItemID, l.Need, l.Unit, l.Shown))
 	}
-	for _, l := range k.InterLines {
-		f.InterLines = append(f.InterLines, partRow(l.ItemID, l.Need, l.Unit, l.Shown))
+	for _, l := range k.HalfwayLines {
+		f.HalfwayLines = append(f.HalfwayLines, partRow(l.ItemID, l.Need, l.Unit, l.Shown))
 	}
 	return f
 }
@@ -416,7 +416,7 @@ func (s *Server) kitNew(w http.ResponseWriter, r *http.Request) error {
 		if f.Lines, err = s.fittingRows(r.Context(), f.Lines, f.VehicleID); err != nil {
 			return err
 		}
-		if f.InterLines, err = s.fittingRows(r.Context(), f.InterLines, f.VehicleID); err != nil {
+		if f.HalfwayLines, err = s.fittingRows(r.Context(), f.HalfwayLines, f.VehicleID); err != nil {
 			return err
 		}
 	}
@@ -433,15 +433,15 @@ func duplicateKitForm(k stock.Kit, vehicleID int64) kitForm {
 	// Another vehicle's warranty may not ask for it, and a kit ticked with
 	// no services logged yet can lose that warranty at once.
 	f.WarrantyRequired = false
-	f.Lines, f.InterLines = nil, nil
+	f.Lines, f.HalfwayLines = nil, nil
 	for _, l := range k.Lines {
 		if !l.Archived {
 			f.Lines = append(f.Lines, partRow(l.ItemID, l.Need, l.Unit, l.Shown))
 		}
 	}
-	for _, l := range k.InterLines {
+	for _, l := range k.HalfwayLines {
 		if !l.Archived {
-			f.InterLines = append(f.InterLines, partRow(l.ItemID, l.Need, l.Unit, l.Shown))
+			f.HalfwayLines = append(f.HalfwayLines, partRow(l.ItemID, l.Need, l.Unit, l.Shown))
 		}
 	}
 	return f
@@ -628,7 +628,7 @@ type kitPage struct {
 	Services     []stock.ServiceRecord
 	ServiceCount int               // all services logged with the kit, on any vehicle
 	Lines        []stock.KitLine   // the kit's lines in the order asked for
-	InterLines   []stock.KitLine   // the kit's intermediate lines in the order asked for
+	HalfwayLines []stock.KitLine   // the kit's halfway lines in the order asked for
 	Listed       map[int64]float64 // what the shopping list asks for of each item (stock.KitLine.Listed)
 	Sort         sortHeads
 }
@@ -678,16 +678,16 @@ func (s *Server) kitShow(w http.ResponseWriter, r *http.Request) error {
 	p := kitPage{
 		Listed: listed,
 		View:   s.kitViews([]stock.Kit{k}, []stock.Vehicle{v})[0], Vehicle: v, Services: done, ServiceCount: count,
-		Lines:      stock.SortKitLines(k.Lines, order.Key, order.Desc),
-		InterLines: stock.SortKitLines(k.InterLines, order.Key, order.Desc),
-		Sort:       sortHeads{Order: order, Path: kitPath(id)},
+		Lines:        stock.SortKitLines(k.Lines, order.Key, order.Desc),
+		HalfwayLines: stock.SortKitLines(k.HalfwayLines, order.Key, order.Desc),
+		Sort:         sortHeads{Order: order, Path: kitPath(id)},
 	}
 	s.render(w, r, http.StatusOK, "kit_show", View{Title: k.Name + " · " + v.Name, Nav: "services", Data: p})
 	return nil
 }
 
 // kitShortfall puts the missing parts of a kit on the shopping list: of the
-// schedule a parts card posts (intermediate 0 or 1), or, from a page opened
+// schedule a parts card posts (halfway 0 or 1), or, from a page opened
 // before the cards had the button, of the schedule due next.
 func (s *Server) kitShortfall(w http.ResponseWriter, r *http.Request) error {
 	id, err := pathID(r, "id")
@@ -724,13 +724,13 @@ func (s *Server) kitShortfall(w http.ResponseWriter, r *http.Request) error {
 		}
 		return nil
 	}
-	switch r.FormValue("intermediate") {
+	switch r.FormValue("halfway") {
 	case "0":
 		if err := addShort(k.Lines); err != nil {
 			return err
 		}
 	case "1":
-		if err := addShort(k.InterLines); err != nil {
+		if err := addShort(k.HalfwayLines); err != nil {
 			return err
 		}
 	default:
@@ -741,9 +741,9 @@ func (s *Server) kitShortfall(w http.ResponseWriter, r *http.Request) error {
 		// (an inspection takes none: the full service's). Parts that are
 		// missing but already listed don't count as nothing.
 		insp := k.NextIsInspection(k.VehicleOdometer, s.now())
-		if missing == 0 && (k.Intermediate || insp) {
-			other := k.InterLines
-			if insp || k.NextIsIntermediate(k.VehicleOdometer, s.now()) {
+		if missing == 0 && (k.Halfway || insp) {
+			other := k.HalfwayLines
+			if insp || k.NextIsHalfway(k.VehicleOdometer, s.now()) {
 				other = k.Lines
 			}
 			if err := addShort(other); err != nil {

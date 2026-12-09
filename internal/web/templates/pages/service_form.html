@@ -120,9 +120,9 @@
       {{template "part-line-head"}}
       {{range $d.KitFullParts}}{{template "line-row" (dict "Row" . "Prefix" "part")}}{{end}}
     </template>
-    <template id="kit-inter-parts">
+    <template id="kit-halfway-parts">
       {{template "part-line-head"}}
-      {{range $d.KitInterParts}}{{template "line-row" (dict "Row" . "Prefix" "part")}}{{end}}
+      {{range $d.KitHalfwayParts}}{{template "line-row" (dict "Row" . "Prefix" "part")}}{{end}}
     </template>
     <template id="kit-none-parts">
       {{template "part-line-head"}}

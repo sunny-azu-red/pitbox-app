@@ -19,7 +19,7 @@ func TestInspectionsWebFlow(t *testing.T) {
 	kit := url.Values{"vehicle_id": {itoa(k390)}, "name": {"Air Filter"}, "interval_distance": {"60000"}, "interval_months": {"36"},
 		"between": {"inspections"}, "inspections": {"2"}, "line_item": {itoa(oil)}, "line_qty": {"100 ml"},
 		// Halfway's parts, typed before Inspections was picked: dropped.
-		"inter_line_item": {itoa(oil)}, "inter_line_qty": {"50 ml"}}
+		"halfway_line_item": {itoa(oil)}, "halfway_line_qty": {"50 ml"}}
 
 	// Steps that don't divide evenly are refused, with what was picked kept.
 	uneven := url.Values{}
@@ -38,7 +38,7 @@ func TestInspectionsWebFlow(t *testing.T) {
 	page := a.get(kitURL + "/edit")
 	expect(t, page, http.StatusOK, `name="between" value="inspections" autocomplete="off" checked`,
 		`name="inspections" value="2" autocomplete="off" checked`, "Between full services")
-	if strings.Contains(page.Body.String(), `name="inter_line_qty" value="50`) {
+	if strings.Contains(page.Body.String(), `name="halfway_line_qty" value="50`) {
 		t.Error("Halfway's parts were kept on a kit with inspections")
 	}
 
@@ -48,8 +48,8 @@ func TestInspectionsWebFlow(t *testing.T) {
 	page = a.get(kitURL)
 	expect(t, page, http.StatusOK, "Next: Inspection", "Inspection every", "20 000 km or 12 months",
 		"(2 between full services)", "Not since the last full", "30 000 km", "1 Oct 2027", "Full due")
-	if head := pageHead(t, page); strings.Contains(head, "Intermediate") {
-		t.Errorf("the header names the intermediate service: %s", head)
+	if head := pageHead(t, page); strings.Contains(head, "Halfway") {
+		t.Errorf("the header names the halfway service: %s", head)
 	}
 
 	// Log service picks Inspection, with no parts and the inspection's note.
@@ -98,5 +98,5 @@ func TestInspectionsWebFlow(t *testing.T) {
 	expect(t, a.postV(kitURL, kit), http.StatusSeeOther)
 	page = a.get(kitURL)
 	expect(t, page, http.StatusOK, "Every")
-	expectNot(t, page, "Inspection every", "Intermediate every")
+	expectNot(t, page, "Inspection every", "Halfway every")
 }

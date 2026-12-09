@@ -209,10 +209,10 @@ func TestSortKitLines(t *testing.T) {
 	}
 }
 
-func TestInterStep(t *testing.T) {
+func TestHalfwayStep(t *testing.T) {
 	for _, tt := range []struct {
 		distance *int
-		inter    bool
+		halfway  bool
 		want     *int
 	}{
 		{ptr(8000), true, ptr(4000)},
@@ -220,16 +220,16 @@ func TestInterStep(t *testing.T) {
 		{ptr(8000), false, nil},
 		{nil, true, nil},
 	} {
-		got := Kit{IntervalDistance: tt.distance, Intermediate: tt.inter}.InterStep()
+		got := Kit{IntervalDistance: tt.distance, Halfway: tt.halfway}.HalfwayStep()
 		if (got == nil) != (tt.want == nil) || (got != nil && *got != *tt.want) {
-			t.Errorf("InterStep(%v, %v) = %v, want %v", deref(tt.distance), tt.inter, deref(got), deref(tt.want))
+			t.Errorf("HalfwayStep(%v, %v) = %v, want %v", deref(tt.distance), tt.halfway, deref(got), deref(tt.want))
 		}
 	}
 }
 
-func tierOf(inter bool) KitTier {
-	if inter {
-		return TierIntermediate
+func tierOf(halfway bool) KitTier {
+	if halfway {
+		return TierHalfway
 	}
 	return TierFull
 }
@@ -250,22 +250,22 @@ func deref(p *int) any {
 // each a step and 12 months after the one before.
 func TestFullAndHalfService(t *testing.T) {
 	d := func(y int, m time.Month, dd int) time.Time { return time.Date(y, m, dd, 0, 0, 0, 0, time.UTC) }
-	svc := func(on time.Time, odo int, inter bool) *ServiceRef {
-		return &ServiceRef{ID: 1, PerformedOn: on, Odometer: odo, Tier: tierOf(inter)}
+	svc := func(on time.Time, odo int, halfway bool) *ServiceRef {
+		return &ServiceRef{ID: 1, PerformedOn: on, Odometer: odo, Tier: tierOf(halfway)}
 	}
 	firstFull := svc(d(2025, 1, 1), 0, false)
 	// kit is the bike bought new on 1 Jan 2024 and fully serviced on
 	// 1 Jan 2025 at 0 km; then the services in history, the last full one
 	// last among the full ones.
 	kit := func(warrantyOn time.Time, history ...*ServiceRef) Kit {
-		k := Kit{VehicleWarrantyEndsOn: &warrantyOn, IntervalDistance: ptr(8000), IntervalMonths: ptr(12), Intermediate: true,
+		k := Kit{VehicleWarrantyEndsOn: &warrantyOn, IntervalDistance: ptr(8000), IntervalMonths: ptr(12), Halfway: true,
 			VehiclePurchasedOn: d(2024, 1, 1), VehicleOdometerAtPurchase: 0}
 		for _, s := range append([]*ServiceRef{firstFull}, history...) {
 			k.LastService = s
-			if s.Intermediate() {
-				k.InterSinceFull = true
+			if s.Halfway() {
+				k.HalfwaySinceFull = true
 			} else {
-				k.LastFullService, k.InterSinceFull = s, false
+				k.LastFullService, k.HalfwaySinceFull = s, false
 			}
 		}
 		return k
@@ -283,12 +283,12 @@ func TestFullAndHalfService(t *testing.T) {
 		wantOdo   int
 		wantDate  string
 	}{
-		{"warranty, after a full: the half one at 4 000 km", kit(runs), 3000, d(2025, 3, 1), "inter", DueOK, 4000, "2026-01-01"},
+		{"warranty, after a full: the half one at 4 000 km", kit(runs), 3000, d(2025, 3, 1), "halfway", DueOK, 4000, "2026-01-01"},
 		{"warranty, low use, no half done: the full one at the year", kit(runs), 3000, d(2025, 12, 10), "full", DueSoon, 8000, "2026-01-01"},
 		{"warranty, after a half: the full one at 8 000 km or its year", kit(runs, half), 6000, d(2025, 9, 1), "full", DueOK, 8000, "2026-01-01"},
 		{"warranty, an overdue half doesn't push the full one back", kit(runs, overdueHalf), 6000, d(2025, 12, 10), "full", DueSoon, 8000, "2026-01-01"},
-		{"warranty, after the next full: the half one counts from it", kit(runs, half, svc(d(2025, 12, 20), 7900, false)), 8500, d(2026, 2, 1), "inter", DueOK, 11900, "2026-12-20"},
-		{"no warranty, low use: the half one at the year, no full one forced", kit(ended), 3000, d(2025, 12, 10), "inter", DueSoon, 4000, "2026-01-01"},
+		{"warranty, after the next full: the half one counts from it", kit(runs, half, svc(d(2025, 12, 20), 7900, false)), 8500, d(2026, 2, 1), "halfway", DueOK, 11900, "2026-12-20"},
+		{"no warranty, low use: the half one at the year, no full one forced", kit(ended), 3000, d(2025, 12, 10), "halfway", DueSoon, 4000, "2026-01-01"},
 		{"no warranty, after a half: the full one a half step later", kit(ended, half), 6000, d(2025, 12, 10), "full", DueOK, 8000, "2026-08-01"},
 		{"no warranty, low use, a half at the year: the full one a year later", kit(ended, svc(d(2026, 1, 1), 3000, true)), 4500, d(2026, 6, 1), "full", DueOK, 7000, "2027-01-01"},
 		{"warranty ended after the half: the full one no longer by the warranty's year", kit(d(2025, 11, 30), overdueHalf), 6000, d(2025, 12, 10), "full", DueOK, 9000, "2026-09-01"},
@@ -339,12 +339,12 @@ func TestBreakIn(t *testing.T) {
 	d := func(y int, m time.Month, dd int) time.Time { return time.Date(y, m, dd, 0, 0, 0, 0, time.UTC) }
 	bought := d(2025, 4, 4)
 	kit := func() Kit {
-		return Kit{VehicleWarrantyEndsOn: ptr(d(2028, 4, 3)), IntervalDistance: ptr(8000), IntervalMonths: ptr(12), Intermediate: true, BreakInAt: ptr(1000),
+		return Kit{VehicleWarrantyEndsOn: ptr(d(2028, 4, 3)), IntervalDistance: ptr(8000), IntervalMonths: ptr(12), Halfway: true, BreakInAt: ptr(1000),
 			VehiclePurchasedOn: bought, VehicleOdometerAtPurchase: 0,
-			Lines: []KitLine{{ItemID: 1, Need: 1, Have: 1}}, InterLines: []KitLine{{ItemID: 2, Need: 1, Have: 0}}}
+			Lines: []KitLine{{ItemID: 1, Need: 1, Have: 1}}, HalfwayLines: []KitLine{{ItemID: 2, Need: 1, Have: 0}}}
 	}
 	k := kit()
-	if !k.NextIsBreakIn(300, d(2025, 4, 20)) || k.NextIsIntermediate(300, d(2025, 4, 20)) {
+	if !k.NextIsBreakIn(300, d(2025, 4, 20)) || k.NextIsHalfway(300, d(2025, 4, 20)) {
 		t.Fatal("a new kit with a break-in reading: want the break-in next")
 	}
 	// Due at Break-in at or the kit's year, whichever comes first.
@@ -362,19 +362,19 @@ func TestBreakIn(t *testing.T) {
 	if k.NextIsBreakIn(2000, d(2025, 6, 1)) {
 		t.Error("after the break-in: want it no longer next")
 	}
-	checkNext(t, k, 2000, d(2025, 6, 1), "inter", DueOK, ptr(4000), "2026-04-04")
+	checkNext(t, k, 2000, d(2025, 6, 1), "halfway", DueOK, ptr(4000), "2026-04-04")
 	// Without a warranty, the same: they take turns from the purchase.
 	noWarranty := k
 	noWarranty.VehicleWarrantyEndsOn = nil
-	checkNext(t, noWarranty, 2000, d(2025, 6, 1), "inter", DueOK, ptr(4000), "2026-04-04")
+	checkNext(t, noWarranty, 2000, d(2025, 6, 1), "halfway", DueOK, ptr(4000), "2026-04-04")
 	if f := noWarranty.FullDue(2000, d(2025, 6, 1)); f.DueOdometer == nil || *f.DueOdometer != 8000 {
 		t.Errorf("no warranty, full due after the break-in = %v, want 8 000 km", deref(f.DueOdometer))
 	}
 	if f := k.FullDue(2000, d(2025, 6, 1)); f.DueOdometer == nil || *f.DueOdometer != 8000 || f.DueDate == nil || !f.DueDate.Equal(d(2026, 4, 4)) {
 		t.Errorf("full due after the break-in = %v / %v, want 8 000 km / 2026-04-04", deref(f.DueOdometer), f.DueDate)
 	}
-	// Without an intermediate service, the same: the full one from the purchase.
-	k.Intermediate, k.InterLines = false, nil
+	// Without a halfway service, the same: the full one from the purchase.
+	k.Halfway, k.HalfwayLines = false, nil
 	checkNext(t, k, 2000, d(2025, 6, 1), "full", DueOK, ptr(8000), "2026-04-04")
 	// And without a warranty too: the schedule runs from the purchase.
 	k.VehicleWarrantyEndsOn = nil
@@ -400,7 +400,7 @@ func TestBreakIn(t *testing.T) {
 	}
 	for _, odo := range []int{1101, 7999} {
 		overdue.VehicleOdometer = odo
-		if overdue.NextIsBreakIn(odo, d(2025, 6, 1)) || overdue.NextIsIntermediate(odo, d(2025, 6, 1)) {
+		if overdue.NextIsBreakIn(odo, d(2025, 6, 1)) || overdue.NextIsHalfway(odo, d(2025, 6, 1)) {
 			t.Errorf("at %d km: want the break-in missed and the full service next", odo)
 		}
 		checkNext(t, overdue, odo, d(2025, 6, 1), "full", DueOverdue, ptr(1000), "2026-04-04")
@@ -408,7 +408,7 @@ func TestBreakIn(t *testing.T) {
 	// A light rider: the year comes before Break-in at. The break-in stays
 	// next, due by the year too, so its date doesn't pass unseen.
 	slow := kit()
-	if !slow.NextIsBreakIn(700, d(2026, 1, 3)) || slow.NextIsIntermediate(700, d(2026, 1, 3)) {
+	if !slow.NextIsBreakIn(700, d(2026, 1, 3)) || slow.NextIsHalfway(700, d(2026, 1, 3)) {
 		t.Error("700 km, 91 days before the year: want the break-in still")
 	}
 	checkNext(t, slow, 700, d(2026, 1, 3), "full", DueSoon, ptr(1000), "2026-04-04")
@@ -423,13 +423,13 @@ func TestBreakIn(t *testing.T) {
 // checkNext checks which schedule the kit offers next and when it is due.
 // While the break-in is waited for, the full service counts the kit's own
 // interval from the purchase, with a warranty or without: the first
-// service is the break-in (or, past its grace, the Full), never an
-// intermediate, so nothing takes turns yet. The break-in itself is due by
+// service is the break-in (or, past its grace, the Full), never a
+// halfway service, so nothing takes turns yet. The break-in itself is due by
 // the kit's year too, and stays next, also once the warranty is lost.
 func TestBreakInWaitOwnInterval(t *testing.T) {
 	d := func(y int, m time.Month, dd int) time.Time { return time.Date(y, m, dd, 0, 0, 0, 0, time.UTC) }
 	kit := func() Kit {
-		return Kit{IntervalDistance: ptr(10000), IntervalMonths: ptr(12), Intermediate: true, BreakInAt: ptr(1000),
+		return Kit{IntervalDistance: ptr(10000), IntervalMonths: ptr(12), Halfway: true, BreakInAt: ptr(1000),
 			VehiclePurchasedOn: d(2025, 1, 1)}
 	}
 	// No warranty: the full service at 10 000 km or 1 Jan 2026 (not 2027).
@@ -467,11 +467,11 @@ func TestBreakInWaitOwnInterval(t *testing.T) {
 	checkNext(t, lost, 1101, d(2026, 11, 2), "full", DueOverdue, ptr(1000), "2026-01-01")
 	// The very light rider's break-in on the year's date, at 600: it is the
 	// yearly service too, so the time counts from it (the distance from the
-	// purchase): the intermediate service at 5 000 km or a year on, the Full
+	// purchase): the halfway service at 5 000 km or a year on, the Full
 	// two steps on (no warranty).
 	breakIn := &ServiceRef{ID: 1, PerformedOn: d(2026, 1, 1), Odometer: 600, Tier: TierBreakIn}
 	k.LastService, k.BreakIn, k.FirstServiceID = breakIn, breakIn, 1
-	checkNext(t, k, 700, d(2026, 3, 1), "inter", DueOK, ptr(5000), "2027-01-01")
+	checkNext(t, k, 700, d(2026, 3, 1), "halfway", DueOK, ptr(5000), "2027-01-01")
 	if f := k.FullDue(700, d(2026, 3, 1)); f.DueDate == nil || !f.DueDate.Equal(d(2028, 1, 1)) || *f.DueOdometer != 10000 {
 		t.Errorf("full due = %v / %v, want 10 000 km / 2028-01-01", deref(f.DueOdometer), f.DueDate)
 	}
@@ -498,7 +498,7 @@ func TestBreakInWindow(t *testing.T) {
 		t.Error("a kit without months: want never")
 	}
 	kit := func() Kit {
-		k := Kit{IntervalDistance: ptr(10000), IntervalMonths: ptr(12), Intermediate: true, BreakInAt: ptr(1000),
+		k := Kit{IntervalDistance: ptr(10000), IntervalMonths: ptr(12), Halfway: true, BreakInAt: ptr(1000),
 			VehiclePurchasedOn: bought, VehicleDistanceUnit: UnitKm, VehicleWarrantyEndsOn: ptr(d(2029, 12, 31)), WarrantyRequired: true}
 		k.VehicleWarrantyKits = []WarrantyKit{{KitID: 1, Name: "Oil", IntervalDistance: k.IntervalDistance, IntervalMonths: k.IntervalMonths, BreakInAt: k.BreakInAt}}
 		return k
@@ -517,11 +517,11 @@ func TestBreakInWindow(t *testing.T) {
 	if due := light.Due(900, d(2025, 10, 2)); due.Summary() != "in 100 km · in 91 days" {
 		t.Errorf("summary = %q", due.Summary())
 	}
-	// Logged at 1 000 on 2 Nov: also the first Full. Next the intermediate
+	// Logged at 1 000 on 2 Nov: also the first Full. Next the halfway service
 	// service at 5 000 km or 2 Nov 2026, the Full at 10 000 or 2 Nov 2026;
 	// the warranty counts from it too (not lost on 1 Feb 2026).
 	light = logged(light, ServiceRef{ID: 1, PerformedOn: d(2025, 11, 2), Odometer: 1000, Tier: TierBreakIn})
-	checkNext(t, light, 1200, d(2025, 12, 2), "inter", DueOK, ptr(5000), "2026-11-02")
+	checkNext(t, light, 1200, d(2025, 12, 2), "halfway", DueOK, ptr(5000), "2026-11-02")
 	if f := light.FullDue(1200, d(2025, 12, 2)); *f.DueOdometer != 10000 || !f.DueDate.Equal(d(2026, 11, 2)) {
 		t.Errorf("full due = %v / %v, want 10 000 km / 2026-11-02", deref(f.DueOdometer), f.DueDate)
 	}
@@ -533,7 +533,7 @@ func TestBreakInWindow(t *testing.T) {
 	}
 	// A normal rider's break-in on 13 Feb, at 1 000: nothing restarts.
 	normal := logged(kit(), ServiceRef{ID: 1, PerformedOn: d(2025, 2, 13), Odometer: 1000, Tier: TierBreakIn})
-	checkNext(t, normal, 2000, d(2025, 3, 1), "inter", DueOK, ptr(5000), "2026-01-01")
+	checkNext(t, normal, 2000, d(2025, 3, 1), "halfway", DueOK, ptr(5000), "2026-01-01")
 	if f := normal.FullDue(2000, d(2025, 3, 1)); *f.DueOdometer != 10000 || !f.DueDate.Equal(d(2026, 1, 1)) {
 		t.Errorf("full due = %v / %v, want 10 000 km / 2026-01-01", deref(f.DueOdometer), f.DueDate)
 	}
@@ -545,8 +545,8 @@ func TestBreakInWindow(t *testing.T) {
 func checkNext(t *testing.T, k Kit, odo int, today time.Time, wantNext string, wantState DueState, wantOdo *int, wantDate string) {
 	t.Helper()
 	next := "full"
-	if k.NextIsIntermediate(odo, today) {
-		next = "inter"
+	if k.NextIsHalfway(odo, today) {
+		next = "halfway"
 	}
 	due := k.Due(odo, today)
 	date := ""
@@ -589,15 +589,15 @@ func TestKitLineListed(t *testing.T) {
 	}
 }
 
-// The full service takes over from the intermediate one in the last quarter
+// The full service takes over from the halfway one in the last quarter
 // of the kit's interval (2 500 km or about 3 months on 10 000 km / 12
 // months), with a warranty or without: a light rider sees the full service
-// three months ahead, and a skipped intermediate service doesn't stay next
+// three months ahead, and a skipped halfway service doesn't stay next
 // until the full one is overdue.
 func TestFullTakesOver(t *testing.T) {
 	d := func(y int, m time.Month, dd int) time.Time { return time.Date(y, m, dd, 0, 0, 0, 0, time.UTC) }
 	kit := func(warranty bool, last *ServiceRef) Kit {
-		k := Kit{IntervalDistance: ptr(10000), IntervalMonths: ptr(12), Intermediate: true,
+		k := Kit{IntervalDistance: ptr(10000), IntervalMonths: ptr(12), Halfway: true,
 			VehiclePurchasedOn: d(2025, 1, 1), VehicleOdometerAtPurchase: 0}
 		if warranty {
 			k.VehicleWarrantyEndsOn = ptr(d(2030, 12, 31))
@@ -622,18 +622,18 @@ func TestFullTakesOver(t *testing.T) {
 		wantOdo   int
 		wantDate  string
 	}{
-		{"W11 light rider, 92 days before the year: still the intermediate", kit(true, light), 6600, d(2026, 10, 1), "inter", DueOK, 8600, "2027-01-01"},
+		{"W11 light rider, 92 days before the year: still the halfway service", kit(true, light), 6600, d(2026, 10, 1), "halfway", DueOK, 8600, "2027-01-01"},
 		{"W11 light rider, 91 days before the year: the full one", kit(true, light), 6600, d(2026, 10, 2), "full", DueOK, 13600, "2027-01-01"},
 		{"W12 light rider, 25 days before", kit(true, light), 7100, d(2026, 12, 7), "full", DueSoon, 13600, "2027-01-01"},
-		{"W1 normal rider: the intermediate at 15 000", kit(true, normal), 12000, d(2025, 10, 1), "inter", DueOK, 15000, "2026-09-01"},
-		{"W8 intermediate overdue, full 4 000 away: still the intermediate", kit(true, normal), 16000, d(2026, 1, 1), "inter", DueOverdue, 15000, "2026-09-01"},
-		{"intermediate skipped, 2 501 before the full: the intermediate", kit(true, normal), 17499, d(2026, 2, 1), "inter", DueOverdue, 15000, "2026-09-01"},
-		{"intermediate skipped, 2 500 before the full: the full one", kit(true, normal), 17500, d(2026, 2, 1), "full", DueOK, 20000, "2026-09-01"},
-		{"N6 no warranty, intermediate skipped, at 19 200: the full one", kit(false, normal), 19200, d(2026, 4, 1), "full", DueSoon, 20000, "2027-09-01"},
-		{"N6 no warranty, at 17 000: still the intermediate", kit(false, normal), 17000, d(2026, 4, 1), "inter", DueOverdue, 15000, "2026-09-01"},
+		{"W1 normal rider: the halfway service at 15 000", kit(true, normal), 12000, d(2025, 10, 1), "halfway", DueOK, 15000, "2026-09-01"},
+		{"W8 halfway overdue, full 4 000 away: still the halfway service", kit(true, normal), 16000, d(2026, 1, 1), "halfway", DueOverdue, 15000, "2026-09-01"},
+		{"halfway skipped, 2 501 before the full: the halfway service", kit(true, normal), 17499, d(2026, 2, 1), "halfway", DueOverdue, 15000, "2026-09-01"},
+		{"halfway skipped, 2 500 before the full: the full one", kit(true, normal), 17500, d(2026, 2, 1), "full", DueOK, 20000, "2026-09-01"},
+		{"N6 no warranty, halfway skipped, at 19 200: the full one", kit(false, normal), 19200, d(2026, 4, 1), "full", DueSoon, 20000, "2027-09-01"},
+		{"N6 no warranty, at 17 000: still the halfway service", kit(false, normal), 17000, d(2026, 4, 1), "halfway", DueOverdue, 15000, "2026-09-01"},
 		{"B11 no warranty, nothing logged, at 10 500: the full one", kit(false, nil), 10500, d(2025, 10, 1), "full", DueOverdue, 10000, "2027-01-01"},
-		{"N9 no warranty, light rider: the intermediate at the year", kit(false, light), 6600, d(2026, 11, 1), "inter", DueOK, 8600, "2027-01-01"},
-		{"no warranty, light rider, intermediate skipped: still it 93 days before the Full's 24 months", kit(false, light), 9000, d(2027, 9, 30), "inter", DueOverdue, 8600, "2027-01-01"},
+		{"N9 no warranty, light rider: the halfway service at the year", kit(false, light), 6600, d(2026, 11, 1), "halfway", DueOK, 8600, "2027-01-01"},
+		{"no warranty, light rider, halfway skipped: still it 93 days before the Full's 24 months", kit(false, light), 9000, d(2027, 9, 30), "halfway", DueOverdue, 8600, "2027-01-01"},
 		{"no warranty, light rider: the Full in the last quarter of a year before its 24 months", kit(false, light), 9000, d(2027, 10, 5), "full", DueOK, 13600, "2028-01-01"},
 	}
 	for _, tt := range tests {
@@ -643,13 +643,13 @@ func TestFullTakesOver(t *testing.T) {
 	}
 }
 
-// A kit with a time only (Coolant every 48 months) has its intermediate
+// A kit with a time only (Coolant every 48 months) has its halfway service
 // service halfway through the time: at 24 months, then the Full, taking
-// turns. With a distance, the intermediate service is halfway through the
+// turns. With a distance, the halfway service is halfway through the
 // distance at the full time, as before.
 func TestHalfwayByTime(t *testing.T) {
 	d := func(y int, m time.Month, dd int) time.Time { return time.Date(y, m, dd, 0, 0, 0, 0, time.UTC) }
-	in := KitInput{VehicleID: 1, Name: "Coolant", IntervalMonths: ptr(48), Intermediate: true}
+	in := KitInput{VehicleID: 1, Name: "Coolant", IntervalMonths: ptr(48), Halfway: true}
 	if errs := in.Validate(); errs.Any() {
 		t.Fatalf("48 months, halfway: %v", errs)
 	}
@@ -657,10 +657,10 @@ func TestHalfwayByTime(t *testing.T) {
 		in         KitInput
 		field, msg string
 	}{
-		{KitInput{VehicleID: 1, Name: "Coolant", IntervalMonths: ptr(9), Intermediate: true}, "interval_months",
-			"Enter an even number of months: the intermediate service comes halfway through the time"},
-		{KitInput{VehicleID: 1, Name: "Coolant", Intermediate: true}, "interval_distance",
-			"Enter a distance or time: the intermediate service comes halfway through it"},
+		{KitInput{VehicleID: 1, Name: "Coolant", IntervalMonths: ptr(9), Halfway: true}, "interval_months",
+			"Enter an even number of months: Halfway divides the time in two"},
+		{KitInput{VehicleID: 1, Name: "Coolant", Halfway: true}, "interval_distance",
+			"Enter a distance or time: Halfway divides it in two"},
 	} {
 		if got := tt.in.Validate()[tt.field]; got != tt.msg {
 			t.Errorf("%+v: %s = %q, want %q", tt.in, tt.field, got, tt.msg)
@@ -668,58 +668,58 @@ func TestHalfwayByTime(t *testing.T) {
 	}
 
 	coolant := func(warranty bool) Kit {
-		k := Kit{IntervalMonths: ptr(48), Intermediate: true, VehiclePurchasedOn: d(2025, 1, 1)}
+		k := Kit{IntervalMonths: ptr(48), Halfway: true, VehiclePurchasedOn: d(2025, 1, 1)}
 		if warranty {
 			k.VehicleWarrantyEndsOn = ptr(d(2034, 12, 31))
 		}
 		return k
 	}
-	if m := coolant(false).InterMonths(); m == nil || *m != 24 {
-		t.Errorf("InterMonths = %v, want 24", deref(m))
+	if m := coolant(false).HalfwayMonths(); m == nil || *m != 24 {
+		t.Errorf("HalfwayMonths = %v, want 24", deref(m))
 	}
-	// Nothing logged: the intermediate service at 24 months, with a
+	// Nothing logged: the halfway service at 24 months, with a
 	// warranty or without.
 	for _, w := range []bool{false, true} {
-		checkNext(t, coolant(w), 0, d(2025, 6, 1), "inter", DueOK, nil, "2027-01-01")
+		checkNext(t, coolant(w), 0, d(2025, 6, 1), "halfway", DueOK, nil, "2027-01-01")
 	}
 	// Done overdue (1 Jul 2027): under warranty the Full keeps its 48 months
 	// from the purchase; without, it is a step (24 months) after it.
-	inter := ServiceRef{ID: 1, PerformedOn: d(2027, 7, 1), Tier: TierIntermediate}
+	halfway := ServiceRef{ID: 1, PerformedOn: d(2027, 7, 1), Tier: TierHalfway}
 	for _, tt := range []struct {
 		warranty bool
 		want     string
 	}{{true, "2029-01-01"}, {false, "2029-07-01"}} {
 		k := coolant(tt.warranty)
-		k.LastService, k.InterSinceFull, k.FirstServiceID = &inter, true, 1
+		k.LastService, k.HalfwaySinceFull, k.FirstServiceID = &halfway, true, 1
 		checkNext(t, k, 0, d(2027, 8, 1), "full", DueOK, nil, tt.want)
 	}
 	// Skipped under warranty: overdue, until the Full's last quarter (its
 	// last 12 months), when the Full takes over.
 	w := coolant(true)
-	checkNext(t, w, 0, d(2027, 6, 1), "inter", DueOverdue, nil, "2027-01-01")
+	checkNext(t, w, 0, d(2027, 6, 1), "halfway", DueOverdue, nil, "2027-01-01")
 	checkNext(t, w, 0, d(2028, 1, 2), "full", DueOK, nil, "2029-01-01")
-	// After a Full without a warranty: the intermediate service 24 months
+	// After a Full without a warranty: the halfway service 24 months
 	// on, the Full 48.
 	full := ServiceRef{ID: 2, PerformedOn: d(2029, 1, 1), Tier: TierFull}
 	n := coolant(false)
 	n.LastService, n.LastFullService, n.FirstServiceID = &full, &full, 2
-	checkNext(t, n, 0, d(2029, 3, 1), "inter", DueOK, nil, "2031-01-01")
+	checkNext(t, n, 0, d(2029, 3, 1), "halfway", DueOK, nil, "2031-01-01")
 	if f := n.FullDue(0, d(2029, 3, 1)); f.DueDate == nil || !f.DueDate.Equal(d(2033, 1, 1)) {
 		t.Errorf("full due = %v, want 2033-01-01", f.DueDate)
 	}
 	// With a distance, halfway is by distance, at the full time.
 	km := coolant(false)
 	km.IntervalDistance = ptr(10000)
-	if m := km.InterMonths(); m == nil || *m != 48 {
-		t.Errorf("with a distance: InterMonths = %v, want 48", deref(m))
+	if m := km.HalfwayMonths(); m == nil || *m != 48 {
+		t.Errorf("with a distance: HalfwayMonths = %v, want 48", deref(m))
 	}
-	checkNext(t, km, 0, d(2025, 6, 1), "inter", DueOK, ptr(5000), "2029-01-01")
-	// Ticked: only the Fulls count. The intermediate service overdue or not
+	checkNext(t, km, 0, d(2025, 6, 1), "halfway", DueOK, ptr(5000), "2029-01-01")
+	// Ticked: only the Fulls count. The halfway service overdue or not
 	// done never loses the warranty; a Full 31 days past its 48 months does.
 	wk := WarrantyKit{KitID: 1, Name: "Coolant", IntervalMonths: ptr(48)}
 	v := Vehicle{PurchasedOn: d(2025, 1, 1), WarrantyEndsOn: ptr(d(2034, 12, 31)), WarrantyKits: []WarrantyKit{wk}}
 	if got := v.Warranty(d(2028, 6, 1)).State; got != WarrantyActive {
-		t.Errorf("intermediate never done: %s, want active", got)
+		t.Errorf("halfway never done: %s, want active", got)
 	}
 	if got := v.Warranty(d(2029, 2, 1)).State; got != WarrantyLost {
 		t.Errorf("no Full 31 days past 48 months: %s, want lost", got)
@@ -736,24 +736,24 @@ func TestScheduleStart(t *testing.T) {
 	for _, tt := range []struct {
 		name       string
 		dist, mo   *int
-		inter      bool
+		halfway    bool
 		breakIn    *int
 		boughtAt   int
 		registered *time.Time
 		today      time.Time
 		odo        int
-		next       string // break-in, inter or full
+		next       string // break-in, halfway or full
 		state      DueState
 		dueOdo     *int
 		dueDate    string
 	}{
-		{"new: as before", ptr(10000), ptr(12), true, nil, 0, nil, d(2025, 2, 1), 600, "inter", DueOK, ptr(5000), "2026-01-01"},
-		{"new, first registered when bought: the same", ptr(10000), ptr(12), true, nil, 0, ptr(bought), d(2025, 2, 1), 600, "inter", DueOK, ptr(5000), "2026-01-01"},
+		{"new: as before", ptr(10000), ptr(12), true, nil, 0, nil, d(2025, 2, 1), 600, "halfway", DueOK, ptr(5000), "2026-01-01"},
+		{"new, first registered when bought: the same", ptr(10000), ptr(12), true, nil, 0, ptr(bought), d(2025, 2, 1), 600, "halfway", DueOK, ptr(5000), "2026-01-01"},
 		{"LittleJoy's Valve Check: 15 000, not 17 148", ptr(15000), nil, false, nil, 2148, ptr(d(2021, 11, 11)), d(2025, 2, 1), 2500, "full", DueOK, ptr(15000), ""},
 		{"bought at 20 000: the next at 30 000", ptr(15000), nil, false, nil, 20000, ptr(d(2021, 11, 11)), d(2025, 2, 1), 20100, "full", DueOK, ptr(30000), ""},
 		{"bought exactly at a milestone: the next one", ptr(15000), nil, false, nil, 15000, nil, d(2025, 2, 1), 15100, "full", DueOK, ptr(30000), ""},
-		{"used, halfway: the intermediate at 4 000 and the registration's anniversary", ptr(8000), ptr(12), true, nil, 2148, ptr(d(2021, 11, 11)), d(2025, 2, 1), 2500, "inter", DueOK, ptr(4000), "2025-11-11"},
-		{"halfway, bought past the intermediate milestone: the Full at 8 000", ptr(8000), nil, true, nil, 5000, nil, d(2025, 2, 1), 5100, "full", DueOK, ptr(8000), ""},
+		{"used, halfway: the halfway service at 4 000 and the registration's anniversary", ptr(8000), ptr(12), true, nil, 2148, ptr(d(2021, 11, 11)), d(2025, 2, 1), 2500, "halfway", DueOK, ptr(4000), "2025-11-11"},
+		{"halfway, bought past the halfway service milestone: the Full at 8 000", ptr(8000), nil, true, nil, 5000, nil, d(2025, 2, 1), 5100, "full", DueOK, ptr(8000), ""},
 		{"time only, halfway: the next of either is the 4-year Full", nil, ptr(48), true, nil, 2148, ptr(d(2021, 11, 11)), d(2025, 2, 1), 2500, "full", DueOK, nil, "2025-11-11"},
 		{"registered on the 31st: the anniversary is a month after the purchase", nil, ptr(12), false, nil, 2148, ptr(d(2024, 1, 31)), bought, 2148, "full", DueSoon, nil, "2025-01-31"},
 		{"month ends don't drift: 31 May + 12 months, though + 6 is 30 Nov", nil, ptr(6), false, nil, 2148, ptr(d(2024, 5, 31)), d(2025, 2, 1), 2500, "full", DueOK, nil, "2025-05-31"},
@@ -762,15 +762,15 @@ func TestScheduleStart(t *testing.T) {
 		{"bought at 600: soon from 800", ptr(10000), ptr(12), true, ptr(1000), 600, nil, d(2025, 2, 1), 800, "break-in", DueSoon, ptr(1000), "2026-01-01"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			k := Kit{IntervalDistance: tt.dist, IntervalMonths: tt.mo, Intermediate: tt.inter, BreakInAt: tt.breakIn,
+			k := Kit{IntervalDistance: tt.dist, IntervalMonths: tt.mo, Halfway: tt.halfway, BreakInAt: tt.breakIn,
 				VehiclePurchasedOn: bought, VehicleOdometerAtPurchase: tt.boughtAt, VehicleFirstRegisteredOn: tt.registered,
 				VehicleWarrantyEndsOn: ptr(d(2029, 12, 31))}
 			next := "full"
 			switch {
 			case k.NextIsBreakIn(tt.odo, tt.today):
 				next = "break-in"
-			case k.NextIsIntermediate(tt.odo, tt.today):
-				next = "inter"
+			case k.NextIsHalfway(tt.odo, tt.today):
+				next = "halfway"
 			}
 			due := k.Due(tt.odo, tt.today)
 			date := ""
@@ -785,14 +785,14 @@ func TestScheduleStart(t *testing.T) {
 		})
 	}
 
-	// The demo's break-in done early restarts nothing: the intermediate and
+	// The demo's break-in done early restarts nothing: the halfway service and
 	// the Full keep the registration's year.
-	k := Kit{IntervalDistance: ptr(10000), IntervalMonths: ptr(12), Intermediate: true, BreakInAt: ptr(1000),
+	k := Kit{IntervalDistance: ptr(10000), IntervalMonths: ptr(12), Halfway: true, BreakInAt: ptr(1000),
 		VehiclePurchasedOn: bought, VehicleOdometerAtPurchase: 350, VehicleFirstRegisteredOn: ptr(d(2024, 9, 1)),
 		VehicleWarrantyEndsOn: ptr(d(2029, 12, 31))}
 	br := &ServiceRef{ID: 1, PerformedOn: d(2025, 3, 1), Odometer: 1000, Tier: TierBreakIn}
 	k.LastService, k.BreakIn, k.FirstServiceID = br, br, 1
-	checkNext(t, k, 1200, d(2025, 3, 10), "inter", DueOK, ptr(5000), "2025-09-01")
+	checkNext(t, k, 1200, d(2025, 3, 10), "halfway", DueOK, ptr(5000), "2025-09-01")
 	if f := k.FullDue(1200, d(2025, 3, 10)); deref(f.DueOdometer) != 10000 || f.DueDate.Format(time.DateOnly) != "2025-09-01" {
 		t.Errorf("Full due %v / %v, want 10 000 km / 2025-09-01", deref(f.DueOdometer), f.DueDate)
 	}
@@ -832,17 +832,17 @@ func bookKit(k Kit, required bool, services ...ServiceRef) Kit {
 		switch s.Tier {
 		case TierFull:
 			k.LastFullService = s
-			k.InterSinceFull = false
+			k.HalfwaySinceFull = false
 		case TierBreakIn:
 			k.BreakIn = s
-		case TierIntermediate:
-			k.InterSinceFull = true
+		case TierHalfway:
+			k.HalfwaySinceFull = true
 		}
 	}
 	if required {
 		k.WarrantyRequired = true
 		w := WarrantyKit{KitID: k.ID, Name: k.Name, IntervalDistance: k.IntervalDistance, IntervalMonths: k.IntervalMonths,
-			Intermediate: k.Intermediate, BreakInAt: k.BreakInAt, First: k.FirstService}
+			Halfway: k.Halfway, BreakInAt: k.BreakInAt, First: k.FirstService}
 		for _, s := range services {
 			if s.Tier == TierFull || s.Tier == TierBreakIn {
 				w.Services = append(w.Services, s)
@@ -866,7 +866,7 @@ func TestServiceBook(t *testing.T) {
 		return ServiceRef{ID: id, PerformedOn: on, Odometer: odo, Tier: tier}
 	}
 	// LittleJoy: bought at 2 148 on 4 Jul 2024, first registered 11 Nov 2021.
-	lj := Kit{ID: 1, Name: "Oil Service", IntervalDistance: ptr(10000), IntervalMonths: ptr(12), Intermediate: true, BreakInAt: ptr(1000),
+	lj := Kit{ID: 1, Name: "Oil Service", IntervalDistance: ptr(10000), IntervalMonths: ptr(12), Halfway: true, BreakInAt: ptr(1000),
 		VehiclePurchasedOn: d(2024, 7, 4), VehicleOdometerAtPurchase: 2148, VehicleFirstRegisteredOn: ptr(d(2021, 11, 11)),
 		VehicleWarrantyEndsOn: ptr(d(2032, 11, 11))}
 	breakIn := svc(1, TierBreakIn, d(2022, 3, 2), 980)
@@ -879,13 +879,13 @@ func TestServiceBook(t *testing.T) {
 	if k.HasBreakIn() {
 		t.Error("no book: a break-in, want none (bought past Break-in at)")
 	}
-	checkNext(t, k, 2160, day, "inter", DueOK, ptr(5000), "2024-11-11")
+	checkNext(t, k, 2160, day, "halfway", DueOK, ptr(5000), "2024-11-11")
 	// The whole book: from the last Full, as a dealer resets the dash.
 	k = bookKit(lj, true, breakIn, full22, full23)
 	if !k.HasBreakIn() {
 		t.Error("the book's break-in: none on the vehicle, want one")
 	}
-	checkNext(t, k, 2160, day, "inter", DueOK, ptr(7010), "2024-11-06")
+	checkNext(t, k, 2160, day, "halfway", DueOK, ptr(7010), "2024-11-06")
 	if f := k.FullDue(2160, day); deref(f.DueOdometer) != 12010 || f.DueDate.Format(time.DateOnly) != "2024-11-06" {
 		t.Errorf("the whole book: Full due %v / %v, want 12 010 km / 2024-11-06", deref(f.DueOdometer), f.DueDate)
 	}
@@ -897,12 +897,12 @@ func TestServiceBook(t *testing.T) {
 	if w := k.Warranty(2160, day); w.State != WarrantyLost {
 		t.Errorf("the 2023 Full missing: %s, want lost", w.State)
 	}
-	checkNext(t, k, 2160, day, "inter", DueOverdue, ptr(6650), "2023-11-08")
+	checkNext(t, k, 2160, day, "halfway", DueOverdue, ptr(6650), "2023-11-08")
 	// The break-in alone, bought in June 2022: it restarts nothing.
 	early := lj
 	early.VehiclePurchasedOn = d(2022, 6, 1)
 	k = bookKit(early, true, breakIn)
-	checkNext(t, k, 2160, d(2022, 6, 2), "inter", DueOK, ptr(5000), "2022-11-11")
+	checkNext(t, k, 2160, d(2022, 6, 2), "halfway", DueOK, ptr(5000), "2022-11-11")
 	if f := k.FullDue(2160, d(2022, 6, 2)); deref(f.DueOdometer) != 10000 || f.DueDate.Format(time.DateOnly) != "2022-11-11" {
 		t.Errorf("the break-in alone: Full due %v / %v, want 10 000 km / 2022-11-11", deref(f.DueOdometer), f.DueDate)
 	}
@@ -950,7 +950,7 @@ func TestHasBreakInWithServiceBook(t *testing.T) {
 // that year's, so the next Full counts a year from it.
 func TestBookBreakInIsFull(t *testing.T) {
 	d := func(y int, m time.Month, dd int) time.Time { return time.Date(y, m, dd, 0, 0, 0, 0, time.UTC) }
-	kit := Kit{ID: 1, Name: "Oil Service", IntervalDistance: ptr(10000), IntervalMonths: ptr(12), Intermediate: true, BreakInAt: ptr(1000),
+	kit := Kit{ID: 1, Name: "Oil Service", IntervalDistance: ptr(10000), IntervalMonths: ptr(12), Halfway: true, BreakInAt: ptr(1000),
 		VehicleWarrantyEndsOn: ptr(d(2030, 1, 1))}
 	bought := kit
 	bought.VehiclePurchasedOn = d(2023, 1, 1)

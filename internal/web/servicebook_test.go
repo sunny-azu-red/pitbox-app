@@ -42,7 +42,7 @@ func TestServiceBookOverHTTP(t *testing.T) {
 	expect(t, form, http.StatusOK, `<div class="form-grid" data-kit-tiers>`, `<label title="Break-in" data-book-tier>`,
 		`<span data-own-line hidden>`, `data-own-only hidden>`, `<div class="field span-2">`)
 
-	// A kit without Intermediate: only Full outside the book, so no choice.
+	// A kit without Halfway: only Full outside the book, so no choice.
 	rec = a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Valve Check"}, "interval_distance": {"15000"}, "break_in_at": {"1000"}})
 	expect(t, rec, http.StatusSeeOther)
 	valve := itoa(mustID(t, rec.Header().Get("Location")))
@@ -216,7 +216,7 @@ func TestBreakInWindowLeftByDelete(t *testing.T) {
 }
 
 // A service whose day moves is checked where it lands, as a new one there
-// would be: an intermediate or a Full moved to be a kit's first service
+// would be: a halfway service or a Full moved to be a kit's first service
 // inside the break-in window, and a break-in moved out of the service book
 // on a vehicle bought past Break-in at, are refused.
 func TestServiceBookMovedByItsDay(t *testing.T) {
@@ -238,16 +238,16 @@ func TestServiceBookMovedByItsDay(t *testing.T) {
 	expect(t, a.post("/services", svc("full", "2022-11-08", "1500")), http.StatusSeeOther)
 	rec = a.post("/services", svc("intermediate", "2023-05-01", "2000"))
 	expect(t, rec, http.StatusSeeOther)
-	inter := rec.Header().Get("Location")
+	halfway := rec.Header().Get("Location")
 	expect(t, a.post("/services", svc("full", "2023-11-06", "2010")), http.StatusSeeOther)
 	expect(t, a.post("/services", svc("full", "2024-11-08", "2550")), http.StatusSeeOther)
 	expect(t, a.post("/services", svc("full", "2025-11-07", "2600")), http.StatusSeeOther)
 	expect(t, a.get(vPath), http.StatusOK, "Under warranty")
 
-	// The intermediate moved to be the first, inside the window: refused, as
+	// The halfway service moved to be the first, inside the window: refused, as
 	// a new one there is (it would lose the warranty by a break-in missed).
 	expect(t, a.post("/services", svc("intermediate", "2022-03-01", "1000")), http.StatusUnprocessableEntity, "first service is its break-in")
-	expect(t, a.postV(inter, svc("intermediate", "2022-03-02", "1000")), http.StatusUnprocessableEntity, "first service is its break-in")
+	expect(t, a.postV(halfway, svc("intermediate", "2022-03-02", "1000")), http.StatusUnprocessableEntity, "first service is its break-in")
 	expect(t, a.get(vPath), http.StatusOK, "Under warranty")
 
 	// A Full of the user's own, on the purchase day at its reading, moved a

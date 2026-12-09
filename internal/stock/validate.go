@@ -578,13 +578,13 @@ type KitInput struct {
 	Name             string
 	IntervalDistance *int
 	IntervalMonths   *int
-	Intermediate     bool // see Kit.Intermediate
+	Halfway          bool // see Kit.Halfway
 	Inspections      int  // see Kit.Inspections
 	BreakInAt        *int // see Kit.BreakInAt
 	WarrantyRequired bool // see Kit.WarrantyRequired
 	Notes            string
 	Lines            []KitLineInput
-	InterLines       []KitLineInput
+	HalfwayLines     []KitLineInput
 	FormKey          string // see ItemInput.FormKey
 }
 
@@ -598,14 +598,14 @@ type KitLineInput struct {
 }
 
 // Normalize trims fields and merges duplicate lines. Without an
-// intermediate service there are no intermediate parts.
+// halfway service there are no halfway parts.
 func (in *KitInput) Normalize() {
 	in.Name = strings.TrimSpace(in.Name)
 	in.Notes = strings.TrimSpace(in.Notes)
 	in.Lines = mergeLines(in.Lines)
-	in.InterLines = mergeLines(in.InterLines)
-	if !in.Intermediate {
-		in.InterLines = nil
+	in.HalfwayLines = mergeLines(in.HalfwayLines)
+	if !in.Halfway {
+		in.HalfwayLines = nil
 	}
 }
 
@@ -630,20 +630,20 @@ func (in KitInput) Validate() Errors {
 	if in.IntervalMonths != nil && *in.IntervalMonths <= 0 {
 		errs.Add("interval_months", "Time must be greater than zero")
 	}
-	if in.Intermediate {
+	if in.Halfway {
 		switch {
 		case in.IntervalDistance == nil && in.IntervalMonths == nil:
-			errs.Add("interval_distance", "Enter a distance or time: the intermediate service comes halfway through it")
+			errs.Add("interval_distance", "Enter a distance or time: Halfway divides it in two")
 		case in.IntervalDistance == nil && *in.IntervalMonths%2 != 0:
 			// With a time only it comes halfway through the time
-			// (Kit.InterMonths), in whole months.
-			errs.Add("interval_months", "Enter an even number of months: the intermediate service comes halfway through the time")
+			// (Kit.HalfwayMonths), in whole months.
+			errs.Add("interval_months", "Enter an even number of months: Halfway divides the time in two")
 		case in.IntervalDistance == nil:
 			// A time only, even: nothing to check on a distance.
 		case *in.IntervalDistance%2 != 0:
 			// An even distance halves exactly, so a full service and the
-			// intermediate one always add up to it.
-			errs.Add("interval_distance", "Enter an even distance: the intermediate service comes halfway through it")
+			// halfway one always add up to it.
+			errs.Add("interval_distance", "Enter an even distance: Halfway divides it in two")
 		}
 	}
 	if in.Inspections != 0 {
@@ -651,7 +651,7 @@ func (in KitInput) Validate() Errors {
 		switch {
 		case in.Inspections < 0 || in.Inspections > MaxInspections:
 			errs.Add("inspections", "Choose up to "+strconv.Itoa(MaxInspections)+" inspections")
-		case in.Intermediate:
+		case in.Halfway:
 			// Each has its own grid; a kit keeps to one (two kits for both).
 			errs.Add("inspections", "Choose Halfway or inspections, not both")
 		case in.IntervalDistance == nil && in.IntervalMonths == nil:
@@ -671,11 +671,11 @@ func (in KitInput) Validate() Errors {
 		case in.IntervalDistance == nil:
 			// The break-in comes before the full schedule's first distance.
 			errs.Add("interval_distance", "Enter the distance: the break-in comes before it")
-		case in.Intermediate && *in.BreakInAt >= *in.IntervalDistance/2:
-			// The intermediate service counts from new too (stock.Start),
+		case in.Halfway && *in.BreakInAt >= *in.IntervalDistance/2:
+			// The halfway service counts from new too (stock.Start),
 			// so a break-in past it would leave it overdue.
 			errs.Add("break_in_at", "The break-in comes before the first "+FormatDistance(*in.IntervalDistance/2, in.Unit)+
-				": with Halfway, the intermediate service is due there")
+				": with Halfway, the halfway service is due there")
 		case in.Inspections > 0 && in.Inspections <= MaxInspections && *in.BreakInAt >= *in.IntervalDistance/(in.Inspections+1):
 			// The inspections count from new too (stock.Start), so a break-in
 			// past the first would leave it overdue.
@@ -698,12 +698,12 @@ func (in KitInput) Validate() Errors {
 			errs.Add("lines", "Together that is more than "+FormatInt(MaxQuantity)+" of one item")
 		}
 	}
-	for i, l := range in.InterLines {
+	for i, l := range in.HalfwayLines {
 		switch {
 		case l.Quantity <= 0:
-			errs.Add(fmt.Sprintf("inter_line_%d", i), "Quantity must be greater than zero")
+			errs.Add(fmt.Sprintf("halfway_line_%d", i), "Quantity must be greater than zero")
 		case l.Quantity > MaxQuantity:
-			errs.Add("inter_lines", "Together that is more than "+FormatInt(MaxQuantity)+" of one item")
+			errs.Add("halfway_lines", "Together that is more than "+FormatInt(MaxQuantity)+" of one item")
 		}
 	}
 	if utf8.RuneCountInString(in.Name) > maxShortText {
@@ -753,7 +753,7 @@ func (in *ServiceInput) Normalize() {
 func (in ServiceInput) Validate() Errors {
 	errs := Errors{}
 	if !in.KitTier.Valid() {
-		errs.Add("kit_tier", "Choose Full, Intermediate, Inspection or Break-in")
+		errs.Add("kit_tier", "Choose Full, Halfway, Inspection or Break-in")
 	}
 	if in.VehicleID == 0 {
 		errs.Add("vehicle_id", "Choose a vehicle")

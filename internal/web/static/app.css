@@ -829,7 +829,7 @@
   .page-form { max-width: var(--form-width); }
   .main:has(> .page-form) > :is(.page-head, .flash) { max-width: var(--form-width); }
   /* A section's fields that show while its toggle is ticked (a vehicle's
-     warranty, a kit's intermediate parts). The server drops them when it
+     warranty, a kit's halfway parts). The server drops them when it
      isn't, so nothing needs clearing. */
   .toggled-fields { margin-top: var(--gap); }
   .form-section:has(> .toggle input:not(:checked)) > .toggled-fields { display: none; }
@@ -840,8 +840,8 @@
     &:not(:has(input[name="kit_tier"][value="inspection"]:checked)) .inspection-hint { display: none; }
   }
   /* What comes between a kit's full services: How many with Inspections
-     picked, the intermediate parts with Halfway. */
-  #inter-schedule {
+     picked, the halfway parts with Halfway. */
+  #between-section {
     &:not(:has(input[name="between"][value="inspections"]:checked)) #inspections-field,
     &:not(:has(input[name="between"][value="halfway"]:checked)) > .toggled-fields { display: none; }
   }
@@ -868,7 +868,7 @@
      stay while they hold something (a choice picked, a reading typed), so
      a cleared interval can be followed by clearing them. */
   .page-form:has(#interval_distance:placeholder-shown):has(#break_in_at:placeholder-shown) #break-in-field,
-  .page-form:has(#interval_distance:placeholder-shown):has(#interval_months:placeholder-shown):not(:has(input[name="between"]:not([value=""]):checked)) #inter-schedule { display: none; }
+  .page-form:has(#interval_distance:placeholder-shown):has(#interval_months:placeholder-shown):not(:has(input[name="between"]:not([value=""]):checked)) #between-section { display: none; }
   /* A line between sections: over each one with a section shown before
      it, whatever hidden inputs or hidden sections sit in between. */
   .form-section {

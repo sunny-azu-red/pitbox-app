@@ -471,7 +471,7 @@
   });
 
   // On a new service form for a kit with more than one tier (Full,
-  // Intermediate or Inspection, Break-in), choosing one swaps the
+  // Halfway or Inspection, Break-in), choosing one swaps the
   // pre-filled part rows (a break-in takes the full ones, an inspection
   // none: data-kit-tier, whose template is kit-<parts>-parts) and the title
   // (data-kit-title), unless it was changed. The rows left are kept, as

@@ -686,7 +686,7 @@ func TestStockRowCategoryAndSKUThreshold(t *testing.T) {
 
 // A form refused with 422 keeps what was typed in the fields added since
 // 81a2fc6: an SKU's brand and the starting stock's note on the item form,
-// the purchase date and odometer on the vehicle form, and the intermediate
+// the purchase date and odometer on the vehicle form, and the halfway service
 // schedule and its parts on the kit form.
 func TestRefusedFormsKeepNewFields(t *testing.T) {
 	a := newApp(t)
@@ -708,12 +708,12 @@ func TestRefusedFormsKeepNewFields(t *testing.T) {
 	// No name: refused.
 	rec := a.post("/kits", url.Values{
 		"vehicle_id": {itoa(k390)}, "interval_distance": {"4000"},
-		"between":         {"halfway"},
-		"inter_line_item": {itoa(oil)}, "inter_line_qty": {"1 L"},
+		"between":           {"halfway"},
+		"halfway_line_item": {itoa(oil)}, "halfway_line_qty": {"1 L"},
 	})
 	expect(t, rec, http.StatusUnprocessableEntity, `name="between" value="halfway" autocomplete="off" checked`)
-	if !regexp.MustCompile(`(?s)id="inter-lines".*?name="inter_line_item" value="` + itoa(oil) + `" data-item-id>.*?id="inter-line-template"`).MatchString(rec.Body.String()) {
-		t.Error("the kit form lost the intermediate part")
+	if !regexp.MustCompile(`(?s)id="halfway-lines".*?name="halfway_line_item" value="` + itoa(oil) + `" data-item-id>.*?id="halfway-line-template"`).MatchString(rec.Body.String()) {
+		t.Error("the kit form lost the halfway part")
 	}
 }
 

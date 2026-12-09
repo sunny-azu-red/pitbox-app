@@ -32,7 +32,7 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 		       k.name, k.interval_distance, k.interval_months, k.intermediate, k.inspections, k.break_in_at, k.warranty_required, k.notes,
 		       ls.id, ls.performed_on, ls.odometer, ls.kit_tier,
 		       lf.id, lf.performed_on, lf.odometer,
-		       -- An intermediate service after the last full one, in the
+		       -- A halfway service after the last full one, in the
 		       -- order below.
 		       EXISTS (SELECT 1 FROM service_records sr
 		        WHERE sr.kit_id = k.id AND sr.vehicle_id = k.vehicle_id AND sr.kit_tier = 'intermediate'
@@ -101,10 +101,10 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 		var lsTier, fsTier *stock.KitTier
 		err := r.Scan(&k.ID, &k.Version, &k.VehicleID, &k.VehicleName, &k.VehicleDistanceUnit, &k.VehicleColor, &k.VehicleOdometer,
 			&k.VehicleFirstRegisteredOn, &k.VehiclePurchasedOn, &k.VehicleOdometerAtPurchase, &k.VehicleWarrantyEndsOn, &k.VehicleWarrantyEndsAt,
-			&k.Name, &k.IntervalDistance, &k.IntervalMonths, &k.Intermediate, &k.Inspections, &k.BreakInAt, &k.WarrantyRequired, &k.Notes,
+			&k.Name, &k.IntervalDistance, &k.IntervalMonths, &k.Halfway, &k.Inspections, &k.BreakInAt, &k.WarrantyRequired, &k.Notes,
 			&lsID, &lsDate, &lsOdo, &lsTier,
 			&lfID, &lfDate, &lfOdo,
-			&k.InterSinceFull, &fsID, &fsDate, &fsOdo, &fsTier, &biID, &biDate, &biOdo, &k.ArchivedAt)
+			&k.HalfwaySinceFull, &fsID, &fsDate, &fsOdo, &fsTier, &biID, &biDate, &biOdo, &k.ArchivedAt)
 		if err != nil {
 			return k, err
 		}
@@ -183,15 +183,15 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 		var kitID int64
 		var l stock.KitLine
 		var brand, name string
-		var inter bool
-		if err := rows.Scan(&kitID, &l.ItemID, &brand, &name, &l.Unit, &l.Shown, &l.Need, &l.Have, &l.ArchivedAt, &inter); err != nil {
+		var halfway bool
+		if err := rows.Scan(&kitID, &l.ItemID, &brand, &name, &l.Unit, &l.Shown, &l.Need, &l.Have, &l.ArchivedAt, &halfway); err != nil {
 			return nil, err
 		}
 		l.Archived = l.ArchivedAt != nil
 		l.ItemName = displayName(brand, name)
 		k := &kits[pos[kitID]]
-		if inter {
-			k.InterLines = append(k.InterLines, l)
+		if halfway {
+			k.HalfwayLines = append(k.HalfwayLines, l)
 		} else {
 			k.Lines = append(k.Lines, l)
 		}
@@ -233,7 +233,7 @@ func loadWarrantyKits(ctx context.Context, q querier, vehicleIDs []int64) (map[i
 		var fsDate, srDate *time.Time
 		var fsOdo, srOdo *int
 		var fsTier, srTier *stock.KitTier
-		if err := rows.Scan(&vid, &k.KitID, &k.Name, &k.IntervalDistance, &k.IntervalMonths, &k.Intermediate, &k.BreakInAt,
+		if err := rows.Scan(&vid, &k.KitID, &k.Name, &k.IntervalDistance, &k.IntervalMonths, &k.Halfway, &k.BreakInAt,
 			&fsID, &fsDate, &fsOdo, &fsTier, &srID, &srDate, &srOdo, &srTier); err != nil {
 			return nil, err
 		}
@@ -323,14 +323,14 @@ func (s *Store) CreateKit(ctx context.Context, in stock.KitInput) (int64, error)
 		err = tx.QueryRow(ctx, `
 			INSERT INTO service_kits (vehicle_id, name, interval_distance, interval_months, intermediate, inspections, break_in_at, warranty_required, notes)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-			in.VehicleID, in.Name, in.IntervalDistance, in.IntervalMonths, in.Intermediate, in.Inspections, in.BreakInAt, in.WarrantyRequired, in.Notes).Scan(&id)
+			in.VehicleID, in.Name, in.IntervalDistance, in.IntervalMonths, in.Halfway, in.Inspections, in.BreakInAt, in.WarrantyRequired, in.Notes).Scan(&id)
 		if isForeignKeyViolation(err) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		return replaceKitLines(ctx, tx, id, in.Lines, in.InterLines)
+		return replaceKitLines(ctx, tx, id, in.Lines, in.HalfwayLines)
 	})
 	return id, err
 }
@@ -383,24 +383,24 @@ func (s *Store) UpdateKit(ctx context.Context, id int64, in stock.KitInput) erro
 			UPDATE service_kits SET version = version + 1, name = $2, interval_distance = $3,
 			       interval_months = $4, intermediate = $5, inspections = $6, break_in_at = $7, warranty_required = $8, notes = $9,
 			       updated_at = now()
-			WHERE id = $1`, id, in.Name, in.IntervalDistance, in.IntervalMonths, in.Intermediate, in.Inspections, in.BreakInAt,
+			WHERE id = $1`, id, in.Name, in.IntervalDistance, in.IntervalMonths, in.Halfway, in.Inspections, in.BreakInAt,
 			in.WarrantyRequired, in.Notes)
 		if err := checkAffected(tag, err); err != nil {
 			return err
 		}
-		return replaceKitLines(ctx, tx, id, in.Lines, in.InterLines)
+		return replaceKitLines(ctx, tx, id, in.Lines, in.HalfwayLines)
 	})
 }
 
-// replaceKitLines replaces a kit's full and intermediate lines. Their items
+// replaceKitLines replaces a kit's full and halfway lines. Their items
 // are locked first (see shareItems), and a line read in another unit than
 // its item has now is refused: 1000 ml would otherwise be saved as 1000 g.
-func replaceKitLines(ctx context.Context, tx pgx.Tx, kitID int64, lines, interLines []stock.KitLineInput) error {
-	ids := make([]int64, 0, len(lines)+len(interLines))
+func replaceKitLines(ctx context.Context, tx pgx.Tx, kitID int64, lines, halfwayLines []stock.KitLineInput) error {
+	ids := make([]int64, 0, len(lines)+len(halfwayLines))
 	for _, l := range lines {
 		ids = append(ids, l.ItemID)
 	}
-	for _, l := range interLines {
+	for _, l := range halfwayLines {
 		ids = append(ids, l.ItemID)
 	}
 	units, err := shareItems(ctx, tx, ids)
@@ -423,16 +423,16 @@ func replaceKitLines(ctx context.Context, tx pgx.Tx, kitID int64, lines, interLi
 	if err := checkUnits(lines, "lines"); err != nil {
 		return err
 	}
-	if err := checkUnits(interLines, "inter_lines"); err != nil {
+	if err := checkUnits(halfwayLines, "halfway_lines"); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM service_kit_lines WHERE kit_id = $1`, kitID); err != nil {
 		return err
 	}
-	insertLines := func(ls []stock.KitLineInput, inter bool) error {
+	insertLines := func(ls []stock.KitLineInput, halfway bool) error {
 		for _, l := range ls {
 			_, err := tx.Exec(ctx, `INSERT INTO service_kit_lines (kit_id, item_id, quantity, intermediate) VALUES ($1, $2, $3, $4)`,
-				kitID, l.ItemID, l.Quantity, inter)
+				kitID, l.ItemID, l.Quantity, halfway)
 			if isForeignKeyViolation(err) {
 				return ErrNotFound
 			}
@@ -445,7 +445,7 @@ func replaceKitLines(ctx context.Context, tx pgx.Tx, kitID int64, lines, interLi
 	if err := insertLines(lines, false); err != nil {
 		return err
 	}
-	return insertLines(interLines, true)
+	return insertLines(halfwayLines, true)
 }
 
 // sharedItem is an item a kit line names, as shareItems read it.

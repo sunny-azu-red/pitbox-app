@@ -509,16 +509,16 @@ func activeVehicles(vehicles []stock.Vehicle, keep ...int64) []stock.Vehicle {
 // kitView is a kit with its computed readiness and due state.
 // VehicleArchived hides the reminder of a kit whose vehicle is archived.
 type kitView struct {
-	Kit             stock.Kit
-	Readiness       stock.Readiness
-	FullReadiness   stock.Readiness
-	InterReadiness  stock.Readiness
-	Due             stock.Due
-	FullDue         stock.Due
-	NextInter       bool
-	NextInsp        bool // stock.Kit.NextIsInspection
-	NextBreakIn     bool // stock.Kit.NextIsBreakIn
-	VehicleArchived bool
+	Kit              stock.Kit
+	Readiness        stock.Readiness
+	FullReadiness    stock.Readiness
+	HalfwayReadiness stock.Readiness
+	Due              stock.Due
+	FullDue          stock.Due
+	NextHalfway      bool
+	NextInsp         bool // stock.Kit.NextIsInspection
+	NextBreakIn      bool // stock.Kit.NextIsBreakIn
+	VehicleArchived  bool
 	// Warranty is the kit's vehicle's (stock.Kit.Warranty).
 	Warranty stock.Warranty
 	// HideVehicle leaves out the kit's vehicle chip on a page that already
@@ -569,17 +569,17 @@ func (s *Server) kitViews(kits []stock.Kit, vehicles []stock.Vehicle) []kitView 
 			ready = full
 		}
 		out[i] = kitView{
-			Kit:             k,
-			Readiness:       ready,
-			FullReadiness:   full,
-			InterReadiness:  stock.ReadinessOf(k.InterLines),
-			Due:             k.Due(odo, today),
-			FullDue:         k.FullDue(odo, today),
-			NextInter:       k.NextIsIntermediate(odo, today),
-			NextInsp:        insp,
-			NextBreakIn:     k.NextIsBreakIn(odo, today),
-			VehicleArchived: v.Archived(),
-			Warranty:        k.Warranty(odo, today),
+			Kit:              k,
+			Readiness:        ready,
+			FullReadiness:    full,
+			HalfwayReadiness: stock.ReadinessOf(k.HalfwayLines),
+			Due:              k.Due(odo, today),
+			FullDue:          k.FullDue(odo, today),
+			NextHalfway:      k.NextIsHalfway(odo, today),
+			NextInsp:         insp,
+			NextBreakIn:      k.NextIsBreakIn(odo, today),
+			VehicleArchived:  v.Archived(),
+			Warranty:         k.Warranty(odo, today),
 		}
 	}
 	sort.SliceStable(out, func(a, b int) bool { return out[a].Due.State.Rank() < out[b].Due.State.Rank() })

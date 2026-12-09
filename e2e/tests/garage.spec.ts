@@ -82,9 +82,9 @@ async function pickVehicle(page: Page, name: string) {
   await page.locator("#vehicle_id label.chip-toggle").filter({ hasText: exact(name) }).click();
 }
 
-// Shows a kit form's intermediate service: it comes halfway through the
+// Shows a kit form's halfway service: it comes halfway through the
 // distance, so its section shows once one is entered; then Halfway picked.
-async function showInter(page: Page) {
+async function showBetween(page: Page) {
   const distance = page.locator("#interval_distance");
   if (!(await distance.count())) return;
   if (!(await distance.inputValue())) await distance.fill("8000");
@@ -94,7 +94,7 @@ async function showInter(page: Page) {
 // Picks what comes between a kit's full services: None, Halfway or
 // Inspections.
 async function between(page: Page, kind: string) {
-  await page.locator("#inter-schedule .segmented label").filter({ hasText: exact(kind) }).click();
+  await page.locator("#between-section .segmented label").filter({ hasText: exact(kind) }).click();
 }
 
 // The headings of an open item list, in order.
@@ -2351,10 +2351,10 @@ test("every box sits on whole pixels and its text lines up", async ({ page }) =>
   await page.getByRole("button", { name: "Save item", exact: true }).click();
   await expect(page.locator(".error-summary")).toBeVisible();
   await check("/items/new with errors");
-  // The kit form with its intermediate service and its parts.
+  // The kit form with its halfway service and its parts.
   await page.goto(kit + "/edit");
-  await showInter(page);
-  await check(kit + "/edit with an intermediate service");
+  await showBetween(page);
+  await check(kit + "/edit with a halfway service");
   await between(page, "Inspections");
   await check(kit + "/edit with inspections");
   // Working on a vehicle: the bar on every page.
@@ -2714,8 +2714,8 @@ test("a form's gaps are 10px or 17px as you see them", async ({ page }, testInfo
     ["/vehicles/new", "Add vehicle"], ["/vehicles/new", "Add vehicle with errors", submit("Save vehicle")],
     ["/vehicles/new", "Add vehicle under warranty", async () => { await page.locator("#has_warranty").check(); }],
     ["/vehicles/new", "Add vehicle under warranty with errors", async () => { await page.locator("#has_warranty").check(); await submit("Save vehicle")(); }], [vehicle + "/edit", "Edit vehicle"], [vehicle, "a vehicle's page"],
-    ["/kits/new", "Add kit", async () => { await showInter(page); }],
-    ["/kits/new", "Add kit with inspections", async () => { await showInter(page); await between(page, "Inspections"); }], ["/kits/new", "Add kit with errors", submit("Save kit")], [kit + "/edit", "Edit kit"],
+    ["/kits/new", "Add kit", async () => { await showBetween(page); }],
+    ["/kits/new", "Add kit with inspections", async () => { await showBetween(page); await between(page, "Inspections"); }], ["/kits/new", "Add kit with errors", submit("Save kit")], [kit + "/edit", "Edit kit"],
     ["/services/new", "Log service", async () => { await pickVehicle(page, "KTM 390"); }], [service + "/edit", "Edit service"],
     ["/services/new", "Log service with a part that names no item", async () => {
       await pickVehicle(page, "KTM 390");
@@ -2866,7 +2866,7 @@ test("a form's rows keep its columns", async ({ page }, testInfo) => {
     if (width) await page.setViewportSize({ width, height: 900 });
     for (const p of paths) {
       await page.goto(p);
-      await showInter(page);
+      await showBetween(page);
       const found = await page.evaluate(() => {
         const out = new Set<string>();
         const shown = (el: Element) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -3043,64 +3043,64 @@ test("Enter in the new item form saves the item", async ({ page }) => {
   await expect(page.locator("h1")).toContainText("Brake cleaner");
 });
 
-test("a kit's break-in shows with a distance, its intermediate service with a distance or time, and while they hold something", async ({ page }) => {
+test("a kit's break-in shows with a distance, its halfway service with a distance or time, and while they hold something", async ({ page }) => {
   await page.goto("/kits/new");
-  const breakIn = page.locator("#break-in-field"), inter = page.locator("#inter-schedule");
+  const breakIn = page.locator("#break-in-field"), betweenSection = page.locator("#between-section");
   await expect(breakIn).toBeHidden();
-  await expect(inter).toBeHidden();
-  // A time alone: the intermediate service (halfway through the time),
+  await expect(betweenSection).toBeHidden();
+  // A time alone: the halfway service (halfway through the time),
   // not the break-in (a reading, before the distance).
   await page.locator("#interval_months").fill("48");
-  await expect(inter).toBeVisible();
+  await expect(betweenSection).toBeVisible();
   await expect(breakIn).toBeHidden();
   await page.locator("#interval_months").fill("");
-  await expect(inter).toBeHidden();
+  await expect(betweenSection).toBeHidden();
   await page.locator("#interval_distance").fill("8000");
   await page.locator("#break_in_at").fill("1000");
   await between(page, "Halfway");
   // The distance cleared: both stay, so they can be cleared too.
   await page.locator("#interval_distance").fill("");
   await expect(breakIn).toBeVisible();
-  await expect(inter).toBeVisible();
+  await expect(betweenSection).toBeVisible();
   // Inspections ask how many, and take no parts of their own.
-  const howMany = page.locator("#inspections-field"), interLines = page.locator("#inter-lines");
+  const howMany = page.locator("#inspections-field"), halfwayLines = page.locator("#halfway-lines");
   await expect(howMany).toBeHidden();
-  await expect(interLines).toBeVisible();
+  await expect(halfwayLines).toBeVisible();
   await between(page, "Inspections");
   await expect(howMany).toBeVisible();
-  await expect(interLines).toBeHidden();
+  await expect(halfwayLines).toBeHidden();
   await between(page, "Halfway");
   await expect(howMany).toBeHidden();
   await page.locator("#break_in_at").fill("");
   await between(page, "None");
   await expect(breakIn).toBeHidden();
-  await expect(inter).toBeHidden();
+  await expect(betweenSection).toBeHidden();
 });
 
-test("a kit's intermediate service comes between its full ones", async ({ page }) => {
+test("a kit's halfway service comes between its full ones", async ({ page }) => {
   await page.goto("/services");
   await page.locator("a.kit-row").first().click();
   await (await headAction(page, "link", "Edit", true)).click();
 
   // Its parts show once Halfway is picked (every 3 750 km of the 7 500).
-  await expect(page.locator("#inter-lines")).toBeHidden();
-  await showInter(page);
-  await expect(page.locator("#inter-lines")).toBeVisible();
-  const interItems = page.locator('input[name="inter_line_item_text"]');
-  const interQtys = page.locator('input[name="inter_line_qty"]');
-  await pickPart(interItems.nth(0), "Silkolene 15W50 PRO 4 XP");
-  await interQtys.nth(0).fill("1.7 L");
+  await expect(page.locator("#halfway-lines")).toBeHidden();
+  await showBetween(page);
+  await expect(page.locator("#halfway-lines")).toBeVisible();
+  const halfwayItems = page.locator('input[name="halfway_line_item_text"]');
+  const halfwayQtys = page.locator('input[name="halfway_line_qty"]');
+  await pickPart(halfwayItems.nth(0), "Silkolene 15W50 PRO 4 XP");
+  await halfwayQtys.nth(0).fill("1.7 L");
   await page.getByRole("button", { name: "Save kit" }).click();
 
-  // Because a full service was logged at 12 000 km, the next service is Intermediate at 15 750 km.
-  await expect(page.locator(".page-head")).toContainText("Next: Intermediate");
+  // Because a full service was logged at 12 000 km, the next service is Halfway at 15 750 km.
+  await expect(page.locator(".page-head")).toContainText("Next: Halfway");
   await expect(page.locator("main")).toContainText("Full parts");
-  await expect(page.locator("main")).toContainText("Intermediate parts");
+  await expect(page.locator("main")).toContainText("Halfway parts");
   await expect(page.locator('dt:text-is("Due at") + dd')).toHaveText("15\u202f750 km");
 
-  // Clicking "Log service" on the kit pre-selects Intermediate and pre-fills the intermediate parts and title.
+  // Clicking "Log service" on the kit pre-selects Halfway and pre-fills the halfway parts and title.
   await page.locator(".page-head").getByRole("link", { name: "Log service" }).click();
-  await expect(page.getByLabel("Work performed")).toHaveValue("Oil Service (Intermediate)");
+  await expect(page.getByLabel("Work performed")).toHaveValue("Oil Service (Halfway)");
   await expect(page.locator('input[name="kit_tier"][value="intermediate"]')).toBeChecked();
 
   // The header names the vehicle (a chip) and the kit (a badge), as plain labels.
@@ -3109,24 +3109,24 @@ test("a kit's intermediate service comes between its full ones", async ({ page }
   await expect(page.locator(".page-head a")).toHaveCount(0);
   await expect(page.locator("#vehicle_id")).toHaveCount(0);
 
-  // The intermediate parts are filled in; change one.
+  // The halfway parts are filled in; change one.
   const partItem = page.locator('#part-lines input[name="part_item_text"]').first();
   const partQty = page.locator('#part-lines input[name="part_qty"]').first();
   await expect(partItem).toHaveValue("Silkolene 15W50 PRO 4 XP");
   await partQty.fill("1.5 L");
 
   // Toggling to Full in the browser switches the title and parts to Full;
-  // back to Intermediate brings the rows back as they were typed.
+  // back to Halfway brings the rows back as they were typed.
   await page.locator(".segmented label").filter({ hasText: "Full" }).click();
   await expect(page.getByLabel("Work performed")).toHaveValue("Oil Service");
   await expect(partQty).not.toHaveValue("1.5 L");
-  await page.locator(".segmented label").filter({ hasText: "Intermediate" }).click();
-  await expect(page.getByLabel("Work performed")).toHaveValue("Oil Service (Intermediate)");
+  await page.locator(".segmented label").filter({ hasText: "Halfway" }).click();
+  await expect(page.getByLabel("Work performed")).toHaveValue("Oil Service (Halfway)");
   await expect(partItem).toHaveValue("Silkolene 15W50 PRO 4 XP");
   await expect(partQty).toHaveValue("1.5 L");
 });
 
-// After the kit above has intermediate services, so Log service from it
+// After the kit above has halfway services, so Log service from it
 // shows its Schedule row.
 test("every form follows the Forms rules", async ({ page }, testInfo) => {
   // docs/design.md#6-layout (Forms), the rules every form keeps, new ones

@@ -3,6 +3,7 @@ package stock
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -60,14 +61,14 @@ func ToList(lines []KitLine, listed map[int64]float64) int {
 	return n
 }
 
-// ActiveLines returns the lines of the service due next: the intermediate
+// ActiveLines returns the lines of the service due next: the halfway service
 // one's, or the full ones (a break-in's too).
 func (k Kit) ActiveLines(currentOdo int, today time.Time) []KitLine {
 	if k.NextIsInspection(currentOdo, today) {
 		return nil // an inspection takes no parts
 	}
-	if k.NextIsIntermediate(currentOdo, today) {
-		return k.InterLines
+	if k.NextIsHalfway(currentOdo, today) {
+		return k.HalfwayLines
 	}
 	return k.Lines
 }
@@ -295,16 +296,16 @@ func dueFrom(ref *ServiceRef, start Start, intervalDistance, intervalMonths *int
 	return d
 }
 
-// InterDue computes when the kit's intermediate service is due: a step
-// (InterStep and InterMonths: half the distance at the full time, or half
+// HalfwayDue computes when the kit's halfway service is due: a step
+// (HalfwayStep and HalfwayMonths: half the distance at the full time, or half
 // the time on a kit with a time only) after the latest service of either
 // kind, or after the step's last milestone before the purchase (Start)
 // before the first.
-func (k Kit) InterDue(currentOdo int, today time.Time) Due {
-	if !k.Intermediate || k.Archived() {
+func (k Kit) HalfwayDue(currentOdo int, today time.Time) Due {
+	if !k.Halfway || k.Archived() {
 		return Due{State: DueNone}
 	}
-	return dueFrom(k.counted(), k.start(), k.InterStep(), k.InterMonths(), currentOdo, today)
+	return dueFrom(k.counted(), k.start(), k.HalfwayStep(), k.HalfwayMonths(), currentOdo, today)
 }
 
 // counted is the service the schedules count from: the latest one, unless
@@ -386,17 +387,17 @@ func BreakInIsFull(breakIn ServiceRef, start Start, months *int) bool {
 //     the break-in or the full one, so nothing takes turns yet.
 //   - While the vehicle is under warranty (UnderWarranty), it counts its
 //     own interval from the last full service, or from its last milestone
-//     before the purchase (Start) before the first: intermediate services
+//     before the purchase (Start) before the first: halfway services
 //     never move it, as a warranty asks.
 //
 // Before the first service, every case counts from its own interval's last
 // milestone before the purchase (Start.base).
-//   - Without a warranty and without an intermediate service, from the
+//   - Without a warranty and without a halfway service, from the
 //     last service.
 //   - Otherwise (no warranty, or it has ended) services take turns, each a
-//     step (InterStep and InterMonths) after the one before: after an
-//     intermediate service the full one is a step on, after anything else
-//     two (the intermediate one comes first).
+//     step (HalfwayStep and HalfwayMonths) after the one before: after an
+//     halfway service the full one is a step on, after anything else
+//     two (the halfway one comes first).
 func (k Kit) FullDue(currentOdo int, today time.Time) Due {
 	if (k.IntervalDistance == nil && k.IntervalMonths == nil) || k.Archived() {
 		return Due{State: DueNone}
@@ -408,7 +409,7 @@ func (k Kit) FullDue(currentOdo int, today time.Time) Due {
 	}
 	if k.breakInPending(currentOdo) {
 		// Waiting for the break-in, the first service is the break-in or the
-		// full one (never an intermediate), so nothing takes turns yet: the
+		// full one (never a halfway service), so nothing takes turns yet: the
 		// kit's own interval from new, with a warranty or without.
 		return dueFrom(nil, k.start(), k.IntervalDistance, k.IntervalMonths, currentOdo, today)
 	}
@@ -416,18 +417,18 @@ func (k Kit) FullDue(currentOdo int, today time.Time) Due {
 		return dueFrom(k.lastFull(), k.start(), k.IntervalDistance, k.IntervalMonths, currentOdo, today)
 	}
 	last := k.counted()
-	if !k.Intermediate {
+	if !k.Halfway {
 		return dueFrom(last, k.start(), k.IntervalDistance, k.IntervalMonths, currentOdo, today)
 	}
 	steps := 2
-	if k.InterSinceFull {
+	if k.HalfwaySinceFull {
 		steps = 1
 	}
 	var distance, months *int
-	if step := k.InterStep(); step != nil {
+	if step := k.HalfwayStep(); step != nil {
 		distance = ptrTo(steps * *step)
 	}
-	if m := k.InterMonths(); m != nil {
+	if m := k.HalfwayMonths(); m != nil {
 		months = ptrTo(steps * *m)
 	}
 	return dueFrom(last, k.start(), distance, months, currentOdo, today)
@@ -522,17 +523,17 @@ func (k Kit) UnderWarranty(currentOdo int, today time.Time) bool {
 	return k.Warranty(currentOdo, today).Runs()
 }
 
-// NextIsIntermediate reports whether the intermediate service is next.
+// NextIsHalfway reports whether the halfway service is next.
 //   - Once it has been done since the last full service, the full one is.
 //   - The full one takes over once it is close (fullClose), with a warranty
-//     or without: an intermediate service skipped, or never reached by a
+//     or without: a halfway service skipped, or never reached by a
 //     light rider, doesn't stay next until the full one is overdue.
 //   - Without a warranty running, they take turns.
 //   - Under warranty the full service keeps its own deadline: it also comes
-//     first when the intermediate one wouldn't fall due before it
+//     first when the halfway one wouldn't fall due before it
 //     (dueBefore).
-func (k Kit) NextIsIntermediate(currentOdo int, today time.Time) bool {
-	if !k.Intermediate || k.Archived() || k.InterSinceFull || k.breakInPending(currentOdo) {
+func (k Kit) NextIsHalfway(currentOdo int, today time.Time) bool {
+	if !k.Halfway || k.Archived() || k.HalfwaySinceFull || k.breakInPending(currentOdo) {
 		return false
 	}
 	full := k.FullDue(currentOdo, today)
@@ -542,16 +543,16 @@ func (k Kit) NextIsIntermediate(currentOdo int, today time.Time) bool {
 	if !k.UnderWarranty(currentOdo, today) {
 		return true
 	}
-	return dueBefore(k.InterDue(currentOdo, today), full)
+	return dueBefore(k.HalfwayDue(currentOdo, today), full)
 }
 
 // FullTakesOver is the share of the kit's interval (its distance, and its
 // months in days) left before the full service, within which the full
-// service is next rather than the intermediate one: the last quarter.
+// service is next rather than the halfway one: the last quarter.
 const FullTakesOver = 4
 
 // fullClose reports whether the full service (full, FullDue) is close
-// enough to come before an intermediate one: overdue, due soon, or within
+// enough to come before a halfway one: overdue, due soon, or within
 // the last quarter of the kit's interval (FullTakesOver: 2 500 km or about 3
 // months on a 10 000 km / 12 month kit), by distance or by date.
 func (k Kit) fullClose(full Due) bool {
@@ -575,7 +576,7 @@ func (k Kit) fullClose(full Due) bool {
 // distance doesn't turn into days, so a comes first when it is earlier in
 // either: in an odometer target or date both have, or in one b has none of
 // (a full service with no day to count its months from must not hide an
-// intermediate one's date). A tie in one goes by the other; a tie in all
+// halfway one's date). A tie in one goes by the other; a tie in all
 // goes to b.
 func dueBefore(a, b Due) bool {
 	if a.DueOdometer != nil && (b.DueOdometer == nil || *a.DueOdometer < *b.DueOdometer) {
@@ -585,7 +586,7 @@ func dueBefore(a, b Due) bool {
 }
 
 // fullFrom is the service the full one counts from (FullDue), nil before
-// the first (the Start's milestones): on a kit without an intermediate
+// the first (the Start's milestones): on a kit without a halfway service
 // service, the last full one or, without a warranty, the last service; a
 // break-in only when it is also the first full service (counted,
 // lastFull).
@@ -648,12 +649,9 @@ func (r ServiceRef) earlier(o ServiceRef) bool {
 // break-in is waited for, nor once the kit has had its Inspections since
 // the service the full one counts from (like a service indicator counting
 // visits: one done early by distance and the next by time would otherwise
-// fit one more in), and only when it falls due strictly before the full
-// service, by reading or by date (dueBefore), which isn't overdue or within
-// half a step (inspectionClose). On a used vehicle the distance and the
-// time can be at different steps: bought at 45 000 km on a 60 000 km / 36
-// month kit, the next step's reading is the full service's, but the
-// inspections the months ask for come first.
+// fit one more in), nor when the full service is overdue; otherwise when it
+// falls due strictly before the full service, by reading or by date, and
+// the full service isn't close (inspectionFirst).
 func (k Kit) NextIsInspection(currentOdo int, today time.Time) bool {
 	if k.Inspections == 0 || k.Archived() || k.breakInPending(currentOdo) {
 		return false
@@ -662,33 +660,83 @@ func (k Kit) NextIsInspection(currentOdo int, today time.Time) bool {
 		return false
 	}
 	full := k.FullDue(currentOdo, today)
-	if full.State == DueOverdue || k.inspectionClose(full) {
+	if full.State == DueOverdue {
 		return false
 	}
-	return dueBefore(k.InspectionDue(currentOdo, today), full)
+	return k.inspectionFirst(k.InspectionDue(currentOdo, today), full, currentOdo, today)
 }
 
+// inspectionFirst reports whether the inspection (insp) comes before the
+// full service (full), which then isn't within half a step. Coming first
+// by both reading and date (a vehicle bought new, every cycle after the
+// first full service), or on a kit with one of them, the full service
+// within half a step by either takes over (inspectionClose). Coming first
+// by only one, on a used vehicle whose reading and months are at different
+// steps (bought at 45 000 km on a 60 000 km / 36 month kit, registered that
+// day: the next step's 60 000 km is the full service's, its months a year
+// away), which comes first depends on how fast the vehicle is ridden: the
+// readings are turned into days at its pace since the purchase (pace), and
+// the full service takes over within half a step's days. Before the pace
+// is known, as the first case.
+func (k Kit) inspectionFirst(insp, full Due, currentOdo int, today time.Time) bool {
+	byReading := insp.DueOdometer != nil && (full.DueOdometer == nil || *insp.DueOdometer < *full.DueOdometer)
+	byDate := insp.DueDate != nil && (full.DueDate == nil || insp.DueDate.Before(*full.DueDate))
+	if !byReading && !byDate {
+		return false
+	}
+	perDay, known := k.pace(currentOdo, today)
+	if byReading == byDate || k.IntervalDistance == nil || k.IntervalMonths == nil || !known {
+		closeByReading, closeByDate := k.inspectionClose(full)
+		return !closeByReading && !closeByDate
+	}
+	days := func(d Due) float64 {
+		left := math.Inf(1)
+		if d.DaysLeft != nil {
+			left = float64(*d.DaysLeft)
+		}
+		if d.DistanceLeft != nil {
+			left = math.Min(left, float64(*d.DistanceLeft)/perDay)
+		}
+		return left
+	}
+	half := float64(addMonths(today, *k.InspectionMonths()).Sub(today).Hours()/24) / 2
+	return days(insp) < days(full) && days(full) > half
+}
+
+// pace is how far the kit's vehicle is ridden a day, from the purchase to
+// today's reading: known once it has been kept PaceDays and ridden.
+func (k Kit) pace(currentOdo int, today time.Time) (float64, bool) {
+	days := DateOnly(today).Sub(DateOnly(k.VehiclePurchasedOn)).Hours() / 24
+	ridden := currentOdo - k.VehicleOdometerAtPurchase
+	if days < PaceDays || ridden <= 0 {
+		return 0, false
+	}
+	return float64(ridden) / days, true
+}
+
+// PaceDays is how long a vehicle is kept before its pace (Kit.pace) decides
+// which of a kit's services comes first: the model's shape, not a setting.
+const PaceDays = 30
+
 // inspectionClose reports whether the full service (full, FullDue) is
-// within half an inspection's step, by distance or by date: a quarter of
+// within half an inspection's step, by distance and by date: a quarter of
 // the interval with one inspection (as the last quarter, FullTakesOver), a
 // sixth with two, an eighth with three. The last inspection on time is a
 // whole step before the full one, so it is never left out; one overdue or
 // skipped doesn't come right before the full service.
-func (k Kit) inspectionClose(full Due) bool {
+func (k Kit) inspectionClose(full Due) (byReading, byDate bool) {
 	if step := k.InspectionStep(); step != nil && full.DistanceLeft != nil && *full.DistanceLeft <= *step/2 {
-		return true
+		byReading = true
 	}
 	if m := k.InspectionMonths(); m != nil && full.DaysLeft != nil {
 		days := int(full.DueDate.Sub(addMonths(*full.DueDate, -*m)).Hours() / 24)
-		if *full.DaysLeft <= days/2 {
-			return true
-		}
+		byDate = *full.DaysLeft <= days/2
 	}
-	return false
+	return byReading, byDate
 }
 
 // Due computes when the kit's next service (break-in, inspection,
-// intermediate or full) is due, given the vehicle's current odometer
+// halfway or full) is due, given the vehicle's current odometer
 // reading and today's date.
 func (k Kit) Due(currentOdo int, today time.Time) Due {
 	if k.NextIsBreakIn(currentOdo, today) {
@@ -697,8 +745,8 @@ func (k Kit) Due(currentOdo int, today time.Time) Due {
 	if k.NextIsInspection(currentOdo, today) {
 		return k.InspectionDue(currentOdo, today)
 	}
-	if k.NextIsIntermediate(currentOdo, today) {
-		return k.InterDue(currentOdo, today)
+	if k.NextIsHalfway(currentOdo, today) {
+		return k.HalfwayDue(currentOdo, today)
 	}
 	return k.FullDue(currentOdo, today)
 }

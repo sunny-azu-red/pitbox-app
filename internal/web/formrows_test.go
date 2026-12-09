@@ -73,7 +73,7 @@ func TestRepeatingListsEndWithOneEmptyRow(t *testing.T) {
 		{"new item", func() string { return a.get("/items/new").Body.String() }, "sku_code", 1},
 		{"edit item", func() string { return a.get(plug + "/edit").Body.String() }, "sku_code", 3},
 		{"new kit", func() string { return a.get("/kits/new").Body.String() }, "line_qty", 1},
-		{"new kit, intermediate", func() string { return a.get("/kits/new").Body.String() }, "inter_line_qty", 1},
+		{"new kit, halfway", func() string { return a.get("/kits/new").Body.String() }, "halfway_line_qty", 1},
 		{"edit kit", func() string { return a.get(kit + "/edit").Body.String() }, "line_qty", 3},
 		{"new service", func() string { return a.get("/services/new").Body.String() }, "part_qty", 1},
 		{"new service from a kit", func() string { return a.get("/services/new?kit=" + kit[len("/kits/"):]).Body.String() }, "part_qty", 3},

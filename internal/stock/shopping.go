@@ -121,7 +121,7 @@ func SuggestPurchases(items []Item, kits []Kit, listed map[int64]*float64, today
 
 // SuggestForItem returns the purchase suggestion for a single item, checking
 // its minimum stock and active kit lines first, and falling back to non-active
-// kit tiers (e.g. full parts when intermediate is next) when the user explicitly
+// kit tiers (e.g. full parts when halfway is next) when the user explicitly
 // adds the item to the shopping list from its page.
 func SuggestForItem(it Item, kits []Kit, today time.Time) (Suggestion, bool) {
 	if it.Archived() {
@@ -151,7 +151,7 @@ func SuggestForItem(it Item, kits []Kit, today time.Time) (Suggestion, bool) {
 			}
 		}
 		if short == 0 {
-			for _, l := range append(slices.Clone(k.Lines), k.InterLines...) {
+			for _, l := range append(slices.Clone(k.Lines), k.HalfwayLines...) {
 				if l.ItemID == it.ID && !l.Archived {
 					short = max(short, l.Short())
 				}

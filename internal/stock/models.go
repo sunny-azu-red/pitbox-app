@@ -538,7 +538,7 @@ type Movement struct {
 }
 
 // Kit is a reusable list of parts for a recurring service job, with an
-// optional interval used for reminders, an optional intermediate service
+// optional interval used for reminders, an optional halfway service
 // halfway between full ones with its own parts list, and an optional
 // break-in reading.
 type Kit struct {
@@ -560,13 +560,13 @@ type Kit struct {
 	Name                string
 	IntervalDistance    *int
 	IntervalMonths      *int
-	// Intermediate says the kit has an intermediate service halfway between
-	// two full ones: halfway through the distance at the full time
-	// (InterStep), or, with a time only, halfway through the time
-	// (InterMonths). It needs a distance or a time.
-	Intermediate bool
+	// Halfway says the kit has a halfway service between two full
+	// ones: halfway through the distance at the full time
+	// (HalfwayStep), or, with a time only, halfway through the time
+	// (HalfwayMonths). It needs a distance or a time.
+	Halfway bool
 	// Inspections is how many inspections come between two full services
-	// (0 to MaxInspections, never with Intermediate): the interval's
+	// (0 to MaxInspections, never with Halfway): the interval's
 	// distance and time divided into Inspections + 1 equal steps
 	// (InspectionStep, InspectionMonths), as a manual's grid of visits.
 	// They take no parts, and no other schedule or the warranty reads them
@@ -581,7 +581,7 @@ type Kit struct {
 	WarrantyRequired bool
 	Notes            string
 	Lines            []KitLine
-	InterLines       []KitLine
+	HalfwayLines     []KitLine
 	// LastService and every field below but InspectionsSinceFull leave out the
 	// kit's inspections: for every rule but the inspections' own schedule,
 	// an inspection is as a service with no kit.
@@ -592,11 +592,11 @@ type Kit struct {
 	// it counts from (NextIsInspection).
 	InspectionsSinceFull []ServiceRef
 	// LastFullService is the latest full service performed with this kit
-	// (never an intermediate one or the break-in).
+	// (never a halfway one or the break-in).
 	LastFullService *ServiceRef
-	// InterSinceFull says an intermediate service was done after the last
+	// HalfwaySinceFull says a halfway service was done after the last
 	// full one (or before the first): the full one is next.
-	InterSinceFull bool
+	HalfwaySinceFull bool
 	// FirstServiceID is the kit's earliest service on its vehicle (0 with
 	// none): the only one that can be its break-in.
 	FirstServiceID int64
@@ -644,14 +644,14 @@ func (v Vehicle) Bought() Bought {
 // Archived reports whether the kit has been archived.
 func (k Kit) Archived() bool { return k.ArchivedAt != nil }
 
-// InterMonths is the time from one service to the next when the kit has an
-// intermediate service: the kit's full months on a kit with a distance (the
-// intermediate service comes halfway through the distance, InterStep), half
+// HalfwayMonths is the time from one service to the next when the kit has an
+// halfway service: the kit's full months on a kit with a distance (the
+// halfway service comes halfway through the distance, HalfwayStep), half
 // of them on a kit with a time only (Coolant every 48 months: its
-// intermediate service at 24), which is even (KitInput.Validate). Without
-// an intermediate service, the kit's months. Nil without a time.
-func (k Kit) InterMonths() *int {
-	if !k.Intermediate || k.IntervalMonths == nil || k.IntervalDistance != nil {
+// halfway service at 24), which is even (KitInput.Validate). Without
+// a halfway service, the kit's months. Nil without a time.
+func (k Kit) HalfwayMonths() *int {
+	if !k.Halfway || k.IntervalMonths == nil || k.IntervalDistance != nil {
 		return k.IntervalMonths
 	}
 	half := *k.IntervalMonths / 2
@@ -700,12 +700,12 @@ func (k Kit) LastDone() *ServiceRef {
 	return last
 }
 
-// InterStep is the distance from one service to the next when the kit has
-// an intermediate service: half the full distance, which is even
+// HalfwayStep is the distance from one service to the next when the kit has
+// a halfway service: half the full distance, which is even
 // (KitInput.Validate). Nil without one, or on a kit with a time only
-// (InterMonths halves the time instead).
-func (k Kit) InterStep() *int {
-	if !k.Intermediate || k.IntervalDistance == nil {
+// (HalfwayMonths halves the time instead).
+func (k Kit) HalfwayStep() *int {
+	if !k.Halfway || k.IntervalDistance == nil {
 		return nil
 	}
 	step := *k.IntervalDistance / 2
@@ -725,8 +725,8 @@ type ServiceRef struct {
 	Tier        KitTier
 }
 
-// Intermediate reports whether it was an intermediate service.
-func (r ServiceRef) Intermediate() bool { return r.Tier == TierIntermediate }
+// Halfway reports whether it was a halfway service.
+func (r ServiceRef) Halfway() bool { return r.Tier == TierHalfway }
 
 // BreakIn reports whether it was the kit's break-in.
 func (r ServiceRef) BreakIn() bool { return r.Tier == TierBreakIn }
@@ -738,8 +738,10 @@ func (r ServiceRef) Inspection() bool { return r.Tier == TierInspection }
 type KitTier string
 
 const (
-	TierFull         KitTier = "full"
-	TierIntermediate KitTier = "intermediate"
+	TierFull KitTier = "full"
+	// TierHalfway is the kit's halfway service. Its stored value keeps the
+	// tier's first name, which services and trash snapshots hold.
+	TierHalfway KitTier = "intermediate"
 	// TierBreakIn is a new vehicle's first service: the full parts, but the
 	// full schedule doesn't count from it (Kit.FullDue).
 	TierBreakIn KitTier = "break_in"
@@ -752,8 +754,8 @@ const (
 // Label names the tier in a service's title and on its page.
 func (t KitTier) Label() string {
 	switch t {
-	case TierIntermediate:
-		return "Intermediate"
+	case TierHalfway:
+		return "Halfway"
 	case TierBreakIn:
 		return "Break-in"
 	case TierInspection:
@@ -764,7 +766,7 @@ func (t KitTier) Label() string {
 
 // Valid reports whether t is one of the tiers.
 func (t KitTier) Valid() bool {
-	return t == TierFull || t == TierIntermediate || t == TierBreakIn || t == TierInspection
+	return t == TierFull || t == TierHalfway || t == TierBreakIn || t == TierInspection
 }
 
 // KitLine is one item (and needed quantity) of a kit.

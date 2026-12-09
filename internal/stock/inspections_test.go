@@ -136,7 +136,7 @@ func TestInspectionsValidate(t *testing.T) {
 		field, msg string
 	}{
 		{KitInput{VehicleID: 1, Name: "F", IntervalDistance: ptr(50000), Inspections: 4}, "inspections", "Choose up to 3 inspections"},
-		{KitInput{VehicleID: 1, Name: "F", IntervalDistance: ptr(40000), Intermediate: true, Inspections: 1}, "inspections", "Choose Halfway or inspections, not both"},
+		{KitInput{VehicleID: 1, Name: "F", IntervalDistance: ptr(40000), Halfway: true, Inspections: 1}, "inspections", "Choose Halfway or inspections, not both"},
 		{KitInput{VehicleID: 1, Name: "F", Inspections: 1}, "interval_distance", "Enter a distance or time: the inspections divide it"},
 		{KitInput{VehicleID: 1, Name: "F", IntervalDistance: ptr(50000), Inspections: 2}, "interval_distance",
 			"Enter a distance that divides into 3 equal steps: an inspection comes at each"},
@@ -153,13 +153,15 @@ func TestInspectionsValidate(t *testing.T) {
 }
 
 // A used vehicle's distance and time can be at different steps: bought at
-// 45 000 km on a 60 000 km / 36 month kit, the next step's reading is the
-// full service's, but the months ask for an inspection first. (The rule
-// took both the reading and the date, and skipped them all: 29 months with
-// nothing due; found by the review of 2026-12-09.) A light rider (10 km a
-// day) gets the first; the second gives way to the full service, which is
-// then within half a step by distance (the takeover, by distance or by
-// days). A heavy rider reaches the full service's reading first.
+// 45 000 km on a 60 000 km / 36 month kit, registered that day, the next
+// step's reading is the full service's, but its months are a year away.
+// Which comes first depends on the pace: a light rider (10 km a day) gets
+// both inspections the months ask for, then the full service; a heavy one
+// (100 km a day) reaches 60 000 first, so the full service, with no
+// inspection right before it. The mirror (bought at 0 on the day of the
+// 36-month milestone's step, the inspection first by reading only): the
+// light rider reaches the shared date first, so the full service then, not
+// an inspection and the full service a day apart.
 func TestInspectionsOnAUsedVehicle(t *testing.T) {
 	d := func(y int, m time.Month, dd int) time.Time { return time.Date(y, m, dd, 0, 0, 0, 0, time.UTC) }
 	ride := func(odoAt, perDay int) string {
@@ -192,11 +194,33 @@ func TestInspectionsOnAUsedVehicle(t *testing.T) {
 		want          string
 	}{
 		{5000, 10, "I 2025-06, I 2026-05, F 2027-06"},
-		{45000, 10, "I 2025-06, F 2026-12"},
+		{45000, 10, "I 2025-06, I 2026-05, F 2026-12"},
 		{45000, 100, "F 2024-09, I 2025-03, I 2025-09, F 2026-03, I 2026-09, I 2027-03"},
 	} {
 		if got := ride(tt.odoAt, tt.perDay); got != tt.want {
 			t.Errorf("bought at %d, %d km a day: %s; want %s", tt.odoAt, tt.perDay, got, tt.want)
+		}
+	}
+}
+
+func TestInspectionsMirrorOnAUsedVehicle(t *testing.T) {
+	d := func(y int, m time.Month, dd int) time.Time { return time.Date(y, m, dd, 0, 0, 0, 0, time.UTC) }
+	bought := d(2025, 1, 1)
+	k := Kit{IntervalDistance: ptr(60000), IntervalMonths: ptr(36), Inspections: 2,
+		VehicleFirstRegisteredOn: ptr(d(2023, 12, 10)), VehiclePurchasedOn: bought, VehicleOdometerAtPurchase: 0}
+	// The first inspection on 10 Dec 2025, by date: the next is due at
+	// its reading + 20 000 km or 10 Dec 2026, the full service at 60 000 km
+	// or 10 Dec 2026. Six months before the shared date:
+	on := d(2026, 6, 10)
+	days := int(on.Sub(bought).Hours() / 24)
+	for _, tt := range []struct {
+		perDay int
+		want   bool
+	}{{3, false}, {30, false}} {
+		first := int(d(2025, 12, 10).Sub(bought).Hours()/24) * tt.perDay
+		k.InspectionsSinceFull = []ServiceRef{{ID: 1, PerformedOn: d(2025, 12, 10), Odometer: first, Tier: TierInspection}}
+		if got := k.NextIsInspection(tt.perDay*days, on); got != tt.want {
+			t.Errorf("%d km a day (%d km, the next inspection at %d): inspection next %v, want %v", tt.perDay, tt.perDay*days, first+20000, got, tt.want)
 		}
 	}
 }

@@ -81,7 +81,7 @@
 {{define "ready-badge"}}{{template "schedule-ready-badge" (dict "R" .)}}{{end}}
 
 {{/* A kit's ready badge for one of its schedules: dict "R" Readiness
-     "Name" ("Full", "Intermediate", "Break-in"; none for a kit with one
+     "Name" ("Full", "Halfway", "Break-in"; none for a kit with one
      schedule). */}}
 {{define "schedule-ready-badge"}}{{$r := .R}}{{$p := ""}}{{with .Name}}{{$p = print . ": "}}{{end}}{{if $r.Ready}}<span class="badge badge-ok">{{icon "check"}} {{if $p}}{{$p}}parts ready{{else}}Parts ready{{end}}</span>{{else if eq $r.Lines 0}}<span class="badge badge-muted">{{if $p}}{{$p}}no parts{{else}}No parts{{end}}</span>{{else}}<span class="badge badge-danger">{{icon "x"}} {{$p}}{{plural $r.ShortLines "part"}} missing</span>{{end}}{{end}}
 
@@ -124,11 +124,11 @@
 {{/* A kit as a clickable row: kitView. A kit of an archived vehicle shows
      no reminder, like its own page: nothing is due on a vehicle no longer kept. */}}
 {{define "kit-meta"}}
-{{$sched := or .Kit.Intermediate (gt .Kit.Inspections 0) .NextBreakIn}}
+{{$sched := or .Kit.Halfway (gt .Kit.Inspections 0) .NextBreakIn}}
 {{if not .Kit.Archived}}
 {{if or (and (not .VehicleArchived) (or .Due.Summary $sched)) .Kit.LastDone}}
 <span class="meta">
-  {{if and (not .VehicleArchived) $sched}}<span>{{if .NextBreakIn}}Break-in{{else if .NextInter}}Intermediate{{else if .NextInsp}}Inspection{{else}}Full{{end}}{{if or .Due.Summary .Kit.LastDone}} ·{{end}}</span>{{end}}
+  {{if and (not .VehicleArchived) $sched}}<span>{{if .NextBreakIn}}Break-in{{else if .NextHalfway}}Halfway{{else if .NextInsp}}Inspection{{else}}Full{{end}}{{if or .Due.Summary .Kit.LastDone}} ·{{end}}</span>{{end}}
   {{if not .VehicleArchived}}{{with .Due.Summary}}<span>{{.}}</span>{{end}}{{end}}
   {{with .Kit.LastDone}}<span>{{if and (not $.VehicleArchived) $.Due.Summary}}· {{end}}last {{date .PerformedOn}}</span>{{end}}
 </span>
@@ -369,7 +369,7 @@
      "stock-badge-templates" and "part-items" once). The item is picked
      from the list or typed (Text): the hidden _item is its id, which
      app.js keeps on the item the text names; parseLines decides the same.
-     dict "Row" lineRow "Prefix" "line"|"inter_line"|"part" */}}
+     dict "Row" lineRow "Prefix" "line"|"halfway_line"|"part" */}}
 {{define "line-row"}}{{$row := .Row}}
 <div class="row-line part-line{{if or $row.Error $row.Short}} has-error{{end}}"{{if $row.Short}} data-short{{end}}>
   <div class="field">

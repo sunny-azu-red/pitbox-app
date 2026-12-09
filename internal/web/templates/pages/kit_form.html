@@ -77,12 +77,12 @@
     <template id="kit-line-template">{{template "line-row" (dict "Row" (emptyLine) "Prefix" "line")}}</template>
     <button class="btn btn-sm mt" type="button" data-add-row="kit-line-template" data-rows="kit-lines">{{icon "plus"}} Add part</button>
   </div>
-  {{/* What comes between full services: Halfway (stock.Kit.Intermediate) or
+  {{/* What comes between full services: Halfway (stock.Kit.Halfway) or
        inspections (stock.Kit.Inspections), one or the other, so one choice.
        The section shows once there is a distance or time, How many while
-       Inspections is picked, and the intermediate parts while Halfway is
+       Inspections is picked, and the halfway parts while Halfway is
        (CSS). The server drops what the choice doesn't keep. */}}
-  <div class="form-section" id="inter-schedule">
+  <div class="form-section" id="between-section">
     <h2>Between full services</h2>
     <p class="hint">Something done between full services, if the manual or you ask for it: a halfway service, a lighter job with its own, smaller set of parts (like an oil &amp; filter change), or 1 to {{$d.MaxInspections}} inspections, checks with no parts that divide the interval into equal steps (a manual's I, I, R).</p>
     <div class="form-grid">
@@ -101,14 +101,14 @@
       </fieldset>
     </div>
     <div class="toggled-fields">
-      <h3>Intermediate parts</h3>
-      {{template "err" (index $e "inter_lines")}}
-      <div class="rows" id="inter-lines">
+      <h3>Halfway parts</h3>
+      {{template "err" (index $e "halfway_lines")}}
+      <div class="rows" id="halfway-lines">
         {{template "part-line-head"}}
-        {{range $f.InterLines}}{{template "line-row" (dict "Row" . "Prefix" "inter_line")}}{{end}}
+        {{range $f.HalfwayLines}}{{template "line-row" (dict "Row" . "Prefix" "halfway_line")}}{{end}}
       </div>
-      <template id="inter-line-template">{{template "line-row" (dict "Row" (emptyLine) "Prefix" "inter_line")}}</template>
-      <button class="btn btn-sm mt" type="button" data-add-row="inter-line-template" data-rows="inter-lines">{{icon "plus"}} Add part</button>
+      <template id="halfway-line-template">{{template "line-row" (dict "Row" (emptyLine) "Prefix" "halfway_line")}}</template>
+      <button class="btn btn-sm mt" type="button" data-add-row="halfway-line-template" data-rows="halfway-lines">{{icon "plus"}} Add part</button>
     </div>
   </div>
   <div class="form-section">

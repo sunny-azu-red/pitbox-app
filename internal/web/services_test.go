@@ -501,22 +501,22 @@ func TestVehiclePurchaseBaselineEnforcedAcrossServicesAndOdometer(t *testing.T) 
 	expect(t, a.get(vPath), http.StatusOK, `name="odometer" value="8000"`)
 }
 
-func TestKitIntermediateShortfallAndItemSuggestion(t *testing.T) {
+func TestKitHalfwayShortfallAndItemSuggestion(t *testing.T) {
 	a := newApp(t)
 	a.seed()
 	k390 := a.vehicle(t, "KTM 390")
 	oil := itemID(t, a.store, "Silkolene") // 525 ml in stock
 
-	// Create an item with 0 stock used only in the intermediate tier.
+	// Create an item with 0 stock used only in the halfway tier.
 	rec := a.post("/items", url.Values{
-		"name": {"Intermediate Crush Washer"},
+		"name": {"Halfway Crush Washer"},
 		"unit": {"piece"},
 	})
 	expect(t, rec, http.StatusSeeOther)
 	washerID := mustID(t, rec.Header().Get("Location"))
 
 	// Create a kit where the Full tier is ready (needs 500 ml oil) and the
-	// Intermediate tier is short (needs 2 washers).
+	// Halfway tier is short (needs 2 washers).
 	rec = a.post("/kits", url.Values{
 		"vehicle_id":        {itoa(k390)},
 		"name":              {"Warranty service"},
@@ -525,18 +525,18 @@ func TestKitIntermediateShortfallAndItemSuggestion(t *testing.T) {
 		"between":           {"halfway"},
 		"line_item":         {itoa(oil)},
 		"line_qty":          {"500 ml"},
-		"inter_line_item":   {itoa(washerID)},
-		"inter_line_qty":    {"2"},
+		"halfway_line_item": {itoa(washerID)},
+		"halfway_line_qty":  {"2"},
 	})
 	expect(t, rec, http.StatusSeeOther)
 	kitURL := rec.Header().Get("Location")
 
-	// The Intermediate parts card offers Add missing, as it is short.
+	// The Halfway parts card offers Add missing, as it is short.
 	expect(t, a.get(kitURL), http.StatusOK, `action="`+kitURL+`/shortfall"`)
 
-	// Clicking "Add to shopping list" on the washer's item page suggests the 2 pcs needed by the intermediate tier.
+	// Clicking "Add to shopping list" on the washer's item page suggests the 2 pcs needed by the halfway tier.
 	expect(t, a.post(itemPath(washerID)+"/shopping", nil), http.StatusSeeOther)
-	expect(t, a.get("/shopping"), http.StatusOK, "Intermediate Crush Washer", "2 pcs", "Short for the Warranty service kit")
+	expect(t, a.get("/shopping"), http.StatusOK, "Halfway Crush Washer", "2 pcs", "Short for the Warranty service kit")
 }
 
 func TestServiceShortPartsShoppingForm(t *testing.T) {
@@ -597,7 +597,7 @@ func TestServiceShortPartsShoppingForm(t *testing.T) {
 
 // A kit error shows on the service form even when the vehicle is fixed
 // (logged from a kit, or an edit), where the Vehicle field that used to
-// hold it isn't shown: the intermediate service removed in another tab.
+// hold it isn't shown: the halfway service removed in another tab.
 func TestServiceFormShowsKitError(t *testing.T) {
 	a := newApp(t)
 	a.seed()
@@ -613,7 +613,7 @@ func TestServiceFormShowsKitError(t *testing.T) {
 	kitURL := rec.Header().Get("Location")
 	kitID := mustID(t, kitURL)
 
-	// Another tab removes the intermediate service.
+	// Another tab removes the halfway service.
 	kit.Del("between")
 	expect(t, a.postV(kitURL, kit), http.StatusSeeOther)
 
@@ -622,7 +622,7 @@ func TestServiceFormShowsKitError(t *testing.T) {
 		"title": {"Oil Service"}, "performed_on": {"2026-10-20"},
 		"part_item": {itoa(oil)}, "part_qty": {"100 ml"},
 	})
-	expect(t, rec, http.StatusUnprocessableEntity, "This kit has no intermediate service")
+	expect(t, rec, http.StatusUnprocessableEntity, "This kit has no halfway service")
 }
 
 func TestKitPerTierShortfall(t *testing.T) {
@@ -639,7 +639,7 @@ func TestKitPerTierShortfall(t *testing.T) {
 	plugID := mustID(t, rec.Header().Get("Location"))
 
 	// Kit has Full tier needing 1.7 L oil (1175 ml short)
-	// and Intermediate tier needing 2 spark plugs (2 pcs short)
+	// and Halfway tier needing 2 spark plugs (2 pcs short)
 	rec = a.post("/kits", url.Values{
 		"vehicle_id":        {itoa(k390)},
 		"name":              {"Major & Minor"},
@@ -648,14 +648,14 @@ func TestKitPerTierShortfall(t *testing.T) {
 		"between":           {"halfway"},
 		"line_item":         {itoa(oil)},
 		"line_qty":          {"1.7 L"},
-		"inter_line_item":   {itoa(plugID)},
-		"inter_line_qty":    {"2"},
+		"halfway_line_item": {itoa(plugID)},
+		"halfway_line_qty":  {"2"},
 	})
 	expect(t, rec, http.StatusSeeOther)
 	kitURL := rec.Header().Get("Location")
 
-	// 1. Request shortfall for intermediate tier only (intermediate=1)
-	expect(t, a.post(kitURL+"/shortfall", url.Values{"intermediate": {"1"}}), http.StatusSeeOther)
+	// 1. Request shortfall for halfway tier only (halfway=1)
+	expect(t, a.post(kitURL+"/shortfall", url.Values{"halfway": {"1"}}), http.StatusSeeOther)
 	list, err := a.store.ListShopping(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -664,8 +664,8 @@ func TestKitPerTierShortfall(t *testing.T) {
 		t.Fatalf("expected only plug in shopping list, got %+v", list)
 	}
 
-	// 2. Request shortfall for full tier only (intermediate=0)
-	expect(t, a.post(kitURL+"/shortfall", url.Values{"intermediate": {"0"}}), http.StatusSeeOther)
+	// 2. Request shortfall for full tier only (halfway=0)
+	expect(t, a.post(kitURL+"/shortfall", url.Values{"halfway": {"0"}}), http.StatusSeeOther)
 	list, err = a.store.ListShopping(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -676,7 +676,7 @@ func TestKitPerTierShortfall(t *testing.T) {
 }
 
 // A kit's Add missing is its parts card's, also on a kit without an
-// intermediate service; the header has none. The button counts what isn't
+// halfway service; the header has none. The button counts what isn't
 // on the shopping list yet, and once all is, the card says so instead.
 func TestKitAddMissingInPartsCard(t *testing.T) {
 	a := newApp(t)
@@ -697,7 +697,7 @@ func TestKitAddMissingInPartsCard(t *testing.T) {
 	}
 
 	page := a.get(kitURL)
-	expect(t, page, http.StatusOK, `<input type="hidden" name="intermediate" value="0">`, "Add 2 missing</button>",
+	expect(t, page, http.StatusOK, `<input type="hidden" name="halfway" value="0">`, "Add 2 missing</button>",
 		"title=\"1\u202f175 ml missing\"", `title="2 pcs missing"`, `aria-label="2 pcs missing"`)
 	if !strings.Contains(pageHead(t, page), "2 parts missing") {
 		t.Errorf("the header doesn't say 2 parts missing:\n%s", pageHead(t, page))
@@ -720,7 +720,7 @@ func TestKitAddMissingInPartsCard(t *testing.T) {
 	if n := listedRows(page); n != 1 {
 		t.Errorf("%d rows marked as listed, want the oil's", n)
 	}
-	if f := flashOf(t, a.post(kitURL+"/shortfall", url.Values{"intermediate": {"0"}})); f.Message != "Added 1 missing part to the shopping list" {
+	if f := flashOf(t, a.post(kitURL+"/shortfall", url.Values{"halfway": {"0"}})); f.Message != "Added 1 missing part to the shopping list" {
 		t.Errorf("Add missing: flash = %+v", f)
 	}
 
@@ -739,15 +739,15 @@ func TestKitAddMissingInPartsCard(t *testing.T) {
 		"vehicle_id": {itoa(k390)}, "name": {"Major & Minor"}, "interval_distance": {"15000"},
 		"between":   {"halfway"},
 		"line_item": {itoa(oil)}, "line_qty": {"5 L"},
-		"inter_line_item": {itoa(pads)}, "inter_line_qty": {"4"},
+		"halfway_line_item": {itoa(pads)}, "halfway_line_qty": {"4"},
 	})
 	expect(t, rec, http.StatusSeeOther)
 	page = a.get(rec.Header().Get("Location"))
 	expect(t, page, http.StatusOK)
-	// Never done, no warranty: the intermediate one is next (by distance
+	// Never done, no warranty: the halfway one is next (by distance
 	// only: the seed's vehicle was bought in 2020, so a year's months would
 	// make the full one overdue, and it would take over).
-	if head := pageHead(t, page); !strings.Contains(head, "Intermediate: 1 part missing") {
+	if head := pageHead(t, page); !strings.Contains(head, "Halfway: 1 part missing") {
 		t.Errorf("the header doesn't name the schedule:\n%s", head)
 	}
 }
@@ -787,7 +787,7 @@ func TestKitMissingStates(t *testing.T) {
 	if n := count(page, "status-listed"); n != 0 {
 		t.Errorf("%d rows listed, want none", n)
 	}
-	if f := flashOf(t, a.post(kitURL+"/shortfall", url.Values{"intermediate": {"0"}})); f.Message != "Added 2 missing parts to the shopping list" {
+	if f := flashOf(t, a.post(kitURL+"/shortfall", url.Values{"halfway": {"0"}})); f.Message != "Added 2 missing parts to the shopping list" {
 		t.Errorf("Add missing: flash = %+v", f)
 	}
 
@@ -802,16 +802,16 @@ func TestKitMissingStates(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	expect(t, a.getWorking(rec.Header().Get("Location"), cookie), http.StatusOK, "Brake Pads", "Silkolene")
 
-	// Two schedules: the intermediate one is next (no warranty: they take
+	// Two schedules: the halfway one is next (no warranty: they take
 	// turns) and misses 2 pads (the list asks for 2 of the 4); the header
 	// names only it, as the full one is ready.
-	interURL, _ := kitOf(url.Values{"vehicle_id": {itoa(k390)}, "name": {"Major & Minor"}, "interval_distance": {"15000"},
+	halfwayURL, _ := kitOf(url.Values{"vehicle_id": {itoa(k390)}, "name": {"Major & Minor"}, "interval_distance": {"15000"},
 		"between":   {"halfway"},
-		"line_item": {itoa(oil)}, "line_qty": {"100 ml"}, "inter_line_item": {itoa(pads)}, "inter_line_qty": {"4"}})
-	page = a.get(interURL)
-	expect(t, page, http.StatusOK, "1 part · all in stock", "Add 1 missing</button>", `name="intermediate" value="1"`)
+		"line_item": {itoa(oil)}, "line_qty": {"100 ml"}, "halfway_line_item": {itoa(pads)}, "halfway_line_qty": {"4"}})
+	page = a.get(halfwayURL)
+	expect(t, page, http.StatusOK, "1 part · all in stock", "Add 1 missing</button>", `name="halfway" value="1"`)
 	head := pageHead(t, page)
-	for _, s := range []string{"Next: Intermediate", "Intermediate: 1 part missing"} {
+	for _, s := range []string{"Next: Halfway", "Halfway: 1 part missing"} {
 		if !strings.Contains(head, s) {
 			t.Errorf("the header has no %q:\n%s", s, head)
 		}
@@ -841,7 +841,7 @@ func TestKitMissingStates(t *testing.T) {
 		"line_item": {itoa(coolant)}, "line_qty": {"2 L"}})
 	twoURL, _ := kitOf(url.Values{"vehicle_id": {itoa(k1290)}, "name": {"Major & Minor"}, "interval_distance": {"15000"},
 		"between":   {"halfway"},
-		"line_item": {itoa(coolant)}, "line_qty": {"5 L"}, "inter_line_item": {itoa(coolant)}, "inter_line_qty": {"100 ml"}})
+		"line_item": {itoa(coolant)}, "line_qty": {"5 L"}, "halfway_line_item": {itoa(coolant)}, "halfway_line_qty": {"100 ml"}})
 	v, err := a.store.GetVehicle(ctx, k1290)
 	if err != nil {
 		t.Fatal(err)
@@ -856,7 +856,7 @@ func TestKitMissingStates(t *testing.T) {
 	// no reminders, there is no Next.
 	page = a.get(twoURL)
 	expect(t, page, http.StatusOK)
-	if head := pageHead(t, page); !strings.Contains(head, "Intermediate: parts ready") || strings.Contains(head, "Next:") {
+	if head := pageHead(t, page); !strings.Contains(head, "Halfway: parts ready") || strings.Contains(head, "Next:") {
 		t.Errorf("archived vehicle's kit with two schedules: header\n%s", head)
 	}
 }
@@ -877,12 +877,12 @@ func TestKitShortfallDoesNotFallBackWhenListed(t *testing.T) {
 		"vehicle_id": {itoa(k390)}, "name": {"Major & Minor"}, "interval_distance": {"15000"},
 		"between":   {"halfway"},
 		"line_item": {itoa(oil)}, "line_qty": {"1.7 L"},
-		"inter_line_item": {itoa(plugID)}, "inter_line_qty": {"2"},
+		"halfway_line_item": {itoa(plugID)}, "halfway_line_qty": {"2"},
 	})
 	expect(t, rec, http.StatusSeeOther)
 	kitURL := rec.Header().Get("Location")
 
-	// Never done, no warranty: the first intermediate service is next; its
+	// Never done, no warranty: the first halfway service is next; its
 	// plugs go on the list.
 	if f := flashOf(t, a.post(kitURL+"/shortfall", nil)); f.Message != "Added 1 missing part to the shopping list" {
 		t.Fatalf("first Add missing: flash = %+v", f)
@@ -931,8 +931,8 @@ func TestServiceFormHeader(t *testing.T) {
 	expectNot(t, page, "<h1>Log service · ", "<title>Log service · KTM 390")
 }
 
-// A kit with intermediate services, the same item in both parts lists,
-// comes back whole from the trash: both lists and its intermediate services.
+// A kit with halfway services, the same item in both parts lists,
+// comes back whole from the trash: both lists and its halfway services.
 func TestKitWithBothSchedulesRoundTripsTheTrash(t *testing.T) {
 	a := newApp(t)
 	a.seed()
@@ -943,7 +943,7 @@ func TestKitWithBothSchedulesRoundTripsTheTrash(t *testing.T) {
 		"vehicle_id": {itoa(k390)}, "name": {"Oil Service"}, "interval_distance": {"4000"}, "interval_months": {"12"},
 		"between":   {"halfway"},
 		"line_item": {itoa(oil), itoa(ring)}, "line_qty": {"1.7 L", "1"},
-		"inter_line_item": {itoa(oil)}, "inter_line_qty": {"1 L"},
+		"halfway_line_item": {itoa(oil)}, "halfway_line_qty": {"1 L"},
 	})
 	expect(t, rec, http.StatusSeeOther)
 	kitURL := rec.Header().Get("Location")
@@ -954,9 +954,9 @@ func TestKitWithBothSchedulesRoundTripsTheTrash(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", when, err)
 		}
-		if len(k.Lines) != 2 || len(k.InterLines) != 1 || k.InterLines[0].ItemID != oil || k.InterLines[0].Need != 1000 ||
-			!k.Intermediate {
-			t.Errorf("%s: kit = lines %+v, intermediate %+v, intermediate service %v", when, k.Lines, k.InterLines, k.Intermediate)
+		if len(k.Lines) != 2 || len(k.HalfwayLines) != 1 || k.HalfwayLines[0].ItemID != oil || k.HalfwayLines[0].Need != 1000 ||
+			!k.Halfway {
+			t.Errorf("%s: kit = lines %+v, halfway %+v, halfway service %v", when, k.Lines, k.HalfwayLines, k.Halfway)
 		}
 	}
 	check("made")
@@ -1014,7 +1014,7 @@ func TestServiceFormFromAKit(t *testing.T) {
 		"vehicle_id": {itoa(k1290)}, "name": {"Oil Service"}, "interval_distance": {"15000"}, "interval_months": {"12"},
 		"between":   {"halfway"},
 		"line_item": {itoa(oil)}, "line_qty": {"1 L"},
-		"inter_line_item": {itoa(filter)}, "inter_line_qty": {"1"},
+		"halfway_line_item": {itoa(filter)}, "halfway_line_qty": {"1"},
 	})
 	expect(t, rec, http.StatusSeeOther)
 	kitID := mustID(t, rec.Header().Get("Location"))
@@ -1046,8 +1046,8 @@ func TestServiceFormFromAKit(t *testing.T) {
 	expect(t, rec, http.StatusUnprocessableEntity,
 		`<input type="hidden" name="vehicle_id" value="`+itoa(k1290)+`" data-name="KTM 1290" data-unit="km">`,
 		`<input type="hidden" name="kit_id" value="`+itoa(kitID)+`">`,
-		`value="intermediate" autocomplete="off" data-kit-tier="inter" data-kit-title="Oil Service (Intermediate)" checked`,
-		`id="kit-full-parts"`, `id="kit-inter-parts"`, `value="750 ml"`, "Work performed is required")
+		`value="intermediate" autocomplete="off" data-kit-tier="halfway" data-kit-title="Oil Service (Halfway)" checked`,
+		`id="kit-full-parts"`, `id="kit-halfway-parts"`, `value="750 ml"`, "Work performed is required")
 	body := rec.Body.String()
 	if h := header(t, body); !strings.Contains(h, chip) || !strings.Contains(h, badge) {
 		t.Errorf("header of the refused form: %s", h)
@@ -1056,17 +1056,17 @@ func TestServiceFormFromAKit(t *testing.T) {
 		t.Error("the badge shows the posted kit name, not the kit's")
 	}
 
-	// Saved as Intermediate; the edit shows the same header and the tier.
+	// Saved as Halfway; the edit shows the same header and the tier.
 	rec = a.post("/services", url.Values{
 		"vehicle_id": {itoa(k1290)}, "kit_id": {itoa(kitID)}, "kit_name": {"Oil Service"}, "kit_tier": {"intermediate"},
-		"title": {"Oil Service (Intermediate)"}, "performed_on": {"2026-10-20"}, "odometer": {"10600"},
+		"title": {"Oil Service (Halfway)"}, "performed_on": {"2026-10-20"}, "odometer": {"10600"},
 		"part_item": {itoa(filter)}, "part_qty": {"1"},
 	})
 	expect(t, rec, http.StatusSeeOther)
 	svc := rec.Header().Get("Location")
-	expect(t, a.get(kitPath(kitID)), http.StatusOK, "(intermediate)", "Next up")
+	expect(t, a.get(kitPath(kitID)), http.StatusOK, "(halfway)", "Next up")
 	edit := a.get(svc + "/edit")
-	expect(t, edit, http.StatusOK, `value="intermediate" autocomplete="off" data-kit-tier="inter" data-kit-title="Oil Service (Intermediate)" checked`,
+	expect(t, edit, http.StatusOK, `value="intermediate" autocomplete="off" data-kit-tier="halfway" data-kit-title="Oil Service (Halfway)" checked`,
 		`<input type="hidden" name="kit_id" value="`+itoa(kitID)+`">`)
 	if h := header(t, edit.Body.String()); !strings.Contains(h, chip) || !strings.Contains(h, badge) || !strings.Contains(h, "Edit service") {
 		t.Errorf("header of the edit: %s", h)
@@ -1098,7 +1098,7 @@ func TestServiceFormWhenItsKitIsDeleted(t *testing.T) {
 	expect(t, a.post("/services", svc), http.StatusSeeOther)
 }
 
-// Smaller holes: the kit form drops the intermediate service's parts when
+// Smaller holes: the kit form drops the halfway service's parts when
 // Halfway isn't picked, even if they still come; "Add missing" from
 // a tab opened before the kit was archived does nothing; a vehicle bought
 // before 1990 can say so, but not one bought in the future.
@@ -1109,7 +1109,7 @@ func TestKitAndVehicleFormEdges(t *testing.T) {
 	oil := itemID(t, a.store, "10W50")
 	rec := a.post("/kits", url.Values{
 		"vehicle_id": {itoa(k1290)}, "name": {"Oil Service"}, "interval_distance": {"15000"},
-		"inter_line_item": {itoa(oil)}, "inter_line_qty": {"1 L"},
+		"halfway_line_item": {itoa(oil)}, "halfway_line_qty": {"1 L"},
 		"line_item": {itoa(oil)}, "line_qty": {"4 L"},
 	})
 	expect(t, rec, http.StatusSeeOther)
@@ -1118,8 +1118,8 @@ func TestKitAndVehicleFormEdges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if k.Intermediate || len(k.InterLines) != 0 {
-		t.Errorf("without Halfway, the intermediate service was saved: %v, lines %+v", k.Intermediate, k.InterLines)
+	if k.Halfway || len(k.HalfwayLines) != 0 {
+		t.Errorf("without Halfway, the halfway service was saved: %v, lines %+v", k.Halfway, k.HalfwayLines)
 	}
 
 	expect(t, a.post("/services", url.Values{"vehicle_id": {itoa(k1290)}, "kit_id": {itoa(k.ID)}, "title": {"Oil Service"},
