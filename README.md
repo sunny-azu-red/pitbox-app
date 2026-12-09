@@ -97,7 +97,7 @@ The integration and e2e tests use throwaway schemas (`test_*`, `e2e_*`) in the c
 
 ## Related
 
-[Pitbox Tap](https://github.com/sunny-azu-red/pitbox-tap) is a dongle that reads a motorcycle's odometer from its CAN bus and sends it over Bluetooth LE to a phone app, which will keep each bike's odometer up to date here. It is a separate repository; what Pitbox will need from it is in the [roadmap](docs/roadmap.md#odometer-readings-from-pitbox-tap).
+[Pitbox Tap](https://github.com/sunny-azu-red/pitbox-tap) is a dongle that reads a motorcycle's odometer from its CAN bus and sends it over Bluetooth LE to its companion, an Android app that will keep each bike's odometer up to date here. It is a separate repository; what Pitbox will need from it is in the [roadmap](docs/roadmap.md#odometer-readings-from-pitbox-tap).
 
 ## License
 
