@@ -141,7 +141,7 @@
 {{/* A kit's readiness as a disc, which says it in words too. Where the
      row's badges say it already (kit-row), it is hidden from screen readers. */}}
 {{define "kit-status-icon"}}
-<span class="status-icon {{if .Kit.Archived}}status-muted{{else if .Readiness.Ready}}status-ok{{else if eq .Readiness.Lines 0}}status-muted{{else}}status-short{{end}}" role="img" aria-label="{{if .Kit.Archived}}Archived{{else if .Readiness.Ready}}Parts ready{{else if eq .Readiness.Lines 0}}No parts{{else}}Parts missing{{end}}">{{if .Kit.Archived}}{{icon "archive"}}{{else if .Readiness.Ready}}{{icon "check"}}{{else if eq .Readiness.Lines 0}}{{icon "minus"}}{{else}}{{icon "x"}}{{end}}</span>
+<span class="status-icon {{if .Kit.Archived}}status-muted{{else if or .NothingNeeded .Readiness.Ready}}status-ok{{else if eq .Readiness.Lines 0}}status-muted{{else}}status-short{{end}}" role="img" aria-label="{{if .Kit.Archived}}Archived{{else if .NothingNeeded}}Nothing needed{{else if .Readiness.Ready}}Parts ready{{else if eq .Readiness.Lines 0}}No parts{{else}}Parts missing{{end}}">{{if .Kit.Archived}}{{icon "archive"}}{{else if or .NothingNeeded .Readiness.Ready}}{{icon "check"}}{{else if eq .Readiness.Lines 0}}{{icon "minus"}}{{else}}{{icon "x"}}{{end}}</span>
 {{end}}
 
 {{define "kit-row"}}
@@ -154,7 +154,7 @@
     </span>
     {{template "kit-meta" .}}
   </span>
-  <span class="badges">{{if .Kit.Archived}}{{template "archived-badge" .Kit.ArchivedAt}}{{else}}{{if not .VehicleArchived}}{{template "due-badge" .Due}}{{end}}{{template "ready-badge" .Readiness}}{{end}}</span>
+  <span class="badges">{{if .Kit.Archived}}{{template "archived-badge" .Kit.ArchivedAt}}{{else}}{{if not .VehicleArchived}}{{template "due-badge" .Due}}{{end}}{{if not .NothingNeeded}}{{template "ready-badge" .Readiness}}{{end}}{{end}}</span>
 </a>
 {{end}}
 

@@ -373,7 +373,7 @@ Only links that leave the app open a new tab (`target="_blank" rel="noopener nor
 * **Columns**: cells have 12px on each side, the first and last cell the card's `--inset`, so the first column lines up with the card's heading. Headers are `--text-xs` capitals on the card's surface, a `--border` hairline under them.
 * **Narrow cards**: below 660px of card, a table in a `.table-wrap` keeps 640px and scrolls inside its card; the page itself never scrolls sideways.
 * **Status discs (`.status-icon`)**, 28px circles with a 14px icon:
-  * **Service kits** (`kit-row`, the item page's "Service kits"): `.status-ok` `check` (all parts in stock), `.status-short` `x` (missing), `.status-muted` `minus` (no part lines), `.status-muted` `archive` (archived).
+  * **Service kits** (`kit-row`, the item page's "Service kits"): `.status-ok` `check` (all parts in stock, or "Nothing needed" while an inspection is next: no parts badge either), `.status-short` `x` (missing), `.status-muted` `minus` (no part lines), `.status-muted` `archive` (archived).
   * **A kit's parts** (`kit-parts-table`, a disc per row): `.status-ok` `check`, `.status-short` `x` (missing), `.status-listed` `shopping-cart` in the accent (missing, and the shopping list asks for at least that much: `stock.KitLine.Listed`), `.status-muted` `archive` (an archived item). Each disc says what it means in its `title` and `aria-label`, as a disc alone could pass for a button. Under the item's name a `<meter>` shows what is in stock against what the kit needs (6px, green, red when short; `aria-hidden`, as the row's figures say it).
 
 ---

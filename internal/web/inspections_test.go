@@ -69,8 +69,9 @@ func TestInspectionsWebFlow(t *testing.T) {
 	svcURL := rec.Header().Get("Location")
 	expect(t, a.get(svcURL), http.StatusOK, "Air Filter · Inspection")
 	expect(t, a.get(kitURL), http.StatusOK, "Last inspection", "20 Oct 2026", "Next: Inspection", "(inspection)")
-	// Its row on the vehicle page says whether the full service's parts
-	// are in stock: an inspection takes none, but the kit has parts.
+	// Its row on the vehicle page judges only the inspection, which takes
+	// no parts: a green check, and no word on the full service's parts
+	// (the kit page has them).
 	vbody := a.get("/vehicles/" + itoa(k390)).Body.String()
 	at := strings.Index(vbody, `class="kit-row" href="/kits/`+itoa(kitID)+`"`)
 	if at < 0 {
@@ -78,9 +79,11 @@ func TestInspectionsWebFlow(t *testing.T) {
 	}
 	row := vbody[at:]
 	row = row[:strings.Index(row, "</a>")]
-	if strings.Contains(row, "No parts") || !strings.Contains(row, "Parts ready") {
+	if !strings.Contains(row, `status-ok" role="img" aria-label="Nothing needed"`) ||
+		strings.Contains(row, "No parts") || strings.Contains(row, "Parts ready") || strings.Contains(row, "missing") {
 		t.Errorf("the kit's row while an inspection is next: %s", row)
 	}
+	expect(t, a.get(kitURL), http.StatusOK, "Full: parts ready")
 
 	// Halfway picked instead: the inspections are dropped, and a new one
 	// is refused.

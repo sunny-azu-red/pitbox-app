@@ -526,6 +526,12 @@ type kitView struct {
 	HideVehicle bool
 }
 
+// NothingNeeded says a row's next service takes no parts: an inspection,
+// on a vehicle that isn't archived. The row judges only the next service,
+// as with Halfway: a green check and no parts badge, while the kit page
+// shows the Full's parts beside "Next: Inspection".
+func (v kitView) NothingNeeded() bool { return v.NextInsp && !v.VehicleArchived }
+
 // soleVehicle is the id of the only active vehicle, or 0 when there are
 // none or several. With just one, every row would show its chip: it is the
 // scope of every page, and rows leave it out (a row of an archived vehicle
@@ -563,9 +569,10 @@ func (s *Server) kitViews(kits []stock.Kit, vehicles []stock.Vehicle) []kitView 
 		v := byVehicle[k.VehicleID]
 		full, insp := stock.ReadinessOf(k.Lines), k.NextIsInspection(odo, today)
 		ready := k.ReadinessAt(odo, today)
-		if insp {
-			// An inspection takes no parts: a row says whether the full
-			// service's are in stock, as the kit page does, not "No parts".
+		if insp && v.Archived() {
+			// An archived vehicle's kit has no reminders, so its row doesn't
+			// name the inspection: it says whether the full service's parts
+			// are in stock, as the kit page does, not "No parts".
 			ready = full
 		}
 		out[i] = kitView{
