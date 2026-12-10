@@ -54,36 +54,48 @@ func (s *scen) checkInsp(st *state, d int, today time.Time, odo int, a ans, k st
 	}
 
 	// I2: never while the break-in is waited for.
-	if noBook && a.Next == tierInspection && k.HasBreakIn() && len(kit) == 0 {
+	if noBook && k.HasBreakIn() && len(kit) == 0 {
 		mo, _, _ := milestone(sh, regOf(v), v.Purchased, v.Podo)
 		if sh.Dist == nil || odo < mo+*sh.Dist {
+			s.checked["I2"] = true
+		}
+		if a.Next == tierInspection && (sh.Dist == nil || odo < mo+*sh.Dist) {
 			s.fail("I2", today, "inspection next while the break-in is waited for, at %d", odo)
 		}
 	}
 
-	// I3: not when the Full is overdue or within half a step: by reading or
-	// by days when the inspection comes first by both (or the kit has one,
-	// or the vehicle's pace isn't known yet); in days at the rider's pace
-	// when it comes first by only one.
+	// I3: only when it comes before the Full, by reading or by date, and
+	// not when the Full is overdue or within half a step: by reading or by
+	// days when the inspection comes first by both (or the kit has one, or
+	// the vehicle's pace isn't known yet); in days at the rider's pace when
+	// it comes first by only one. The rider keeps one pace, so its days are
+	// when each really comes (the code estimates the pace from the readings).
 	if a.Next == tierInspection {
 		s.checked["I3"] = true
 		f, in := a.Full, a.Insp
 		byOdo := in.DueOdometer != nil && (f.DueOdometer == nil || *in.DueOdometer < *f.DueOdometer)
 		byDate := in.DueDate != nil && (f.DueDate == nil || in.DueDate.Before(*f.DueDate))
 		paced := byOdo != byDate && stepD != nil && stepM != nil && d >= paceDays && odo > v.Podo
+		days := func(x stock.Due) float64 {
+			left := 1e18
+			if x.DueDate != nil {
+				left = x.DueDate.Sub(today).Hours() / 24
+			}
+			if x.DueOdometer != nil {
+				left = min(left, float64(*x.DueOdometer-odo)/s.r.Rate)
+			}
+			return left
+		}
 		switch {
 		case f.State == stock.DueOverdue:
 			s.fail("I3", today, "inspection next, Full overdue %s", dueKey(f))
+		case !byOdo && !byDate:
+			s.fail("I3", today, "inspection next, due %s, not before the Full %s", dueKey(in), dueKey(f))
 		case paced:
-			left := 1e18
-			if f.DueDate != nil {
-				left = f.DueDate.Sub(today).Hours() / 24
-			}
-			if f.DistanceLeft != nil {
-				left = min(left, float64(*f.DistanceLeft)/s.r.Rate)
-			}
 			half := addMonths(today, *stepM).Sub(today).Hours() / 24 / 2
-			if left <= half {
+			if left := days(f); days(in) >= left {
+				s.fail("I3", today, "inspection next in %.0f days, the Full in %.0f at %g km a day", days(in), left, s.r.Rate)
+			} else if left <= half {
 				s.fail("I3", today, "inspection next, Full %.0f days away at %g km a day (half a step %.0f days)", left, s.r.Rate, half)
 			}
 		case stepD != nil && f.DistanceLeft != nil && *f.DistanceLeft <= *stepD/2:
@@ -165,6 +177,7 @@ func (s *scen) checkInsp(st *state, d int, today time.Time, odo int, a ans, k st
 	}
 
 	// I6: the due shown is the next kind's.
+	s.checked["I6"] = true
 	want := map[stock.KitTier]stock.Due{stock.TierFull: a.Full, tierHalfway: a.Inter, stock.TierBreakIn: a.BI, tierInspection: a.Insp}[a.Next]
 	if a.Due.State != stock.DueNone && dueKey(a.Due) != dueKey(want) {
 		s.fail("I6", today, "%s next, due %s, its own %s", a.Next, dueKey(a.Due), dueKey(want))
@@ -251,8 +264,12 @@ func (s *scen) i4(all []svc, days int) {
 
 // i9 measures the gaps between a rider on time's services of the kit (any
 // kind): after the first Full the grids of the distance and the months
-// line up, so none is longer than a step; before it (a used vehicle's
-// first cycle, the break-in's wait) they are counted, not judged.
+// line up, so none is longer than a step (by the app's months: from a
+// month's last day, to the last day of the month a step on); before it (a
+// used vehicle's first cycle, the break-in's wait) they are counted, not
+// judged. So is the cycle after a break-in that is the first Full (by
+// time): its time counts from the break-in and its distance from 0, so the
+// grids line up only from the next Full.
 func (s *scen) i9(all []svc, marks []svc, days int) {
 	if s.r.Late != 0 || s.r.Skip {
 		return
@@ -267,27 +284,45 @@ func (s *scen) i9(all []svc, marks []svc, days int) {
 			kit = append(kit, x)
 		}
 	}
+	monthsOn := func(t time.Time, n int) time.Time {
+		on := addMonths(t, n)
+		if t.AddDate(0, 0, 1).Day() == 1 { // a month's last day
+			on = time.Date(on.Year(), on.Month()+1, 0, 0, 0, 0, 0, on.Location())
+		}
+		return on
+	}
 	long := func(a, b svc) string {
 		if stepD != nil && b.Odo-a.Odo > *stepD+slack {
 			return fmt.Sprintf("%d km", b.Odo-a.Odo)
 		}
-		if stepM != nil && b.Date.After(addMonths(a.Date, *stepM)) {
+		if stepM != nil && b.Date.After(monthsOn(a.Date, *stepM)) {
 			return fmt.Sprintf("%d days", int(b.Date.Sub(a.Date).Hours()/24))
 		}
 		return ""
 	}
+	// Judged from the first Full on, or from the second when the first is
+	// a break-in.
+	judgeFrom := -1
+	for i, m := range marks {
+		if m.Tier == stock.TierFull || i > 0 {
+			judgeFrom = i
+			break
+		}
+	}
 	prev := svc{Date: v.Purchased, Odo: v.Podo}
-	first := false
+	stage := 0 // 0 before the first Full, 1 after a break-in that is it, 2 judged
 	key := "used"
 	if v.Podo == 0 && !regOf(v).Before(v.Purchased) {
 		key = "new"
 	}
 	for _, x := range append(kit, end) {
 		if g := long(prev, x); g != "" {
-			if first {
-				s.checked["I9"] = true
+			switch stage {
+			case 2:
 				s.fail("I9", x.Date, "%s from %d on %s to %d on %s", g, prev.Odo, ds(prev.Date), x.Odo, ds(x.Date))
-			} else {
+			case 1:
+				s.events[fmt.Sprintf("I9 after a break-in that is the first Full (%s): a gap over a step", key)]++
+			default:
 				s.events[fmt.Sprintf("I9 before the first Full (%s): a gap over a step", key)]++
 				over := (stepD != nil && x.Odo-prev.Odo > *stepD*3/2+slack) || (stepM != nil && x.Date.After(addMonths(prev.Date, *stepM).AddDate(0, 0, int(float64(*stepM)*30.44/2))))
 				if over {
@@ -298,11 +333,16 @@ func (s *scen) i9(all []svc, marks []svc, days int) {
 				}
 			}
 		}
-		if first {
+		if stage == 2 {
 			s.checked["I9"] = true
 		}
-		if len(marks) > 0 && x == marks[0] {
-			first = true
+		for i, m := range marks {
+			if x == m {
+				stage = max(stage, 1) // past the first Full
+				if i == judgeFrom {
+					stage = 2
+				}
+			}
 		}
 		prev = x
 	}

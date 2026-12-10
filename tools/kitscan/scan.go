@@ -76,12 +76,13 @@ var ruleText = [][2]string{
 	{"I0", "An inspection is a service with no kit for every other rule: the same history with each inspection a kit-less service, on the kit without inspections, gives the same Full, break-in, warranty and misses, the same next kind and due unless an inspection is next (then the Full), and the same kinds offered but Inspection."},
 	{"I1", "Without a book, the first inspection due falls after the purchase, in reading and date."},
 	{"I2", "No inspection is next while the break-in is waited for."},
-	{"I3", "No inspection is next when the Full is overdue or within half a step of it: by distance or by days when the inspection comes first by both, in days at the rider's pace when it comes first by only one (a used vehicle whose reading and months are at different steps)."},
+	{"I3", "An inspection is next only when it comes before the Full (by reading or by date), and never when the Full is overdue or within half a step of it: by distance or by days when the inspection comes first by both, in days at the rider's pace when it comes first by only one (a used vehicle whose reading and months are at different steps: then it must also come first in days)."},
 	{"I4", "A rider who logs what the app asks, on time, logs exactly as many inspections between two Fulls as the kit has."},
 	{"I5", "The inspection is due a step after the later of the last inspection and the service the Full counts from, or at the step's first milestone after the purchase before either."},
 	{"I6", "The due shown is the due of the kind that is next."},
 	{"I7", "The kit form refuses Halfway and inspections together."},
-	{"I9", "After the first Full, a rider on time never goes more than a step (by distance and by months, a day's riding of slack) without a service of the kit, to the end of the scan too."},
+	{"I8", "A rider, on time, early, late or skipping, never logs more inspections between two Fulls, or before the first, than the kit has."},
+	{"I9", "After the first Full, a rider on time never goes more than a step (by distance and by months, a day's riding of slack; from a month's last day, to the last day of the month a step on) without a service of the kit, to the end of the scan too. When the first Full is a break-in (by time: its time counts from the break-in and its distance from 0), from the next Full on; the gaps before are counted."},
 	{"I11", "A rider on time never logs an inspection that only a target it shares with the Full (or one past the Full's) brought due: the manual's grid has the replacement there, not an inspection and then the replacement."},
 }
 
@@ -270,6 +271,10 @@ func (s *scen) check(st *state, d int, today time.Time, odo int, a ans, k stock.
 	sh, v := s.sh, s.v
 	s.days++
 	kit := kitServices(all)
+	// Checked every day: R1, R3, R4.
+	for _, rule := range []string{"R1", "R3", "R4"} {
+		s.checked[rule] = true
+	}
 	// R1
 	ok := false
 	for _, t := range a.Offered {
@@ -279,6 +284,9 @@ func (s *scen) check(st *state, d int, today time.Time, odo int, a ans, k stock.
 		s.fail("R1", today, "starts with %s, offers %v", a.Next, a.Offered)
 	}
 	// R2
+	if sh.Dist != nil || sh.Months != nil {
+		s.checked["R2"] = true
+	}
 	if a.Save != "" && (sh.Dist != nil || sh.Months != nil) {
 		s.fail("R2", today, "starts with %s at %d: %s", a.Next, odo, a.Save)
 	}
@@ -321,6 +329,7 @@ func (s *scen) check(st *state, d int, today time.Time, odo int, a ans, k stock.
 			}
 		}
 		if from != nil {
+			s.checked["R5"] = true
 			if (a.Due.DueOdometer != nil && *a.Due.DueOdometer <= from.Odo) || (a.Due.DueDate != nil && !a.Due.DueDate.After(from.Date)) {
 				s.fail("R5", today, "%s due %s, counted from %s at %d on %s", a.Next, dueKey(a.Due), from.Tier, from.Odo, ds(from.Date))
 			}
@@ -328,6 +337,7 @@ func (s *scen) check(st *state, d int, today time.Time, odo int, a ans, k stock.
 	}
 	// R6
 	if a.W.State == stock.WarrantyLost {
+		s.checked["R6"] = true
 		s.lost = true
 		base := stock.WarrantyOf(v.WOn, v.WAt, stock.UnitKm, odo, today)
 		if !sh.Req || !base.Runs() {
@@ -371,6 +381,9 @@ func (s *scen) check(st *state, d int, today time.Time, odo int, a ans, k stock.
 		}
 	}
 	// R10
+	if st.prev != nil && st.prevN == len(all) {
+		s.checked["R10"] = true
+	}
 	if st.prev != nil && st.prevN == len(all) && st.prev.Next != a.Next {
 		p := st.prev
 		why := ""
@@ -395,6 +408,7 @@ func (s *scen) check(st *state, d int, today time.Time, odo int, a ans, k stock.
 	}
 	// R12: waiting for the break-in, the Full by the next time milestone.
 	if sh.Months != nil && len(kit) == 0 && k.HasBreakIn() && (sh.Dist == nil || odo < *sh.Dist) && a.Full.DueDate != nil {
+		s.checked["R12"] = true
 		_, _, nxt := milestone(sh, regOf(v), v.Purchased, v.Podo)
 		if !a.Full.DueDate.Equal(nxt) {
 			s.fail("R12", today, "Full due %s, the milestone %s", ds(*a.Full.DueDate), ds(nxt))
@@ -402,7 +416,12 @@ func (s *scen) check(st *state, d int, today time.Time, odo int, a ans, k stock.
 	}
 	// N1, N3 without a book.
 	if s.book == "" || s.book == "none" {
+		s.checked["N3"] = true
 		if d == 0 && len(kit) == 0 {
+			s.checked["N1"] = true
+			if a.Insp.State != stock.DueNone {
+				s.checked["I1"] = true
+			}
 			for name, due := range map[string]stock.Due{"due": a.Due, "inter": a.Inter, "full": a.Full, "break-in": a.BI, "insp": a.Insp} {
 				if due.State == stock.DueNone {
 					continue
@@ -423,6 +442,9 @@ func (s *scen) check(st *state, d int, today time.Time, odo int, a ans, k stock.
 		}
 	}
 	// H5
+	if sh.Dist != nil && onlyBreakIn(all) && a.Full.DueOdometer != nil {
+		s.checked["H5"] = true
+	}
 	if sh.Dist != nil && onlyBreakIn(all) && a.Full.DueOdometer != nil && *a.Full.DueOdometer != *sh.Dist {
 		s.fail("H5", today, "Full due %s with only the break-in logged", dueKey(a.Full))
 	}

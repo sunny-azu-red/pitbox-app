@@ -1,0 +1,193 @@
+package main
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
+)
+
+// The matrix page shows, for every rule, its text, how many scenarios
+// checked it and how many broke it (results.Checked, RuleScen). A small run
+// of each scan must count every rule it checks, and every rule it counts or
+// breaks must have its text (-mode rules).
+func TestEveryRuleIsCountedAndListed(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs a small scan")
+	}
+	pick := func(all []shape, names ...string) []shape {
+		var out []shape
+		for _, s := range all {
+			if slices.Contains(names, s.name()) {
+				out = append(out, s)
+			}
+		}
+		if len(out) != len(names) {
+			t.Fatalf("shapes %v: found %d", names, len(out))
+		}
+		return out
+	}
+	vehs := func(names ...string) []veh {
+		var out []veh
+		for _, v := range vehicles() {
+			if slices.Contains(names, v.Name) {
+				out = append(out, v)
+			}
+		}
+		if len(out) != len(names) {
+			t.Fatalf("vehicles %v: found %d", names, len(out))
+		}
+		return out
+	}
+	// A light and a heavy rider of each kind.
+	some := func(rs []rider) []rider {
+		var out []rider
+		for _, r := range rs {
+			if r.Rate == 10 || r.Rate == 60 {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	R := newResults()
+	days := 365*3 + 1
+	vs := vehs("new · warranty to 2029", "used 7900 km · reg 4 months before · warranty to 2029",
+		"used 31000 km · reg 3 years before · no warranty")
+	for _, s := range pick(shapes(), "10k / 12mo · halfway · break-in 1k", "no km / 12mo", "10k / no mo · break-in 1k") {
+		for _, v := range vs {
+			for _, r := range some(riders()) {
+				runOne(R, s, v, r, "", nil, days, v.Group)
+			}
+		}
+	}
+	ins, _ := inspShapes()
+	for _, s := range pick(ins, "60k / 36mo · 2 insp", "15k / 12mo · 2 insp · break-in 1k") {
+		for _, v := range vs {
+			for _, r := range some(inspRiders()) {
+				runOne(R, s, v, r, "", nil, days, v.Group)
+			}
+		}
+	}
+	t.Setenv("SCAN_VEH", "used 7900 km · reg 10 Dec 2023 · warranty to 2029")
+	bookScanOf(R, pick(shapes(), "10k / 12mo · halfway · break-in 1k"), bookRiders()[:1])
+
+	text := map[string]bool{}
+	for _, r := range ruleText {
+		text[r[0]] = true
+	}
+	for _, m := range []map[string]int{R.Checked, R.RuleScen} {
+		for id := range m {
+			if !text[id] {
+				t.Errorf("%s is checked or broken but has no text (ruleText)", id)
+			}
+		}
+	}
+	var unchecked []string
+	for _, r := range ruleText {
+		if r[0] != "I7" && R.Checked[r[0]] == 0 { // I7 is the kit form's, counted over every shape (an event)
+			unchecked = append(unchecked, r[0])
+		}
+	}
+	if len(unchecked) > 0 {
+		t.Errorf("rules never counted as checked in %d scenarios: %s", R.Scenarios, strings.Join(unchecked, ", "))
+	}
+	// Broken: only FI3's I4 (decided 2026-12-09: kept), a light rider's
+	// break-in after the first step's months.
+	for id, n := range R.RuleScen {
+		if id != "I4" {
+			t.Errorf("%s broken in %d scenarios: %v", id, n, R.Examples)
+		}
+	}
+}
+
+// I3 holds an inspection next to the whole rule: it comes before the Full
+// (by reading or by date; in days at the rider's pace when the two
+// disagree), and the Full isn't overdue or within half a step.
+func TestI3(t *testing.T) {
+	sh := shape{Dist: ip(60000), Months: ip(36), Insp: 2}
+	v := veh{Name: "used 45 000 km", Reg: dp("2025-01-01"), Purchased: day("2025-01-01"), Podo: 45000}
+	at := func(r rider, d int) (time.Time, int, ans, stock.Kit) {
+		today, odo := v.Purchased.AddDate(0, 0, d), v.Podo+int(r.Rate*float64(d))
+		a, k := answer(sh, v, nil, odo, today)
+		return today, odo, a, k
+	}
+	i3 := func(r rider, d int, a ans, today time.Time, odo int, k stock.Kit) int {
+		s := newScen(sh, v, r, "")
+		s.checkInsp(&state{}, d, today, odo, a, k, nil)
+		return s.broken["I3"]
+	}
+	light, heavy := rider{Name: "light", Rate: 10}, rider{Name: "heavy", Rate: 60}
+
+	// The code's own answers break nothing: the light rider's inspection
+	// (first by date, the Full years away), the heavy rider's Full.
+	today, odo, a, k := at(light, 40)
+	if a.Next != tierInspection || i3(light, 40, a, today, odo, k) != 0 {
+		t.Errorf("light rider: next %s, I3 broken %d", a.Next, i3(light, 40, a, today, odo, k))
+	}
+	today, odo, a, k = at(heavy, 40)
+	if a.Next != stock.TierFull {
+		t.Fatalf("heavy rider: next %s, want full", a.Next)
+	}
+	// An inspection next for the heavy rider: first by date only, but at
+	// 60 km a day the Full's 60 000 km comes the same day (250 days away,
+	// more than half a step): it doesn't come first.
+	a.Next = tierInspection
+	if i3(heavy, 40, a, today, odo, k) == 0 {
+		t.Error("heavy rider: an inspection next on the day of the Full, not broken")
+	}
+	// An inspection next that comes after the Full by reading and by date.
+	today, odo, a, k = at(light, 40)
+	later := a.Full.DueDate.AddDate(0, 1, 0)
+	a.Insp = stock.Due{State: stock.DueOK, DueOdometer: ip(*a.Full.DueOdometer + 1000), DueDate: &later}
+	if i3(light, 40, a, today, odo, k) == 0 {
+		t.Error("an inspection next after the Full by both measures, not broken")
+	}
+}
+
+// I9 judges the gaps from the first Full on, by the app's months (a month's
+// last day + 4 months ends on that month's last day), and counts rather
+// than judges the cycle after a break-in that is the first Full: its time
+// counts from the break-in and its distance from 0, so the two grids don't
+// line up until the next Full.
+func TestI9(t *testing.T) {
+	sv := func(on string, odo int, tier stock.KitTier) svc {
+		return svc{ID: int64(odo + 1), Date: day(on), Odo: odo, Tier: tier}
+	}
+	i9 := func(sh shape, v veh, r rider, days int, all ...svc) (int, map[string]int) {
+		s := newScen(sh, v, r, "")
+		start := stock.Start{Registered: regOf(v), Purchased: v.Purchased, Odo: v.Podo, Unit: stock.UnitKm}
+		var marks []svc
+		for _, x := range all {
+			if x.Tier == stock.TierFull || x.Tier == stock.TierBreakIn && stock.BreakInIsFull(*ref(x), start, sh.Months) {
+				marks = append(marks, x)
+			}
+		}
+		s.i9(all, marks, days)
+		return s.broken["I9"], s.events
+	}
+	// Registered on a 31st: Fulls on 31 Aug, inspections on 31 Dec and
+	// 30 Apr (31 Dec + 4 months), the next Full on 31 Aug.
+	reg31 := veh{Name: "reg on a 31st", Reg: dp("2024-08-31"), Purchased: day("2025-08-31")}
+	if n, _ := i9(shape{Months: ip(12), Insp: 2}, reg31, rider{Rate: 3}, 365,
+		sv("2025-08-31", 1, stock.TierFull), sv("2025-12-31", 366, tierInspection), sv("2026-04-30", 726, tierInspection), sv("2026-08-31", 1095, stock.TierFull)); n != 0 {
+		t.Errorf("30 Apr to 31 Aug, a month's last day + 4 months: I9 broken %d", n)
+	}
+	// A new bike's break-in at 3 000 km on 28 Oct 2025, the first Full by
+	// time: the inspections at 4 000 km (5 Feb) and 4 months on (5 Jun),
+	// the Full 12 months from the break-in (28 Oct 2026).
+	bi := shape{Dist: ip(12000), Months: ip(12), Insp: 2, BI: ip(3000)}
+	newBike := veh{Name: "new", Purchased: day("2025-01-01")}
+	n, ev := i9(bi, newBike, rider{Rate: 10}, 665,
+		sv("2025-10-28", 3000, stock.TierBreakIn), sv("2026-02-05", 4000, tierInspection), sv("2026-06-05", 5200, tierInspection), sv("2026-10-28", 6650, stock.TierFull))
+	if n != 0 || ev["I9 after a break-in that is the first Full (new): a gap over a step"] != 1 {
+		t.Errorf("the cycle after a break-in that is the first Full: I9 broken %d, events %v", n, ev)
+	}
+	// After the Full that follows it, judged: 5 months to the next service.
+	if n, _ := i9(bi, newBike, rider{Rate: 10}, 365*3,
+		sv("2025-10-28", 3000, stock.TierBreakIn), sv("2026-02-05", 4000, tierInspection), sv("2026-06-05", 5200, tierInspection),
+		sv("2026-10-28", 6650, stock.TierFull), sv("2027-03-28", 8150, tierInspection)); n == 0 {
+		t.Error("5 months after a Full on a 4-month step: I9 not broken")
+	}
+}
