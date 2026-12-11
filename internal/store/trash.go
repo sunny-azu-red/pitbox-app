@@ -612,6 +612,14 @@ func restoreService(ctx context.Context, tx pgx.Tx, p trashPayload, dropped *int
 			}
 		}
 	}
+	// Its workshop and title in the spellings in use now, as a save takes
+	// them: a "moto24" brought back beside a "Moto24" logged since comes
+	// back as "Moto24", so that day's visit stays one.
+	for _, f := range []struct{ key, spellings string }{{"workshop", serviceWorkshopSpellings}, {"title", serviceTitleSpellings}} {
+		if rec[f.key], err = spell(ctx, tx, f.spellings, 0, "", rec.string(f.key)); err != nil {
+			return 0, err
+		}
+	}
 	if err := restoreRows(ctx, tx, "service_records", encodeRows([]snapshotRow{rec})); err != nil {
 		return 0, err
 	}

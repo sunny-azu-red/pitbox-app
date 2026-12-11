@@ -105,3 +105,33 @@ func TestServiceVisits(t *testing.T) {
 		expect(t, a.get("/settings"), http.StatusOK, "Visits per page", "Visits on a vehicle&#39;s page")
 	})
 }
+
+// Undo brings a service back in the spellings in use now, as a save takes
+// them: a "moto24" deleted, a "Moto24" logged that day since, then the
+// Undo, is one visit at Moto24, not two.
+func TestVisitAfterUndo(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	log := func(title, workshop string) string {
+		t.Helper()
+		rec := a.post("/services", url.Values{"vehicle_id": {itoa(k390)}, "title": {title}, "performed_on": {"2026-10-20"},
+			"odometer": {"12000"}, "workshop": {workshop}})
+		expect(t, rec, http.StatusSeeOther)
+		return rec.Header().Get("Location")
+	}
+	oil := log("oil service", "moto24") // the first of each: kept as typed
+	expect(t, a.get(oil), http.StatusOK, `<dd>moto24</dd>`)
+	del := a.postV(oil+"/delete", nil)
+	expect(t, del, http.StatusSeeOther)
+	log("Oil Service", "Moto24") // no "moto24" in use now: as typed
+	expect(t, a.post("/trash/"+itoa(flashOf(t, del).Undo)+"/restore", nil), http.StatusSeeOther)
+
+	expect(t, a.get(oil), http.StatusOK, `<dd>Moto24</dd>`, `Oil Service`)
+	body := a.get("/services?v=" + itoa(k390)).Body.String()
+	if n := strings.Count(body, `<li class="visit">`); n != 1 {
+		t.Errorf("visits = %d, want 1", n)
+	}
+	if !strings.Contains(body, `<span class="title">Oil Service, Oil Service</span>`) {
+		t.Errorf("the visit's title isn't both services in the spelling in use\n%s", truncate(body))
+	}
+}
