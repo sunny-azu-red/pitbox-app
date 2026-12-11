@@ -127,7 +127,7 @@ func TestServiceSides(t *testing.T) {
 		odo     int
 		labor   *float64
 	}{
-		{"Book 1", car, day(2020, 6, 1), 90000, nil},
+		{"Book 1", car, day(2020, 6, 1), 90000, ptr(25.0)}, // the previous owner's invoice
 		{"Book 2", car, day(2025, 2, 28), 112000, nil},     // the day before the purchase
 		{"Own 1", car, day(2025, 3, 1), 112250, ptr(40.0)}, // the purchase day is the user's
 		{"Own 2", car, day(2025, 9, 1), 112300, ptr(60.0)},
@@ -145,11 +145,11 @@ func TestServiceSides(t *testing.T) {
 		want  []string
 		labor float64
 	}{
-		{"both", store.ServiceFilter{VehicleID: car}, []string{"Own 2", "Own 1", "Book 2", "Book 1"}, 100},
+		{"both", store.ServiceFilter{VehicleID: car}, []string{"Own 2", "Own 1", "Book 2", "Book 1"}, 125},
 		{"own", store.ServiceFilter{VehicleID: car, Side: store.OwnSide}, []string{"Own 2", "Own 1"}, 100},
-		{"book", store.ServiceFilter{VehicleID: car, Side: store.BookSide}, []string{"Book 2", "Book 1"}, 0},
-		{"book paged", store.ServiceFilter{VehicleID: car, Side: store.BookSide, Limit: 1, Offset: 1}, []string{"Book 1"}, 0},
-		{"every vehicle", store.ServiceFilter{}, []string{"Other", "Own 2", "Own 1"}, 105}, // a shared day: the newer first
+		{"book", store.ServiceFilter{VehicleID: car, Side: store.BookSide}, []string{"Book 2", "Book 1"}, 25},
+		{"book paged", store.ServiceFilter{VehicleID: car, Side: store.BookSide, Limit: 1, Offset: 1}, []string{"Book 1"}, 25}, // all of the book's
+		{"every vehicle", store.ServiceFilter{}, []string{"Other", "Own 2", "Own 1"}, 105},                                     // a shared day: the newer first
 		{"every vehicle's book", store.ServiceFilter{Side: store.BookSide}, []string{"Other", "Own 2", "Own 1"}, 105},
 	} {
 		list, err := s.ListServices(ctx, tc.f)

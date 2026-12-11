@@ -354,13 +354,13 @@ func TestVehiclePurchaseBaseline(t *testing.T) {
 
 // Services from before the purchase (the service book): dated from the
 // first registration to the day before the purchase, read at or below the
-// purchase reading, with no parts or labour, and they leave the odometer
-// alone. A vehicle bought new has none. The vehicle form keeps every
+// purchase reading, with parts from stock and labour like the user's own
+// (the previous owner's invoice), and they leave the odometer alone. A vehicle bought new has none. The vehicle form keeps every
 // service on its side of the purchase: the purchase can't move before the
 // book's last service or below its highest reading, the first registration
 // can't move after its first, and the vehicle can't become one bought new.
-// Deleted and restored, a book service comes back; moved across the
-// purchase with parts, an own service is refused.
+// Deleted and restored, a book service comes back, with its parts and
+// labour; an own service with parts may move across the purchase and back.
 func TestServiceBookServices(t *testing.T) {
 	s, ctx := newStore(t)
 	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
@@ -399,27 +399,41 @@ func TestServiceBookServices(t *testing.T) {
 	refused("before the first registration", "performed_on", err)
 	_, err = s.CreateService(ctx, svc(day(2024, 6, 1), 112251))
 	refused("above the purchase reading", "odometer", err)
-	withLabour := svc(day(2024, 6, 1), 108000)
-	withLabour.LaborCost = ptr(80.0)
-	_, err = s.CreateService(ctx, withLabour)
-	refused("with labour", "labor_cost", err)
-	withParts := svc(day(2024, 6, 1), 108000)
-	withParts.Parts = []stock.KitLineInput{{ItemID: filter, Quantity: 1}}
-	_, err = s.CreateService(ctx, withParts)
-	refused("with parts", "form", err)
-	if it := mustGet(t, s, filter); it.Quantity != 3 {
-		t.Errorf("the filter's stock: %v, want 3 (untouched)", it.Quantity)
+	invoice := svc(day(2024, 6, 1), 108000)
+	invoice.LaborCost = ptr(80.0)
+	invoice.Parts = []stock.KitLineInput{{ItemID: filter, Quantity: 1}}
+	invoiced, err := s.CreateService(ctx, invoice)
+	if err != nil {
+		t.Fatalf("an invoice from the book, with labour and parts: %v, want it saved", err)
 	}
+	if it := mustGet(t, s, filter); it.Quantity != 2 {
+		t.Errorf("the filter's stock: %v, want 2 (one taken)", it.Quantity)
+	}
+	if got, _ := s.GetService(ctx, invoiced); got.LaborCost == nil || *got.LaborCost != 80 || len(got.Parts) != 1 {
+		t.Errorf("the invoice: labour %v, %d parts; want 80 and 1", got.LaborCost, len(got.Parts))
+	}
+	assertLedger(t, s)
 
-	// An own service with parts can't move before the purchase.
+	// An own service with parts moves before the purchase and back,
+	// keeping them.
 	own := svc(day(2025, 4, 1), 113000)
 	own.Parts = []stock.KitLineInput{{ItemID: filter, Quantity: 1}}
 	ownID, err := s.CreateService(ctx, own)
 	if err != nil {
 		t.Fatal(err)
 	}
-	own.PerformedOn, own.Odometer = day(2025, 1, 10), ptr(111000)
-	refused("an own service with parts moved before the purchase", "form", s.UpdateService(ctx, ownID, serviceV(t, s, ownID, own)))
+	for _, at := range []struct {
+		on  time.Time
+		odo int
+	}{{day(2025, 1, 10), 111000}, {day(2025, 4, 1), 113000}} {
+		own.PerformedOn, own.Odometer = at.on, ptr(at.odo)
+		if err := s.UpdateService(ctx, ownID, serviceV(t, s, ownID, own)); err != nil {
+			t.Errorf("an own service with parts moved to %s: %v, want it saved", at.on.Format(time.DateOnly), err)
+		}
+		if it := mustGet(t, s, filter); it.Quantity != 1 {
+			t.Errorf("the filter's stock after the move to %s: %v, want 1", at.on.Format(time.DateOnly), it.Quantity)
+		}
+	}
 
 	// The vehicle form keeps each service on its side.
 	edit := func(purchased time.Time, odo int, registered *time.Time) error {
@@ -449,6 +463,20 @@ func TestServiceBookServices(t *testing.T) {
 	if _, err := s.RestoreTrash(ctx, trash); err != nil {
 		t.Errorf("restoring the stamp: %v, want it back", err)
 	}
+	trash, err = s.DeleteService(ctx, invoiced, cur(t, s, store.WhatService, invoiced))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if it := mustGet(t, s, filter); it.Quantity != 2 {
+		t.Errorf("the filter after deleting the invoice: %v, want 2 (back in stock)", it.Quantity)
+	}
+	if _, err := s.RestoreTrash(ctx, trash); err != nil {
+		t.Errorf("restoring the invoice: %v, want it back", err)
+	}
+	if got, _ := s.GetService(ctx, invoiced); got.LaborCost == nil || *got.LaborCost != 80 || len(got.Parts) != 1 || mustGet(t, s, filter).Quantity != 1 {
+		t.Errorf("the invoice restored: labour %v, %d parts, the filter at %v; want 80, 1 and 1", got.LaborCost, len(got.Parts), mustGet(t, s, filter).Quantity)
+	}
+	assertLedger(t, s)
 	bike := mustVehicle(t, s, "GreyJoy") // bought new on 1 Jan 2020
 	in := svc(day(2019, 12, 1), 0)
 	in.VehicleID = bike

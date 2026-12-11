@@ -7,9 +7,11 @@
 {{if and $d.Vehicle (or $f.KitID $f.ID)}}{{with $d.Vehicle}}{{template "chip" .}}{{end}}{{end}}
 {{if $f.KitID}}<span class="badge badge-muted">{{icon "list-checks"}} {{$f.KitName}}</span>{{end}}
 {{/* app.js swaps the two as Done on moves across the purchase (the
-     service book: no parts or labour). */}}
-<span data-own-line{{if $d.Book}} hidden{{end}}>{{if $f.ID}}Saving puts the old parts back in stock and takes the ones below.{{else}}The parts below are taken from stock when you save.{{end}}</span>
-<span data-book-line{{if not $d.Book}} hidden{{end}}>Before you bought it: a previous owner's service, with no parts or labour.</span>
+     service book). A previous owner's parts come from stock too: Bought
+     on the invoice's day first. */}}
+{{$parts := "The parts below are taken from stock when you save."}}{{if $f.ID}}{{$parts = "Saving puts the old parts back in stock and takes the ones below."}}{{end}}
+<span data-own-line{{if $d.Book}} hidden{{end}}>{{$parts}}</span>
+<span data-book-line{{if not $d.Book}} hidden{{end}}>Before you bought it: a previous owner's service. {{if $f.ID}}{{$parts}}{{else}}Its parts are taken from stock too, so add them as Bought on the invoice's day first.{{end}}</span>
 {{end}}
 {{define "content"}}{{$d := .Data}}{{$f := $d.Form}}{{$e := $f.Errors}}
 {{if not $d.Vehicles}}
@@ -24,10 +26,7 @@
   {{end}}
 </form>
 {{end}}
-{{/* An edit with parts or labour keeps them shown before the purchase
-     (KeepsOwn): the store's refusal then says to remove them. */}}
-{{$own := not (and $d.Book (not $d.KeepsOwn))}}
-<form class="card page-form" method="post" action="{{if $f.ID}}/services/{{$f.ID}}{{else}}/services{{end}}"{{if $d.KeepsOwn}} data-keeps-own{{end}} novalidate>
+<form class="card page-form" method="post" action="{{if $f.ID}}/services/{{$f.ID}}{{else}}/services{{end}}" novalidate>
   {{if $f.ID}}<input type="hidden" name="version" value="{{$f.Version}}">{{end}}
   {{template "form-key" $f.FormKey}}
   {{template "form-banners" $f}}
@@ -75,9 +74,7 @@
     </div>
     {{end}}
     <div class="form-grid">
-      {{/* Without Labour cost (the service book), Work performed takes its
-         room: never three fields a row. */}}
-      <div class="field{{if not $own}} span-2{{end}}{{if index $e "title"}} has-error{{end}}">
+      <div class="field{{if index $e "title"}} has-error{{end}}">
         <div class="label-row"><label for="title">Work performed</label>{{template "req"}}</div>
         <input class="input" id="title" name="title" value="{{$f.Title}}" required placeholder="e.g. Oil Service" list="service-titles" autocomplete="off"{{if and $f.VehicleID (not (or $f.ID $f.Title))}} autofocus{{end}} {{invalid (index $e "title") "title"}}>
         {{template "datalist" (dict "ID" "service-titles" "Options" $d.ServiceTitles)}}
@@ -93,14 +90,14 @@
         <input class="input" id="odometer" name="odometer" value="{{$f.Odometer}}" required inputmode="numeric" placeholder="{{if and (not $f.ID) $d.Vehicle}}Last reading {{distance $d.Vehicle.Odometer $d.Vehicle.DistanceUnit}}{{else}}e.g. 15000{{end}}" data-last-reading data-example-km="e.g. 15000" data-example-mi="e.g. 9000" {{invalid (index $e "odometer") "odometer"}}>
         {{template "field-err" (fieldErr (index $e "odometer") "odometer")}}
       </div>
-      <div class="field{{if index $e "labor_cost"}} has-error{{end}}" data-own-only{{if not $own}} hidden{{end}}>
+      <div class="field{{if index $e "labor_cost"}} has-error{{end}}">
         <label for="labor_cost">Labour cost ({{.Currency}})</label>
         <input class="input" id="labor_cost" name="labor_cost" value="{{$f.LaborCost}}" inputmode="decimal" placeholder="e.g. 80" {{invalid (index $e "labor_cost") "labor_cost"}}>
         {{template "field-err" (fieldErr (index $e "labor_cost") "labor_cost")}}
       </div>
     </div>
   </div>
-  <div class="form-section" data-own-only{{if not $own}} hidden{{end}}>
+  <div class="form-section">
     <div class="flex between">
       <h2>Parts used</h2>
       {{if $f.ShortParts}}

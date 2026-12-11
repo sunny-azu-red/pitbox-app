@@ -566,12 +566,7 @@ func restoreService(ctx context.Context, tx pgx.Tx, p trashPayload, dropped *int
 	if err != nil {
 		return 0, err
 	}
-	// Its parts and labour count too: a service now before the purchase (it
-	// moved since) is from the service book, which has none.
-	in := stock.ServiceInput{VehicleID: vehicleID, PerformedOn: performed, Odometer: &reading, Parts: make([]stock.KitLineInput, len(moves))}
-	if _, ok := rec["labor_cost"].(json.Number); ok {
-		in.LaborCost = new(float64)
-	}
+	in := stock.ServiceInput{VehicleID: vehicleID, PerformedOn: performed, Odometer: &reading}
 	if err := checkServiceOdometer(ctx, tx, in, 0); err != nil {
 		return 0, err
 	}

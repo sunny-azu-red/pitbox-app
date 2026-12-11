@@ -2296,10 +2296,11 @@ test("a missed service the warranty asks for shows in a red card", async ({ page
 });
 
 // A service dated before the vehicle was bought is from the service book:
-// Log service hides Parts used and Labour cost for it (Work performed takes
-// Labour cost's room), and lists it in a Previous owners card under Service
-// history on the vehicle's page and its services, not on the services page
-// for every vehicle. KTM 1290 is first registered two years before it was
+// Log service's line says so, and it takes parts and labour from the
+// previous owner's invoice like the user's own (the parts bought first, on
+// the invoice's day). It is listed in a Previous owners card under Service
+// history on the vehicle's page and its services, with its own labour
+// total, and not on the services page for every vehicle. KTM 1290 is first registered two years before it was
 // bought here, so the book has room (the later tests measure its pages with
 // it).
 test("a service from before the purchase is logged from the service book", async ({ page }) => {
@@ -2311,26 +2312,53 @@ test("a service from before the purchase is logged from the service book", async
   await page.getByRole("button", { name: "Save vehicle" }).click();
   await expect(page.locator(".flash-success")).toBeVisible();
 
+  // The invoice's O-ring, bought on its day: the service takes it, so the
+  // stock ends where it was.
+  await page.goto("/stock");
+  await row(page, "Oil Screen 1+2 O-Ring").getByRole("link").first().click();
+  const oRing = page.url();
+  await expect(page.locator("#item-qty")).toHaveText("6 pcs");
+  const bought = page.locator("#panel-bought");
+  await bought.getByLabel("Amount bought").fill("1");
+  await bought.getByLabel("Bought on").fill("2023-03-10");
+  await field(bought, "Total price (EUR)").fill("4,20");
+  await bought.getByLabel("Shop").fill("KTM dealer");
+  await bought.getByRole("button", { name: "Add to stock" }).click();
+  await expect(page.locator("#item-qty")).toHaveText("7 pcs");
+
   await page.goto("/services/new");
   await pickVehicle(page, "KTM 1290");
   const parts = page.getByRole("heading", { name: "Parts used" });
   const labour = page.locator("#labor_cost");
+  // The header's line: the user's own, or the book's (the other hidden).
+  const ownLine = page.locator(".page-head [data-own-line]");
+  const bookLine = page.locator(".page-head [data-book-line]");
   await expect(parts).toBeVisible();
+  await expect(ownLine).toBeVisible();
+  await expect(ownLine).toHaveText("The parts below are taken from stock when you save.");
+  await expect(bookLine).toBeHidden();
   await field(page, "Work performed").fill("Service book stamp");
   await field(page, "Done on").fill("2023-03-10");
-  await expect(parts).toBeHidden();
-  await expect(labour).toBeHidden();
-  await expect(labour).toBeDisabled();
-  await expect(page.locator(".page-head")).toContainText("Before you bought it");
-  await expect(page.locator(".field:has(#title)")).toHaveClass(/\bspan-2\b/);
-  // Back after the purchase, they come back; then the book again.
-  await field(page, "Done on").fill("2024-03-02");
+  // The book: the line says so; parts and labour stay, as on the user's own.
+  await expect(bookLine).toBeVisible();
+  await expect(bookLine).toHaveText("Before you bought it: a previous owner's service. Its parts are taken from stock too, so add them as Bought on the invoice's day first.");
+  await expect(ownLine).toBeHidden();
   await expect(parts).toBeVisible();
   await expect(labour).toBeEnabled();
+  // Back after the purchase, the user's own line; then the book again.
+  await field(page, "Done on").fill("2024-03-02");
+  await expect(ownLine).toBeVisible();
+  await expect(bookLine).toBeHidden();
   await field(page, "Done on").fill("2023-03-10");
+  await expect(bookLine).toBeVisible();
   await page.getByRole("textbox", { name: "Odometer (km)", exact: true }).fill("15000");
+  await labour.fill("95");
+  await pickPart(page.locator('input[name="part_item_text"]').first(), "KTM Oil Screen 1+2 O-Ring");
+  await page.locator('input[name="part_qty"]').first().fill("1");
   await page.getByRole("button", { name: "Save service" }).click();
   await expect(page.locator(".flash-success")).toBeVisible();
+  await page.goto(oRing);
+  await expect(page.locator("#item-qty")).toHaveText("6 pcs");
 
   for (const where of [vehicle, `/services?v=${vehicle.split("/").pop()}`]) {
     await page.goto(where);
@@ -2340,6 +2368,9 @@ test("a service from before the purchase is logged from the service book", async
     await expect(book.locator(".card-head use")).toHaveAttribute("href", "#i-book-open");
     await expect(book.getByText("Service book stamp")).toBeVisible();
     await expect(history.getByText("Service book stamp")).toHaveCount(0);
+    // Its labour is the card's total, not Service history's.
+    await expect(book.locator(".card-foot .total")).toHaveText(/Labour in total\s*95\.00 EUR/);
+    await expect(history.getByText("95.00 EUR")).toHaveCount(0);
     // Right under Service history, in its column.
     const [h, b] = [await history.boundingBox(), await book.boundingBox()];
     expect(b!.x).toBe(h!.x);

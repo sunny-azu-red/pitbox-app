@@ -811,8 +811,8 @@ type ServiceRecord struct {
 }
 
 // BeforePurchase reports whether the service was done before its vehicle
-// was bought: a previous owner's, from the service book, with no parts or
-// labour (store.checkServiceOdometer).
+// was bought: a previous owner's, from the service book
+// (store.checkServiceOdometer).
 func (r ServiceRecord) BeforePurchase() bool {
 	return DateOnly(r.PerformedOn).Before(DateOnly(r.VehiclePurchasedOn))
 }

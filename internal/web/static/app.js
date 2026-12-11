@@ -324,10 +324,7 @@
       e.target.dataset.picked = "";
       updateStockBadges(e.target);
     }
-    if (e.target.matches("input[data-kit-tier]")) {
-      switchKitTier(e.target);
-      syncBook(e.target.form); // the rows it brings in
-    }
+    if (e.target.matches("input[data-kit-tier]")) switchKitTier(e.target);
     if (e.target.matches('input[name="performed_on"]')) syncBook(e.target.form);
     if (e.target.matches('input[name="distance_unit"]')) syncDistanceExamples(e.target.form);
     if (e.target.matches('input[name="vehicle_id"]')) {
@@ -512,24 +509,17 @@
 
   // A service dated before its vehicle was bought (one bought used: its
   // radio or hidden input carries data-bought, the purchase day) is from
-  // the service book: it takes no parts or labour, so those hide and
-  // aren't sent (data-own-only), Work performed takes Labour cost's room
-  // (never three fields a row), the page's line says so, and a choice of
-  // the kit offered only for the book shows (data-book-tier; with one
-  // choice left, none is asked). The store refuses parts and labour there
-  // anyway.
+  // the service book: the page's line says so, and a choice of the kit
+  // offered only for the book shows (data-book-tier; with one choice left,
+  // none is asked). Its parts and labour are asked as for the user's own.
   function syncBook(form) {
-    if (!form || !form.elements.performed_on || !form.querySelector("[data-own-only]")) return;
+    if (!form || !form.elements.performed_on || !document.querySelector("[data-book-line]")) return;
     var v = form.querySelector('input[name="vehicle_id"]:checked, input[type="hidden"][name="vehicle_id"]');
     var bought = v && v.getAttribute("data-bought");
     var on = form.elements.performed_on.value;
     var book = Boolean(bought && on && on < bought); // yyyy-mm-dd compares as text
-    // The edit of a service with parts or labour keeps them (data-keeps-own):
-    // the store then says to remove them, rather than the save putting the
-    // parts back in stock unasked.
-    var own = !book || form.hasAttribute("data-keeps-own");
-    // The kit's choices first: one hidden while checked hands over to the
-    // first shown, whose part rows the lines below then disable.
+    // One of the kit's choices hidden while checked hands over to the first
+    // shown, with its part rows (switchKitTier).
     var tiers = form.querySelector("[data-kit-tiers]");
     if (tiers) {
       tiers.querySelectorAll("[data-book-tier]").forEach(function (l) { l.hidden = !book; });
@@ -542,20 +532,6 @@
         switchKitTier(first);
       }
     }
-    form.querySelectorAll("[data-own-only]").forEach(function (el) {
-      el.hidden = !own;
-      el.querySelectorAll("input, select, textarea, button").forEach(function (c) {
-        if (!own && !c.disabled) {
-          c.disabled = true;
-          c.setAttribute("data-book-off", "");
-        } else if (own && c.hasAttribute("data-book-off")) {
-          c.disabled = false;
-          c.removeAttribute("data-book-off");
-        }
-      });
-    });
-    var title = form.elements.title;
-    if (title) title.closest(".field").classList.toggle("span-2", !own);
     document.querySelectorAll("[data-own-line]").forEach(function (el) { el.hidden = book; });
     document.querySelectorAll("[data-book-line]").forEach(function (el) { el.hidden = !book; });
   }

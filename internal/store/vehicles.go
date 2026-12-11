@@ -288,9 +288,9 @@ func checkVehiclePurchase(ctx context.Context, tx pgx.Tx, id int64, purchasedOn 
 // same day aren't compared; except skips the service being edited. A
 // service on the purchase day or after (the user's own) is read at or above
 // the purchase reading; one before it is from the service book: not before
-// the first registration (so never on a vehicle bought new), read at or
-// below the purchase reading, and with no parts or labour (they weren't the
-// user's stock or money).
+// the first registration (so never on a vehicle bought new) and read at or
+// below the purchase reading. Its parts and labour (from the previous
+// owner's invoice) are as on the user's own.
 // The caller holds the vehicle's lock (lockVehicle), so two services saved
 // at once take turns and can't both pass.
 func checkServiceOdometer(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, except int64) error {
@@ -315,10 +315,6 @@ func checkServiceOdometer(ctx context.Context, tx pgx.Tx, in stock.ServiceInput,
 		case odo > purchasedOdo:
 			return &ConflictError{Field: "odometer", Message: fmt.Sprintf(
 				"Higher than %s, the vehicle's purchase odometer, for a service before you bought it", stock.FormatDistance(purchasedOdo, unit))}
-		case len(in.Parts) > 0:
-			return &ConflictError{Field: "form", Message: "A service from before you bought it takes no parts from stock: remove them"}
-		case in.LaborCost != nil:
-			return &ConflictError{Field: "labor_cost", Message: "A service from before you bought it has no labour cost"}
 		}
 	} else if odo < purchasedOdo {
 		return &ConflictError{Field: "odometer", Message: fmt.Sprintf(

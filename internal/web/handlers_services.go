@@ -122,14 +122,9 @@ type serviceFormPage struct {
 	// KitTiers: the tiers of its kit the service can be, when there is a
 	// choice (more than Full). TiersHidden: the choice is hidden, as only
 	// one of them is offered for the form's date (tierOption.Book).
-	KitTiers    []tierOption
-	TiersHidden bool
-	Book        bool // the form's date is before its vehicle was bought (the service book): no parts or labour (app.js)
-	// KeepsOwn: the edit of a service with parts or labour keeps them shown
-	// when its date moves before the purchase, so the store's refusal says
-	// to remove them, rather than the save putting them back in stock
-	// unasked (app.js).
-	KeepsOwn        bool
+	KitTiers        []tierOption
+	TiersHidden     bool
+	Book            bool // the form's date is before its vehicle was bought (the service book): its line says so (app.js)
 	KitFullParts    []lineRow
 	KitHalfwayParts []lineRow
 	// Kits: for a new service without a kit, the active kits to start
@@ -216,12 +211,6 @@ func (s *Server) renderServiceForm(w http.ResponseWriter, r *http.Request, statu
 	}
 	if on, err := parseOptDate(f.PerformedOn); err == nil && on != nil && p.Vehicle != nil && p.Vehicle.HasBookDays() {
 		p.Book = on.Before(stock.DateOnly(p.Vehicle.PurchasedOn))
-	}
-	if f.ID != 0 && strings.TrimSpace(f.LaborCost) != "" {
-		p.KeepsOwn = true
-	}
-	for _, row := range f.Parts {
-		p.KeepsOwn = p.KeepsOwn || f.ID != 0 && row.ItemID != 0
 	}
 	shown := 0
 	for _, t := range p.KitTiers {

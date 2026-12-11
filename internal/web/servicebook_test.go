@@ -13,9 +13,10 @@ import (
 )
 
 // Services from before the purchase (the service book), over HTTP: Log
-// service switches by its date (no parts or labour, Break-in offered for a
-// kit on a vehicle bought past it), the services save and edit, refuse
-// labour, go to the trash and come back with Undo, and list in a
+// service switches by its date (its line, Break-in offered for a kit on a
+// vehicle bought past it), the services save and edit, take parts bought on
+// the invoice's day and labour, go to the trash and come back with Undo
+// (their parts and labour too), and list in a
 // Previous owners card under Service history on the vehicle's page, the
 // kit's and the services page for that vehicle, each card with its own
 // labour, while the services page for every vehicle leaves them out.
@@ -39,13 +40,14 @@ func TestServiceBookOverHTTP(t *testing.T) {
 	// hidden; parts and labour show.
 	form := a.get("/services/new?kit=" + kitID)
 	expect(t, form, http.StatusOK, `data-bought="2024-07-04"`, `<div class="form-grid" data-kit-tiers>`,
-		`<label title="Break-in" data-book-tier hidden>`, `<span data-book-line hidden>`)
-	expectNot(t, form, `data-own-only hidden`)
-	// Dated before the purchase: the book. Parts and labour hide, Work
-	// performed takes Labour cost's room, Break-in shows.
+		`<label title="Break-in" data-book-tier hidden>`, `<span data-book-line hidden>`, `name="labor_cost"`, "Parts used")
+	// Dated before the purchase: the book. Its line says so and to buy the
+	// parts first; Break-in shows; parts and labour as on the user's own.
 	form = a.get("/services/new?kit=" + kitID + "&performed_on=2022-03-02")
 	expect(t, form, http.StatusOK, `<div class="form-grid" data-kit-tiers>`, `<label title="Break-in" data-book-tier>`,
-		`<span data-own-line hidden>`, `data-own-only hidden>`, `<div class="field span-2">`)
+		`<span data-own-line hidden>`, "Its parts are taken from stock too, so add them as Bought on the invoice's day first.",
+		`name="labor_cost"`, "Parts used")
+	expectNot(t, form, "data-own-only", `<div class="field span-2">`)
 
 	// A kit without Halfway: only Full outside the book, so no choice.
 	rec = a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Valve Check"}, "interval_distance": {"15000"}, "break_in_at": {"1000"}})
@@ -54,13 +56,32 @@ func TestServiceBookOverHTTP(t *testing.T) {
 	expect(t, a.get("/services/new?kit="+valve), http.StatusOK, `<div class="form-grid" data-kit-tiers hidden>`)
 	expect(t, a.get("/services/new?kit="+valve+"&performed_on=2022-03-02"), http.StatusOK, `<div class="form-grid" data-kit-tiers>`)
 
-	// Labour is refused there (the form doesn't send it).
-	withLabour := svc("full", "2022-11-08", "1650")
-	withLabour.Set("labor_cost", "80")
-	expect(t, a.post("/services", withLabour), http.StatusUnprocessableEntity, "A service from before you bought it has no labour cost")
-	// The book: a break-in at 980, a Full each November; and an own service.
+	// The invoice's oil filter, bought on its day (none on the shelf), then
+	// the service with it and its labour.
+	rec = a.post("/items", url.Values{"name": {"Oil filter"}, "unit": {"piece"}, "quantity": {"0"}})
+	expect(t, rec, http.StatusSeeOther)
+	filter := rec.Header().Get("Location")
+	expect(t, a.post(filter+"/movements", url.Values{"kind": {"bought"}, "amount": {"1"}, "total_price": {"12.50"},
+		"supplier": {"KTM dealer"}, "occurred_on": {"2022-11-08"}}), http.StatusSeeOther)
+	inStock := func(want float64, when string) {
+		t.Helper()
+		if it, err := a.store.GetItem(context.Background(), mustID(t, filter)); err != nil || it.Quantity != want {
+			t.Errorf("the filter %s: %v in stock, %v; want %v", when, it.Quantity, err, want)
+		}
+	}
+	inStock(1, "bought")
+	// The book: a break-in at 980, the invoiced Full and one the next
+	// November; and an own service.
 	expect(t, a.post("/services", svc("break_in", "2022-03-02", "980")), http.StatusSeeOther)
-	expect(t, a.post("/services", svc("full", "2022-11-08", "1650")), http.StatusSeeOther)
+	invoice := svc("full", "2022-11-08", "1650")
+	invoice.Set("labor_cost", "80")
+	invoice.Set("part_item", itoa(mustID(t, filter)))
+	invoice.Set("part_qty", "1")
+	rec = a.post("/services", invoice)
+	expect(t, rec, http.StatusSeeOther)
+	invoiced := rec.Header().Get("Location")
+	expect(t, a.get(invoiced), http.StatusOK, "Oil filter", "80.00 EUR")
+	inStock(0, "used by the service")
 	rec = a.post("/services", svc("full", "2023-11-06", "2010"))
 	expect(t, rec, http.StatusSeeOther)
 	last := rec.Header().Get("Location")
@@ -91,8 +112,11 @@ func TestServiceBookOverHTTP(t *testing.T) {
 			t.Errorf("%s: Service history at %d, own service at %d, the book's card at %d (%d of them), its services at %d and %d; want them in that order, one card",
 				page, history, own, card, strings.Count(body, "Previous owners"), newest, oldest)
 		}
-		if page != kitPath && (!strings.Contains(body, "Labour in total</span><strong>20.00 EUR") || strings.Count(body, "Labour in total") != 1) {
-			t.Errorf("%s: want one labour total, the user's 20.00 EUR (the book has none)", page)
+		// Each card's labour total, its own: the user's 20, the book's 80.
+		if page != kitPath {
+			if mine, theirs := strings.Index(body, "Labour in total</span><strong>20.00 EUR"), strings.Index(body, "Labour in total</span><strong>80.00 EUR"); mine < 0 || mine > card || theirs < card {
+				t.Errorf("%s: labour totals at %d and %d (the book's card at %d); want the user's 20.00 EUR before it, the book's 80.00 EUR in it", page, mine, theirs, card)
+			}
 		}
 	}
 	all := a.get("/services")
@@ -109,6 +133,12 @@ func TestServiceBookOverHTTP(t *testing.T) {
 	expect(t, a.get(last), http.StatusNotFound)
 	expect(t, a.post("/trash/"+itoa(f.Undo)+"/restore", nil), http.StatusSeeOther)
 	expect(t, a.get(last), http.StatusOK, "2 020 km")
+	// The invoiced one too: its filter goes back in stock, and out again.
+	f = flashOf(t, a.postV(invoiced+"/delete", nil))
+	inStock(1, "after deleting its service")
+	expect(t, a.post("/trash/"+itoa(f.Undo)+"/restore", nil), http.StatusSeeOther)
+	expect(t, a.get(invoiced), http.StatusOK, "Oil filter", "80.00 EUR")
+	inStock(0, "after Undo")
 }
 
 // The book is judged for the warranty like the user's own services (the
@@ -308,31 +338,31 @@ func TestServiceBookFloorFirst(t *testing.T) {
 	expectNot(t, body, "overdue")
 }
 
-// The edit of a service with parts or labour moved before the purchase
-// keeps them on the form, so the store's refusal says to remove them,
-// rather than the save putting the parts back in stock unasked.
+// An own service with labour moved before the purchase becomes a previous
+// owner's and keeps its labour: it moves from Service history's total to
+// the Previous owners card's.
 func TestServiceBookEditKeepsLabour(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
 	rec := a.post("/vehicles", url.Values{"name": {"LittleJoy"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
 		"purchased_on": {"2024-07-04"}, "odometer_at_purchase": {"2148"}, "first_registered_on": {"2021-11-11"}})
 	expect(t, rec, http.StatusSeeOther)
-	id := itoa(mustID(t, rec.Header().Get("Location")))
+	vPath := rec.Header().Get("Location")
+	id := itoa(mustID(t, vPath))
 	own := url.Values{"vehicle_id": {id}, "title": {"Chain clean"}, "performed_on": {"2024-08-01"}, "odometer": {"2600"}, "labor_cost": {"20"}}
 	rec = a.post("/services", own)
 	expect(t, rec, http.StatusSeeOther)
 	svc := rec.Header().Get("Location")
-	form := a.get(svc + "/edit")
-	expect(t, form, http.StatusOK, "data-keeps-own")
-	// Moved into the book with its labour: refused, and the form keeps it.
+	page := a.get(vPath)
+	expect(t, page, http.StatusOK, "Labour in total</span><strong>20.00 EUR")
+	expectNot(t, page, "Previous owners")
 	own.Set("performed_on", "2023-08-01")
 	own.Set("odometer", "2000")
-	rec = a.postV(svc, own)
-	expect(t, rec, http.StatusUnprocessableEntity, "A service from before you bought it has no labour cost", "data-keeps-own", `name="labor_cost" value="20"`)
-	expectNot(t, rec, "data-own-only hidden")
-	// Without it, it saves; its edit then has nothing to keep.
-	own.Del("labor_cost")
 	expect(t, a.postV(svc, own), http.StatusSeeOther)
-	expectNot(t, a.get(svc+"/edit"), "data-keeps-own")
+	expect(t, a.get(svc+"/edit"), http.StatusOK, `name="labor_cost" value="20.00"`)
+	body := a.get(vPath).Body.String()
+	if card, total := strings.Index(body, "Previous owners"), strings.Index(body, "Labour in total</span><strong>20.00 EUR"); card < 0 || total < card || strings.Count(body, "Labour in total") != 1 {
+		t.Errorf("vehicle page: the book's card at %d, the labour total at %d (%d of them); want one total, in the book's card", card, total, strings.Count(body, "Labour in total"))
+	}
 }
 
 // The previous owners' card on the services page has pages of its own
