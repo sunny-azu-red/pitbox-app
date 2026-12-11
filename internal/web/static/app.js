@@ -467,35 +467,43 @@
     start.href = url.pathname + url.search;
   });
 
-  // On a new service form for a kit with more than one tier (Full,
-  // Halfway or Inspection, Break-in), choosing one swaps the
-  // pre-filled part rows (a break-in takes the full ones, an inspection
-  // none: data-kit-tier, whose template is kit-<parts>-parts) and the title
-  // (data-kit-title), unless it was changed. The rows left are kept, as
-  // typed, and come back when their parts are chosen again. An edit has no
-  // kit templates: its parts and title stay.
-  var keptTierRows = {};
+  // A new service form with a kit pre-fills its part rows from the kit's
+  // tier (a break-in takes the full ones, an inspection none: the
+  // template kit-<parts>-parts), or none for a previous owner's service
+  // ("book": they are bought on the invoice's day first). showParts swaps
+  // them; the rows left are kept, as typed, and come back when their parts
+  // are chosen again. An edit has no kit templates: its parts stay.
+  var keptParts = {};
+  function showParts(parts) {
+    var rows = document.getElementById("part-lines");
+    var tpl = document.getElementById("kit-" + (parts === "book" ? "none" : parts) + "-parts");
+    if (!tpl || !rows) return;
+    var was = rows.getAttribute("data-kit-parts") || "full";
+    if (was === parts) return;
+    var left = document.createDocumentFragment();
+    while (rows.firstChild) left.appendChild(rows.firstChild);
+    keptParts[was] = left;
+    if (keptParts[parts]) {
+      rows.appendChild(keptParts[parts]);
+      delete keptParts[parts];
+    } else {
+      rows.appendChild(tpl.content.cloneNode(true));
+      rows.querySelectorAll('input[list]:not([type="color"])').forEach(enhanceCombo);
+      rows.querySelectorAll("input[data-item-pick]").forEach(followItem);
+    }
+    rows.setAttribute("data-kit-parts", parts);
+  }
+
+  // Choosing a kit's tier (Full, Halfway or Inspection, Break-in:
+  // data-kit-tier) swaps its part rows, unless the service is a previous
+  // owner's, and its title (data-kit-title), unless that was changed.
   function switchKitTier(radio) {
     var form = radio.form;
     var parts = radio.getAttribute("data-kit-tier");
-    var tpl = document.getElementById("kit-" + parts + "-parts");
     var rows = document.getElementById("part-lines");
-    if (!form || !tpl || !rows) return;
-    var was = rows.getAttribute("data-kit-parts") || "full";
-    if (was !== parts) {
-      var left = document.createDocumentFragment();
-      while (rows.firstChild) left.appendChild(rows.firstChild);
-      keptTierRows[was] = left;
-      if (keptTierRows[parts]) {
-        rows.appendChild(keptTierRows[parts]);
-        delete keptTierRows[parts];
-      } else {
-        rows.appendChild(tpl.content.cloneNode(true));
-        rows.querySelectorAll('input[list]:not([type="color"])').forEach(enhanceCombo);
-        rows.querySelectorAll("input[data-item-pick]").forEach(followItem);
-      }
-      rows.setAttribute("data-kit-parts", parts);
-    }
+    if (!form) return;
+    if (rows) rows.setAttribute("data-tier-parts", parts);
+    showParts(bookDate(form) ? "book" : parts);
     var title = form.querySelector("#title");
     if (title) {
       var titles = Array.prototype.map.call(form.querySelectorAll("input[data-kit-tier]"), function (r) {
@@ -509,15 +517,20 @@
 
   // A service dated before its vehicle was bought (one bought used: its
   // radio or hidden input carries data-bought, the purchase day) is from
-  // the service book: the page's line says so, and a choice of the kit
+  // the service book: the page's line says so, a choice of the kit
   // offered only for the book shows (data-book-tier; with one choice left,
-  // none is asked). Its parts and labour are asked as for the user's own.
-  function syncBook(form) {
-    if (!form || !form.elements.performed_on || !document.querySelector("[data-book-line]")) return;
+  // none is asked), and a new one's rows start without the kit's parts
+  // (showParts). Its parts and labour are asked as for the user's own.
+  function bookDate(form) {
+    if (!form.elements.performed_on) return false;
     var v = form.querySelector('input[name="vehicle_id"]:checked, input[type="hidden"][name="vehicle_id"]');
     var bought = v && v.getAttribute("data-bought");
     var on = form.elements.performed_on.value;
-    var book = Boolean(bought && on && on < bought); // yyyy-mm-dd compares as text
+    return Boolean(bought && on && on < bought); // yyyy-mm-dd compares as text
+  }
+  function syncBook(form) {
+    if (!form || !form.elements.performed_on || !document.querySelector("[data-book-line]")) return;
+    var book = bookDate(form);
     // One of the kit's choices hidden while checked hands over to the first
     // shown, with its part rows (switchKitTier).
     var tiers = form.querySelector("[data-kit-tiers]");
@@ -532,6 +545,10 @@
         switchKitTier(first);
       }
     }
+    // A new service with a kit: a previous owner's starts without its
+    // parts, which come back when the date moves after the purchase.
+    var rows = document.getElementById("part-lines");
+    if (rows && form.contains(rows)) showParts(book ? "book" : rows.getAttribute("data-tier-parts") || "full");
     document.querySelectorAll("[data-own-line]").forEach(function (el) { el.hidden = book; });
     document.querySelectorAll("[data-book-line]").forEach(function (el) { el.hidden = !book; });
   }

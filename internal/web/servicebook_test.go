@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -363,6 +364,76 @@ func TestServiceBookEditKeepsLabour(t *testing.T) {
 	if card, total := strings.Index(body, "Previous owners"), strings.Index(body, "Labour in total</span><strong>20.00 EUR"); card < 0 || total < card || strings.Count(body, "Labour in total") != 1 {
 		t.Errorf("vehicle page: the book's card at %d, the labour total at %d (%d of them); want one total, in the book's card", card, total, strings.Count(body, "Labour in total"))
 	}
+}
+
+// A new previous owner's service with a kit starts without the kit's
+// parts: they are bought on the invoice's day first, so none is taken from
+// the user's stock by accident. The kit's rows stay in the form's templates
+// for when the date moves after the purchase (app.js), on a kit with one
+// tier too, and a shortage offers no Add missing.
+func TestServiceBookStartsEmpty(t *testing.T) {
+	a := warrantyApp(t) // 23 Nov 2026
+	rec := a.post("/vehicles", url.Values{"name": {"LittleJoy"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
+		"purchased_on": {"2024-07-04"}, "odometer_at_purchase": {"2148"}, "first_registered_on": {"2021-11-11"}})
+	expect(t, rec, http.StatusSeeOther)
+	id := itoa(mustID(t, rec.Header().Get("Location")))
+	rec = a.post("/items", url.Values{"name": {"Oil filter"}, "unit": {"piece"}, "quantity": {"0"}})
+	expect(t, rec, http.StatusSeeOther)
+	filter := itoa(mustID(t, rec.Header().Get("Location")))
+	row := `name="part_item" value="` + filter + `"`
+	rows := func(rec *httptest.ResponseRecorder) string {
+		t.Helper()
+		body := rec.Body.String()
+		start := strings.Index(body, `id="part-lines"`)
+		end := strings.Index(body[start:], "<template")
+		if start < 0 || end < 0 {
+			t.Fatalf("no part rows in %s", body)
+		}
+		return body[start : start+end]
+	}
+	for _, kit := range []struct {
+		name string
+		form url.Values
+	}{
+		{"Oil Service", url.Values{"between": {"halfway"}, "halfway_line_item": {filter}, "halfway_line_qty": {"1"}}},
+		{"Valve Check", url.Values{}}, // Full only: no choice of tier
+	} {
+		kit.form.Set("vehicle_id", id)
+		kit.form.Set("name", kit.name)
+		kit.form.Set("interval_distance", "10000")
+		kit.form.Set("line_item", filter)
+		kit.form.Set("line_qty", "1")
+		rec = a.post("/kits", kit.form)
+		expect(t, rec, http.StatusSeeOther)
+		kitID := itoa(mustID(t, rec.Header().Get("Location")))
+
+		// The user's own: the kit's rows.
+		form := a.get("/services/new?kit=" + kitID)
+		expect(t, form, http.StatusOK, `<template id="kit-full-parts">`)
+		if !strings.Contains(rows(form), row) {
+			t.Errorf("%s: an own service's rows lack the kit's filter", kit.name)
+		}
+		// Dated before the purchase: an empty row, the kit's in its template.
+		form = a.get("/services/new?kit=" + kitID + "&performed_on=2022-03-02")
+		expect(t, form, http.StatusOK, `data-kit-parts="book"`, `<template id="kit-full-parts">`, row)
+		if strings.Contains(rows(form), row) {
+			t.Errorf("%s: a previous owner's service starts with the kit's filter", kit.name)
+		}
+	}
+
+	// Short of the filter: a previous owner's service keeps its row, says
+	// so, and offers no Add missing; the user's own offers it.
+	svc := url.Values{"vehicle_id": {id}, "title": {"Oil change"}, "performed_on": {"2022-03-02"}, "odometer": {"980"},
+		"part_item": {filter}, "part_qty": {"1"}}
+	form := a.post("/services", svc)
+	expect(t, form, http.StatusUnprocessableEntity, `<span data-own-line hidden>`)
+	expectNot(t, form, "Add missing", "service-short-form")
+	if !strings.Contains(rows(form), row) {
+		t.Error("the previous owner's service lost its row on the error")
+	}
+	svc.Set("performed_on", "2024-08-01")
+	svc.Set("odometer", "2300")
+	expect(t, a.post("/services", svc), http.StatusUnprocessableEntity, "Add missing</button>", `id="service-short-form"`)
 }
 
 // The previous owners' card on the services page has pages of its own

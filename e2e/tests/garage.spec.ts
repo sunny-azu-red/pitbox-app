@@ -2296,7 +2296,8 @@ test("a missed service the warranty asks for shows in a red card", async ({ page
 });
 
 // A service dated before the vehicle was bought is from the service book:
-// Log service's line says so, and it takes parts and labour from the
+// Log service's line says so, a kit's starts without the kit's parts, and
+// it takes parts and labour from the
 // previous owner's invoice like the user's own (the parts bought first, on
 // the invoice's day). It is listed in a Previous owners card under Service
 // history on the vehicle's page and its services, with its own labour
@@ -2325,6 +2326,32 @@ test("a service from before the purchase is logged from the service book", async
   await bought.getByLabel("Shop").fill("KTM dealer");
   await bought.getByRole("button", { name: "Add to stock" }).click();
   await expect(page.locator("#item-qty")).toHaveText("7 pcs");
+
+  // Log service from a kit: a previous owner's starts without the kit's
+  // parts (bought first, on the invoice's day), which come back once the
+  // date is after the purchase. The kit goes again, so the later tests see
+  // the same kits.
+  await page.goto("/kits/new");
+  await pickVehicle(page, "KTM 1290");
+  await field(page, "Name").fill("Screen Clean");
+  await page.getByRole("textbox", { name: "Distance (km)", exact: true }).fill("15000");
+  await pickPart(page.locator('input[name="line_item_text"]').first(), "KTM Oil Screen 1+2 O-Ring");
+  await page.locator('input[name="line_qty"]').first().fill("2");
+  await page.getByRole("button", { name: "Save kit" }).click();
+  await expect(page).toHaveURL(/\/kits\/\d+$/);
+  const screenKit = page.url();
+  await page.goto("/services/new?kit=" + screenKit.split("/").pop());
+  const picked = () => page.locator('#part-lines input[name="part_item"]').evaluateAll((l) => l.filter((i) => (i as HTMLInputElement).value).length);
+  await expect.poll(picked).toBe(1);
+  await field(page, "Done on").fill("2023-03-10");
+  await expect.poll(picked).toBe(0);
+  await expect(page.locator('#part-lines input[name="part_item_text"]')).toHaveCount(1);
+  await field(page, "Done on").fill("2024-03-02");
+  await expect.poll(picked).toBe(1);
+  await expect(page.locator('#part-lines input[name="part_qty"]').first()).toHaveValue("2");
+  await page.goto(screenKit);
+  await (await headAction(page, "button", "Delete")).click();
+  await expect(page.locator(".flash-success")).toContainText("Deleted");
 
   await page.goto("/services/new");
   await pickVehicle(page, "KTM 1290");

@@ -17,7 +17,7 @@
 {{if not $d.Vehicles}}
 <div class="card">{{template "empty" (dict "Icon" "warehouse" "Title" "Add a vehicle first" "Href" "/vehicles/new" "Action" "Add vehicle")}}</div>
 {{else}}
-{{if $f.ShortParts}}
+{{if and $f.ShortParts (not $d.Book)}}
 <form id="service-short-form" method="post" action="/shopping/suggestions" hx-post="/shopping/suggestions" hx-swap="none">
   {{range $f.ShortParts}}
   <input type="hidden" name="item_id" value="{{.ItemID}}">
@@ -100,7 +100,9 @@
   <div class="form-section">
     <div class="flex between">
       <h2>Parts used</h2>
-      {{if $f.ShortParts}}
+      {{/* Not for a previous owner's service: its parts are bought on the
+           invoice's day, not put on the shopping list. */}}
+      {{if and $f.ShortParts (not $d.Book)}}
       <button class="btn btn-sm" type="submit" form="service-short-form" title="Put the missing parts on the shopping list">{{icon "shopping-cart"}} Add missing</button>
       {{end}}
     </div>
@@ -108,11 +110,13 @@
          it no parts, but a top-up still comes from stock. */}}
     <p class="hint"><span class="parts-hint">Remove rows for parts you did not use, or that did not come from your stock.</span><span class="inspection-hint">An inspection takes no parts from the kit. Add any you used, like a top-up.</span></p>
     {{template "err" (index $e "lines")}}
-    <div class="rows" id="part-lines" data-stock-need data-kit-parts="{{$f.KitParts}}">
+    <div class="rows" id="part-lines" data-stock-need data-kit-parts="{{$f.KitParts}}" data-tier-parts="{{$f.TierParts}}">
       {{template "part-line-head"}}
       {{range $f.Parts}}{{template "line-row" (dict "Row" . "Prefix" "part")}}{{end}}
     </div>
-    {{if and (not $f.ID) (gt (len $d.KitTiers) 1)}}
+    {{/* A new service with a kit: the rows of each tier, and none (an
+         inspection's, or a previous owner's service: app.js). */}}
+    {{if and (not $f.ID) $f.KitID}}
     <template id="kit-full-parts">
       {{template "part-line-head"}}
       {{range $d.KitFullParts}}{{template "line-row" (dict "Row" . "Prefix" "part")}}{{end}}

@@ -28,17 +28,39 @@ type serviceForm struct {
 	LaborCost   string
 	Parts       []lineRow
 	ShortParts  []shortPart
-	Version     int // as the edit form was opened (see itemForm)
-	Stale       *staleNote
-	FormKey     string // see itemForm
-	Errors      stock.Errors
+	// BookParts: a new service with a kit dated before its vehicle was
+	// bought (the service book). Its rows start empty, not from the kit:
+	// a previous owner's parts are bought (on the invoice's day) before
+	// they are logged, so none comes from the user's stock by accident.
+	BookParts bool
+	Version   int // as the edit form was opened (see itemForm)
+	Stale     *staleNote
+	FormKey   string // see itemForm
+	Errors    stock.Errors
 }
 
 // KitParts says whose parts the form's rows start from: the halfway service
-// ones ("halfway"), none for an inspection ("none"), or the full ones
-// ("full", a break-in's too).
+// ones ("halfway"), none for an inspection ("none"), the full ones
+// ("full", a break-in's too), or none for a previous owner's service
+// ("book", see BookParts).
 func (f serviceForm) KitParts() string {
+	if f.BookParts {
+		return "book"
+	}
 	return tierParts(f.KitTier)
+}
+
+// TierParts is what KitParts would be without the service book: the rows
+// app.js brings back when the date moves after the purchase.
+func (f serviceForm) TierParts() string {
+	return tierParts(f.KitTier)
+}
+
+// bookDay reports whether a service of vehicle v on the form's date on
+// is from the service book (before the purchase; stock.ServiceRecord.BeforePurchase).
+func bookDay(v *stock.Vehicle, on string) bool {
+	d, err := parseOptDate(on)
+	return err == nil && d != nil && v != nil && v.HasBookDays() && d.Before(stock.DateOnly(v.PurchasedOn))
 }
 
 // tierParts is the parts a service of tier t starts from
@@ -194,7 +216,9 @@ func (s *Server) renderServiceForm(w http.ResponseWriter, r *http.Request, statu
 			if tiers := kitTiers(k, f); len(tiers) > 1 {
 				p.KitTiers = tiers
 			}
-			if f.ID == 0 && len(p.KitTiers) > 1 {
+			if f.ID == 0 {
+				// The rows of each choice, for app.js to swap in: of the
+				// tiers, and when the date moves out of the service book.
 				p.KitFullParts = kitPartRows(k.Lines)
 				describeRows(p.KitFullParts, items, true)
 				p.KitFullParts = withEmptyRow(p.KitFullParts)
@@ -209,9 +233,8 @@ func (s *Server) renderServiceForm(w http.ResponseWriter, r *http.Request, statu
 			p.Vehicle = &vehicles[i]
 		}
 	}
-	if on, err := parseOptDate(f.PerformedOn); err == nil && on != nil && p.Vehicle != nil && p.Vehicle.HasBookDays() {
-		p.Book = on.Before(stock.DateOnly(p.Vehicle.PurchasedOn))
-	}
+	p.Book = bookDay(p.Vehicle, f.PerformedOn)
+	f.BookParts = f.ID == 0 && f.KitID != 0 && p.Book
 	shown := 0
 	for _, t := range p.KitTiers {
 		if !t.Book || p.Book {
@@ -300,13 +323,16 @@ func (s *Server) serviceNew(w http.ResponseWriter, r *http.Request) error {
 		http.Redirect(w, r, "/services/new", http.StatusSeeOther)
 		return nil
 	}
+	var vehicle *stock.Vehicle
 	if f.VehicleID != 0 {
 		// The odometer starts empty: a reading copied from the vehicle would
 		// be saved as if typed, also for a service done weeks ago. The form
 		// shows the last reading as its placeholder.
-		if _, err := s.store.GetVehicle(ctx, f.VehicleID); err != nil {
+		v, err := s.store.GetVehicle(ctx, f.VehicleID)
+		if err != nil {
 			return err
 		}
+		vehicle = &v
 	}
 	// Picking a kit on the form ("Start from a kit") keeps what was typed
 	// (app.js sends only the fields changed from how the form started).
@@ -318,6 +344,9 @@ func (s *Server) serviceNew(w http.ResponseWriter, r *http.Request) error {
 	}
 	if v := strings.TrimSpace(q.Get("labor_cost")); v != "" {
 		f.LaborCost = v
+	}
+	if f.KitID != 0 && bookDay(vehicle, f.PerformedOn) {
+		f.Parts = nil // a previous owner's: none from the kit (serviceForm.BookParts)
 	}
 	return s.renderServiceForm(w, r, http.StatusOK, f)
 }
