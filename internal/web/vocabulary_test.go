@@ -59,6 +59,17 @@ func TestVocabulary(t *testing.T) {
 		{re: `<label for="interval_months">Months<|<h2>Schedule</h2>`, use: `"Time (months)", in the kit form's "Interval" section`, uiOnly: true},
 		{re: `\b[Ll]ate\b`, use: `"overdue": "300 km overdue", "done overdue", "how overdue"`},
 		{re: `style="[^"{]*[0-9](px|rem|em)\b`, use: "a class in app.css (whole pixels, no lengths inline)", uiOnly: true},
+		// A ride is a trip ("topped up after the trip"); a dealer's isn't.
+		{re: `\b[Tt]rips? (to|at)\b|\b[Aa]ppointments?\b`, use: `"visit": a vehicle's services on one day at one workshop`},
+		// A kit's "Done at 12 000 km" is its reading, not who did it.
+		{re: `for="workshop">\s*(Shop|Done at|Location)\b|<dt>\s*Done at\s*</dt>`, use: `"Workshop" (who did a service)`, uiOnly: true},
+		{re: `Nothing logged yet`, use: `"No services yet"`},
+		{re: `\bCreated (kit|item|vehicle|service)\b|\bPhoto saved\b|Added to the shopping list`, use: `the verb, then the thing: "Added X", "Saved the photo of X", "Added X to the shopping list"`},
+		{re: `Manage →|All →`, use: `where the link goes: "All services →", "Full history →"`},
+		{re: `>\s*Update( vehicle| odometer)?\s*<`, use: `"Save <thing>": "Save vehicle", "Save odometer"`, uiOnly: true},
+		{re: `>\s*(Home|Cart|Menu)\s*<`, use: `the tab bar's "Dash", "Shop", "More"`, uiOnly: true},
+		{re: `\b[0-9]+ (km|mi|days?) over\b`, use: `"overdue": "300 km overdue"`},
+		{re: `Short for %s: `, use: `stock.ShortNote: "Short for the Air Filter kit" (its vehicle is a chip, never text)`},
 	}
 	// A link's text starts with a capital, also mid-sentence.
 	lowerClear := regexp.MustCompile(`\bclear filters\b`)
