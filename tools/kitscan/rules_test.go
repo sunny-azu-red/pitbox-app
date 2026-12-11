@@ -191,3 +191,46 @@ func TestI9(t *testing.T) {
 		t.Error("5 months after a Full on a 4-month step: I9 not broken")
 	}
 }
+
+// R10 lets the next kind turn from Full back to Inspection without a
+// service when the vehicle's pace becomes known (or changes) on a kit whose
+// inspection comes first by only one measure, and only then: the light
+// rider on a used vehicle sees the Full while the Full is within half a step
+// by distance, then the inspection the months bring first at its pace.
+func TestR10Pace(t *testing.T) {
+	sh := shape{Dist: ip(12000), Months: ip(12), Insp: 2}
+	v := veh{Name: "used 9 800 km", Reg: dp("2025-01-01"), Purchased: day("2025-01-01"), Podo: 9800}
+	light := rider{Name: "light", Rate: 10}
+
+	s, st := newScen(sh, v, light, ""), &state{}
+	sim(sh, v, light, nil, v.Purchased, v.Podo, 60, func(d int, today time.Time, odo int, a ans, k stock.Kit, all []svc) {
+		s.check(st, d, today, odo, a, k, all, 0)
+	})
+	if n := s.broken["R10"]; n != 0 {
+		t.Errorf("R10 broken on %d days: %v", n, s.examples)
+	}
+	if n := s.events[eventPaceKnown]; n != 1 {
+		t.Errorf("%q counted %d times, want 1", eventPaceKnown, n)
+	}
+
+	// The same turn on a day the pace was known already and didn't change
+	// is still broken.
+	at := func(d int) (time.Time, int, ans, stock.Kit) {
+		today, odo := v.Purchased.AddDate(0, 0, d), v.Podo+int(light.Rate*float64(d))
+		a, k := answer(sh, v, nil, odo, today)
+		return today, odo, a, k
+	}
+	_, _, full, _ := at(25)
+	if full.Next != stock.TierFull {
+		t.Fatalf("day 25: next %s, want the Full", full.Next)
+	}
+	today, odo, a, k := at(40)
+	if a.Next != tierInspection {
+		t.Fatalf("day 40: next %s, want an inspection", a.Next)
+	}
+	s = newScen(sh, v, light, "")
+	s.check(&state{prev: &full, prevD: 39, prevOdo: odo - 10}, 40, today, odo, a, k, nil, 0)
+	if s.broken["R10"] != 1 {
+		t.Errorf("Full → Inspection with the pace known and unchanged: R10 not broken")
+	}
+}

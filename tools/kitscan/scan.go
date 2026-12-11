@@ -61,7 +61,7 @@ var ruleText = [][2]string{
 	{"R7", "A rider who logs what the app asks, on time, never loses the warranty by a service of their own."},
 	{"R8", "A rider late inside the grace never loses it by a service of their own."},
 	{"R9", "Under warranty, a rider who follows the app keeps the full parts in no longer than the kit's distance and months."},
-	{"R10", "The next kind changes without a service only from Halfway to Full (the Full came close), from Break-in to Full (missed), or when the warranty changes."},
+	{"R10", "The next kind changes without a service only from Halfway or Inspection to Full (the Full came close), from Break-in to Full (missed), when the warranty changes, or, on a kit whose inspection comes first by only one measure, from Full to Inspection when the vehicle's pace becomes known or changes (counted)."},
 	{"R11", "A kit not ticked schedules the same as the ticked one until the ticked one's warranty is lost."},
 	{"R12", "While the break-in is waited for, the Full is due by the manual's next time milestone, with a warranty or without."},
 	{"N1", "Without a book, what is due first (next, Full, Halfway, break-in) falls after the purchase, in reading and date."},
@@ -219,6 +219,8 @@ func (R *results) merge(s *scen, group string) {
 type state struct {
 	prev    *ans
 	prevN   int
+	prevD   int     // the day before's day since the purchase and reading,
+	prevOdo int     // for its pace (R10)
 	fullRef *[2]any // odo int, date time.Time
 }
 
@@ -396,6 +398,8 @@ func (s *scen) check(st *state, d int, today time.Time, odo int, a ans, k stock.
 			why = "the Full came close (an inspection left out): " + lateName(s.r.Late) + map[bool]string{true: ", never inspects"}[s.r.Skip]
 		case p.Next == stock.TierBreakIn && a.Next == stock.TierFull:
 			why = "the break-in was missed"
+		case p.Next == stock.TierFull && a.Next == tierInspection && s.paceTurned(st, d, odo, a):
+			why = eventPaceKnown
 		}
 		if why == "" {
 			s.fail("R10", today, "%s → %s with no service", p.Next, a.Next)
@@ -457,8 +461,37 @@ func (s *scen) check(st *state, d int, today time.Time, odo int, a ans, k stock.
 	if sh.Insp > 0 {
 		s.checkInsp(st, d, today, odo, a, k, all)
 	}
-	st.prev, st.prevN = &a, len(all)
+	st.prev, st.prevN, st.prevD, st.prevOdo = &a, len(all), d, odo
 }
+
+// paceTurned reports whether the vehicle's pace (the distance ridden since
+// the purchase over the days, known after paceDays with some riding) became
+// known or changed today, on a kit with a distance and a time whose
+// inspection comes first by only one measure: then the pace orders the two.
+func (s *scen) paceTurned(st *state, d, odo int, a ans) bool {
+	if s.sh.Dist == nil || s.sh.Months == nil {
+		return false
+	}
+	f, in := a.Full, a.Insp
+	byOdo := in.DueOdometer != nil && (f.DueOdometer == nil || *in.DueOdometer < *f.DueOdometer)
+	byDate := in.DueDate != nil && (f.DueDate == nil || in.DueDate.Before(*f.DueDate))
+	if byOdo == byDate {
+		return false
+	}
+	pace := func(d, odo int) (float64, bool) {
+		if d < paceDays || odo <= s.v.Podo {
+			return 0, false
+		}
+		return float64(odo-s.v.Podo) / float64(d), true
+	}
+	now, known := pace(d, odo)
+	was, knew := pace(st.prevD, st.prevOdo)
+	return known && (!knew || now != was)
+}
+
+// eventPaceKnown counts R10's turn from the Full back to an inspection the
+// vehicle's pace brings first, the day the pace becomes known or changes.
+const eventPaceKnown = "R10: the pace became known or changed: Full → Inspection (an inspection first by only one measure)"
 
 // r9 measures how long the full parts stayed in, for an on-time rider,
 // while the warranty ran: from the last Full (or a break-in that is the
