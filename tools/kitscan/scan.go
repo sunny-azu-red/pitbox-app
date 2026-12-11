@@ -19,6 +19,17 @@ func addMonths(t time.Time, n int) time.Time {
 	return time.Date(first.Year(), first.Month(), min(d, last), 0, 0, 0, 0, t.Location())
 }
 
+// monthsOn is n months after t, and from a month's last day the last day
+// of the month n on (28 Feb + 3 is 31 May): the longest gap a step allows
+// (I9).
+func monthsOn(t time.Time, n int) time.Time {
+	on := addMonths(t, n)
+	if t.AddDate(0, 0, 1).Day() == 1 { // a month's last day
+		on = time.Date(on.Year(), on.Month()+1, 0, 0, 0, 0, 0, on.Location())
+	}
+	return on
+}
+
 // milestone is the manual's last milestone at or before (on, odo), worked
 // out again here: a multiple of the distance from 0, a step of months from
 // the registration reg. And the next date step after on.
@@ -78,7 +89,7 @@ var ruleText = [][2]string{
 	{"I2", "No inspection is next while the break-in is waited for."},
 	{"I3", "An inspection is next only when it comes before the Full (by reading or by date), and never when the Full is overdue or within half a step of it: by distance or by days when the inspection comes first by both, in days at the rider's pace when it comes first by only one (a used vehicle whose reading and months are at different steps: then it must also come first in days)."},
 	{"I4", "A rider who logs what the app asks, on time, logs exactly as many inspections between two Fulls as the kit has."},
-	{"I5", "The inspection is due a step after the later of the last inspection and the service the Full counts from, or at the step's first milestone after the purchase before either."},
+	{"I5", "The inspection is due a step after the later of the last inspection and the service the Full counts from, keeping that service's day of the month when a short month cut the last inspection short of it (31 Aug: 30 Nov, 28 Feb, 31 May), or at the step's first milestone after the purchase before either."},
 	{"I6", "The due shown is the due of the kind that is next."},
 	{"I7", "The kit form refuses Halfway and inspections together."},
 	{"I8", "A rider, on time, early, late or skipping, never logs more inspections between two Fulls, or before the first, than the kit has."},

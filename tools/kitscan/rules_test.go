@@ -234,3 +234,18 @@ func TestR10Pace(t *testing.T) {
 		t.Errorf("Full → Inspection with the pace known and unchanged: R10 not broken")
 	}
 }
+
+// I9 and I5 on a chain of inspections through February from a 31st: a used
+// vehicle registered on 31 Aug, every 3 months, the inspections on 30 Nov,
+// 28 Feb and 31 May (a step from a month's last day ends on one), so the
+// Full on 31 Aug comes a step after the last (28 May would be 95 days).
+func TestInspectionsThroughFebruary(t *testing.T) {
+	v := veh{Name: "used 0 km · reg on a 31st", Group: "Used at 0", Reg: dp("2024-08-31"), Purchased: day("2025-01-01")}
+	for _, sh := range []shape{{Months: ip(12), Insp: 3}, {Months: ip(24), Insp: 2}, {Months: ip(24), Insp: 3}} {
+		R := newResults()
+		runOne(R, sh, v, rider{Name: "3 km/day, on time", Rate: 3}, "", nil, 365*4+1, v.Group)
+		if len(R.RuleScen) != 0 {
+			t.Errorf("%s: broken %v: %v", sh.name(), R.RuleScen, R.Examples)
+		}
+	}
+}

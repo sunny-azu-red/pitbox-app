@@ -188,6 +188,15 @@ func (s Start) dates(months int) (last, next time.Time) {
 	return addMonths(reg, n*months), addMonths(reg, (n+1)*months)
 }
 
+// day is the day of the month its milestones fall on: the registration's,
+// or the purchase's when registered then or later (dates).
+func (s Start) day() int {
+	if reg := DateOnly(s.Registered); reg.Before(DateOnly(s.Purchased)) {
+		return reg.Day()
+	}
+	return DateOnly(s.Purchased).Day()
+}
+
 // startOf is the Start of a vehicle first registered on registered, bought
 // on purchased at the reading odo. A vehicle bought new (registered nil,
 // Vehicle.BoughtNew) was registered when bought, at 0.
@@ -256,6 +265,12 @@ func breakInOn(at *int, s Start, first *ServiceRef) bool {
 // intervalMonths after ref, the service it counts from, or after the
 // interval's last milestone before the purchase without one (Start.base).
 func dueFrom(ref *ServiceRef, start Start, intervalDistance, intervalMonths *int, currentOdo int, today time.Time) Due {
+	return dueFromBy(addMonths, ref, start, intervalDistance, intervalMonths, currentOdo, today)
+}
+
+// dueFromBy is dueFrom with add for the months after ref: addMonths, or
+// addStep for an inspection.
+func dueFromBy(add func(time.Time, int) time.Time, ref *ServiceRef, start Start, intervalDistance, intervalMonths *int, currentOdo int, today time.Time) Due {
 	if intervalDistance == nil && intervalMonths == nil {
 		return Due{State: DueNone}
 	}
@@ -273,7 +288,7 @@ func dueFrom(ref *ServiceRef, start Start, intervalDistance, intervalMonths *int
 		soon = soon || left <= dueSoonDistance(*intervalDistance, start.Unit)
 	}
 	if intervalMonths != nil {
-		dueDate := addMonths(DateOnly(fromDate), *intervalMonths)
+		dueDate := add(DateOnly(fromDate), *intervalMonths)
 		if ref == nil {
 			_, dueDate = start.dates(*intervalMonths)
 		}
@@ -601,16 +616,22 @@ func (k Kit) fullFrom(currentOdo int, today time.Time) *ServiceRef {
 // (InspectionStep, InspectionMonths) after the later of the last inspection
 // and the service the full one counts from (fullFrom), or after the step's
 // last milestone before the purchase (Start) before either, like a dash
-// reset. No other schedule reads an inspection.
+// reset; a step keeps the day of the month of what the full service counts
+// from (addStep). No other schedule reads an inspection.
 func (k Kit) InspectionDue(currentOdo int, today time.Time) Due {
 	if k.Inspections == 0 || k.Archived() {
 		return Due{State: DueNone}
 	}
 	from := k.fullFrom(currentOdo, today)
+	day := k.start().day()
+	if from != nil {
+		day = DateOnly(from.PerformedOn).Day()
+	}
 	if since := k.inspectionsSince(from); len(since) > 0 {
 		from = &since[len(since)-1]
 	}
-	return dueFrom(from, k.start(), k.InspectionStep(), k.InspectionMonths(), currentOdo, today)
+	step := func(t time.Time, n int) time.Time { return addStep(t, n, day) }
+	return dueFromBy(step, from, k.start(), k.InspectionStep(), k.InspectionMonths(), currentOdo, today)
 }
 
 // inspectionsSince are the inspections after from, the service the full
@@ -758,6 +779,23 @@ func addMonths(t time.Time, n int) time.Time {
 	first := time.Date(y, m+time.Month(n), 1, 0, 0, 0, 0, t.Location())
 	last := first.AddDate(0, 1, -1).Day()
 	return time.Date(first.Year(), first.Month(), min(d, last), 0, 0, 0, 0, t.Location())
+}
+
+// addStep is addMonths for an inspection's step, keeping day, the day of
+// the month of what the full service counts from: when the last
+// inspection fell on a month's last day short of it (a short month cut
+// it), the step lands on that day again (clamped). From a full service on
+// 31 Aug, every 3 months: 30 Nov, 28 Feb, 31 May, the full on 31 Aug, a
+// step after (counting from 28 Feb left 28 May, 95 days before it); from
+// one on 29 Aug: 29 Nov, 28 Feb, 29 May. A step from any other day keeps
+// its own day, as addMonths.
+func addStep(t time.Time, n, day int) time.Time {
+	on := addMonths(t, n)
+	if t.AddDate(0, 0, 1).Day() != 1 || day <= t.Day() {
+		return on
+	}
+	last := time.Date(on.Year(), on.Month()+1, 0, 0, 0, 0, 0, on.Location()).Day()
+	return time.Date(on.Year(), on.Month(), min(day, last), 0, 0, 0, 0, on.Location())
 }
 
 // Summary describes the due date in words, e.g. "in 1 200 km · in 45 days".

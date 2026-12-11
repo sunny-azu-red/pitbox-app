@@ -109,7 +109,9 @@ func (s *scen) checkInsp(st *state, d int, today time.Time, odo int, a ans, k st
 	}
 
 	// I5: a step after the later of the last inspection and what the Full
-	// counts from, or the step's first milestone after the purchase.
+	// counts from, keeping that one's day of the month when a short month
+	// cut the last inspection short of it, or the step's first milestone
+	// after the purchase.
 	if noBook && a.Insp.State != stock.DueNone {
 		s.checked["I5"] = true
 		var from *svc
@@ -129,6 +131,15 @@ func (s *scen) checkInsp(st *state, d int, today time.Time, odo int, a ans, k st
 				}
 			}
 		}
+		// The day of the month the steps keep: what the Full counts from,
+		// else the registration's (the purchase's when registered then).
+		keep := regOf(v).Day()
+		if !regOf(v).Before(v.Purchased) {
+			keep = v.Purchased.Day()
+		}
+		if from != nil {
+			keep = from.Date.Day()
+		}
 		ins := inspections(all)
 		if n := len(ins); n > 0 && (from == nil || laterSvc(ins[n-1], *from)) {
 			from = &ins[n-1]
@@ -141,6 +152,9 @@ func (s *scen) checkInsp(st *state, d int, today time.Time, odo int, a ans, k st
 			}
 			if stepM != nil {
 				t := addMonths(from.Date, *stepM)
+				if from.Date.AddDate(0, 0, 1).Day() == 1 && keep > from.Date.Day() { // cut short by a short month
+					t = time.Date(t.Year(), t.Month(), min(keep, time.Date(t.Year(), t.Month()+1, 0, 0, 0, 0, 0, time.UTC).Day()), 0, 0, 0, 0, time.UTC)
+				}
 				wantDate = &t
 			}
 		} else {
@@ -283,13 +297,6 @@ func (s *scen) i9(all []svc, marks []svc, days int) {
 		if x.Tier != "" {
 			kit = append(kit, x)
 		}
-	}
-	monthsOn := func(t time.Time, n int) time.Time {
-		on := addMonths(t, n)
-		if t.AddDate(0, 0, 1).Day() == 1 { // a month's last day
-			on = time.Date(on.Year(), on.Month()+1, 0, 0, 0, 0, 0, on.Location())
-		}
-		return on
 	}
 	long := func(a, b svc) string {
 		if stepD != nil && b.Odo-a.Odo > *stepD+slack {

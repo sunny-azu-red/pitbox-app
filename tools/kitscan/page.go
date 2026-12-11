@@ -109,9 +109,16 @@ var runDefs = []struct{ id, title, what, cmd string }{
 
 var elapsedRe = regexp.MustCompile(`, ([0-9hms.]+) elapsed`)
 
-// runTime is how long a run took: from its progress line, else from
-// times.txt ("<run> <duration>", written by hand around the short runs).
+// runTime is how long a run took: from times.txt ("<run> <duration>" a
+// line, written around each run: a run in parts writes a progress line per
+// part), else from its progress lines.
 func runTime(dir, id string, progress ...string) string {
+	b, _ := os.ReadFile(filepath.Clean(filepath.Join(dir, "times.txt")))
+	for _, l := range strings.Split(string(b), "\n") {
+		if f := strings.Fields(l); len(f) == 2 && f[0] == id {
+			return f[1]
+		}
+	}
 	var total time.Duration
 	for _, p := range progress {
 		b, err := os.ReadFile(filepath.Clean(filepath.Join(dir, p+".progress")))
@@ -126,12 +133,6 @@ func runTime(dir, id string, progress ...string) string {
 	}
 	if total > 0 {
 		return total.Round(time.Minute).String()
-	}
-	b, _ := os.ReadFile(filepath.Clean(filepath.Join(dir, "times.txt")))
-	for _, l := range strings.Split(string(b), "\n") {
-		if f := strings.Fields(l); len(f) == 2 && f[0] == id {
-			return f[1]
-		}
 	}
 	return ""
 }

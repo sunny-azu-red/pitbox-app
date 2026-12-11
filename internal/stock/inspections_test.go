@@ -265,3 +265,49 @@ func TestInspectionsFromBeforeTheStart(t *testing.T) {
 		t.Errorf("bought on the milestone: inspection next %v, due %v; want it, by 1 Jan 2026", used.NextIsInspection(700, bought.AddDate(0, 0, 10)), due.DueDate)
 	}
 }
+
+// A step keeps the day of the month of what the full service counts from,
+// so a chain of inspections through a short month keeps to the full
+// service's day: from a full service on 31 Aug, every 3 months, 30 Nov,
+// 28 Feb, then 31 May (not 28 May, 95 days before the full on 31 Aug); from
+// one on 29 Aug, 29 May; from one on 28 Feb, 28 May (not the month's end).
+// Before the first full service, the registration's day.
+func TestInspectionStepKeepsTheFullsDay(t *testing.T) {
+	d := func(y int, m time.Month, dd int) time.Time { return time.Date(y, m, dd, 0, 0, 0, 0, time.UTC) }
+	kit := func(fullOn time.Time, since ...ServiceRef) Kit {
+		k := Kit{IntervalMonths: ptr(12), Inspections: 3, VehiclePurchasedOn: d(2025, 1, 1), InspectionsSinceFull: since}
+		if !fullOn.IsZero() {
+			full := ServiceRef{ID: 1, PerformedOn: fullOn, Odometer: 1000, Tier: TierFull}
+			k.LastService, k.LastFullService = &full, &full
+		}
+		return k
+	}
+	insp := func(on time.Time) ServiceRef {
+		return ServiceRef{ID: on.Unix(), PerformedOn: on, Odometer: 1000, Tier: TierInspection}
+	}
+	aug31, aug29, feb28 := d(2025, 8, 31), d(2025, 8, 29), d(2026, 2, 28)
+	used := kit(time.Time{}, insp(d(2025, 11, 30)), insp(d(2026, 2, 28)))
+	used.VehicleFirstRegisteredOn = ptr(d(2024, 8, 31))
+	tests := []struct {
+		name  string
+		k     Kit
+		today time.Time
+		want  string
+	}{
+		{"from the full on 31 Aug", kit(aug31), d(2025, 9, 1), "2025-11-30"},
+		{"from 30 Nov, after a full on the 31st", kit(aug31, insp(d(2025, 11, 30))), d(2025, 12, 1), "2026-02-28"},
+		{"from 28 Feb, after a full on the 31st", kit(aug31, insp(d(2025, 11, 30)), insp(d(2026, 2, 28))), d(2026, 3, 1), "2026-05-31"},
+		{"from 28 Feb, after a full on the 29th", kit(aug29, insp(d(2025, 11, 29)), insp(d(2026, 2, 28))), d(2026, 3, 1), "2026-05-29"},
+		{"from 27 Feb, not a month's last day", kit(aug31, insp(d(2025, 11, 30)), insp(d(2026, 2, 27))), d(2026, 3, 1), "2026-05-27"},
+		{"from a full on 28 Feb, a month's last day", kit(feb28), d(2026, 3, 1), "2026-05-28"},
+		{"before the first full, the registration's 31st", used, d(2026, 3, 1), "2026-05-31"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			due := tt.k.InspectionDue(1000, tt.today)
+			if due.DueDate == nil || due.DueDate.Format(time.DateOnly) != tt.want {
+				t.Errorf("inspection due %v, want %s", due.DueDate, tt.want)
+			}
+		})
+	}
+}
