@@ -355,3 +355,59 @@ func TestHalfwayMigration(t *testing.T) {
 		t.Errorf("after 00003's Down:\n%s", lineDiff(after, before))
 	}
 }
+
+// 00004's Down takes the workshop out of the trash's services, so Undo
+// (store.restoreRows: the snapshot's keys are the columns) still brings
+// back a service deleted while it was there.
+func TestWorkshopMigrationDown(t *testing.T) {
+	pool, provider := migrationDB(t)
+	ctx := context.Background()
+	if _, err := provider.UpTo(ctx, 4); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO vehicles (name, odometer, purchased_on, odometer_at_purchase) VALUES ('KTM 390', 12000, '2024-03-01', 0);
+		INSERT INTO service_records (vehicle_id, performed_on, odometer, workshop, title) VALUES
+			(1, '2026-05-01', 7500, 'Moto24', 'Oil change'), (1, '2026-06-01', 8000, '', 'Chain');
+		INSERT INTO trash (kind, label, payload) SELECT 'service', 'Service: Oil change · KTM 390 · 1 May 2026', jsonb_build_object(
+			'service_records', (SELECT jsonb_agg(to_jsonb(s)) FROM service_records s WHERE id = 1), 'stock_movements', '[]'::jsonb);
+		INSERT INTO trash (kind, label, payload) VALUES ('item', 'Item: Oil', '{"items": [{"id": 9, "name": "Oil"}]}');
+		DELETE FROM service_records WHERE id = 1;`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.DownTo(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	var keys, item string
+	if err := pool.QueryRow(ctx, `SELECT (SELECT string_agg(k, ',' ORDER BY k) FROM trash, jsonb_array_elements(payload -> 'service_records') r, jsonb_object_keys(r) k),
+		(SELECT payload::text FROM trash WHERE kind = 'item')`).Scan(&keys, &item); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(keys, "workshop") || !strings.Contains(keys, "title") {
+		t.Errorf("the snapshot's service has %s, want its columns without workshop", keys)
+	}
+	if item != `{"items": [{"id": 9, "name": "Oil"}]}` {
+		t.Errorf("another entry changed: %s", item)
+	}
+	// Undo, as store.restoreRows does it.
+	var cols, fields string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(c, ', '), string_agg('r.' || c, ', ') FROM (
+		SELECT DISTINCT quote_ident(k) AS c FROM trash, jsonb_array_elements(payload -> 'service_records') e, jsonb_object_keys(e) k) s`).Scan(&cols, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO service_records (`+cols+`) OVERRIDING SYSTEM VALUE
+		SELECT `+fields+` FROM trash t, jsonb_populate_recordset(NULL::service_records, t.payload -> 'service_records') r WHERE t.payload ? 'service_records'`); err != nil {
+		t.Errorf("restoring the service after 00004's Down: %v", err)
+	}
+	// Up again: every service has a workshop, '' for the ones from before.
+	if _, err := provider.UpTo(ctx, 4); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(title || ' ' || quote_literal(workshop), ', ' ORDER BY id) FROM service_records`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Oil change '', Chain ''"; got != want {
+		t.Errorf("after Up again: %s, want %s", got, want)
+	}
+}
