@@ -414,9 +414,10 @@
      workshop), newest first: dict "Visits" []Visit "Here" (service-list).
      A visit of one service is its row; of several, a row that opens to
      them (closed at first), saying what was done, the day, the highest
-     reading, the workshop and the labour; its services say only what is
-     their own. The count and its chevron end the line, so the chip keeps
-     the row's end, in line with the others'. */}}
+     reading, the workshop and the labour; its services, a line each on a
+     tree under it, say only what is their own after a " · ". The count
+     and its chevron end the line, so the chip keeps the row's end, in line
+     with the others'. */}}
 {{define "visit-list"}}{{$here := or .Here 0}}
 <ul class="list">
 {{range .Visits}}{{$f := .First}}
@@ -433,12 +434,7 @@
       </summary>
       <ul class="list">
       {{range .Services}}
-        <li>
-          <span class="grow">
-            <a class="title" href="/services/{{.ID}}">{{.Title}}</a>
-            {{if or .PartCount .LaborCost}}<span class="meta">{{if .PartCount}}{{plural .PartCount "part"}}{{end}}{{if and .PartCount .LaborCost}} · {{end}}{{with .LaborCost}}{{money .}} labour{{end}}</span>{{end}}
-          </span>
-        </li>
+        <li><a class="title" href="/services/{{.ID}}">{{.Title}}</a>{{if or .PartCount .LaborCost}}<span class="meta"> · {{if .PartCount}}{{plural .PartCount "part"}}{{end}}{{if and .PartCount .LaborCost}} · {{end}}{{with .LaborCost}}{{money .}} labour{{end}}</span>{{end}}</li>
       {{end}}
       </ul>
     </details>

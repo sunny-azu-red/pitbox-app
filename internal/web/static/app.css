@@ -1543,10 +1543,21 @@
       & .visit-count { display: inline-flex; align-items: center; gap: .3em; white-space: nowrap; }
       & .visit-count .icon { vertical-align: 0; transition: rotate .15s; }
       & > details[open] .visit-count .icon { rotate: 90deg; }
-      /* Its services, a step in, on a tint. */
+      /* Its services, a line each, on a tree under the visit's title: a
+         rail with a branch to each, its last turning into it. The branch
+         meets a line's middle, half of an even height. */
       & .list {
-        border-top: 1px solid var(--border); background: color-mix(in oklab, var(--surface-2) 40%, var(--surface));
-        & > li { padding-left: calc(2 * var(--inset)); }
+        padding: 0 var(--inset) 10px;
+        & > li {
+          display: block; position: relative; padding: 4px 0 4px 22px; border-top: 0;
+          &::before {
+            content: ""; position: absolute; left: 4px; top: 0; height: 50%; width: 12px;
+            border-left: 2px solid var(--border); border-bottom: 2px solid var(--border); border-bottom-left-radius: 6px;
+          }
+          &:not(:last-child)::after { content: ""; position: absolute; left: 4px; top: 50%; bottom: 0; border-left: 2px solid var(--border); }
+        }
+        & .title { display: inline; font-weight: 500; }
+        & .meta { margin: 0; }
       }
     }
   }

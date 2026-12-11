@@ -3716,12 +3716,14 @@ test("a visit's services are one row that opens to them", async ({ page }) => {
     await expect(rows).toHaveCount(2);
     await expect(rows.first()).toBeHidden();
     expect([...(await offGrid(page)), ...(await misaligned(page))]).toEqual([]);
-    // Open: its services in the order they were logged, with their own
-    // labour only (the visit has the rest).
+    // Open: its services in the order they were logged, a line each on a
+    // tree, with their own labour only (the visit has the rest).
     await visit.locator("summary").click();
     await expect(rows.first()).toBeVisible();
     await expect(rows.locator("a.title")).toHaveText(["Coolant change", "Valve clearance check"]);
-    await expect(rows.first().locator(".meta")).toHaveText("90.00 EUR labour");
+    await expect(rows.first()).toHaveText("Coolant change · 90.00 EUR labour");
+    const heights = await rows.evaluateAll((ls) => ls.map((l) => l.getBoundingClientRect().height));
+    expect(heights[0]).toBe(heights[1]); // one line each, with or without its facts
     await expect(rows.first().locator("a.title")).toHaveAttribute("href", /^\/services\/\d+$/);
     expect([...(await offGrid(page)), ...(await misaligned(page))]).toEqual([]);
     // Every vehicle's: the visit's chip ends the row, in line with the
