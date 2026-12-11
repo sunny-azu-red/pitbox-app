@@ -16,8 +16,10 @@
    in the top layer, so no card clips it. Hovering or focusing the "?" shows it while it lasts
    (interestfor); a click or tap keeps it open (popovertarget, action show); Esc or a click
    elsewhere closes it. app.css anchors it under the "?". Put it in a .label-row next to the
-   label, and point the input's aria-describedby at the ID. */}}
-{{define "tip"}}<span class="tip"><button class="tip-btn" type="button" aria-label="{{with .For}}More about {{.}}{{else}}Help{{end}}" aria-describedby="{{.ID}}" interestfor="{{.ID}}" popovertarget="{{.ID}}" popovertargetaction="show">{{icon "circle-question-mark"}}</button><span class="tip-text" role="tooltip" id="{{.ID}}" popover="hint">{{.Text}}</span></span>{{end}}
+   label, and point the input's aria-describedby at the ID. With "BookText" it says that instead on
+   a service dated before its vehicle was bought ("Book": the form's date is), and app.js swaps the
+   two as the date moves, as it does the page's line. */}}
+{{define "tip"}}<span class="tip"><button class="tip-btn" type="button" aria-label="{{with .For}}More about {{.}}{{else}}Help{{end}}" aria-describedby="{{.ID}}" interestfor="{{.ID}}" popovertarget="{{.ID}}" popovertargetaction="show">{{icon "circle-question-mark"}}</button><span class="tip-text" role="tooltip" id="{{.ID}}" popover="hint">{{if .BookText}}<span data-own-line{{if .Book}} hidden{{end}}>{{.Text}}</span><span data-book-line{{if not .Book}} hidden{{end}}>{{.BookText}}</span>{{else}}{{.Text}}{{end}}</span></span>{{end}}
 
 {{/* A message that belongs to no one field (a list's, a row's). */}}
 {{define "err"}}{{with .}}<p class="field-error">{{.}}</p>{{end}}{{end}}

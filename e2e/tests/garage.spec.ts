@@ -2362,6 +2362,11 @@ test("a service from before the purchase is logged from the service book", async
   // The header's line: the user's own, or the book's (the other hidden).
   const ownLine = page.locator(".page-head [data-own-line]");
   const bookLine = page.locator(".page-head [data-book-line]");
+  // Workshop's "?" too: empty is your own work, or on the book unknown.
+  const ownTip = page.locator("#workshop-tip [data-own-line]");
+  const bookTip = page.locator("#workshop-tip [data-book-line]");
+  await expect(ownTip).not.toHaveAttribute("hidden");
+  await expect(bookTip).toHaveAttribute("hidden");
   await expect(parts).toBeVisible();
   await expect(ownLine).toBeVisible();
   await expect(ownLine).toHaveText("The parts below are taken from stock when you save.");
@@ -2372,12 +2377,17 @@ test("a service from before the purchase is logged from the service book", async
   await expect(bookLine).toBeVisible();
   await expect(bookLine).toHaveText("Before you bought it: a previous owner's service. Its parts are taken from stock too, so add them as Bought on the invoice's day first.");
   await expect(ownLine).toBeHidden();
+  await expect(bookTip).not.toHaveAttribute("hidden");
+  await expect(bookTip).toHaveText("Who did the work, such as the dealer. Leave it empty if you don't know.");
+  await expect(ownTip).toHaveAttribute("hidden");
   await expect(parts).toBeVisible();
   await expect(labour).toBeEnabled();
   // Back after the purchase, the user's own line; then the book again.
   await field(page, "Done on").fill("2024-03-02");
   await expect(ownLine).toBeVisible();
   await expect(bookLine).toBeHidden();
+  await expect(ownTip).not.toHaveAttribute("hidden");
+  await expect(bookTip).toHaveAttribute("hidden");
   await field(page, "Done on").fill("2023-03-10");
   await expect(bookLine).toBeVisible();
   await page.getByRole("textbox", { name: "Odometer (km)", exact: true }).fill("15000");
