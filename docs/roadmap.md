@@ -4,11 +4,12 @@ Ideas to come back to, with why they were left for later. Nothing here is decide
 
 ## Spending: items, labour and the total
 
-**Now:** the dashboard's "Spent in YEAR" tile counts only what was paid for items (priced purchases, `store.GetVehicleStats`) and opens that year's purchases in Activity, so the tile and its list add up. Labour shows only in the "Labour in total" footer of Service history (the Services page and each vehicle's page).
+**Now:** the dashboard's "Spent in YEAR" tile counts only what was paid for items (priced purchases, `store.GetVehicleStats`) and opens that year's purchases in Activity, so the tile and its list add up. Labour shows only in the "Labour in total" footers: Service history's, the user's own services, and Previous owners', the service book's (the Services page and each vehicle's page).
 
 **Planned:** one place that shows what the vehicles cost, all together:
 
 - **Total = items bought + service labour.** Parts taken from stock for a service were paid for when bought (`kind = 'bought'`), so they are never counted twice: a service's parts cost may show on its own page, for the job's cost, but spending summaries add only priced purchases and labour.
+- **The previous owners' services:** their parts were bought (dated on the invoice) and count like any purchase; their labour has its own total, kept apart from the user's (the Previous owners card). Whether it counts in a vehicle's cost belongs to this item's design.
 - **Per vehicle:** items tagged to that vehicle alone count for it; items for several vehicles or none (cleaners, grease, bulk fluid) are *Shared & General stock*. A vehicle's cost = its items + the labour on its services; the garage total = every vehicle's items + shared and General items + all labour. (While working on a vehicle, the dashboard's "Stock value" and "Spent" count the items its stock list shows, its own, shared and General, so each tile adds up to the list it opens; revisit that when this is built.)
 - **Where:** a summary card on the Services page (*Items bought*, linking to `/activity?kind=bought&year=YYYY`; *Service labour*; *Total*), and a Spending breakdown on the vehicle page under the Facts/Odometer column; by year (as the Activity and Services filters) and all-time.
 - **Later:** a month-by-month chart, and this year against last.
