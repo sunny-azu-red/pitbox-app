@@ -72,6 +72,7 @@ func TestWorkingOnSwitch(t *testing.T) {
 	for ref, want := range map[string]string{
 		"/items/new?vehicle=" + itoa(k1290) + "&unit=ml": "/items/new?unit=ml",
 		"/services?page=2&v=" + itoa(k1290):              "/services",
+		"/services?book_page=3&v=" + itoa(k1290):         "/services", // the book's pages too
 		"/?v=all":                                        "/",
 		"/items/1":                                       "/items/1", // a record stays as it is
 		// A vehicle's page: the one now worked on (the other is out of view).

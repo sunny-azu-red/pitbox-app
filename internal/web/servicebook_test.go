@@ -406,3 +406,20 @@ func TestServiceBookPaging(t *testing.T) {
 		t.Errorf("vehicle page: %d links to all services, want 2 (each card)", n)
 	}
 }
+
+// An archived vehicle whose services are all the previous owners': its
+// Service history says none since it was bought, over the Previous owners
+// card, not that it has none.
+func TestServiceBookOnlyArchived(t *testing.T) {
+	a := warrantyApp(t) // 23 Nov 2026
+	rec := a.post("/vehicles", url.Values{"name": {"Car"}, "kind": {"car"}, "color": {"#e8a33d"}, "odometer": {"112300"},
+		"purchased_on": {"2025-03-01"}, "odometer_at_purchase": {"112250"}, "first_registered_on": {"2012-05-10"}})
+	expect(t, rec, http.StatusSeeOther)
+	vPath := rec.Header().Get("Location")
+	id := itoa(mustID(t, vPath))
+	expect(t, a.post("/services", url.Values{"vehicle_id": {id}, "title": {"Service book stamp"}, "performed_on": {"2024-03-20"}, "odometer": {"105500"}}), http.StatusSeeOther)
+	expect(t, a.postV(vPath+"/archive", nil), http.StatusSeeOther)
+	page := a.get("/services?v=" + id)
+	expect(t, page, http.StatusOK, "No services since you bought it", "It is archived; restore it to log services.", "Previous owners", "Service book stamp")
+	expectNot(t, page, "No services for this vehicle")
+}

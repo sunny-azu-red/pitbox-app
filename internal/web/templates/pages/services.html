@@ -21,7 +21,7 @@
   <div class="stack">
     {{$empty := dict "Sub" true "Icon" "wrench" "Title" "No services yet" "Text" "Log a service to keep the history and take the parts from stock." "Href" "/services/new" "Action" "Log service"}}
     {{if gt $d.Total 0}}{{$empty = dict "Sub" true "Icon" "wrench" "Title" "Nothing on this page" "Text" "There are no older services." "Href" (withQuery "/services" ($d.PageQuery 1)) "Action" "Back to the newest" "ActionIcon" "arrow-left"}}
-    {{else if $d.Archived}}{{$empty = dict "Sub" true "Icon" "wrench" "Title" "No services for this vehicle" "Text" "It is archived; restore it to log services."}}
+    {{else if $d.Archived}}{{$empty = dict "Sub" true "Icon" "wrench" "Title" (or (and $d.BookTotal "No services since you bought it") "No services for this vehicle") "Text" "It is archived; restore it to log services."}}
     {{else if $d.VehicleID}}{{$empty = dict "Sub" true "Icon" "wrench" "Title" (or (and $d.BookTotal "No services since you bought it") "No services for this vehicle yet") "Text" "Log a service to keep the history and take the parts from stock." "Href" (print "/services/new?vehicle=" $d.VehicleID) "Action" "Log service"}}{{end}}
     {{template "services-card" (dict "Services" $d.Services "Here" $d.Scope "Meta" (plural $d.Total "service") "EmptyBox" $empty "Labor" $d.Labor
       "Prev" (and (gt $d.Page 1) (withQuery "/services" ($d.PageQuery (add $d.Page -1)))) "Next" (and $d.More (withQuery "/services" ($d.PageQuery (add $d.Page 1)))))}}

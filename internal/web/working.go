@@ -137,7 +137,7 @@ func unaddressed(path string) string {
 	q := u.Query()
 	switch {
 	case slices.Contains(listPages, u.Path):
-		for _, k := range []string{"v", "general", "match", "page"} {
+		for _, k := range []string{"v", "general", "match", "page", "book_page"} {
 			q.Del(k)
 		}
 	case slices.Contains(newPages, u.Path):
