@@ -37,7 +37,7 @@ Ideas to come back to, with why they were left for later. Nothing here is decide
 
 **Now:** fields with suggestions keep one spelling of each name (`store/spellings.go`): text typed in another case than a spelling in use is saved in that spelling, not counting the record being saved. So the only record with a spelling can change it, but when several share one ("Hiflo" on five items and their SKUs), each edit takes the spelling the others still have, and nothing changes. Renaming it to something else ("Hiflofiltro") means editing every record that has it.
 
-**If it is wanted:** a rename action on a suggestion list's spellings (Brand, Category, Location, Shop, Make, Model, kit names and service titles): pick a spelling, type the new one, and every record that has it (items and SKUs for a brand, purchases for a shop, …) changes in one transaction. It would bump each changed record's version (an edit form opened before is stale), go to the trash as one entry so Undo puts the old spelling back, and merge into an existing spelling when the new one differs from it only in case.
+**If it is wanted:** a rename action on a suggestion list's spellings (Brand, Category, Location, Shop, Make, Model, kit names and service titles): pick a spelling, type the new one, and every record that has it (items and SKUs for a brand, purchases and services' workshops for a shop, …) changes in one transaction. It would bump each changed record's version (an edit form opened before is stale), go to the trash as one entry so Undo puts the old spelling back, and merge into an existing spelling when the new one differs from it only in case.
 
 ## A vehicle for free-text shopping entries
 
