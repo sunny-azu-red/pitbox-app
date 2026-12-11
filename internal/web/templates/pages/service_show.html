@@ -26,6 +26,7 @@
     <dl class="facts">
       <div><dt>Date</dt><dd>{{date $s.PerformedOn}}</dd></div>
       <div><dt>Odometer</dt><dd>{{distance $s.Odometer $s.VehicleDistanceUnit}}</dd></div>
+      {{with $s.Workshop}}<div><dt>Workshop</dt><dd>{{.}}</dd></div>{{end}}
       <div><dt>Labour</dt><dd>{{money $s.LaborCost}}</dd></div>
       <div><dt>Logged</dt><dd title="{{ago $s.CreatedAt}}">{{date $s.CreatedAt}}</dd></div>
     </dl>

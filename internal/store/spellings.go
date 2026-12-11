@@ -26,9 +26,17 @@ const (
 		SELECT category AS v, 0 AS pref FROM items WHERE category <> '' AND id <> $1
 		UNION SELECT unnest(categories), 1 FROM settings`
 	locationSpellings = `SELECT location AS v, 0 AS pref FROM items WHERE location <> '' AND id <> $1`
-	supplierSpellings = `SELECT supplier AS v, 0 AS pref FROM stock_movements WHERE supplier <> '' AND id <> $1`
-	makeSpellings     = `SELECT make AS v, 0 AS pref FROM vehicles WHERE make <> '' AND id <> $1`
-	modelSpellings    = `SELECT model AS v, 0 AS pref FROM vehicles WHERE model <> '' AND id <> $1`
+	// A purchase's shop and a service's workshop share a list (the dealer
+	// sells the parts and does the work); these leave out a purchase, and a
+	// service.
+	supplierSpellings = `
+		SELECT supplier AS v, 0 AS pref FROM stock_movements WHERE supplier <> '' AND id <> $1
+		UNION SELECT workshop, 0 FROM service_records WHERE workshop <> ''`
+	serviceWorkshopSpellings = `
+		SELECT supplier AS v, 0 AS pref FROM stock_movements WHERE supplier <> ''
+		UNION SELECT workshop, 0 FROM service_records WHERE workshop <> '' AND id <> $1`
+	makeSpellings  = `SELECT make AS v, 0 AS pref FROM vehicles WHERE make <> '' AND id <> $1`
+	modelSpellings = `SELECT model AS v, 0 AS pref FROM vehicles WHERE model <> '' AND id <> $1`
 	// A kit's name and a service's title (Work performed) share a list;
 	// these leave out a kit, and a service.
 	kitNameSpellings = `

@@ -802,6 +802,7 @@ type ServiceRecord struct {
 	KitTier             KitTier // with a kit; TierFull without one
 	PerformedOn         time.Time
 	Odometer            int
+	Workshop            string // who did it; empty for your own work
 	Title               string
 	LaborCost           *float64
 	Notes               string

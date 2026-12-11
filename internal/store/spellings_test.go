@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"context"
 	"slices"
 	"strconv"
 	"testing"
@@ -80,6 +81,51 @@ func TestSpellings(t *testing.T) {
 		}
 		if got := col(t, `SELECT supplier FROM stock_movements WHERE id = $1`, m.ID); got != "Louis" {
 			t.Errorf("edited shop = %q, want Louis", got)
+		}
+	})
+
+	t.Run("a service's workshop shares the purchases' shops", func(t *testing.T) {
+		v := mustVehicle(t, s, "KTM 390")
+		service := func(workshop string) int64 {
+			t.Helper()
+			in := stock.ServiceInput{Odometer: ptr(0), VehicleID: v, Title: "Chain clean", Workshop: workshop, PerformedOn: time.Now()}
+			in.Normalize()
+			id, err := s.CreateService(ctx, in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return id
+		}
+		// A purchase's spelling (the subtest above) for a service.
+		if got := col(t, `SELECT workshop FROM service_records WHERE id = $1`, service(" louis ")); got != "Louis" {
+			t.Errorf("workshop = %q, want the purchases' Louis", got)
+		}
+		// A service's spelling for a purchase.
+		service("moto24")
+		id := item(t, stock.ItemInput{Name: "Coolant"})
+		if err := s.AddMovement(ctx, stock.MovementInput{ItemID: id, Kind: stock.MoveBought, Delta: 1, Supplier: "MOTO24"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := col(t, `SELECT supplier FROM stock_movements WHERE item_id = $1`, id); got != "moto24" {
+			t.Errorf("purchase's shop = %q, want the service's moto24", got)
+		}
+		for name, list := range map[string]func(context.Context) ([]string, error){"Suppliers": s.Suppliers, "Workshops": s.Workshops} {
+			if got, err := list(ctx); err != nil || !slices.Equal(got, []string{"Louis", "moto24"}) {
+				t.Errorf("%s = %v, %v, want [Louis moto24]", name, got, err)
+			}
+		}
+		// Edited, a service's own workshop doesn't count; an empty one stays empty.
+		own := service("Dealer")
+		in := stock.ServiceInput{Odometer: ptr(0), VehicleID: v, Title: "Chain clean", Workshop: "DEALER", PerformedOn: time.Now(), Version: cur(t, s, store.WhatService, own)}
+		in.Normalize()
+		if err := s.UpdateService(ctx, own, in); err != nil {
+			t.Fatal(err)
+		}
+		if got := col(t, `SELECT workshop FROM service_records WHERE id = $1`, own); got != "DEALER" {
+			t.Errorf("edited workshop = %q, want DEALER", got)
+		}
+		if got := col(t, `SELECT workshop FROM service_records WHERE id = $1`, service("")); got != "" {
+			t.Errorf("no workshop = %q, want empty", got)
 		}
 	})
 

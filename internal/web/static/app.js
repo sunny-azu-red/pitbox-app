@@ -459,7 +459,7 @@
     if (!form) return;
     if (!start.hasAttribute("data-href")) start.setAttribute("data-href", start.getAttribute("href"));
     var url = new URL(start.getAttribute("data-href"), location.href);
-    ["performed_on", "odometer", "labor_cost"].forEach(function (name) {
+    ["workshop", "performed_on", "odometer", "labor_cost"].forEach(function (name) {
       var input = form.elements[name];
       var v = input ? input.value.trim() : "";
       if (v && v !== input.defaultValue.trim()) url.searchParams.set(name, v);

@@ -931,14 +931,16 @@ test("Log service offers the chosen vehicle's kits and keeps what was typed", as
   await expect(page).toHaveURL(/\/services\/new\?kit=\d+$/);
   await expect(page.locator("#kit-starts")).toHaveCount(0);
 
-  // What was changed comes along: the date, odometer and labour.
+  // What was changed comes along: the workshop, date, odometer and labour.
   await page.goto("/services/new");
   await pickVehicle(page, "KTM 390");
+  await field(page, "Workshop").fill("Moto24");
   await page.getByLabel("Done on", { exact: true }).fill("2026-10-05");
   await odometer.fill("12345");
   await page.getByLabel(/^Labour cost/).fill("80");
   await kit.click();
-  await expect(page).toHaveURL(/\/services\/new\?kit=\d+&performed_on=2026-10-05&odometer=12345&labor_cost=80$/);
+  await expect(page).toHaveURL(/\/services\/new\?kit=\d+&workshop=Moto24&performed_on=2026-10-05&odometer=12345&labor_cost=80$/);
+  await expect(field(page, "Workshop")).toHaveValue("Moto24");
   await expect(page.getByLabel("Work performed")).toHaveValue(/^Oil Service/);
   await expect(page.getByLabel("Done on", { exact: true })).toHaveValue("2026-10-05");
   await expect(odometer).toHaveValue("12345");

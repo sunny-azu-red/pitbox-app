@@ -1004,6 +1004,45 @@ func TestRestoreServiceBeforePurchaseDateIsRefused(t *testing.T) {
 // chosen schedule and the typed parts, and the badge names the kit as it
 // is, not as the form posted it. The edit shows the same header and keeps
 // the service's schedule.
+// TestServiceWorkshop: a service's Workshop offers the purchases' shops,
+// takes their spelling, comes back with a form sent back, and shows on the
+// service page and in the list only when it is set.
+func TestServiceWorkshop(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	ctx := context.Background()
+	oil := itemID(t, a.store, "Silkolene")
+	if err := a.store.AddMovement(ctx, stock.MovementInput{ItemID: oil, Kind: stock.MoveBought, Delta: 1, Supplier: "Moto24"}); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, a.get("/services/new"), http.StatusOK, `<label for="workshop">Workshop</label>`, `list="workshops"`,
+		`<datalist id="workshops"><option value="Moto24"></datalist>`)
+
+	fields := func(workshop, title string) url.Values {
+		return url.Values{"vehicle_id": {itoa(k390)}, "workshop": {workshop}, "title": {title}, "performed_on": {"2026-10-29"}, "odometer": {"11000"}}
+	}
+	expect(t, a.post("/services", fields("moto24", "")), http.StatusUnprocessableEntity, `value="moto24"`)
+	expect(t, a.post("/services", fields(strings.Repeat("x", 201), "Chain clean")), http.StatusUnprocessableEntity,
+		"Workshop is too long (max 200 characters)")
+	rec := a.post("/services", fields("moto24", "Chain clean"))
+	expect(t, rec, http.StatusSeeOther)
+	svc := rec.Header().Get("Location")
+	expect(t, a.get(svc), http.StatusOK, `<dt>Workshop</dt><dd>Moto24</dd>`)
+	expect(t, a.get("/services"), http.StatusOK, ` · Moto24`)
+	expect(t, a.get(svc+"/edit"), http.StatusOK, `name="workshop" value="Moto24"`)
+
+	// A kit's form keeps the workshop typed before picking it.
+	rec = a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Fork seals"}})
+	expect(t, rec, http.StatusSeeOther)
+	expect(t, a.get("/services/new?kit="+itoa(mustID(t, rec.Header().Get("Location")))+"&workshop=Moto24"), http.StatusOK,
+		`name="workshop" value="Moto24"`)
+
+	// Emptied (your own work): nothing shows.
+	expect(t, a.postV(svc, fields("", "Chain clean")), http.StatusSeeOther)
+	expectNot(t, a.get(svc), `<dt>Workshop</dt>`)
+	expectNot(t, a.get("/services"), ` · Moto24`)
+}
+
 func TestServiceFormFromAKit(t *testing.T) {
 	a := newApp(t)
 	a.seed()

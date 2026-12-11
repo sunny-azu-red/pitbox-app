@@ -23,6 +23,7 @@ type serviceForm struct {
 	KitTier     stock.KitTier
 	PerformedOn string
 	Odometer    string
+	Workshop    string
 	Title       string
 	Notes       string
 	LaborCost   string
@@ -141,6 +142,7 @@ type serviceFormPage struct {
 	Vehicle       *stock.Vehicle
 	Picker        itemPicker // the part rows' items
 	ServiceTitles []string
+	Workshops     []string // a purchase's Shop list too
 	// KitTiers: the tiers of its kit the service can be, when there is a
 	// choice (more than Full). TiersHidden: the choice is hidden, as only
 	// one of them is offered for the form's date (tierOption.Book).
@@ -179,6 +181,10 @@ func (s *Server) renderServiceForm(w http.ResponseWriter, r *http.Request, statu
 	if err != nil {
 		return err
 	}
+	workshops, err := s.store.Workshops(ctx)
+	if err != nil {
+		return err
+	}
 	if f.ID != 0 {
 		// Saving returns this service's parts first: count them as available
 		// (none when the service was deleted meanwhile).
@@ -195,7 +201,7 @@ func (s *Server) renderServiceForm(w http.ResponseWriter, r *http.Request, statu
 		}
 	}
 	describeRows(f.Parts, items, true)
-	p := serviceFormPage{Vehicles: activeVehicles(vehicles, f.VehicleID), ServiceTitles: titles}
+	p := serviceFormPage{Vehicles: activeVehicles(vehicles, f.VehicleID), ServiceTitles: titles, Workshops: workshops}
 	if f.KitID != 0 {
 		k, err := s.store.GetKit(ctx, f.KitID)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -336,6 +342,9 @@ func (s *Server) serviceNew(w http.ResponseWriter, r *http.Request) error {
 	}
 	// Picking a kit on the form ("Start from a kit") keeps what was typed
 	// (app.js sends only the fields changed from how the form started).
+	if v := strings.TrimSpace(q.Get("workshop")); v != "" {
+		f.Workshop = v
+	}
 	if v := strings.TrimSpace(q.Get("performed_on")); v != "" {
 		f.PerformedOn = v
 	}
@@ -360,13 +369,13 @@ func (s *Server) parseServiceForm(r *http.Request, id int64) (serviceForm, stock
 		return serviceForm{}, stock.ServiceInput{}, err
 	}
 	f := serviceForm{
-		PerformedOn: formText(r, "performed_on"), Odometer: formText(r, "odometer"), Title: formText(r, "title"),
+		PerformedOn: formText(r, "performed_on"), Odometer: formText(r, "odometer"), Workshop: formText(r, "workshop"), Title: formText(r, "title"),
 		Notes: formText(r, "notes"), LaborCost: formText(r, "labor_cost"), KitName: formText(r, "kit_name"),
 		KitTier: stock.KitTier(cmp.Or(formText(r, "kit_tier"), string(stock.TierFull))),
 		Version: parseVersion(r), FormKey: parseFormKey(r), Errors: stock.Errors{},
 	}
 	checkFormKey(f.Errors, f.FormKey)
-	in := stock.ServiceInput{Title: f.Title, Notes: f.Notes, KitTier: f.KitTier, Version: f.Version, FormKey: f.FormKey}
+	in := stock.ServiceInput{Workshop: f.Workshop, Title: f.Title, Notes: f.Notes, KitTier: f.KitTier, Version: f.Version, FormKey: f.FormKey}
 	if id := parseOptID(formText(r, "vehicle_id")); id != nil {
 		f.VehicleID, in.VehicleID = *id, *id
 	}
@@ -507,7 +516,7 @@ func (s *Server) serviceEdit(w http.ResponseWriter, r *http.Request) error {
 	f := serviceForm{
 		ID: rec.ID, VehicleID: rec.VehicleID, KitName: rec.KitName, KitTier: rec.KitTier,
 		PerformedOn: rec.PerformedOn.Format("2006-01-02"), Odometer: strconv.Itoa(rec.Odometer),
-		Title: rec.Title, Notes: rec.Notes, Version: rec.Version,
+		Workshop: rec.Workshop, Title: rec.Title, Notes: rec.Notes, Version: rec.Version,
 	}
 	if rec.KitID != nil {
 		f.KitID = *rec.KitID

@@ -728,6 +728,7 @@ type ServiceInput struct {
 	KitTier     KitTier // with a kit: which of its services; TierFull without one
 	PerformedOn time.Time
 	Odometer    *int
+	Workshop    string // who did it (from a purchase's Shop list too); empty for your own work
 	Title       string
 	LaborCost   *float64
 	Notes       string
@@ -737,6 +738,7 @@ type ServiceInput struct {
 
 // Normalize trims fields and merges duplicate parts.
 func (in *ServiceInput) Normalize() {
+	in.Workshop = strings.TrimSpace(in.Workshop)
 	in.Title = strings.TrimSpace(in.Title)
 	in.Notes = strings.TrimSpace(in.Notes)
 	if in.KitID == nil || in.KitTier == "" {
@@ -783,6 +785,9 @@ func (in ServiceInput) Validate() Errors {
 		case l.Quantity > MaxQuantity:
 			errs.Add("parts", "Together that is more than "+FormatInt(MaxQuantity)+" of one item")
 		}
+	}
+	if utf8.RuneCountInString(in.Workshop) > maxShortText {
+		errs.Add("workshop", "Workshop is too long (max 200 characters)")
 	}
 	if utf8.RuneCountInString(in.Title) > maxShortText {
 		errs.Add("title", "Work performed is too long (max 200 characters)")

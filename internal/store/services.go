@@ -56,7 +56,7 @@ func (f ServiceFilter) where(args *sqlArgs) string {
 
 const serviceSelect = `
 SELECT sr.id, sr.version, sr.vehicle_id, v.name, v.distance_unit, v.color, v.purchased_on, sr.kit_id, COALESCE(k.name, ''), sr.kit_tier, sr.performed_on,
-       sr.odometer, sr.title, sr.labor_cost::float8, sr.notes,
+       sr.odometer, sr.workshop, sr.title, sr.labor_cost::float8, sr.notes,
        (SELECT count(*) FROM stock_movements m WHERE m.service_record_id = sr.id),
        sr.created_at
 FROM service_records sr
@@ -66,7 +66,7 @@ LEFT JOIN service_kits k ON k.id = sr.kit_id`
 func scanService(row pgx.Row) (stock.ServiceRecord, error) {
 	var r stock.ServiceRecord
 	err := row.Scan(&r.ID, &r.Version, &r.VehicleID, &r.VehicleName, &r.VehicleDistanceUnit, &r.VehicleColor, &r.VehiclePurchasedOn, &r.KitID, &r.KitName, &r.KitTier, &r.PerformedOn,
-		&r.Odometer, &r.Title, &r.LaborCost, &r.Notes, &r.PartCount, &r.CreatedAt)
+		&r.Odometer, &r.Workshop, &r.Title, &r.LaborCost, &r.Notes, &r.PartCount, &r.CreatedAt)
 	return r, err
 }
 
@@ -165,11 +165,14 @@ func (s *Store) CreateService(ctx context.Context, in stock.ServiceInput) (int64
 			return err
 		}
 		in.Title = title
+		if in.Workshop, err = spell(ctx, tx, serviceWorkshopSpellings, 0, "", in.Workshop); err != nil {
+			return err
+		}
 		err = tx.QueryRow(ctx, `
-			INSERT INTO service_records (vehicle_id, kit_id, kit_tier, performed_on, odometer, title, labor_cost, notes)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+			INSERT INTO service_records (vehicle_id, kit_id, kit_tier, performed_on, odometer, workshop, title, labor_cost, notes)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 			RETURNING id`,
-			in.VehicleID, in.KitID, in.KitTier, in.PerformedOn, in.Odometer, in.Title, in.LaborCost, in.Notes).Scan(&id)
+			in.VehicleID, in.KitID, in.KitTier, in.PerformedOn, in.Odometer, in.Workshop, in.Title, in.LaborCost, in.Notes).Scan(&id)
 		if isForeignKeyViolation(err) {
 			return ErrNotFound
 		}
@@ -206,9 +209,9 @@ func (s *Store) UpdateService(ctx context.Context, id int64, in stock.ServiceInp
 		var kitWas *int64
 		var tierWas stock.KitTier
 		var version int
-		var titleWas string
-		err := tx.QueryRow(ctx, `SELECT version, vehicle_id, kit_id, kit_tier, title FROM service_records WHERE id = $1 FOR UPDATE`, id).
-			Scan(&version, &in.VehicleID, &kitWas, &tierWas, &titleWas)
+		var workshopWas, titleWas string
+		err := tx.QueryRow(ctx, `SELECT version, vehicle_id, kit_id, kit_tier, workshop, title FROM service_records WHERE id = $1 FOR UPDATE`, id).
+			Scan(&version, &in.VehicleID, &kitWas, &tierWas, &workshopWas, &titleWas)
 		if err := lockedVersion(ctx, tx, err, version, in.Version, WhatService, id); err != nil {
 			return err
 		}
@@ -256,13 +259,16 @@ func (s *Store) UpdateService(ctx context.Context, id int64, in stock.ServiceInp
 		}
 		// A new version (its parts count as part of the service, and get new
 		// movement ids): a form opened before this save is stale now.
+		if in.Workshop, err = spell(ctx, tx, serviceWorkshopSpellings, id, workshopWas, in.Workshop); err != nil {
+			return err
+		}
 		if in.Title, err = spell(ctx, tx, serviceTitleSpellings, id, titleWas, in.Title); err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, `
 			UPDATE service_records SET version = version + 1, kit_id = $2, kit_tier = $3, performed_on = $4, odometer = $5,
-			       title = $6, labor_cost = $7, notes = $8
-			WHERE id = $1`, id, in.KitID, in.KitTier, in.PerformedOn, in.Odometer, in.Title, in.LaborCost, in.Notes)
+			       workshop = $6, title = $7, labor_cost = $8, notes = $9
+			WHERE id = $1`, id, in.KitID, in.KitTier, in.PerformedOn, in.Odometer, in.Workshop, in.Title, in.LaborCost, in.Notes)
 		if isForeignKeyViolation(err) {
 			return ErrNotFound
 		}

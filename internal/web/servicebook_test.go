@@ -48,7 +48,12 @@ func TestServiceBookOverHTTP(t *testing.T) {
 	expect(t, form, http.StatusOK, `<div class="form-grid" data-kit-tiers>`, `<label title="Break-in" data-book-tier>`,
 		`<span data-own-line hidden>`, "Its parts are taken from stock too, so add them as Bought on the invoice's day first.",
 		`name="labor_cost"`, "Parts used")
-	expectNot(t, form, "data-own-only", `<div class="field span-2">`)
+	expectNot(t, form, "data-own-only")
+	// The same fields as the user's own, none widened for a hidden one:
+	// Workshop and Work performed half a row each, Labour cost wide.
+	if got := strings.Count(form.Body.String(), `<div class="field span-2"`); got != 3 {
+		t.Errorf("wide fields = %d, want 3 (Workshop, Work performed, Labour cost; Schedule is a fieldset)", got)
+	}
 
 	// A kit without Halfway: only Full outside the book, so no choice.
 	rec = a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Valve Check"}, "interval_distance": {"15000"}, "break_in_at": {"1000"}})

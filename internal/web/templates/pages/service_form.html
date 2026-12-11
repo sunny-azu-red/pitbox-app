@@ -73,10 +73,18 @@
       </fieldset>
     </div>
     {{end}}
+    {{/* Five fields: the workshop and the work half a row each, then the day,
+         the reading and a wider Labour cost (docs/design.md, Forms). */}}
     <div class="form-grid">
-      <div class="field{{if index $e "title"}} has-error{{end}}">
+      <div class="field span-2{{if index $e "workshop"}} has-error{{end}}">
+        <div class="label-row"><label for="workshop">Workshop</label>{{template "tip" (dict "For" "Workshop" "ID" "workshop-tip" "Text" "Who did the work, such as the dealer. Leave it empty for work you did yourself.")}}</div>
+        <input class="input" id="workshop" name="workshop" value="{{$f.Workshop}}" placeholder="e.g. the dealer" list="workshops" autocomplete="off"{{if and $f.VehicleID (not (or $f.ID $f.Title))}} autofocus{{end}} {{invalid (index $e "workshop") "workshop" "workshop-tip"}}>
+        {{template "datalist" (dict "ID" "workshops" "Options" $d.Workshops)}}
+        {{template "field-err" (fieldErr (index $e "workshop") "workshop")}}
+      </div>
+      <div class="field span-2{{if index $e "title"}} has-error{{end}}">
         <div class="label-row"><label for="title">Work performed</label>{{template "req"}}</div>
-        <input class="input" id="title" name="title" value="{{$f.Title}}" required placeholder="e.g. Oil Service" list="service-titles" autocomplete="off"{{if and $f.VehicleID (not (or $f.ID $f.Title))}} autofocus{{end}} {{invalid (index $e "title") "title"}}>
+        <input class="input" id="title" name="title" value="{{$f.Title}}" required placeholder="e.g. Oil Service" list="service-titles" autocomplete="off" {{invalid (index $e "title") "title"}}>
         {{template "datalist" (dict "ID" "service-titles" "Options" $d.ServiceTitles)}}
         {{template "field-err" (fieldErr (index $e "title") "title")}}
       </div>
@@ -90,7 +98,7 @@
         <input class="input" id="odometer" name="odometer" value="{{$f.Odometer}}" required inputmode="numeric" placeholder="{{if and (not $f.ID) $d.Vehicle}}Last reading {{distance $d.Vehicle.Odometer $d.Vehicle.DistanceUnit}}{{else}}e.g. 15000{{end}}" data-last-reading data-example-km="e.g. 15000" data-example-mi="e.g. 9000" {{invalid (index $e "odometer") "odometer"}}>
         {{template "field-err" (fieldErr (index $e "odometer") "odometer")}}
       </div>
-      <div class="field{{if index $e "labor_cost"}} has-error{{end}}">
+      <div class="field span-2{{if index $e "labor_cost"}} has-error{{end}}">
         <label for="labor_cost">Labour cost ({{.Currency}})</label>
         <input class="input" id="labor_cost" name="labor_cost" value="{{$f.LaborCost}}" inputmode="decimal" placeholder="e.g. 80" {{invalid (index $e "labor_cost") "labor_cost"}}>
         {{template "field-err" (fieldErr (index $e "labor_cost") "labor_cost")}}

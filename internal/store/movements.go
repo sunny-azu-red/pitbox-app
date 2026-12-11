@@ -542,7 +542,13 @@ func (s *Store) LastUnitPrice(ctx context.Context, itemID int64) (*float64, erro
 	return p, err
 }
 
-// Suppliers returns the distinct suppliers in use across stock movements.
+// Suppliers returns the distinct shops in use across purchases and
+// services' workshops (one list).
 func (s *Store) Suppliers(ctx context.Context) ([]string, error) {
 	return s.suggestions(ctx, supplierSpellings)
+}
+
+// Workshops returns the same list as Suppliers.
+func (s *Store) Workshops(ctx context.Context) ([]string, error) {
+	return s.Suppliers(ctx)
 }

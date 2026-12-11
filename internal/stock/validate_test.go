@@ -486,6 +486,7 @@ func TestTextAndNumberLimits(t *testing.T) {
 		}(), "parts"},
 		{"item note with zero starting stock", ItemInput{Name: "A", Unit: UnitPiece, BoughtNote: "spare"}.Validate(), "quantity"},
 		{"service title", ServiceInput{VehicleID: 1, Title: long, PerformedOn: time.Now()}.Validate(), "title"},
+		{"service workshop", ServiceInput{VehicleID: 1, Title: "A", Workshop: long, PerformedOn: time.Now(), Odometer: new(int)}.Validate(), "workshop"},
 		{"shopping text", ShoppingInput{FreeText: long}.Validate(), "item"},
 	}
 	for _, tt := range tests {

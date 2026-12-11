@@ -130,7 +130,7 @@ func records() []record {
 				return p, p
 			},
 			fields: func(a *testApp, note string) url.Values {
-				return url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(a.vehicle(a.t, "KTM 390"))}, "title": {"Chain clean"}, "performed_on": {"2026-10-29"},
+				return url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(a.vehicle(a.t, "KTM 390"))}, "workshop": {"Moto24"}, "title": {"Chain clean"}, "performed_on": {"2026-10-29"},
 					"part_item": {itoa(itemID(a.t, a.store, "Silkolene"))}, "part_qty": {"25"}, "notes": {note}}
 			},
 			note: func(a *testApp, action string) string {
