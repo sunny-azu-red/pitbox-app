@@ -1851,5 +1851,11 @@
     .sidebar, .tabbar, .working-on, .page-head .actions, .filters, .item-actions, .results-head .btn, .results-head .segmented, .card-actions, .flash, .toasts, .reset-link, .sort-reset, .appearance { display: none; }
     .shell { display: block; }
     .card { break-inside: avoid; box-shadow: none; border: 1px solid var(--border); }
+    /* A visit prints open, so a printout lists every service with its own
+       parts and labour, as it did before visits. */
+    .list > li.visit > details {
+      &::details-content { content-visibility: visible; }
+      & .visit-count .icon { rotate: 90deg; }
+    }
   }
 }

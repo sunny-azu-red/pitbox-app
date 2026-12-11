@@ -3746,5 +3746,11 @@ test("a visit's services are one row that opens to them", async ({ page }) => {
     }
     await visit.locator("summary").click();
     await expect(rows.first()).toBeHidden();
+    // Printed, it is open: every service with its own facts.
+    await page.emulateMedia({ media: "print" });
+    await expect(rows.first()).toBeVisible();
+    await expect(rows.last()).toHaveText("Valve clearance check · 60.00 EUR labour");
+    await page.emulateMedia({ media: "screen" });
+    await expect(rows.first()).toBeHidden();
   }
 });
