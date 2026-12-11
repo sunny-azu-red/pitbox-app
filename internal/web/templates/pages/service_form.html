@@ -39,7 +39,7 @@
   {{if $f.KitID}}<input type="hidden" name="kit_id" value="{{$f.KitID}}"><input type="hidden" name="kit_name" value="{{$f.KitName}}">{{end}}
   {{/* One section, its rows stacked: the vehicle (when asked) on a row of
        its own, its kits to start from right under it, a kit's schedule on a
-       row of its own, then the service's four fields filling one row. */}}
+       row of its own, then the service's fields on rows of their own. */}}
   <div class="form-section form-rows">
     {{if not (or $f.KitID $f.ID $byBar)}}
     <div class="form-grid">
@@ -78,7 +78,7 @@
     <div class="form-grid">
       <div class="field span-2{{if index $e "workshop"}} has-error{{end}}">
         <div class="label-row"><label for="workshop">Workshop</label>{{template "tip" (dict "For" "Workshop" "ID" "workshop-tip" "Text" "Who did the work, such as the dealer. Leave it empty for work you did yourself.")}}</div>
-        <input class="input" id="workshop" name="workshop" value="{{$f.Workshop}}" placeholder="e.g. the dealer" list="workshops" autocomplete="off"{{if and $f.VehicleID (not (or $f.ID $f.Title))}} autofocus{{end}} {{invalid (index $e "workshop") "workshop" "workshop-tip"}}>
+        <input class="input" id="workshop" name="workshop" value="{{$f.Workshop}}" placeholder="e.g. the dealer" list="workshops" autocomplete="off"{{if and $f.VehicleID (not $f.ID)}} autofocus{{end}} {{invalid (index $e "workshop") "workshop" "workshop-tip"}}>
         {{template "datalist" (dict "ID" "workshops" "Options" $d.Workshops)}}
         {{template "field-err" (fieldErr (index $e "workshop") "workshop")}}
       </div>

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -1034,8 +1035,22 @@ func TestServiceWorkshop(t *testing.T) {
 	// A kit's form keeps the workshop typed before picking it.
 	rec = a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Fork seals"}})
 	expect(t, rec, http.StatusSeeOther)
-	expect(t, a.get("/services/new?kit="+itoa(mustID(t, rec.Header().Get("Location")))+"&workshop=Moto24"), http.StatusOK,
+	kit := itoa(mustID(t, rec.Header().Get("Location")))
+	expect(t, a.get("/services/new?kit="+kit+"&workshop=Moto24"), http.StatusOK,
 		`name="workshop" value="Moto24"`)
+
+	// The focus starts in Workshop, the first field, on every new form
+	// that has its vehicle: a kit's too, whose title is filled in.
+	focused := regexp.MustCompile(`<input[^>]*\sautofocus[\s>]`)
+	for _, page := range []string{"/services/new?vehicle=" + itoa(k390), "/services/new?kit=" + kit, "/services/new?kit=" + kit + "&workshop=Moto24"} {
+		inputs := focused.FindAllString(a.get(page).Body.String(), -1)
+		if len(inputs) != 1 || !strings.Contains(inputs[0], `name="workshop"`) {
+			t.Errorf("%s: focused inputs %q, want Workshop", page, inputs)
+		}
+	}
+	if inputs := focused.FindAllString(a.get(svc+"/edit").Body.String(), -1); inputs != nil {
+		t.Errorf("the edit form focuses %q", inputs)
+	}
 
 	// Emptied (your own work): nothing shows.
 	expect(t, a.postV(svc, fields("", "Chain clean")), http.StatusSeeOther)
