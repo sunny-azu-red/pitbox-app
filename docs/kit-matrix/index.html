@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kit Schedule Matrix</title>
+<meta name="claude:search" content="A verification report for a parts tracker's service-kit schedules: every rule the automated scans check, with how many simulated scenarios checked and broke it, every run with its size, time and result, and the worked cases as day-by-day timelines. Misty grey page with coloured marks for each kind of service. Also a test matrix, rule board or schedule audit.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<style>
+/* VOICE work: a verification report for one owner who knows the domain
+   IDEA a workshop's inspection sheet: every rule a row, ticked against every run
+   PICTURE the rule board: each rule's scenarios checked as a bar, held, stated or broken
+   COLOUR Pitbox's Mist + colour: misty ground, ink, muted blue; Break-in, Halfway, Inspection, Full kind colours
+   TYPE Manrope 800 for titles and figures, Manrope for text
+   LAYOUT title, verdict and figures across the top, the rule board under it; phone: one column */
+:root{color-scheme:light dark;
+--bg:light-dark(oklch(.972 .006 250),oklch(.2 .012 260));--surface:light-dark(oklch(.995 .002 250),oklch(.245 .014 260));--sunk:light-dark(oklch(.948 .008 250),oklch(.215 .012 260));
+--ink:light-dark(oklch(.29 .02 260),oklch(.92 .008 255));--muted:light-dark(oklch(.52 .018 260),oklch(.7 .015 255));--line:light-dark(oklch(.89 .01 255),oklch(.34 .015 260));
+--accent:light-dark(oklch(.52 .09 235),oklch(.75 .09 230));
+--k-b:light-dark(oklch(.6 .14 350),oklch(.72 .13 350));--k-h:light-dark(oklch(.6 .1 190),oklch(.74 .09 190));--k-i:light-dark(oklch(.62 .11 60),oklch(.78 .11 65));--k-f:light-dark(oklch(.52 .13 280),oklch(.7 .12 285));
+--ok:light-dark(oklch(.56 .1 150),oklch(.74 .11 150));--soon:light-dark(oklch(.62 .12 70),oklch(.8 .12 75));--over:light-dark(oklch(.55 .15 28),oklch(.7 .14 28));
+--ok-bg:light-dark(oklch(.95 .03 150),oklch(.29 .035 150));--over-bg:light-dark(oklch(.95 .03 28),oklch(.29 .04 28));--note-bg:light-dark(oklch(.95 .03 75),oklch(.3 .04 70));--note-ink:light-dark(oklch(.45 .09 65),oklch(.86 .09 80));
+--font:"Manrope",ui-sans-serif,system-ui,sans-serif;--r:10px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--font);overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:28px max(16px,4vw) 64px}
+h1,h2,h3{margin:0;text-wrap:balance;line-height:1.1}
+h1{font-size:clamp(32px,4.4vw,46px);font-weight:800;letter-spacing:-.02em}
+h2{font-size:24px;font-weight:800;letter-spacing:-.01em}
+h3{font-size:16px;font-weight:700}
+p{margin:0}
+a{color:var(--accent)}
+code{font-size:.86em;background:var(--sunk);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.muted{color:var(--muted)}
+.lead{max-width:72ch;color:var(--muted)}
+header.top{display:grid;gap:12px}
+.verdict{font-size:19px;font-weight:600;max-width:60ch}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:10px;margin-top:6px}
+.fig{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 16px;display:grid;gap:2px}
+.fig b{font-size:clamp(22px,2.6vw,30px);font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+.fig span{color:var(--muted);font-size:14px}
+@media(max-width:600px){.fig:last-child:nth-child(odd){grid-column:1/-1}}
+.fig.good{background:var(--ok-bg);border-color:transparent}.fig.good b{color:var(--ok)}
+.fig.bad{background:var(--over-bg);border-color:transparent}.fig.bad b{color:var(--over)}
+nav.jump{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:6px;overflow-x:auto;padding-block:10px;border-bottom:1px solid var(--line);margin-top:22px;scrollbar-width:none}
+nav.jump a{flex:none;text-decoration:none;color:var(--ink);font-weight:600;font-size:14px;padding:5px 11px;border-radius:999px;background:var(--sunk)}
+nav.jump a:hover{background:var(--line)}
+a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+section{margin-top:44px;display:grid;gap:14px}
+section>header{display:grid;gap:6px}
+section>header p{color:var(--muted);max-width:80ch}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 18px;display:grid;gap:8px;align-content:start}
+.two{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.two>.box:last-child:nth-child(odd){grid-column:1/-1}
+.scroll{overflow-x:auto}
+.tbl{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:9px 14px;border-bottom:1px solid var(--line)}
+tbody tr:last-child>*{border-bottom:0}
+thead th{font-size:13px;font-weight:700;color:var(--muted);background:var(--sunk);white-space:nowrap}
+.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.nw{white-space:nowrap}
+.st{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:4px;font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;border:1px solid currentColor;white-space:nowrap}
+.st.ok{color:var(--ok)}.st.stated{color:var(--soon)}.st.bad{color:var(--over)}.st.none{color:var(--muted)}
+.k{display:inline-flex;align-items:center;gap:6px;font-weight:700;white-space:nowrap}
+.k::before{content:"";width:12px;height:12px;border-radius:50%;background:var(--c,var(--muted))}
+.k.b{--c:var(--k-b)}.k.h{--c:var(--k-h)}.k.i{--c:var(--k-i)}.k.f{--c:var(--k-f)}.k.x::before{background:none;border:2px solid var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--muted)}
+/* the rule board */
+.board{display:grid;background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+.rule{display:grid;grid-template-columns:52px minmax(0,1fr) minmax(120px,26%) 92px;gap:6px 14px;align-items:center;padding:9px 16px;border-bottom:1px solid var(--line)}
+.rule:last-child{border-bottom:0}
+.rule .id{font-weight:800}
+.rule .tx{font-size:14.5px;line-height:1.45}
+.bar{height:10px;border-radius:5px;background:var(--sunk);position:relative;overflow:hidden}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--ok);border-radius:5px}
+.rule.stated .bar i{background:var(--soon)}.rule.bad .bar i{background:var(--over)}.rule.none .bar i{background:var(--line)}
+.rule .cnt{font-size:13px;color:var(--muted);margin-top:3px;white-space:nowrap}
+.rule .mark{justify-self:end;text-align:right}
+.rule details{grid-column:2/-1;font-size:14px}
+.rule summary{cursor:pointer;color:var(--accent);font-weight:600;width:max-content}
+.rule .runs{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--muted);margin-top:4px}
+.ex{margin:6px 0 0;padding-left:18px;display:grid;gap:4px}
+.ex li{overflow-wrap:anywhere}
+.fam{padding:7px 16px;background:var(--sunk);font-size:13px;font-weight:700;color:var(--muted);border-bottom:1px solid var(--line)}
+.fam:first-child{border-radius:var(--r) var(--r) 0 0}
+/* timelines */
+.cases{display:grid;gap:12px}
+.case{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 18px;display:grid;gap:8px}
+.case h3{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.case h3 small{font-weight:500;color:var(--muted);font-size:14px}
+.facts{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--muted)}
+.facts b{color:var(--ink);font-weight:600}
+.strip{position:relative;height:58px;margin:4px 8px 0}
+.strip svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+svg text{fill:var(--muted);font-family:var(--font);font-size:12px}
+.steps{margin:0;padding:0;list-style:none;display:grid;gap:3px;font-size:14px}
+.steps li{display:grid;grid-template-columns:104px 92px 120px minmax(0,1fr);gap:10px}
+.steps li.ev{color:var(--muted)}
+.steps .k{white-space:normal}.steps li.ev>span:nth-child(3),.steps li.ev .nx{grid-column:3/-1}
+.end{font-size:14px;color:var(--muted)}
+/* simulations */
+.sg{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 16px;display:grid;gap:6px}
+.lane{display:grid;grid-template-columns:150px minmax(0,1fr) 160px;gap:12px;align-items:center;min-height:30px}
+.lane .who{font-size:13.5px;font-weight:700;line-height:1.3}
+.lane .who small{display:block;font-weight:500;color:var(--muted)}
+.lane .ln{position:relative;height:26px}
+.lane .ln svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.lane .stat{font-size:13px;color:var(--muted);line-height:1.35}
+.lane .stat b{color:var(--over)}
+.filters{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+.fgroup{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.fgroup>span{font-size:14px;font-weight:700;color:var(--muted);margin-right:4px}
+button.chip{font:inherit;font-size:14px;font-weight:600;border:1px solid var(--line);background:var(--surface);color:var(--muted);padding:6px 12px;border-radius:999px;cursor:pointer;min-height:36px}
+button.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+select{font:inherit;font-size:16px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.cell0{color:var(--muted)}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--sunk);font-size:13.5px;margin:2px 4px 2px 0}
+.note{background:var(--note-bg);color:var(--note-ink);border-radius:var(--r);padding:12px 16px;font-size:15px}
+.err{background:var(--over-bg);color:var(--over);border-radius:var(--r);padding:12px 16px;font-weight:600}
+@media(max-width:700px){
+.rule{grid-template-columns:44px minmax(0,1fr) 84px;padding:9px 12px}
+.rule .meter{grid-column:2/-1;grid-row:2}
+.rule .mark{grid-row:1;grid-column:3}
+.steps li{grid-template-columns:92px 72px minmax(0,1fr)}.steps li .nx{grid-column:2/-1;color:var(--muted)}
+.lane{grid-template-columns:96px minmax(0,1fr)}.lane .stat{grid-column:1/-1}
+table{font-size:13px}th,td{padding:7px 8px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <h1>Kit Schedule Matrix</h1>
+  <p class="verdict" id="verdict">Loading the runs…</p>
+  <p class="lead">Pitbox's kit schedules (which service is next, when it is due, what loses the warranty) run through <code>tools/kitscan</code>: every kit shape the form accepts, on every kind of vehicle, for riders who keep to the schedule and riders who don't, every day for years. Each rule below is <a href="https://github.com/sunny-azu-red/pitbox-app/blob/master/docs/kit-schedules.md">docs/kit-schedules.md</a> as the scans check it.</p>
+  <div class="figs" id="figs"></div>
+</header>
+
+<nav class="jump" aria-label="Sections">
+  <a href="#rules">Rules</a><a href="#runs">Runs</a><a href="#decisions">Decisions</a><a href="#events">Counted</a><a href="#cases">Inspection cases</a><a href="#sims">Simulations</a><a href="#grid">Matrix</a><a href="#situations">Situations</a><a href="#real">Your kits</a><a href="#samples">Samples</a>
+</nav>
+
+<section id="rules">
+  <header><h2>Every rule held, but the one kept on purpose</h2>
+  <p>Each bar is the scenarios that checked the rule (on a log scale), across the full scan, the inspection scan and the book runs (a scenario is one kit shape, vehicle, rider and service book, followed every day). Green held everywhere; amber is FI3's I4, kept by decision; red would be a rule broken. Open a rule for its runs and examples.</p></header>
+  <div class="legend"><span class="st ok">held</span><span class="st stated">stated</span><span class="st bad">broken</span><span class="st none">not run</span></div>
+  <div class="board" id="board"></div>
+</section>
+
+<section id="runs">
+  <header><h2>The runs</h2><p>Each run of <code>scripts/kitscan.sh</code>, one at a time, on the code as committed. A scenario is followed every day; days are the scenario-days checked.</p></header>
+  <div class="tbl"><table><thead><tr><th>Run</th><th>What it varies</th><th class="num">Scenarios</th><th class="num">Days</th><th class="num">Time</th><th>Result</th></tr></thead><tbody id="runrows"></tbody></table></div>
+  <p class="muted" id="subsets"></p>
+</section>
+
+<section id="decisions">
+  <header><h2>Decisions and stated findings</h2><p>What the rules allow on purpose, and the choices behind them.</p></header>
+  <div class="two">
+    <div class="box"><h3>Q1 of 2026-12-09: when the inspection comes first by only one measure</h3>
+      <p>On a used vehicle the distance and the months can be at different steps (bought at 45 000 km on a 60 000 km / 36 month kit, registered that day): the inspection comes first by one measure and the Full by the other. Option 1 let the Full take over within half a step by either measure, and took a light rider's on-time inspection. Option 2, taken literally, let it take over only in the measure the inspection comes first by: it logged inspections on the Full's own target (I11) and kept full parts past their limit (R9). The rule built: <b>the vehicle's pace since the purchase decides</b> which comes first, in days.</p>
+      <div class="tbl"><table><thead><tr><th>On the 60k / 36mo · 2 insp shapes</th><th class="num">Scenarios</th><th class="num">X10</th><th>Broken</th></tr></thead><tbody id="q1rows"></tbody></table></div>
+      <p class="muted">X10 counts on-time riders whose inspection within half a step of the Full was left out in a used vehicle's first cycle. The three subset runs are in <code>docs/kit-matrix/q1/</code>.</p>
+    </div>
+    <div class="box"><h3>2026-12-11: the day the pace becomes known</h3>
+      <p>Until a vehicle has been kept 30 days and ridden, its pace isn't known and the half step decides. A light rider bought at 9 800 km on a 12 000 km / 12 month kit with 2 inspections sees the Full from day 20 (2 000 km left, half a step), then the inspection the months bring on 1 May from day 30, when the pace (10 km a day) puts the Full 200 days off. Kept (option A): it shows the Full when the distance says it is close. Showing the inspection until the pace is known (option B) kept heavy riders on Inspection while the Full came close, and logged an inspection weeks before the Full on some used vehicles. R10 counts the turn instead of breaking on it; a pace that changes later turns Next either way. <a href="https://claude.ai/artifact/Dpyn9G38ft6hvhsjh6ifHB">The comparison</a>.</p>
+      <p class="muted" id="paceCount"></p>
+    </div>
+    <div class="box"><h3>FI3 (kept, 2026-12-09)</h3>
+      <p>On a kit with both a break-in and inspections, a light rider who reaches Break-in at only after the first step's months sees no inspection before the break-in, so that first cycle has one fewer: 3 km a day, 1 000 km in month 11 on a 15 000 km / 12 month kit with 2 inspections. It is the only rule the scans break (I4: a rider on time logs exactly as many inspections between two Fulls as the kit has). Inspections before a pending break-in would be a new rule beside the break-in window, for a combination unlikely in a manual. Case I12 shows it.</p>
+      <p class="muted" id="fi3Count"></p>
+    </div>
+    <div class="box"><h3>Stated, not prevented: B7 and L13</h3>
+      <p>A Full saved inside the break-in window before the window was enforced still counts as the break-in (B7), as does one left the kit's first there by a later change: the break-in deleted or moved off the kit, a restore, or Break-in at raised. A halfway service left first there doesn't (L13). Changing a Full into an inspection takes it out of the Full chain, as deleting it does. The store's fuzz found no other way to break a rule.</p>
+    </div>
+    <div class="box"><h3>Halfway, renamed</h3>
+      <p>The lighter service between full services is <b>Halfway</b> everywhere, in the code and the database (migration 00003: the columns, the kind <code>halfway</code>, the titles the app gave and the trash's snapshots), so it can't be confused with an inspection. A kit has Halfway or 1–3 inspections, never both (I7). Inspections take no parts, are never required by the warranty, and come at equal steps of the distance and the time.</p>
+    </div>
+  </div>
+</section>
+
+<section id="events">
+  <header><h2>Counted, not broken</h2><p>Things the rules allow that the scans count, so their size is known: the first cycle's gaps and inspections left out, turns of Next without a service, books' entries.</p></header>
+  <div class="tbl"><table><thead><tr><th>Event</th><th class="num">Full scan</th><th class="num">Inspections</th><th class="num">Books</th></tr></thead><tbody id="evrows"></tbody></table></div>
+</section>
+
+<section id="cases">
+  <header><h2>Inspection cases, day by day</h2><p>Each case is one kit, vehicle and rider run through the code: the services the rider logs when the app asks, the days Next turns with nothing logged, and what Next says after each.</p></header>
+  <div class="legend"><span class="k b">Break-in</span><span class="k h">Halfway</span><span class="k i">Inspection</span><span class="k f">Full</span><span class="k x">Next turns, or a visit not done</span></div>
+  <div class="cases" id="caselist"></div>
+</section>
+
+<section id="sims">
+  <header><h2>Simulations: the sample kit</h2><p>10 000 km / 12 months, Required by the warranty, with or without Halfway and a break-in at 1 000 km, on a new vehicle, a used one (7 900 km, registered 11 Nov 2021) and the same with its previous owner's book kept from new, three warranties, for light (300 km a month), medium (700) and heavy (1 500) riders on time, and riders late inside and past the grace. Three years; each dot is a service logged, each ring a day Next turned with nothing logged.</p></header>
+  <div class="filters" id="simf"></div>
+  <div class="legend"><span class="k b">Break-in</span><span class="k h">Halfway</span><span class="k f">Full</span><span class="k x">Next turns</span><span><b style="color:var(--over)">lost</b>: the warranty lost, and when</span></div>
+  <div class="cases" id="simlist"></div>
+</section>
+
+<section id="grid">
+  <header><h2>The matrix: kit shapes × vehicles</h2><p>Each cell is every rider on one kit shape and vehicle group. For riders on time it shows the longest gap they went without a service; past the grace, how many lost the warranty (only on kits Required by the warranty, while it runs). A red cell would be a rule broken there.</p></header>
+  <div class="filters"><label class="fgroup"><span>Run</span><select id="gRun"><option value="scan">Full scan (no inspections)</option><option value="insp">Inspection scan</option></select></label><label class="fgroup"><span>Shapes with</span><select id="gF"></select></label></div>
+  <div class="tbl" id="gridTbl"></div>
+</section>
+
+<section id="situations">
+  <header><h2>The situations</h2><p>What the scans vary, from their own lists.</p></header>
+  <div class="two" id="sitboxes"></div>
+</section>
+
+<section id="real">
+  <header><h2>Your kits (dev)</h2><p>Every kit in <code>dev</code>, replayed day by day from its vehicle's purchase to today on its own services, read through a read-only export. What Next says today:</p></header>
+  <div class="tbl"><table><thead><tr><th>Vehicle</th><th>Kit</th><th>Today</th><th class="num">Days</th></tr></thead><tbody id="realrows"></tbody></table></div>
+</section>
+
+<section id="samples">
+  <header><h2>Samples: what the store refuses</h2><p id="samplesLead"></p></header>
+  <div class="tbl"><table><thead><tr><th>The store's reason</th><th class="num">Tries refused</th></tr></thead><tbody id="samplerows"></tbody></table></div>
+</section>
+
+<p class="muted" style="margin-top:44px" id="foot"></p>
+</div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const nf=n=>(n??0).toLocaleString("en-GB").replace(/,/g," ");
+const big=n=>n>=1e9?(n/1e9).toFixed(1)+" bn":n>=1e6?(n/1e6).toFixed(1)+" m":nf(n);
+const kindClass=k=>({"Break-in":"b","break_in":"b","Halfway":"h","halfway":"h","Inspection":"i","inspection":"i","Full":"f","full":"f"}[k]||"x");
+const MON={Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11};
+const pday=s=>{const m=/(\d+) (\w{3}) (\d{4})/.exec(s||"");return m?Date.UTC(+m[3],MON[m[2]],+m[1])/864e5:null};
+const BOOKS=["books1","books2","books3"];
+
+function render(d){
+  d.grid=d.grid||[];d.rules=d.rules||[];
+  const runs=Object.fromEntries(d.runs.map(r=>[r.id,r]));
+  const scanRuns=["scan","insp",...BOOKS].filter(id=>runs[id]&&!runs[id].missing);
+  const scen=scanRuns.reduce((a,id)=>a+runs[id].scenarios,0);
+  const days=scanRuns.reduce((a,id)=>a+runs[id].days,0);
+  const beyond=d.rules.filter(r=>r.broken>0&&r.id!=="I4");
+  const i4=d.rules.find(r=>r.id==="I4");
+  const missing=d.runs.filter(r=>r.missing).map(r=>r.title);
+  const diff=runs.diff;
+  $("verdict").textContent=(beyond.length?`Broken beyond the stated: ${beyond.map(r=>r.id).join(", ")}.`:`Every rule holds on commit ${d.commit}, but FI3's I4, kept on purpose (${nf(i4?.broken)} scenarios).`)+(diff&&!diff.missing?` Kits without inspections schedule exactly as before inspections: ${diff.result}.`:"")+(missing.length?` Not run yet: ${missing.join(", ")}.`:"");
+  $("figs").innerHTML=[
+    [big(scen),"scenarios followed"],[big(days),"scenario-days checked"],
+    [d.rules.length,"rules checked"],
+    [beyond.length,"broken beyond the stated",beyond.length?"bad":"good"],
+    [diff&&!diff.missing?diff.result:"—","differential",diff&&diff.result==="IDENTICAL"?"good":diff&&!diff.missing?"bad":""]
+  ].map(([b,s,c])=>`<div class="fig ${c||""}"><b>${esc(String(b))}</b><span>${esc(s)}</span></div>`).join("");
+
+  // the rule board
+  const max=Math.max(...d.rules.map(r=>r.checked),1);
+  const famOf=id=>({R:"R: which service is next, when it is due, and the warranty",N:"N: without a service book",H:"H: with a service book",I:"I: inspections"}[id[0]]||"Other");
+  let fam="",html="";
+  for(const r of d.rules){
+    const f=famOf(r.id);
+    if(f!==fam){html+=`<div class="fam">${esc(f)}</div>`;fam=f}
+    const i7=r.id==="I7"?Object.keys(runs.insp?.events||{}).find(k=>k.startsWith("I7:")):null;
+    const cls=r.broken===0?(r.checked||i7?"ok":"none"):r.id==="I4"?"stated":"bad";
+    const label={ok:"held",none:"not run",stated:"stated",bad:"broken"}[cls];
+    const w=i7?100:r.checked?Math.max(2,100*Math.log10(r.checked+1)/Math.log10(max+1)):0;
+    const per=Object.entries(r.byRun).map(([id,[c,b]])=>`<span>${esc(runs[id]?.title||id)}: ${nf(c)} checked${b?`, <b>${nf(b)} broken</b>`:""}</span>`).join("");
+    const ex=d.runs.flatMap(x=>(x.examples||[]).filter(e=>e.Rule===r.id).map(e=>({...e,run:x.title}))).slice(0,6);
+    const exh=ex.length?`<ul class="ex">${ex.map(e=>`<li>${esc(e.Day)}: ${esc(e.Detail)} <span class="muted">(${esc(e.Shape)} · ${esc(e.Veh)} · ${esc(e.Rider)}${e.Book?` · book: ${esc(e.Book)}`:""} · ${esc(e.run)})</span></li>`).join("")}</ul>`:"";
+    const note=r.id==="I7"?`<p class="muted">Checked on the kit form once per inspection shape, not per scenario.</p>`:"";
+    html+=`<div class="rule ${cls}"><span class="id">${esc(r.id)}</span><span class="tx">${esc(r.text)}</span>
+      <span class="meter"><span class="bar"><i style="width:${w}%"></i></span><div class="cnt">${i7?esc(i7.replace(/^I7: /,"")):`${nf(r.checked)} checked${r.broken?` · ${nf(r.broken)} broken`:""}`}</div></span>
+      <span class="mark"><span class="st ${cls}">${label}</span></span>
+      ${per||exh||note?`<details><summary>Runs${ex.length?" and examples":""}</summary><div class="runs">${per}</div>${note}${exh}</details>`:""}</div>`;
+  }
+  $("board").innerHTML=html;
+
+  // runs
+  $("runrows").innerHTML=d.runs.map(r=>{
+    const res=r.missing?`<span class="st none">not run</span>`:r.result.startsWith("broken")?`<span class="st bad">${esc(r.result)}</span>`:r.result==="DIFFERENT"?`<span class="st bad">different</span>`:esc(r.result);
+    return `<tr><td><b>${esc(r.title)}</b><br><code>${esc(r.command)}</code></td><td>${esc(r.what)}</td><td class="num">${r.scenarios?nf(r.scenarios):"—"}</td><td class="num">${r.days?nf(r.days):"—"}</td><td class="num">${esc(r.time||"—")}</td><td>${res}</td></tr>`}).join("");
+  $("subsets").textContent=d.subsets||"";
+
+  // Q1
+  $("q1rows").innerHTML=d.q1.map(q=>{const b=Object.entries(q.broken).sort();return `<tr><td>${esc(q.title)}</td><td class="num">${nf(q.scenarios)}</td><td class="num">${nf(q.x10)}</td><td>${b.map(([k,n])=>`<span class="nw">${esc(k)} ${nf(n)}</span>`).join(", ")}${b.length===1&&b[0][0]==="I4"?" <span class=muted>(FI3 only)</span>":""}</td></tr>`}).join("");
+  const ev=(id,pre)=>Object.entries(runs[id]?.events||{}).filter(([k])=>k.startsWith(pre)).reduce((a,[,n])=>a+n,0);
+  const paceN=["insp",...BOOKS].reduce((a,id)=>a+ev(id,"R10: the pace"),0);
+  $("paceCount").textContent=`In these runs: ${nf(paceN)} turns counted.`;
+  $("fi3Count").textContent=`In these runs: I4 broken in ${nf(i4?.broken)} scenarios, all FI3's.`;
+
+  // events
+  const evKeys=new Set();for(const id of ["scan","insp",...BOOKS])for(const k in runs[id]?.events||{})evKeys.add(k);
+  const evRun=(ids,k)=>ids.reduce((a,id)=>a+(runs[id]?.events?.[k]||0),0);
+  $("evrows").innerHTML=[...evKeys].sort().map(k=>`<tr><td>${esc(k)}</td><td class="num">${nf(evRun(["scan"],k))}</td><td class="num">${nf(evRun(["insp"],k))}</td><td class="num">${nf(evRun(BOOKS,k))}</td></tr>`).join("")||`<tr><td colspan=4 class=muted>No run yet.</td></tr>`;
+
+  // inspection cases
+  $("caselist").innerHTML=(d.icases||[]).map((c,ci)=>{
+    const end=(c.end||"").split(":")[0];
+    return `<article class="case"><h3>${esc(c.id)} ${esc(c.title)}</h3>
+      <p>${esc(c.lead)}</p>
+      <div class="facts"><span><b>Kit</b> ${esc(c.kit)}</span><span><b>Vehicle</b> ${esc(c.vehicle)}</span><span><b>Rider</b> ${esc(c.rider)}</span></div>
+      <div class="strip"><svg data-case="${ci}" aria-label="Timeline of ${esc(c.id)}"></svg></div>
+      <ol class="steps">${c.steps.map(s=>{const ev=s.kind==="—";return `<li class="${ev?"ev":""}"><span class="nw">${esc(s.day)}</span><span class="num">${nf(s.odo)} km</span><span>${ev?`<span class="k x">${esc(s.note.replace(/^— /,""))}</span>`:`<span class="k ${kindClass(s.kind)}">${esc(s.kind)}</span>`}</span><span class="nx">${esc(s.next)}</span></li>`}).join("")}</ol>
+      <p class="end">End, ${esc(c.end)}</p></article>`}).join("");
+  const drawCases=()=>{for(const s of document.querySelectorAll("svg[data-case]")){
+    const c=d.icases[+s.dataset.case],W=s.clientWidth,H=s.clientHeight;if(!W)continue;
+    const pts=c.steps.map(x=>({t:pday(x.day),k:x.kind,o:x.odo}));
+    const t1=pday((c.end||"").split(":")[0])??Math.max(...pts.map(p=>p.t));
+    const t0=Math.min(...pts.map(p=>p.t),t1)-30;
+    const X=t=>8+(W-16)*(t-t0)/Math.max(1,t1-t0);
+    let g=`<line x1="${X(t0)}" x2="${X(t1)}" y1="22" y2="22" stroke="var(--line)" stroke-width="2"/>`;
+    const y0=new Date(t0*864e5).getUTCFullYear(),y1=new Date(t1*864e5).getUTCFullYear();
+    for(let y=y0+1;y<=y1;y++){const x=X(Date.UTC(y,0,1)/864e5);if(x<20||x>W-20)continue;g+=`<line x1="${x}" x2="${x}" y1="16" y2="28" stroke="var(--muted)"/>`+(W<520&&y%2?"":`<text x="${x}" y="48" text-anchor="middle">${y}</text>`)}
+    for(const p of pts){const x=X(p.t);const k=kindClass(p.k);g+=k==="x"?`<circle cx="${x}" cy="22" r="6" fill="var(--surface)" stroke="var(--muted)" stroke-width="2"/>`:`<circle cx="${x}" cy="22" r="7" fill="var(--k-${k})" stroke="var(--surface)" stroke-width="2"/>`}
+    g+=`<circle cx="${X(t1)}" cy="22" r="3" fill="var(--muted)"/>`;
+    s.innerHTML=g}};
+
+  // simulations
+  const sims=d.sims||[];const vs=[...new Set(sims.map(x=>x.vehicle))];
+  let simV=vs[0],simW="all";
+  const ws=[...new Set(sims.map(x=>x.warranty))];
+  const drawSimFilters=()=>{$("simf").innerHTML=`<div class="fgroup"><span>Vehicle</span>${vs.map(v=>`<button class="chip" data-v="${esc(v)}" aria-pressed="${v===simV}">${esc(v)}</button>`).join("")}</div><div class="fgroup"><span>Warranty</span>${["all",...ws].map(w=>`<button class="chip" data-w="${esc(w)}" aria-pressed="${w===simW}">${esc(w==="all"?"All":w)}</button>`).join("")}</div>`};
+  const kitName=x=>`${x.inter?"Halfway":"No halfway"} · ${x.breakIn?"break-in 1k":"no break-in"}`;
+  const drawSims=()=>{
+    const sel=sims.filter(x=>x.vehicle===simV&&(simW==="all"||x.warranty===simW));
+    const groups={};for(const x of sel)(groups[`${x.warranty}|${kitName(x)}`]??=[]).push(x);
+    $("simlist").innerHTML=Object.entries(groups).map(([k,ls])=>{const [w,kn]=k.split("|");return `<div class="sg"><h3>${esc(kn)} <small class="muted">· warranty: ${esc(w)}</small></h3>${ls.map((x,i)=>`<div class="lane"><span class="who">${esc(x.rider)}<small>${nf(x.rate)} km a month${x.late?`, ${esc(x.late)}`:""}</small></span><span class="ln"><svg data-sim="${sims.indexOf(x)}"></svg></span><span class="stat">${x.services.length} services${x.lost?` · <b>lost</b> ${esc(x.lost)}${x.lostOdo?` at ${nf(x.lostOdo)} km`:""}`:""}${x.maxKm?` · longest gap ${nf(x.maxKm)} km`:""}</span></div>`).join("")}</div>`}).join("");
+    for(const s of document.querySelectorAll("svg[data-sim]")){const x=sims[+s.dataset.sim],W=s.clientWidth;const X=m=>6+(W-12)*m/36;
+      let g=`<line x1="6" x2="${W-6}" y1="13" y2="13" stroke="var(--line)" stroke-width="2"/>`;
+      for(let m=12;m<36;m+=12)g+=`<line x1="${X(m)}" x2="${X(m)}" y1="7" y2="19" stroke="var(--muted)" stroke-opacity=".6"/>`;
+      for(const f of x.flips||[])g+=`<circle cx="${X(f.month)}" cy="13" r="5" fill="var(--surface)" stroke="var(--muted)" stroke-width="2"><title>${esc(f.date)}: ${esc(f.from)} → ${esc(f.to)} (${esc(f.why)})</title></circle>`;
+      for(const v of x.services)g+=`<circle cx="${X(v.month)}" cy="13" r="5.5" fill="var(--k-${kindClass(v.tier)})" stroke="var(--surface)" stroke-width="1.5"><title>${esc(v.tier)} ${esc(v.date)} at ${nf(v.odo)} km</title></circle>`;
+      s.innerHTML=g}};
+  $("simf").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.v)simV=b.dataset.v;if(b.dataset.w)simW=b.dataset.w;drawSimFilters();drawSims()});
+  drawSimFilters();drawSims();
+
+  // the matrix
+  const filt=["all","Required","not Required","break-in","no break-in"];
+  const runShapes=id=>[...new Set(d.grid.filter(c=>c.run===id).map(c=>c.shape))];
+  const fill=()=>{const id=$("gRun").value;const insp=id==="insp";
+    const opts=insp?["1 insp","2 insp","3 insp"]:["halfway","no halfway"];
+    const prev=$("gF").value;$("gF").innerHTML=[...opts,...filt].map(o=>`<option${o===prev?" selected":""}>${esc(o)}</option>`).join("");drawGrid()};
+  const drawGrid=()=>{const id=$("gRun").value,f=$("gF").value;
+    const cells=d.grid.filter(c=>c.run===id);
+    if(!cells.length){$("gridTbl").innerHTML=`<p class="muted" style="padding:12px 16px">Not run yet.</p>`;return}
+    const groups=[...new Set(cells.map(c=>c.group))].sort((a,b)=>(a==="New"?-1:b==="New"?1:(parseInt(a.replace(/\D/g,""))||0)-(parseInt(b.replace(/\D/g,""))||0)));
+    const ok=s=>f==="all"||(f==="Required"&&s.includes("Required"))||(f==="not Required"&&!s.includes("Required"))||(f==="break-in"&&s.includes("break-in"))||(f==="no break-in"&&!s.includes("break-in"))||(f==="halfway"&&s.includes("halfway"))||(f==="no halfway"&&!s.includes("halfway"))||(/insp$/.test(f)&&s.includes(f));
+    const shapes=runShapes(id).filter(ok);
+    const at={};for(const c of cells)at[c.shape+"|"+c.group]=c;
+    $("gridTbl").innerHTML=`<table><thead><tr><th>Kit shape</th>${groups.map(g=>`<th class="num">${esc(g.replace("Used at ","Used "))}</th>`).join("")}</tr></thead><tbody>${shapes.map(s=>`<tr><td class="nw">${esc(s)}</td>${groups.map(g=>{const c=at[s+"|"+g];if(!c)return `<td class="num cell0">—</td>`;const br=Object.values(c.broken||{}).reduce((a,b)=>a+b,0);const stated=br&&Object.keys(c.broken).every(k=>k==="I4");const lost=c.lostOf[2]?`${c.lost[2]}/${c.lostOf[2]} lost`:"";const gap=c.maxDays?`${nf(c.maxKm)} km · ${nf(c.maxDays)} d`:"";return `<td class="num" style="${br?`background:var(${stated?"--note-bg":"--over-bg"})`:""}" title="${esc(`${c.n} scenarios`)}">${esc(gap)}${lost?`<br><span class="muted">${esc(lost)}</span>`:""}${br?`<br><b>${stated?"I4":"broken"} ${nf(br)}</b>`:""}</td>`}).join("")}</tr>`).join("")}</tbody></table>`};
+  $("gRun").addEventListener("change",fill);$("gF").addEventListener("change",drawGrid);fill();
+
+  // situations
+  const s=d.situations;
+  const box=(t,p,items)=>`<div class="box"><h3>${esc(t)}</h3>${p?`<p class="muted">${esc(p)}</p>`:""}<div>${items.map(i=>`<span class="pill">${esc(i)}</span>`).join("")}</div></div>`;
+  const vg=Object.entries(s.vehicles);
+  $("sitboxes").innerHTML=[
+    box(`Kit shapes without inspections (${s.shapes.length})`,"Distance and/or months, Halfway or not, break-in at 1 000 or 3 000 km or none; each also Required by the warranty when it has an interval.",s.shapes),
+    box(`Kit shapes with inspections (${s.inspShapes.length})`,"1–3 inspections at equal steps; the manual's 20 000 / 12 grid among them. Halfway with inspections is refused on every one (I7).",s.inspShapes),
+    box(`Vehicles (${vg.reduce((a,[,v])=>a+v.length,0)})`,"Bought 1 Jan 2025: new, or used at nine readings (0 is a demo), registered the same day, 4 months, 3 years before, on a 31st, on 10 Dec 2023 and on 29 Feb 2020; no warranty, one to 2029 (or 2029 or 20 000 km), or one ending 30 Jun 2026.",vg.map(([g,v])=>`${g}: ${v.length}`)),
+    box(`Riders (${s.inspRiders.length})`,"3, 10, 25 and 60 km a day; on time, late inside the grace, late past it; on kits with inspections also early, and never inspecting.",s.inspRiders),
+    box(`Service books (${s.profiles.length} profiles)`,`On the used vehicles registered before the purchase (${s.bookVehicles.length}), with riders at ${s.bookRiders.length===6?"10 and 60 km a day":esc(s.bookRiders.join(", "))}, three years. "none" is the no-book scan.`,s.profiles)
+  ].join("");
+
+  // your kits
+  $("realrows").innerHTML=(d.real||[]).map(r=>`<tr><td>${esc(r.Vehicle)}</td><td>${esc(r.Kit)}</td><td>${esc(r.Words)}</td><td class="num">${nf(r.Days)}</td></tr>`).join("");
+
+  // samples
+  $("samplesLead").innerHTML=`${nf(d.samples.samples)} samples: every kit shape on the used vehicles without a warranty and one bought new, with six service books, a rider's first 200 days on time, then each kind (and a service with no kit) tried at readings around the purchase and the break-in window, on days in the book, the purchase day and later: ${nf(d.samples.tries)} tries. What the store's checks (as the harness copies them, <code>canSave</code>) refuse, and why:`;
+  $("samplerows").innerHTML=Object.entries(d.samples.refused).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<tr><td>${esc(k)}</td><td class="num">${nf(n)}</td></tr>`).join("");
+
+  $("foot").textContent=`Generated ${d.generated} from commit ${d.commit} by tools/kitscan -mode page; source in docs/kit-matrix/.`;
+  const ro=new ResizeObserver(()=>{drawCases()});ro.observe($("caselist"));
+  let lastW=0;const ro2=new ResizeObserver(()=>{const w=$("simlist").clientWidth;if(w!==lastW){lastW=w;drawSims()}});ro2.observe($("simlist"));
+}
+fetch("data.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(render).catch(e=>{$("verdict").innerHTML=`<span class="err">Couldn't load data.json (${esc(e.message)}).</span>`;console.error(e)});
+}
+</script>
+</body>
+</html>

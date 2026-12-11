@@ -1,0 +1,1456 @@
+{
+ "Commit": "prototype",
+ "Scenarios": 17928,
+ "Days": 26210736,
+ "Rules": {
+  "I11": 876,
+  "I3": 603486,
+  "I4": 14,
+  "R9": 456
+ },
+ "RuleScen": {
+  "I11": 876,
+  "I3": 3438,
+  "I4": 14,
+  "R9": 456
+ },
+ "Examples": [
+  {
+   "Rule": "I3",
+   "Shape": "60k / 36mo · 2 insp",
+   "Veh": "used 0 km · reg 10 Dec 2023 · no warranty",
+   "Rider": "3 km/day, on time",
+   "Book": "",
+   "Day": "2026-06-11",
+   "Detail": "inspection next, Full 182 days away (step 365 days)"
+  },
+  {
+   "Rule": "I11",
+   "Shape": "60k / 36mo · 2 insp",
+   "Veh": "used 0 km · reg 10 Dec 2023 · no warranty",
+   "Rider": "3 km/day, on time",
+   "Book": "",
+   "Day": "2026-12-10",
+   "Detail": "inspection at 2124 on 2026-12-10 brought due by soon 21029 2026-12-10, the Full's soon 60000 2026-12-10"
+  },
+  {
+   "Rule": "I3",
+   "Shape": "60k / 36mo · 2 insp · required",
+   "Veh": "used 0 km · reg 10 Dec 2023 · no warranty",
+   "Rider": "3 km/day, on time",
+   "Book": "",
+   "Day": "2026-06-11",
+   "Detail": "inspection next, Full 182 days away (step 365 days)"
+  },
+  {
+   "Rule": "I11",
+   "Shape": "60k / 36mo · 2 insp · required",
+   "Veh": "used 0 km · reg 10 Dec 2023 · no warranty",
+   "Rider": "3 km/day, on time",
+   "Book": "",
+   "Day": "2026-12-10",
+   "Detail": "inspection at 2124 on 2026-12-10 brought due by soon 21029 2026-12-10, the Full's soon 60000 2026-12-10"
+  },
+  {
+   "Rule": "I3",
+   "Shape": "60k / 36mo · 2 insp",
+   "Veh": "used 0 km · reg 10 Dec 2023 · no warranty",
+   "Rider": "3 km/day, late inside the grace",
+   "Book": "",
+   "Day": "2026-06-11",
+   "Detail": "inspection next, Full 182 days away (step 365 days)"
+  },
+  {
+   "Rule": "I3",
+   "Shape": "60k / 36mo · 2 insp · required",
+   "Veh": "used 0 km · reg 10 Dec 2023 · no warranty",
+   "Rider": "3 km/day, late inside the grace",
+   "Book": "",
+   "Day": "2026-06-11",
+   "Detail": "inspection next, Full 182 days away (step 365 days)"
+  },
+  {
+   "Rule": "I3",
+   "Shape": "60k / 36mo · 2 insp",
+   "Veh": "used 0 km · reg 10 Dec 2023 · no warranty",
+   "Rider": "3 km/day, late past it",
+   "Book": "",
+   "Day": "2026-06-11",
+   "Detail": "inspection next, Full 182 days away (step 365 days)"
+  },
+  {
+   "Rule": "I3",
+   "Shape": "60k / 36mo · 2 insp · required",
+   "Veh": "used 0 km · reg 10 Dec 2023 · no warranty",
+   "Rider": "3 km/day, late past it",
+   "Book": "",
+   "Day": "2026-06-11",
+   "Detail": "inspection next, Full 182 days away (step 365 days)"
+  },
+  {
+   "Rule": "I11",
+   "Shape": "60k / 36mo · 2 insp",
+   "Veh": "used 0 km · reg 10 Dec 2023 · no warranty",
+   "Rider": "10 km/day, on time",
+   "Book": "",
+   "Day": "2026-12-10",
+   "Detail": "inspection at 7080 on 2026-12-10 brought due by soon 23430 2026-12-10, the Full's soon 60000 2026-12-10"
+  },
+  {
+   "Rule": "I11",
+   "Shape": "60k / 36mo · 2 insp · required",
+   "Veh": "used 0 km · reg 10 Dec 2023 · no warranty",
+   "Rider": "10 km/day, on time",
+   "Book": "",
+   "Day": "2026-12-10",
+   "Detail": "inspection at 7080 on 2026-12-10 brought due by soon 23430 2026-12-10, the Full's soon 60000 2026-12-10"
+  },
+  {
+   "Rule": "I11",
+   "Shape": "60k / 36mo · 2 insp",
+   "Veh": "used 0 km · reg 10 Dec 2023 · no warranty",
+   "Rider": "25 km/day, on time",
+   "Book": "",
+   "Day": "2026-12-10",
+   "Detail": "inspection at 17700 on 2026-12-10 brought due by soon 28575 2026-12-10, the Full's soon 60000 2026-12-10"
+  },
+  {
+   "Rule": "I11",
+   "Shape": "60k / 36mo · 2 insp · required",
+   "Veh": "used 0 km · reg 10 Dec 2023 · no warranty",
+   "Rider": "25 km/day, on time",
+   "Book": "",
+   "Day": "2026-12-10",
+   "Detail": "inspection at 17700 on 2026-12-10 brought due by soon 28575 2026-12-10, the Full's soon 60000 2026-12-10"
+  },
+  {
+   "Rule": "R9",
+   "Shape": "60k / 36mo · 2 insp",
+   "Veh": "used 0 km · reg 10 Dec 2023 · warranty to 2029",
+   "Rider": "10 km/day, on time",
+   "Book": "",
+   "Day": "2026-12-11",
+   "Detail": "full parts in from 2023-12-10 to 2026-12-11"
+  },
+  {
+   "Rule": "R9",
+   "Shape": "60k / 36mo · 2 insp · required",
+   "Veh": "used 0 km · reg 10 Dec 2023 · warranty to 2029",
+   "Rider": "10 km/day, on time",
+   "Book": "",
+   "Day": "2026-12-11",
+   "Detail": "full parts in from 2023-12-10 to 2026-12-11"
+  },
+  {
+   "Rule": "R9",
+   "Shape": "60k / 36mo · 2 insp",
+   "Veh": "used 0 km · reg 10 Dec 2023 · warranty to 2029",
+   "Rider": "3 km/day, on time",
+   "Book": "",
+   "Day": "2026-12-11",
+   "Detail": "full parts in from 2023-12-10 to 2026-12-11"
+  },
+  {
+   "Rule": "R9",
+   "Shape": "60k / 36mo · 2 insp · required",
+   "Veh": "used 0 km · reg 10 Dec 2023 · warranty to 2029",
+   "Rider": "3 km/day, on time",
+   "Book": "",
+   "Day": "2026-12-11",
+   "Detail": "full parts in from 2023-12-10 to 2026-12-11"
+  },
+  {
+   "Rule": "R9",
+   "Shape": "60k / 36mo · 2 insp",
+   "Veh": "used 0 km · reg 10 Dec 2023 · warranty to 2029",
+   "Rider": "25 km/day, on time",
+   "Book": "",
+   "Day": "2026-12-11",
+   "Detail": "full parts in from 2023-12-10 to 2026-12-11"
+  },
+  {
+   "Rule": "R9",
+   "Shape": "60k / 36mo · 2 insp · required",
+   "Veh": "used 0 km · reg 10 Dec 2023 · warranty to 2029",
+   "Rider": "25 km/day, on time",
+   "Book": "",
+   "Day": "2026-12-11",
+   "Detail": "full parts in from 2023-12-10 to 2026-12-11"
+  },
+  {
+   "Rule": "I4",
+   "Shape": "60k / 36mo · 2 insp · break-in 3k",
+   "Veh": "new · no warranty",
+   "Rider": "3 km/day, on time",
+   "Book": "",
+   "Day": "2027-09-28",
+   "Detail": "0 inspections before the first Full at 3000 on 2027-09-28 (bought new), the kit has 2"
+  },
+  {
+   "Rule": "I4",
+   "Shape": "60k / 36mo · 2 insp · break-in 3k · required",
+   "Veh": "new · no warranty",
+   "Rider": "3 km/day, on time",
+   "Book": "",
+   "Day": "2027-09-28",
+   "Detail": "0 inspections before the first Full at 3000 on 2027-09-28 (bought new), the kit has 2"
+  },
+  {
+   "Rule": "I4",
+   "Shape": "60k / 36mo · 2 insp · break-in 3k",
+   "Veh": "new · warranty to 2029",
+   "Rider": "3 km/day, on time",
+   "Book": "",
+   "Day": "2027-09-28",
+   "Detail": "0 inspections before the first Full at 3000 on 2027-09-28 (bought new), the kit has 2"
+  },
+  {
+   "Rule": "I4",
+   "Shape": "60k / 36mo · 2 insp · break-in 3k · required",
+   "Veh": "new · warranty to 2029",
+   "Rider": "3 km/day, on time",
+   "Book": "",
+   "Day": "2027-09-28",
+   "Detail": "0 inspections before the first Full at 3000 on 2027-09-28 (bought new), the kit has 2"
+  },
+  {
+   "Rule": "I4",
+   "Shape": "60k / 36mo · 2 insp · break-in 3k",
+   "Veh": "new · warranty ends 30 Jun 2026",
+   "Rider": "3 km/day, on time",
+   "Book": "",
+   "Day": "2027-09-28",
+   "Detail": "0 inspections before the first Full at 3000 on 2027-09-28 (bought new), the kit has 2"
+  },
+  {
+   "Rule": "I4",
+   "Shape": "60k / 36mo · 2 insp · break-in 3k · required",
+   "Veh": "new · warranty ends 30 Jun 2026",
+   "Rider": "3 km/day, on time",
+   "Book": "",
+   "Day": "2027-09-28",
+   "Detail": "0 inspections before the first Full at 3000 on 2027-09-28 (bought new), the kit has 2"
+  }
+ ],
+ "Grid": {
+  "60k / 36mo · 2 insp · break-in 1k · required|New": {
+   "n": 72,
+   "lost": [
+    0,
+    0,
+    12
+   ],
+   "lostOf": [
+    24,
+    16,
+    16
+   ],
+   "maxKm": 60000,
+   "maxDays": 1095,
+   "Broken": {}
+  },
+  "60k / 36mo · 2 insp · break-in 1k · required|Used at 0": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    48
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60000,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 12,
+    "I3": 7569,
+    "R9": 7
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 1k · required|Used at 10000": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 1k · required|Used at 10300": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 1k · required|Used at 16200": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60000,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 15,
+    "I3": 9789,
+    "R9": 8
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 1k · required|Used at 2148": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60048,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11985,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 1k · required|Used at 31000": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 17904,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 1k · required|Used at 600": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    48
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60000,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 15,
+    "I3": 7593,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 1k · required|Used at 7900": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 1k · required|Used at 9800": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60020,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 1k|New": {
+   "n": 72,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    24,
+    16,
+    16
+   ],
+   "maxKm": 60000,
+   "maxDays": 1095,
+   "Broken": {}
+  },
+  "60k / 36mo · 2 insp · break-in 1k|Used at 0": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60000,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 12,
+    "I3": 7569,
+    "R9": 7
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 1k|Used at 10000": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 1k|Used at 10300": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 1k|Used at 16200": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60000,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 15,
+    "I3": 9789,
+    "R9": 8
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 1k|Used at 2148": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60048,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11985,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 1k|Used at 31000": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 17904,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 1k|Used at 600": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60000,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 15,
+    "I3": 7593,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 1k|Used at 7900": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 1k|Used at 9800": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60020,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 3k · required|New": {
+   "n": 72,
+   "lost": [
+    0,
+    0,
+    11
+   ],
+   "lostOf": [
+    24,
+    16,
+    16
+   ],
+   "maxKm": 60000,
+   "maxDays": 1095,
+   "Broken": {
+    "I4": 4
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 3k · required|Used at 0": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    43
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60000,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 6,
+    "I3": 5373,
+    "I4": 3,
+    "R9": 4
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 3k · required|Used at 10000": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 3k · required|Used at 10300": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 3k · required|Used at 16200": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60000,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 15,
+    "I3": 9789,
+    "R9": 8
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 3k · required|Used at 2148": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    48
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60048,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 12,
+    "I3": 6495,
+    "R9": 7
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 3k · required|Used at 31000": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 17904,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 3k · required|Used at 600": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    43
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60000,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 6,
+    "I3": 5937,
+    "R9": 6
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 3k · required|Used at 7900": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 3k · required|Used at 9800": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60020,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 3k|New": {
+   "n": 72,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    24,
+    16,
+    16
+   ],
+   "maxKm": 60000,
+   "maxDays": 1095,
+   "Broken": {
+    "I4": 4
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 3k|Used at 0": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60000,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 6,
+    "I3": 5373,
+    "I4": 3,
+    "R9": 4
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 3k|Used at 10000": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 3k|Used at 10300": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 3k|Used at 16200": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60000,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 15,
+    "I3": 9789,
+    "R9": 8
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 3k|Used at 2148": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60048,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 12,
+    "I3": 6495,
+    "R9": 7
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 3k|Used at 31000": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 17904,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 3k|Used at 600": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60000,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 6,
+    "I3": 5937,
+    "R9": 6
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 3k|Used at 7900": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · break-in 3k|Used at 9800": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60020,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · required|New": {
+   "n": 72,
+   "lost": [
+    0,
+    0,
+    6
+   ],
+   "lostOf": [
+    24,
+    16,
+    16
+   ],
+   "maxKm": 60000,
+   "maxDays": 1095,
+   "Broken": {}
+  },
+  "60k / 36mo · 2 insp · required|Used at 0": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60000,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 12510,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · required|Used at 10000": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · required|Used at 10300": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · required|Used at 16200": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60000,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 15,
+    "I3": 9789,
+    "R9": 8
+   }
+  },
+  "60k / 36mo · 2 insp · required|Used at 2148": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60048,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11985,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · required|Used at 31000": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 17904,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · required|Used at 600": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60000,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11985,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · required|Used at 7900": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp · required|Used at 9800": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    28
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60020,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp|New": {
+   "n": 72,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    24,
+    16,
+    16
+   ],
+   "maxKm": 60000,
+   "maxDays": 1095,
+   "Broken": {}
+  },
+  "60k / 36mo · 2 insp|Used at 0": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60000,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 12510,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp|Used at 10000": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp|Used at 10300": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp|Used at 16200": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60000,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 15,
+    "I3": 9789,
+    "R9": 8
+   }
+  },
+  "60k / 36mo · 2 insp|Used at 2148": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60048,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11985,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp|Used at 31000": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 17904,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp|Used at 600": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60000,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11985,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp|Used at 7900": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60040,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  },
+  "60k / 36mo · 2 insp|Used at 9800": {
+   "n": 324,
+   "lost": [
+    0,
+    0,
+    0
+   ],
+   "lostOf": [
+    108,
+    72,
+    72
+   ],
+   "maxKm": 60020,
+   "maxDays": 1097,
+   "Broken": {
+    "I11": 18,
+    "I3": 11436,
+    "R9": 9
+   }
+  }
+ },
+ "Events": {
+  "I10 before the first Full (new): a gap over a step and a half": 14,
+  "I10 before the first Full (used): a gap over a step and a half": 108,
+  "I4 first cycle (new): 0 of 2": 238,
+  "I4 first cycle (new): 2 of 2": 518,
+  "I4 first cycle (used): 0 of 2": 2832,
+  "I4 first cycle (used): 1 of 2": 3666,
+  "I4 first cycle (used): 2 of 2": 10674,
+  "I4: 0 of 2 inspections between two Fulls": 174,
+  "I4: 2 of 2 inspections between two Fulls": 1126,
+  "I7: Halfway refused with inspections on all 233 shapes": 1,
+  "I9 before the first Full (new): a gap over a step": 14,
+  "I9 before the first Full (used): a gap over a step": 372,
+  "X10: on time, an inspection within half a step of the Full left out (a used vehicle's first cycle)": 222,
+  "the Full came close (an inspection left out): early": 1200,
+  "the Full came close (an inspection left out): late inside the grace": 1134,
+  "the Full came close (an inspection left out): late past it": 1092,
+  "the Full came close (an inspection left out): on time": 222,
+  "the Full came close (an inspection left out): on time, never inspects": 2394,
+  "the break-in was missed": 503,
+  "the warranty changed: active → lost": 245
+ },
+ "Profiles": {},
+ "Entered": {},
+ "Checked": {
+  "I0": 17928,
+  "I11": 3984,
+  "I3": 17928,
+  "I4": 3984,
+  "I5": 17928,
+  "I8": 17928,
+  "I9": 3984,
+  "R11": 8964,
+  "R7": 5976,
+  "R8": 3984,
+  "R9": 2342
+ }
+}

@@ -24,10 +24,13 @@ import (
 )
 
 var (
-	mode      = flag.String("mode", "scan", "diff | scan | insp | sims | samples | icases | real | rules")
+	mode      = flag.String("mode", "scan", "diff | scan | insp | sims | samples | icases | real | rules | page")
 	out       = flag.String("out", "", "output file")
 	export    = flag.String("export", ".kitscan/dev-export.json", "the dev schema's vehicles, kits and services, for -mode real")
 	years     = flag.Int("years", 4, "years followed after the purchase")
+	inDir     = flag.String("in", ".kitscan", "the runs' outputs (-mode page)")
+	q1Dir     = flag.String("q1", "docs/kit-matrix/q1", "the 2026-12-09 Q1 subset runs (-mode page)")
+	note      = flag.String("note", "", "the subsets run instead of a whole run, for the page (-mode page)")
 	booksOnly = flag.Bool("books-only", false, "scan only the vehicles with a service book")
 	noBooks   = flag.Bool("no-books", false, "scan only the vehicles without a service book")
 )
@@ -920,6 +923,8 @@ func main() {
 		runReal()
 	case "rules":
 		writeJSON(ruleText) // every rule the scans check, for the matrix page
+	case "page":
+		runPage() // docs/kit-matrix/data.json from the runs
 	default:
 		fmt.Fprintln(os.Stderr, "unknown mode")
 		os.Exit(2)
