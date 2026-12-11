@@ -3,11 +3,13 @@ package web
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/sunny-azu-red/pitbox-app/internal/stock"
+	"github.com/sunny-azu-red/pitbox-app/internal/store"
 )
 
 func TestUndoAndRecentlyDeleted(t *testing.T) {
@@ -128,4 +130,105 @@ func TestPermanentDeletesAskInADialog(t *testing.T) {
 		`commandfor="confirm-empty" command="show-modal"`, `action="/trash/empty"`,
 		"It can&#39;t be restored after that.")
 	expectNot(t, page, "data-confirm", "after that.false")
+}
+
+// TestUndoTakesTheSpellingInUse: Undo brings a record back in the
+// spellings in use now, ignoring case, as a save takes them: a "ktm"
+// deleted, a "KTM" saved since, then the Undo, comes back as "KTM", so no
+// name is in a suggestion list twice. A purchase's Shop shares its list
+// with a service's Workshop. (A service's own: TestVisitAfterUndo.)
+func TestUndoTakesTheSpellingInUse(t *testing.T) {
+	ctx := context.Background()
+	created := func(t *testing.T, rec *httptest.ResponseRecorder) string {
+		t.Helper()
+		expect(t, rec, http.StatusSeeOther)
+		return rec.Header().Get("Location")
+	}
+	undo := func(t *testing.T, a *testApp, del *httptest.ResponseRecorder) {
+		t.Helper()
+		expect(t, del, http.StatusSeeOther)
+		f := flashOf(t, del)
+		if f.Undo == 0 {
+			t.Fatalf("no Undo: %+v", f)
+		}
+		expect(t, a.post("/trash/"+itoa(f.Undo)+"/restore", nil), http.StatusSeeOther)
+	}
+
+	t.Run("item and its SKU", func(t *testing.T) {
+		a := newApp(t)
+		a.seed()
+		item := func(name, brand, category, location string) url.Values {
+			return url.Values{"name": {name}, "brand": {brand}, "category": {category}, "location": {location}, "unit": {"piece"}, "quantity": {"0"},
+				"sku_code": {"F-" + name}, "sku_kind": {"manufacturer"}, "sku_brand": {brand}}
+		}
+		old := created(t, a.post("/items", item("Spark plug", "ngk iridium", "garage bits", "shelf q")))
+		undoOf := a.postV(old+"/delete", nil)
+		created(t, a.post("/items", item("Glow plug", "NGK Iridium", "Garage Bits", "Shelf Q")))
+		undo(t, a, undoOf)
+		it, err := a.store.GetItem(ctx, mustID(t, old))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := it.Brand + " · " + it.Category + " · " + it.Location + " · " + it.SKUs[0].Brand; got != "NGK Iridium · Garage Bits · Shelf Q · NGK Iridium" {
+			t.Errorf("restored item: %s", got)
+		}
+	})
+
+	t.Run("vehicle", func(t *testing.T) {
+		a := newApp(t)
+		bike := func(name, make, model string) url.Values {
+			return url.Values{"name": {name}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"100"}, "make": {make}, "model": {model}}
+		}
+		old := created(t, a.post("/vehicles", bike("Spare", "husqvarna", "svartpilen 401")))
+		undoOf := a.postV(old+"/delete", nil)
+		created(t, a.post("/vehicles", bike("Daily", "Husqvarna", "Svartpilen 401")))
+		undo(t, a, undoOf)
+		v, err := a.store.GetVehicle(ctx, mustID(t, old))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := v.Make + " " + v.Model; got != "Husqvarna Svartpilen 401" {
+			t.Errorf("restored vehicle: %s", got)
+		}
+	})
+
+	t.Run("kit", func(t *testing.T) {
+		a := newApp(t)
+		k390, k1290 := a.seed()
+		old := created(t, a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"sprocket swap"}}))
+		undoOf := a.postV(old+"/delete", nil)
+		created(t, a.post("/kits", url.Values{"vehicle_id": {itoa(k1290)}, "name": {"Sprocket Swap"}}))
+		undo(t, a, undoOf)
+		k, err := a.store.GetKit(ctx, mustID(t, old))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if k.Name != "Sprocket Swap" {
+			t.Errorf("restored kit: %s", k.Name)
+		}
+	})
+
+	t.Run("purchase, beside a service's workshop", func(t *testing.T) {
+		a := newApp(t)
+		k390, _ := a.seed()
+		oil := itemID(t, a.store, "Silkolene")
+		expect(t, a.post(itemPath(oil)+"/movements", url.Values{"kind": {"bought"}, "amount": {"1"}, "amount_unit": {"l"}, "supplier": {"moto 24"}}), http.StatusSeeOther)
+		moves, err := a.store.ListMovements(ctx, store.MovementFilter{ItemID: oil, Kind: stock.MoveBought})
+		if err != nil || len(moves) != 1 {
+			t.Fatalf("purchases = %+v, %v", moves, err)
+		}
+		bought := "/movements/" + itoa(moves[0].ID)
+		undoOf := a.postV(bought+"/delete", url.Values{"back": {"/activity"}})
+		created(t, a.post("/services", url.Values{"vehicle_id": {itoa(k390)}, "title": {"Chain clean"}, "performed_on": {"2026-10-29"},
+			"odometer": {"10000"}, "workshop": {"Moto 24"}}))
+		undo(t, a, undoOf)
+		m, err := a.store.GetMovement(ctx, moves[0].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.Supplier != "Moto 24" {
+			t.Errorf("restored purchase: %s", m.Supplier)
+		}
+		expect(t, a.get("/services/new"), http.StatusOK, `<datalist id="workshops"><option value="Moto 24"></datalist>`)
+	})
 }

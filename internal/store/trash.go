@@ -78,7 +78,9 @@ func putTrash(ctx context.Context, tx pgx.Tx, kind, label string, p trashPayload
 // restoreRows inserts snapshot rows back into table with their ids. Only
 // the columns in the snapshot are set, so columns added since get their
 // defaults. A restored row of a versioned table comes back with a new
-// version, so a form opened before it was deleted can't save over it.
+// version, so a form opened before it was deleted can't save over it, and
+// its fields with a suggestion list take the spellings in use now
+// (respell).
 func restoreRows(ctx context.Context, tx pgx.Tx, table string, rows json.RawMessage) error {
 	decoded, err := decodeRows(rows)
 	if err != nil || len(decoded) == 0 {
@@ -87,6 +89,12 @@ func restoreRows(ctx context.Context, tx pgx.Tx, table string, rows json.RawMess
 	if versioned(table) {
 		for _, r := range decoded {
 			r["version"] = json.Number(strconv.FormatInt(r.int64("version")+1, 10))
+		}
+		rows = encodeRows(decoded)
+	}
+	if cols := spelledColumns[table]; cols != nil {
+		if err := respell(ctx, tx, decoded, cols); err != nil {
+			return err
 		}
 		rows = encodeRows(decoded)
 	}
@@ -102,6 +110,46 @@ func restoreRows(ctx context.Context, tx pgx.Tx, table string, rows json.RawMess
 	_, err = tx.Exec(ctx, `INSERT INTO `+table+` (`+list+`) OVERRIDING SYSTEM VALUE
 		SELECT `+list+` FROM jsonb_populate_recordset(NULL::`+table+`, $1::jsonb)`, string(rows))
 	return err
+}
+
+// spelledColumns are each table's columns with a suggestion list
+// (spellings.go), which Undo spells as a save does.
+var spelledColumns = map[string][]struct{ col, spellings string }{
+	"items":           {{"brand", brandSpellings}, {"category", categorySpellings}, {"location", locationSpellings}},
+	"item_skus":       {{"brand", brandSpellings}},
+	"stock_movements": {{"supplier", supplierSpellings}},
+	"vehicles":        {{"make", makeSpellings}, {"model", modelSpellings}},
+	"service_kits":    {{"name", kitNameSpellings}},
+	"service_records": {{"workshop", serviceWorkshopSpellings}, {"title", serviceTitleSpellings}},
+}
+
+// respell gives rows' spelled columns the spellings in use now, ignoring
+// case (spell): a "moto24" brought back beside a "Moto24" saved since
+// comes back as "Moto24", so no name is in the lists twice. Rows of one
+// Undo agree with each other too (an item's SKUs, its stock changes).
+// A snapshot without the column (from before it existed) is left
+// to its default.
+func respell(ctx context.Context, q queryRower, rows []snapshotRow, cols []struct{ col, spellings string }) error {
+	for _, c := range cols {
+		var seen []string
+		for _, r := range rows {
+			text, ok := r[c.col].(string)
+			if !ok || strings.TrimSpace(text) == "" {
+				continue
+			}
+			if j := slices.IndexFunc(seen, func(s string) bool { return strings.EqualFold(s, text) }); j >= 0 {
+				r[c.col] = seen[j]
+				continue
+			}
+			v, err := spell(ctx, q, c.spellings, 0, "", text)
+			if err != nil {
+				return err
+			}
+			r[c.col] = v
+			seen = append(seen, v)
+		}
+	}
+	return nil
 }
 
 // snapshotRow is one decoded row of a snapshot. Numbers stay json.Number,
@@ -610,14 +658,6 @@ func restoreService(ctx context.Context, tx pgx.Tx, p trashPayload, dropped *int
 			if later {
 				return 0, &ConflictError{Field: "form", Message: "Its kit has a break-in dated after it since. Delete that one or date it earlier first, then restore this one."}
 			}
-		}
-	}
-	// Its workshop and title in the spellings in use now, as a save takes
-	// them: a "moto24" brought back beside a "Moto24" logged since comes
-	// back as "Moto24", so that day's visit stays one.
-	for _, f := range []struct{ key, spellings string }{{"workshop", serviceWorkshopSpellings}, {"title", serviceTitleSpellings}} {
-		if rec[f.key], err = spell(ctx, tx, f.spellings, 0, "", rec.string(f.key)); err != nil {
-			return 0, err
 		}
 	}
 	if err := restoreRows(ctx, tx, "service_records", encodeRows([]snapshotRow{rec})); err != nil {
