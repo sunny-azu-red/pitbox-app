@@ -618,7 +618,7 @@ func (s *Server) serviceDelete(w http.ResponseWriter, r *http.Request) error {
 
 type servicesPage struct {
 	Kits              []kitView
-	Services          []stock.ServiceRecord
+	Visits            []stock.Visit // the user's own services, by visit
 	Vehicles          []stock.Vehicle
 	VehicleID         int64
 	VehicleName       string // the filtered vehicle's
@@ -631,10 +631,10 @@ type servicesPage struct {
 	Labor             float64 // labour cost of all the user's own services logged (for the vehicle filter), not just this page
 	Total             int     // how many of the user's own services are logged (for the filter)
 	Page              int
-	More              bool // there are older services
+	More              bool // there are older visits
 	// The previous owners' services (the service book), in a card of their
 	// own with its own pages: only with a vehicle chosen.
-	Book      []stock.ServiceRecord
+	Book      []stock.Visit
 	BookLabor float64
 	BookTotal int
 	BookPage  int
@@ -698,12 +698,12 @@ func (p servicesPage) VehicleFilterQuery(vehicleID int64) string {
 }
 
 // servicesSide reads page n of one side of a vehicle's services (all
-// vehicles' own for 0): the page, whether there are older ones, how many
-// there are and their labour in total.
-func (s *Server) servicesSide(ctx context.Context, vehicleID int64, side store.Side, n int) ([]stock.ServiceRecord, bool, int, float64, error) {
+// vehicles' own for 0), by visit: the page's visits, whether there are
+// older ones, how many services there are and their labour in total.
+func (s *Server) servicesSide(ctx context.Context, vehicleID int64, side store.Side, n int) ([]stock.Visit, bool, int, float64, error) {
 	size := stock.Current().ServicesPageSize
 	f := store.ServiceFilter{VehicleID: vehicleID, Side: side, Limit: size + 1, Offset: (n - 1) * size}
-	list, err := s.store.ListServices(ctx, f)
+	list, err := s.store.ListVisits(ctx, f)
 	if err != nil {
 		return nil, false, 0, 0, err
 	}
@@ -774,7 +774,7 @@ func (s *Server) serviceList(w http.ResponseWriter, r *http.Request) error {
 		p.Kits = s.kitViews(activeKits, allVehicles)
 	}
 	scopeKits(p.Kits, p.Scope())
-	if p.Services, p.More, p.Total, p.Labor, err = s.servicesSide(ctx, p.VehicleID, store.OwnSide, p.Page); err != nil {
+	if p.Visits, p.More, p.Total, p.Labor, err = s.servicesSide(ctx, p.VehicleID, store.OwnSide, p.Page); err != nil {
 		return err
 	}
 	if p.VehicleID != 0 {

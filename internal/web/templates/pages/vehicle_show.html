@@ -108,9 +108,9 @@
     </section>
 
     {{$all := withQuery "/services" (print "v=" $v.ID)}}
-    {{template "services-card" (dict "Services" $d.Services "Here" $v.ID "More" $all "Labor" $d.Labor
+    {{template "services-card" (dict "Visits" $d.Visits "Here" $v.ID "More" $all "Labor" $d.Labor
       "Empty" (or (and $d.Book "No services logged since you bought it.") "No services logged yet."))}}
-    {{if $d.Book}}{{template "services-card" (dict "Book" true "Services" $d.Book "Here" $v.ID "More" (and $d.BookMore $all) "Labor" $d.BookLabor)}}{{end}}
+    {{if $d.Book}}{{template "services-card" (dict "Book" true "Visits" $d.Book "Here" $v.ID "More" (and $d.BookMore $all) "Labor" $d.BookLabor)}}{{end}}
   </div>
 </div>
 {{end}}

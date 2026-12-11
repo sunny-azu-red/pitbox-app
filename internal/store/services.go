@@ -14,7 +14,8 @@ import (
 	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 )
 
-// ServiceFilter narrows ListServices, CountServices and LaborTotal.
+// ServiceFilter narrows ListServices, ListVisits, CountServices and
+// LaborTotal.
 type ServiceFilter struct {
 	// VehicleID is the vehicle whose services to list. Without one, every
 	// vehicle's own, never the service book's (Side is then ignored):
@@ -105,6 +106,41 @@ func (s *Store) LaborTotal(ctx context.Context, f ServiceFilter) (float64, error
 		SELECT COALESCE(sum(sr.labor_cost), 0)::float8 FROM service_records sr JOIN vehicles v ON v.id = sr.vehicle_id
 		WHERE `+f.where(&args), args...).Scan(&total)
 	return total, err
+}
+
+// ListVisits returns the services of f grouped into visits
+// (stock.GroupVisits): newest first by day, then by the visit's highest
+// reading, then the visit logged last; each visit's services in the order
+// they were logged. f's Limit and Offset count visits, so a page never
+// splits one.
+func (s *Store) ListVisits(ctx context.Context, f ServiceFilter) ([]stock.Visit, error) {
+	var args sqlArgs
+	// The last id tells two visits apart where day and reading are the
+	// same, so every visit has a rank of its own.
+	sql := `WITH s AS (
+		SELECT sr.id, sr.performed_on, max(sr.odometer) OVER w AS odometer, max(sr.id) OVER w AS last
+		FROM service_records sr JOIN vehicles v ON v.id = sr.vehicle_id
+		WHERE ` + f.where(&args) + `
+		WINDOW w AS (PARTITION BY sr.vehicle_id, sr.performed_on, sr.workshop)
+	), visit AS (
+		SELECT id, dense_rank() OVER (ORDER BY performed_on DESC, odometer DESC, last DESC) AS n FROM s
+	)` +
+		serviceSelect + `
+JOIN visit ON visit.id = sr.id
+WHERE visit.n > ` + args.add(f.Offset)
+	if f.Limit > 0 {
+		sql += " AND visit.n <= " + args.add(f.Offset+f.Limit)
+	}
+	sql += " ORDER BY visit.n, sr.id"
+	rows, err := s.pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (stock.ServiceRecord, error) { return scanService(r) })
+	if err != nil {
+		return nil, err
+	}
+	return stock.GroupVisits(list), nil
 }
 
 // GetService returns one service record with the parts it used.

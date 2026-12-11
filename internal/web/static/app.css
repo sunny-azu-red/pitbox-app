@@ -1526,6 +1526,29 @@
     /* A list row's stock badge, on its own line under the title. */
     & .stock-line { display: flex; margin-block: 4px; }
     & .end { text-align: right; white-space: nowrap; font-weight: 600; }
+    /* A visit ("visit-list"): a row that opens to its services, closed at
+       first. The whole row is the toggle; its count and chevron end the
+       meta, so its chip keeps the row's end, in line with the others'. */
+    & > li.visit {
+      display: block; padding: 0;
+      & > details > summary {
+        display: flex; align-items: center; gap: 12px; padding: 10px var(--inset);
+        list-style: none; cursor: pointer; transition: background-color .15s;
+        &::-webkit-details-marker { display: none; }
+        &:hover { background: color-mix(in oklab, var(--surface-2) 50%, var(--surface)); }
+        &:focus-visible { outline-offset: -2px; }
+        & .title { white-space: nowrap; }
+      }
+      /* The chevron centred on the count's text, a space after it. */
+      & .visit-count { display: inline-flex; align-items: center; gap: .3em; white-space: nowrap; }
+      & .visit-count .icon { vertical-align: 0; transition: rotate .15s; }
+      & > details[open] .visit-count .icon { rotate: 90deg; }
+      /* Its services, a step in, on a tint. */
+      & .list {
+        border-top: 1px solid var(--border); background: color-mix(in oklab, var(--surface-2) 40%, var(--surface));
+        & > li { padding-left: calc(2 * var(--inset)); }
+      }
+    }
   }
 
   /* ---- Kits -------------------------------------------------------- */

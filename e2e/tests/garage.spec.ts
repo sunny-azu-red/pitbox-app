@@ -3137,7 +3137,8 @@ test("a save that seems stuck can be tried again, and saves once", async ({ page
   await context.unroute("**/services");
   await form.close();
   await page.goto("/services");
-  await expect(page.getByRole("link", { name: "Chain clean (retried)" })).toHaveCount(1);
+  // Saved once: its link, in a visit (closed) with the day's other work.
+  await expect(page.getByRole("link", { name: "Chain clean (retried)", includeHidden: true })).toHaveCount(1);
 });
 
 // Last, so the item it adds doesn't change what the tests above see.
@@ -3684,4 +3685,54 @@ test("a kit's inspections come between its full ones", async ({ page }) => {
   await expect(page.locator(".inspection-hint")).toBeHidden();
   await page.locator(".segmented label").filter({ hasText: exact("Inspection") }).click();
   await expect(page.getByLabel("Work performed")).toHaveValue("Air Filter (Inspection)");
+});
+
+test("a visit's services are one row that opens to them", async ({ page }) => {
+  // Two services today at one workshop are one visit (the last test, so
+  // no other sees them): a row saying what was done, the day, the reading,
+  // the workshop, the labour and how many, closed at first.
+  for (const [title, labour] of [["Coolant change", "90"], ["Valve clearance check", "60"]]) {
+    await page.goto("/services/new");
+    await pickVehicle(page, "KTM 1290");
+    await field(page, "Work performed").fill(title);
+    await page.locator("#workshop").fill("Moto24");
+    const odometer = page.getByRole("textbox", { name: "Odometer (km)", exact: true });
+    await expect(odometer).toHaveAttribute("placeholder", /Last reading/);
+    await odometer.fill(((await odometer.getAttribute("placeholder")) ?? "").replace(/\D/g, ""));
+    await page.locator("#labor_cost").fill(labour);
+    await page.getByRole("button", { name: "Save service" }).click();
+    await expect(page.locator(".flash-success")).toBeVisible();
+  }
+  await page.goto("/vehicles");
+  await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 1290") }) }).click();
+  const k1290 = page.url().split("/").pop();
+  for (const where of [page.url(), `/services?v=${k1290}`, "/services"]) {
+    await page.goto(where);
+    const history = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "Service history" }) });
+    const visit = history.locator("li.visit").filter({ hasText: "Coolant change, Valve clearance check" });
+    await expect(visit).toHaveCount(1);
+    await expect(visit.locator("summary .meta")).toContainText(/ · Moto24 · 150\.00 EUR labour · 2 services\s*$/);
+    const rows = visit.locator("details > .list > li");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toBeHidden();
+    expect([...(await offGrid(page)), ...(await misaligned(page))]).toEqual([]);
+    // Open: its services in the order they were logged, with their own
+    // labour only (the visit has the rest).
+    await visit.locator("summary").click();
+    await expect(rows.first()).toBeVisible();
+    await expect(rows.locator("a.title")).toHaveText(["Coolant change", "Valve clearance check"]);
+    await expect(rows.first().locator(".meta")).toHaveText("90.00 EUR labour");
+    await expect(rows.first().locator("a.title")).toHaveAttribute("href", /^\/services\/\d+$/);
+    expect([...(await offGrid(page)), ...(await misaligned(page))]).toEqual([]);
+    // Every vehicle's: the visit's chip ends the row, in line with the
+    // single services' chips.
+    if (where === "/services") {
+      const ends = await history.locator(".list .chip").evaluateAll((cs) => [...new Set(cs.filter((c) => c.getBoundingClientRect().height).map((c) => Math.round(c.getBoundingClientRect().right)))]);
+      expect(ends).toHaveLength(1);
+    } else {
+      await expect(visit.locator(".chip")).toHaveCount(0);
+    }
+    await visit.locator("summary").click();
+    await expect(rows.first()).toBeHidden();
+  }
 });

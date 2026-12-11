@@ -34,8 +34,8 @@ type Settings struct {
 	DashboardRecent int
 
 	ItemHistory      int // stock changes on an item's page
-	ServicesPageSize int // services on one page of the log
-	VehicleServices  int // services on a vehicle's page
+	ServicesPageSize int // visits on one page of the log
+	VehicleServices  int // visits on a vehicle's page
 	ActivityPageSize int // stock changes on one Activity page
 
 	// SKUSearchURL is the search link of a part number: the number goes in

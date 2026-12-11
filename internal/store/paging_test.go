@@ -2,6 +2,8 @@ package store_test
 
 import (
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -171,6 +173,79 @@ func TestServiceSides(t *testing.T) {
 		}
 		if total, err := s.LaborTotal(ctx, tc.f); err != nil || total != tc.labor {
 			t.Errorf("%s: LaborTotal = %v, %v; want %v", tc.name, total, err, tc.labor)
+		}
+	}
+}
+
+// Visits are a vehicle's services on one day at one workshop (your own
+// work, no workshop, a visit of its own): newest day first, then the
+// higher reading, then the visit logged last; inside one, the order they
+// were logged. Pages count visits, so none is split.
+func TestVisitPages(t *testing.T) {
+	s, ctx := newStore(t)
+	day := func(d int) time.Time { return time.Date(2026, 10, d, 0, 0, 0, 0, time.UTC) }
+	k390, k1290 := mustVehicle(t, s, "KTM 390"), mustVehicle(t, s, "KTM 1290")
+	// In the order logged: ids 1 to 6.
+	for _, sv := range []struct {
+		vehicle  int64
+		day, odo int
+		workshop string
+	}{
+		{k390, 10, 100, "Moto24"},
+		{k390, 10, 110, ""}, // the same day, your own work, a higher reading
+		{k390, 10, 100, "Moto24"},
+		{k390, 11, 200, ""},
+		{k390, 9, 50, "Moto24"},
+		{k1290, 10, 100, "Moto24"}, // the same day and workshop, another vehicle
+	} {
+		in := stock.ServiceInput{Odometer: ptr(sv.odo), VehicleID: sv.vehicle, Title: "Check", PerformedOn: day(sv.day), Workshop: sv.workshop}
+		in.Normalize()
+		if _, err := s.CreateService(ctx, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := s.ListServices(ctx, store.ServiceFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]int64, len(all))
+	for i, r := range all {
+		ids[i] = r.ID
+	}
+	slices.Sort(ids)
+	logged := map[int64]int{} // service id → the order it was logged in, from 1
+	for i, id := range ids {
+		logged[id] = i + 1
+	}
+	// Each visit written as the order its services were logged in.
+	written := func(vs []stock.Visit) string {
+		var out []string
+		for _, v := range vs {
+			var one []string
+			for _, r := range v.Services {
+				one = append(one, strconv.Itoa(logged[r.ID]))
+			}
+			out = append(out, strings.Join(one, "+"))
+		}
+		return strings.Join(out, " ")
+	}
+	for _, tc := range []struct {
+		name string
+		f    store.ServiceFilter
+		want string
+	}{
+		{"one vehicle", store.ServiceFilter{VehicleID: k390}, "4 2 1+3 5"},
+		{"every vehicle", store.ServiceFilter{}, "4 2 6 1+3 5"},
+		{"a page", store.ServiceFilter{Limit: 2, Offset: 2}, "6 1+3"},
+		{"the last page", store.ServiceFilter{Limit: 2, Offset: 4}, "5"},
+		{"past the end", store.ServiceFilter{Limit: 2, Offset: 6}, ""},
+	} {
+		vs, err := s.ListVisits(ctx, tc.f)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got := written(vs); got != tc.want {
+			t.Errorf("%s: ListVisits = %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }

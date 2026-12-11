@@ -395,14 +395,55 @@
      first. */}}
 {{define "service-list"}}{{$here := or .Here 0}}
 <ul class="list">
-{{range .Services}}
+{{range .Services}}{{template "service-row" (dict "S" . "Here" $here)}}{{end}}
+</ul>
+{{end}}
+
+{{/* One service in a list: dict "S" ServiceRecord "Here" (service-list) */}}
+{{define "service-row"}}{{$s := .S}}
   <li>
     <span class="grow">
-      <a class="title" href="/services/{{.ID}}">{{.Title}}</a>
-      <span class="meta">{{date .PerformedOn}} · {{distance .Odometer .VehicleDistanceUnit}}{{with .Workshop}} · {{.}}{{end}}{{if .PartCount}} · {{plural .PartCount "part"}}{{end}}{{with .LaborCost}} · {{money .}} labour{{end}}</span>
+      <a class="title" href="/services/{{$s.ID}}">{{$s.Title}}</a>
+      <span class="meta">{{date $s.PerformedOn}} · {{distance $s.Odometer $s.VehicleDistanceUnit}}{{with $s.Workshop}} · {{.}}{{end}}{{if $s.PartCount}} · {{plural $s.PartCount "part"}}{{end}}{{with $s.LaborCost}} · {{money .}} labour{{end}}</span>
     </span>
-    {{if ne .VehicleID $here}}{{template "chip" .VehicleChip}}{{end}}
+    {{if ne $s.VehicleID .Here}}{{template "chip" $s.VehicleChip}}{{end}}
   </li>
+{{end}}
+
+{{/* Services by visit (stock.Visit: one vehicle, one day, one
+     workshop), newest first: dict "Visits" []Visit "Here" (service-list).
+     A visit of one service is its row; of several, a row that opens to
+     them (closed at first), saying what was done, the day, the highest
+     reading, the workshop and the labour; its services say only what is
+     their own. The count and its chevron end the line, so the chip keeps
+     the row's end, in line with the others'. */}}
+{{define "visit-list"}}{{$here := or .Here 0}}
+<ul class="list">
+{{range .Visits}}{{$f := .First}}
+  {{if eq (len .Services) 1}}{{template "service-row" (dict "S" $f "Here" $here)}}
+  {{else}}
+  <li class="visit">
+    <details>
+      <summary>
+        <span class="grow">
+          <span class="title">{{.Titles}}</span>
+          <span class="meta">{{date $f.PerformedOn}} · {{distance .Odometer $f.VehicleDistanceUnit}}{{with $f.Workshop}} · {{.}}{{end}}{{with .Labor}} · {{money .}} labour{{end}} · <span class="visit-count">{{plural (len .Services) "service"}} {{icon "chevron-right"}}</span></span>
+        </span>
+        {{if ne $f.VehicleID $here}}{{template "chip" $f.VehicleChip}}{{end}}
+      </summary>
+      <ul class="list">
+      {{range .Services}}
+        <li>
+          <span class="grow">
+            <a class="title" href="/services/{{.ID}}">{{.Title}}</a>
+            {{if or .PartCount .LaborCost}}<span class="meta">{{if .PartCount}}{{plural .PartCount "part"}}{{end}}{{if and .PartCount .LaborCost}} · {{end}}{{with .LaborCost}}{{money .}} labour{{end}}</span>{{end}}
+          </span>
+        </li>
+      {{end}}
+      </ul>
+    </details>
+  </li>
+  {{end}}
 {{end}}
 </ul>
 {{end}}
@@ -410,19 +451,21 @@
 {{/* A card of services: the user's own (Service history) or, with "Book",
      the previous owners' (the service book: dated before the vehicle was
      bought), which a page shows only when there are any, under the
-     other. Both look and work alike. dict "Book" bool, "Services"
-     []ServiceRecord, "Here" (service-list), "More" an address for "All
-     services →" in the head, else "Meta" (e.g. how many), "Empty" the
-     text without services, or "EmptyBox" a dict for the "empty" partial,
-     "Prev" and "Next" the pager's addresses, "Labor" float64: the labour
-     of all of them, not just those listed. */}}
+     other. Both look and work alike. dict "Book" bool, "Visits" []Visit
+     (visit-list) or "Services" []ServiceRecord (service-list), "Here"
+     (service-list), "More" an address for "All services →" in the head,
+     else "Meta" (e.g. how many), "Empty" the text without services, or
+     "EmptyBox" a dict for the "empty" partial, "Prev" and "Next" the
+     pager's addresses, "Labor" float64: the labour of all of them, not
+     just those listed. */}}
 {{define "services-card"}}
 <section class="card">
   <div class="card-head"><h2>{{if .Book}}{{icon "book-open"}} Previous owners{{else}}{{icon "wrench"}} Service history{{end}}</h2>{{with .More}}<a class="more" href="{{.}}">All services →</a>{{else}}{{with .Meta}}<span class="meta">{{.}}</span>{{end}}{{end}}</div>
-  {{if .Services}}{{template "service-list" (dict "Services" .Services "Here" .Here)}}
+  {{if .Visits}}{{template "visit-list" (dict "Visits" .Visits "Here" .Here)}}
+  {{else if .Services}}{{template "service-list" (dict "Services" .Services "Here" .Here)}}
   {{else if .EmptyBox}}{{template "empty" .EmptyBox}}
   {{else}}<div class="card-body muted small">{{.Empty}}</div>{{end}}
-  {{if and .Services (or .Labor .Prev .Next)}}
+  {{if and (or .Visits .Services) (or .Labor .Prev .Next)}}
   <div class="card-foot">
     {{- template "pager" (dict "Prev" .Prev "Next" .Next)}}
     {{- if .Labor}}{{template "labour-total" .Labor}}{{end -}}
