@@ -203,10 +203,11 @@
 </div>{{end}}
 
 {{/* A purchase's total price: dict "ID" (the input's) "TipID" "Value"
-     "Error" "Currency", and "Tip" the "?" text ("" or false for none).
+     "Error" "Currency", "Tip" the "?" text ("" or false for none), and
+     "Span" its width class (span-2) or none.
      The item form has its own, whose hint shows only for pieces. */}}
 {{define "price-field"}}
-<div class="field{{if .Error}} has-error{{end}}">
+<div class="field{{with .Span}} {{.}}{{end}}{{if .Error}} has-error{{end}}">
   {{if .Tip}}<div class="label-row"><label for="{{.ID}}">Total price ({{.Currency}})</label>{{template "tip" (dict "For" "Total price" "ID" .TipID "Text" .Tip)}}</div>
   {{else}}<label for="{{.ID}}">Total price ({{.Currency}})</label>{{end}}
   <input class="input" id="{{.ID}}" name="total_price" value="{{or .Value ""}}" inputmode="decimal" placeholder="e.g. 24.90" {{invalid .Error .ID (and .Tip .TipID)}}>

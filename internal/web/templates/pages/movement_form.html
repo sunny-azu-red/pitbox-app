@@ -26,7 +26,11 @@
       </span>
     </fieldset>
     {{end}}
-    <div class="field{{if index $e "amount"}} has-error{{end}}">
+    {{/* A use has three fields: its note takes two columns, so the row fills
+         four (or two). A purchase or starting stock has five: Amount and
+         Total price half a row each, then Shop, the day and a wide Note,
+         somewhat as the item page's Bought card has them. */}}
+    <div class="field{{if $m.TakesPrice}} span-2{{end}}{{if index $e "amount"}} has-error{{end}}">
       <div class="label-row"><label for="amount">{{if eq $m.Kind "used"}}Amount used{{else if eq $m.Kind "adjusted"}}Amount{{else if eq $m.Kind "bought"}}Amount bought{{else}}Amount{{end}}</label>{{template "req"}}</div>
       <div class="qty-input">
         <input class="input" id="amount" name="amount" value="{{$f.Amount}}" inputmode="decimal" placeholder="{{placeholderFor $m.ItemUnit}}" required autofocus {{invalid (index $e "amount") "amount"}}>
@@ -39,7 +43,7 @@
     {{if and (eq $m.ItemUnit "piece") (eq $m.Kind "starting")}}{{$tip = "For all the pieces together, not the price of one. With a price or shop, this becomes a purchase."}}
     {{else if eq $m.ItemUnit "piece"}}{{$tip = "For all the pieces together, not the price of one."}}
     {{else if eq $m.Kind "starting"}}{{$tip = "With a price or shop, this becomes a purchase."}}{{end}}
-    {{template "price-field" (dict "ID" "total_price" "TipID" "price-tip" "Value" $f.TotalPrice "Error" (index $e "total_price") "Currency" .Currency "Tip" $tip)}}
+    {{template "price-field" (dict "ID" "total_price" "TipID" "price-tip" "Value" $f.TotalPrice "Error" (index $e "total_price") "Currency" .Currency "Tip" $tip "Span" "span-2")}}
     <div class="field">
       <label for="supplier">Shop</label>
       <input class="input" id="supplier" name="supplier" value="{{$f.Supplier}}" placeholder="e.g. Louis or the dealer" list="suppliers" autocomplete="off">
@@ -51,10 +55,7 @@
       <input class="input" type="date" id="occurred_on" name="occurred_on" value="{{$f.OccurredOn}}" {{invalid (index $e "occurred_on") "occurred_on"}}>
       {{template "field-err" (fieldErr (index $e "occurred_on") "occurred_on")}}
     </div>
-    {{/* A use has three fields: its note takes two columns, so the row fills
-         four (or two). A purchase or starting stock has five: its note goes
-         across the row rather than alone on one. */}}
-    <div class="field{{if eq $m.Kind "used"}} span-2{{else if $m.TakesPrice}} span-all{{end}}">
+    <div class="field{{if or (eq $m.Kind "used") $m.TakesPrice}} span-2{{end}}">
       <label for="note">Note</label>
       <input class="input" id="note" name="note" value="{{$f.Note}}" placeholder="{{if eq $m.Kind "bought"}}e.g. on sale, 2 for 1{{else if eq $m.Kind "used"}}e.g. topped up after the trip{{else if eq $m.Kind "adjusted"}}e.g. found a spare box{{else}}e.g. left over from the old bike{{end}}">
     </div>

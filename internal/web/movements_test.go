@@ -323,3 +323,69 @@ func TestActivityCSVOnlyWithRows(t *testing.T) {
 	expect(t, a.get("/activity"), http.StatusOK, `href="/activity/export.csv"`)
 	expectNot(t, a.get("/activity?kind=bought"), "/activity/export.csv")
 }
+
+// TestMovementEditLayout: the edit form's fields on the form's four
+// columns. A purchase or starting stock has five: Amount and Total price
+// half a row each, then Shop, the day and a wide Note; a use's three give
+// its Note two columns; an adjustment's four take one each.
+func TestMovementEditLayout(t *testing.T) {
+	a := newApp(t)
+	a.seed()
+	oil := itemID(t, a.store, "Silkolene")
+	path := "/items/" + itoa(oil)
+	for _, kind := range []string{"bought", "used", "adjusted"} {
+		expect(t, a.post(path+"/movements", url.Values{"kind": {kind}, "amount": {"25"}, "amount_unit": {"ml"}}), http.StatusSeeOther)
+	}
+	moves, err := a.store.ListMovements(context.Background(), store.MovementFilter{ItemID: oil})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Each field's width class, by its input's id, in page order.
+	widths := func(body string, ids ...string) string {
+		var out []string
+		for _, id := range ids {
+			i := strings.Index(body, `id="`+id+`"`)
+			j := strings.LastIndex(body[:max(i, 0)], `class="field`)
+			if i < 0 || j < 0 {
+				out = append(out, id+" missing")
+				continue
+			}
+			class := body[j+len(`class="`):]
+			class = class[:strings.Index(class, `"`)]
+			w := "1"
+			for _, span := range []string{"span-2", "span-all"} {
+				if strings.Contains(class, span) {
+					w = span
+				}
+			}
+			out = append(out, id+" "+w)
+		}
+		return strings.Join(out, ", ")
+	}
+	want := map[stock.MovementKind]string{
+		stock.MoveStarting: "amount span-2, total_price span-2, supplier 1, occurred_on 1, note span-2",
+		stock.MoveBought:   "amount span-2, total_price span-2, supplier 1, occurred_on 1, note span-2",
+		stock.MoveUsed:     "amount 1, occurred_on 1, note span-2",
+		stock.MoveAdjusted: "amount 1, occurred_on 1, note 1",
+	}
+	seen := map[stock.MovementKind]bool{}
+	for _, m := range moves {
+		w, ok := want[m.Kind]
+		if !ok || seen[m.Kind] {
+			continue
+		}
+		seen[m.Kind] = true
+		ids := []string{"amount", "total_price", "supplier", "occurred_on", "note"}
+		if m.Kind == stock.MoveUsed || m.Kind == stock.MoveAdjusted {
+			ids = []string{"amount", "occurred_on", "note"}
+		}
+		rec := a.get("/movements/" + itoa(m.ID) + "/edit")
+		expect(t, rec, http.StatusOK)
+		if got := widths(rec.Body.String(), ids...); got != w {
+			t.Errorf("%s: %s, want %s", m.Kind, got, w)
+		}
+	}
+	if len(seen) != len(want) {
+		t.Errorf("kinds edited: %v", seen)
+	}
+}
