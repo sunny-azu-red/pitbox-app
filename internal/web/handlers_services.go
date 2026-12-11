@@ -2,6 +2,7 @@ package web
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -600,21 +601,42 @@ type servicesPage struct {
 	Archived          bool   // the filtered vehicle is archived: no new services
 	ShowArchivedKits  bool
 	ArchivedKitsCount int
-	Labor             float64 // labour cost of all the services logged (for the vehicle filter), not just this page
-	Total             int     // how many services are logged (for the filter)
+	Labor             float64 // labour cost of all the user's own services logged (for the vehicle filter), not just this page
+	Total             int     // how many of the user's own services are logged (for the filter)
 	Page              int
 	More              bool // there are older services
+	// The previous owners' services (the service book), in a card of their
+	// own with its own pages: only with a vehicle chosen.
+	Book      []stock.ServiceRecord
+	BookLabor float64
+	BookTotal int
+	BookPage  int
+	BookMore  bool
 }
 
-// PageQuery is the query string for page n of the log.
+// PageQuery is the query string for page n of the log, on the book's page
+// it is on.
 func (p servicesPage) PageQuery(n int) string {
+	return p.pagesQuery(n, p.BookPage)
+}
+
+// BookPageQuery is the query string for page n of the book, on the log's
+// page it is on.
+func (p servicesPage) BookPageQuery(n int) string {
+	return p.pagesQuery(p.Page, n)
+}
+
+func (p servicesPage) pagesQuery(page, bookPage int) string {
 	q := url.Values{}
 	setVehicleParam(q, p.VehicleID)
 	if p.ShowArchivedKits {
 		q.Set("archived", "1")
 	}
-	if n > 1 {
-		q.Set("page", strconv.Itoa(n))
+	if page > 1 {
+		q.Set("page", strconv.Itoa(page))
+	}
+	if bookPage > 1 {
+		q.Set("book_page", strconv.Itoa(bookPage))
 	}
 	return q.Encode()
 }
@@ -648,9 +670,31 @@ func (p servicesPage) VehicleFilterQuery(vehicleID int64) string {
 	return q.Encode()
 }
 
+// servicesSide reads page n of one side of a vehicle's services (all
+// vehicles' own for 0): the page, whether there are older ones, how many
+// there are and their labour in total.
+func (s *Server) servicesSide(ctx context.Context, vehicleID int64, side store.Side, n int) ([]stock.ServiceRecord, bool, int, float64, error) {
+	size := stock.Current().ServicesPageSize
+	f := store.ServiceFilter{VehicleID: vehicleID, Side: side, Limit: size + 1, Offset: (n - 1) * size}
+	list, err := s.store.ListServices(ctx, f)
+	if err != nil {
+		return nil, false, 0, 0, err
+	}
+	more := len(list) > size
+	if more {
+		list = list[:size]
+	}
+	total, err := s.store.CountServices(ctx, f)
+	if err != nil {
+		return nil, false, 0, 0, err
+	}
+	labor, err := s.store.LaborTotal(ctx, f)
+	return list, more, total, labor, err
+}
+
 func (s *Server) serviceList(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
-	p := servicesPage{Page: parsePage(r)}
+	p := servicesPage{Page: parsePage(r), BookPage: parsePageParam(r, "book_page")}
 	p.VehicleID = vehicleParam(r.URL.Query())
 	p.ShowArchivedKits = r.URL.Query().Get("archived") == "1"
 	var err error
@@ -703,19 +747,13 @@ func (s *Server) serviceList(w http.ResponseWriter, r *http.Request) error {
 		p.Kits = s.kitViews(activeKits, allVehicles)
 	}
 	scopeKits(p.Kits, p.Scope())
-	servicesPageSize := stock.Current().ServicesPageSize
-	f := store.ServiceFilter{VehicleID: p.VehicleID, Limit: servicesPageSize + 1, Offset: (p.Page - 1) * servicesPageSize}
-	if p.Services, err = s.store.ListServices(ctx, f); err != nil {
+	if p.Services, p.More, p.Total, p.Labor, err = s.servicesSide(ctx, p.VehicleID, store.OwnSide, p.Page); err != nil {
 		return err
 	}
-	if len(p.Services) > servicesPageSize {
-		p.Services, p.More = p.Services[:servicesPageSize], true
-	}
-	if p.Total, err = s.store.CountServices(ctx, p.VehicleID); err != nil {
-		return err
-	}
-	if p.Labor, err = s.store.LaborTotal(ctx, p.VehicleID); err != nil {
-		return err
+	if p.VehicleID != 0 {
+		if p.Book, p.BookMore, p.BookTotal, p.BookLabor, err = s.servicesSide(ctx, p.VehicleID, store.BookSide, p.BookPage); err != nil {
+			return err
+		}
 	}
 	title := "Services"
 	if p.VehicleName != "" && p.VehicleID != p.Working {

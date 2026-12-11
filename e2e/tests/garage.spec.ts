@@ -2297,10 +2297,11 @@ test("a missed service the warranty asks for shows in a red card", async ({ page
 
 // A service dated before the vehicle was bought is from the service book:
 // Log service hides Parts used and Labour cost for it (Work performed takes
-// Labour cost's room), and lists it under a "Previous owners" line on the
-// vehicle's page and its services, not on the services page for every
-// vehicle. KTM 1290 is first registered two years before it was bought
-// here, so the book has room (the later tests measure its page with it).
+// Labour cost's room), and lists it in a Previous owners card under Service
+// history on the vehicle's page and its services, not on the services page
+// for every vehicle. KTM 1290 is first registered two years before it was
+// bought here, so the book has room (the later tests measure its pages with
+// it).
 test("a service from before the purchase is logged from the service book", async ({ page }) => {
   await page.goto("/vehicles");
   await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 1290") }) }).click();
@@ -2331,16 +2332,23 @@ test("a service from before the purchase is logged from the service book", async
   await page.getByRole("button", { name: "Save service" }).click();
   await expect(page.locator(".flash-success")).toBeVisible();
 
-  await page.goto(vehicle);
-  const pill = page.locator(".owners-rule .owners-pill");
-  await expect(pill).toHaveText("Previous owners");
-  expect((await pill.boundingBox())?.height).toBe(24);
-  // The line comes before the stamp.
-  const rows = await page.locator(".list:has(.owners-rule) > li").evaluateAll((lis) => lis.map((li) => li.classList.contains("owners-rule") ? "line" : (li.querySelector(".title")?.textContent ?? "").trim()));
-  expect(rows.indexOf("line")).toBeLessThan(rows.indexOf("Service book stamp"));
-  expect([...(await offGrid(page)), ...(await misaligned(page))]).toEqual([]);
+  for (const where of [vehicle, `/services?v=${vehicle.split("/").pop()}`]) {
+    await page.goto(where);
+    const history = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "Service history" }) });
+    const book = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "Previous owners" }) });
+    await expect(book).toHaveCount(1);
+    await expect(book.locator(".card-head use")).toHaveAttribute("href", "#i-book-open");
+    await expect(book.getByText("Service book stamp")).toBeVisible();
+    await expect(history.getByText("Service book stamp")).toHaveCount(0);
+    // Right under Service history, in its column.
+    const [h, b] = [await history.boundingBox(), await book.boundingBox()];
+    expect(b!.x).toBe(h!.x);
+    expect(b!.width).toBe(h!.width);
+    expect(b!.y).toBeGreaterThan(h!.y + h!.height);
+    expect([...(await offGrid(page)), ...(await misaligned(page))]).toEqual([]);
+  }
   await page.goto("/services");
-  await expect(page.locator(".owners-rule")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Previous owners" })).toHaveCount(0);
   await expect(page.getByText("Service book stamp")).toHaveCount(0);
 });
 
@@ -2376,7 +2384,7 @@ test("every box sits on whole pixels and its text lines up", async ({ page }) =>
   const bought = await link("/shopping", 'a[href$="/bought"]');
   const paths = ["/", "/stock", "/stock?view=list", "/stock?low=1", "/stock?archived=1", "/stock?sort=expiry&dir=desc", item, "/items/new", item + "/edit",
     "/vehicles", "/vehicles?archived=1", vehicle, "/vehicles/new", vehicle + "/edit", "/services", "/services?archived=1", service, "/services/new", service + "/edit",
-    kit, kit + "?sort=missing", "/kits/new", kit + "/edit", "/shopping", "/shopping?v=" + vehicle.split("/").pop(), bought, "/activity", "/activity?sort=price",
+    "/services?v=" + vehicle.split("/").pop(), kit, kit + "?sort=missing", "/kits/new", kit + "/edit", "/shopping", "/shopping?v=" + vehicle.split("/").pop(), bought, "/activity", "/activity?sort=price",
     "/activity?kind=bought&year=2026", movement, "/trash", "/settings", "/no-such-page"];
   for (const p of paths) {
     await page.goto(p);
@@ -2569,8 +2577,8 @@ test("every page's spacing follows the scale", async ({ page }, testInfo) => {
   const service = await link("/services", 'a.title[href^="/services/"]');
   const movement = await link("/activity", 'a[href^="/movements/"]');
   const paths = ["/", "/stock", "/stock?view=list", "/stock?low=1", "/stock?archived=1", item, item.replace("/items/", "/activity?item="), "/items/new", item + "/edit",
-    "/vehicles", "/vehicles?archived=1", vehicle, "/vehicles/new", vehicle + "/edit", "/services", "/services?archived=1", service, "/services/new", service + "/edit",
-    kit, "/kits/new", kit + "/edit", "/shopping", "/activity", movement, "/trash", "/settings", "/no-such-page"];
+    "/vehicles", "/vehicles?archived=1", vehicle, "/vehicles/new", vehicle + "/edit", "/services", "/services?archived=1", "/services?v=" + vehicle.split("/").pop(),
+    service, "/services/new", service + "/edit", kit, "/kits/new", kit + "/edit", "/shopping", "/activity", movement, "/trash", "/settings", "/no-such-page"];
   const working = ["/", "/stock", "/services", "/activity", "/shopping", item];
   const problems: string[] = [];
   let cookie = false;

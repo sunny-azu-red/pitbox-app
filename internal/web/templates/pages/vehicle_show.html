@@ -107,11 +107,10 @@
       {{with $v.Notes}}<hr><p class="notes">{{.}}</p>{{end}}
     </section>
 
-    <section class="card">
-      <div class="card-head"><h2>{{icon "wrench"}} Service history</h2><a class="more" href="/services?v={{$v.ID}}">All services →</a></div>
-      {{if $d.Services}}{{template "service-list" (dict "Services" $d.Services "Here" $v.ID)}}{{else}}<div class="card-body muted small">No services logged yet.</div>{{end}}
-      {{if $d.Labor}}<div class="card-foot">{{template "labour-total" $d.Labor}}</div>{{end}}
-    </section>
+    {{$all := print "/services?v=" $v.ID}}
+    {{template "services-card" (dict "Services" $d.Services "Here" $v.ID "More" $all "Labor" $d.Labor
+      "Empty" (or (and $d.Book "No services logged since you bought it.") "No services logged yet."))}}
+    {{if $d.Book}}{{template "services-card" (dict "Book" true "Services" $d.Book "Here" $v.ID "More" (and $d.BookMore $all) "Labor" $d.BookLabor)}}{{end}}
   </div>
 </div>
 {{end}}

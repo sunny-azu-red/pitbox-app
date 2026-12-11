@@ -14,15 +14,44 @@ import (
 	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 )
 
-// ServiceFilter narrows ListServices.
+// ServiceFilter narrows ListServices, CountServices and LaborTotal.
 type ServiceFilter struct {
 	// VehicleID is the vehicle whose services to list. Without one, every
-	// vehicle's, but not those from before a vehicle was bought (the
-	// service book): their dates mix in with the others' and mean another
-	// owner's work.
+	// vehicle's own, never the service book's (Side is then ignored):
+	// their dates mix in with the others' and mean another owner's work.
 	VehicleID int64
+	Side      Side
 	Limit     int
 	Offset    int // skip this many, for paging
+}
+
+// Side picks a vehicle's services by the side of its purchase they are on.
+type Side int
+
+const (
+	// BothSides is every service of the vehicle.
+	BothSides Side = iota
+	// OwnSide is the user's own: on the purchase day or after.
+	OwnSide
+	// BookSide is the previous owners' (the service book): before the
+	// purchase day.
+	BookSide
+)
+
+// where is the filter's WHERE clause, over service_records sr joined to
+// vehicles v.
+func (f ServiceFilter) where(args *sqlArgs) string {
+	if f.VehicleID == 0 {
+		return "sr.performed_on >= v.purchased_on"
+	}
+	sql := "sr.vehicle_id = " + args.add(f.VehicleID)
+	switch f.Side {
+	case OwnSide:
+		sql += " AND sr.performed_on >= v.purchased_on"
+	case BookSide:
+		sql += " AND sr.performed_on < v.purchased_on"
+	}
+	return sql
 }
 
 const serviceSelect = `
@@ -44,13 +73,7 @@ func scanService(row pgx.Row) (stock.ServiceRecord, error) {
 // ListServices returns the service log, newest first.
 func (s *Store) ListServices(ctx context.Context, f ServiceFilter) ([]stock.ServiceRecord, error) {
 	var args sqlArgs
-	sql := serviceSelect + " WHERE true"
-	if f.VehicleID != 0 {
-		sql += " AND sr.vehicle_id = " + args.add(f.VehicleID)
-	} else {
-		sql += " AND sr.performed_on >= v.purchased_on"
-	}
-	sql += " ORDER BY sr.performed_on DESC, sr.id DESC"
+	sql := serviceSelect + " WHERE " + f.where(&args) + " ORDER BY sr.performed_on DESC, sr.id DESC"
 	if f.Limit > 0 {
 		sql += " LIMIT " + args.add(f.Limit)
 	}
@@ -64,22 +87,23 @@ func (s *Store) ListServices(ctx context.Context, f ServiceFilter) ([]stock.Serv
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (stock.ServiceRecord, error) { return scanService(r) })
 }
 
-// CountServices counts a vehicle's logged services (all vehicles for 0,
-// as ListServices lists them: without the service book).
-func (s *Store) CountServices(ctx context.Context, vehicleID int64) (int, error) {
+// CountServices counts the services ListServices lists for f (its Limit
+// and Offset aside).
+func (s *Store) CountServices(ctx context.Context, f ServiceFilter) (int, error) {
+	var args sqlArgs
 	var n int
-	err := s.pool.QueryRow(ctx, `
-		SELECT count(*) FROM service_records sr JOIN vehicles v ON v.id = sr.vehicle_id
-		WHERE ($1 = 0 AND sr.performed_on >= v.purchased_on) OR sr.vehicle_id = $1`, vehicleID).Scan(&n)
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM service_records sr JOIN vehicles v ON v.id = sr.vehicle_id WHERE `+f.where(&args), args...).Scan(&n)
 	return n, err
 }
 
-// LaborTotal sums the labour cost of a vehicle's services (all vehicles
-// for 0).
-func (s *Store) LaborTotal(ctx context.Context, vehicleID int64) (float64, error) {
+// LaborTotal sums the labour cost of the services ListServices lists for
+// f (its Limit and Offset aside).
+func (s *Store) LaborTotal(ctx context.Context, f ServiceFilter) (float64, error) {
+	var args sqlArgs
 	var total float64
 	err := s.pool.QueryRow(ctx, `
-		SELECT COALESCE(sum(labor_cost), 0)::float8 FROM service_records WHERE $1 = 0 OR vehicle_id = $1`, vehicleID).Scan(&total)
+		SELECT COALESCE(sum(sr.labor_cost), 0)::float8 FROM service_records sr JOIN vehicles v ON v.id = sr.vehicle_id
+		WHERE `+f.where(&args), args...).Scan(&total)
 	return total, err
 }
 

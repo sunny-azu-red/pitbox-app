@@ -127,7 +127,13 @@ const maxPage = 100_000
 
 // parsePage reads ?page= (1 for missing or nonsense).
 func parsePage(r *http.Request) int {
-	n, err := strconv.Atoi(r.URL.Query().Get("page"))
+	return parsePageParam(r, "page")
+}
+
+// parsePageParam reads a page number from the query parameter key (a page
+// with two pagers has one each), 1 when missing or invalid.
+func parsePageParam(r *http.Request, key string) int {
+	n, err := strconv.Atoi(r.URL.Query().Get(key))
 	if err != nil || n < 1 {
 		return 1
 	}

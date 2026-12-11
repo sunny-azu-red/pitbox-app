@@ -111,10 +111,9 @@
       </div>
     </section>
 
-    <section class="card">
-      <div class="card-head"><h2>{{icon "wrench"}} Service history</h2>{{if $d.Services}}<span class="meta">{{plural (len $d.Services) "service"}}</span>{{end}}</div>
-      {{if $d.Services}}{{template "service-list" (dict "Services" $d.Services "Here" $k.VehicleID)}}{{else}}<div class="card-body muted small">No services logged with this kit yet.</div>{{end}}
-    </section>
+    {{template "services-card" (dict "Services" $d.Services "Here" $k.VehicleID "Meta" (and $d.Services (plural (len $d.Services) "service"))
+      "Empty" (or (and $d.Book "No services logged with this kit since you bought the vehicle.") "No services logged with this kit yet."))}}
+    {{if $d.Book}}{{template "services-card" (dict "Book" true "Services" $d.Book "Here" $k.VehicleID "Meta" (plural (len $d.Book) "service"))}}{{end}}
   </div>
 </div>
 {{end}}

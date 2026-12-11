@@ -625,11 +625,12 @@ func (s *Server) kitRestore(w http.ResponseWriter, r *http.Request) error {
 type kitPage struct {
 	View         kitView
 	Vehicle      stock.Vehicle
-	Services     []stock.ServiceRecord
-	ServiceCount int               // all services logged with the kit, on any vehicle
-	Lines        []stock.KitLine   // the kit's lines in the order asked for
-	HalfwayLines []stock.KitLine   // the kit's halfway lines in the order asked for
-	Listed       map[int64]float64 // what the shopping list asks for of each item (stock.KitLine.Listed)
+	Services     []stock.ServiceRecord // the user's own logged with the kit, newest first
+	Book         []stock.ServiceRecord // the previous owners' (the service book)
+	ServiceCount int                   // all services logged with the kit, on any vehicle
+	Lines        []stock.KitLine       // the kit's lines in the order asked for
+	HalfwayLines []stock.KitLine       // the kit's halfway lines in the order asked for
+	Listed       map[int64]float64     // what the shopping list asks for of each item (stock.KitLine.Listed)
 	Sort         sortHeads
 }
 
@@ -654,9 +655,13 @@ func (s *Server) kitShow(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	var done []stock.ServiceRecord
+	var done, book []stock.ServiceRecord
 	for _, sr := range all {
-		if sr.KitID != nil && *sr.KitID == id {
+		switch {
+		case sr.KitID == nil || *sr.KitID != id:
+		case sr.BeforePurchase():
+			book = append(book, sr)
+		default:
 			done = append(done, sr)
 		}
 	}
@@ -677,7 +682,7 @@ func (s *Server) kitShow(w http.ResponseWriter, r *http.Request) error {
 	order := kitSorts.parse(r.URL.Query())
 	p := kitPage{
 		Listed: listed,
-		View:   s.kitViews([]stock.Kit{k}, []stock.Vehicle{v})[0], Vehicle: v, Services: done, ServiceCount: count,
+		View:   s.kitViews([]stock.Kit{k}, []stock.Vehicle{v})[0], Vehicle: v, Services: done, Book: book, ServiceCount: count,
 		Lines:        stock.SortKitLines(k.Lines, order.Key, order.Desc),
 		HalfwayLines: stock.SortKitLines(k.HalfwayLines, order.Key, order.Desc),
 		Sort:         sortHeads{Order: order, Path: kitPath(id)},

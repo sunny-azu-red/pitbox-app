@@ -16,20 +16,21 @@
 {{end}}
 
 <div class="split">
-  <section class="card">
-    <div class="card-head"><h2>{{icon "wrench"}} Service history</h2><span class="meta">{{plural $d.Total "service"}}</span></div>
-    {{if $d.Services}}{{template "service-list" (dict "Services" $d.Services "Here" $d.Scope)}}
-    {{else if gt $d.Total 0}}{{template "empty" (dict "Sub" true "Icon" "wrench" "Title" "Nothing on this page" "Text" "There are no older services." "Href" (withQuery "/services" ($d.PageQuery 1)) "Action" "Back to the newest" "ActionIcon" "arrow-left")}}
-    {{else if $d.Archived}}{{template "empty" (dict "Sub" true "Icon" "wrench" "Title" "No services for this vehicle" "Text" "It is archived; restore it to log services.")}}
-    {{else if $d.VehicleID}}{{template "empty" (dict "Sub" true "Icon" "wrench" "Title" "No services for this vehicle yet" "Text" "Log a service to keep the history and take the parts from stock." "Href" (print "/services/new?vehicle=" $d.VehicleID) "Action" "Log service")}}
-    {{else}}{{template "empty" (dict "Sub" true "Icon" "wrench" "Title" "No services yet" "Text" "Log a service to keep the history and take the parts from stock." "Href" "/services/new" "Action" "Log service")}}{{end}}
-    {{if and $d.Services (or $d.Labor $d.More (gt $d.Page 1))}}
-    <div class="card-foot">
-      {{- template "pager" (dict "Prev" (and (gt $d.Page 1) (withQuery "/services" ($d.PageQuery (add $d.Page -1)))) "Next" (and $d.More (withQuery "/services" ($d.PageQuery (add $d.Page 1)))))}}
-      {{- if $d.Labor}}{{template "labour-total" $d.Labor}}{{end -}}
-    </div>
+  {{/* The user's own, then the previous owners' (only with a vehicle
+       chosen, and only when there are any) under it, in one column. */}}
+  <div class="stack">
+    {{$empty := dict "Sub" true "Icon" "wrench" "Title" "No services yet" "Text" "Log a service to keep the history and take the parts from stock." "Href" "/services/new" "Action" "Log service"}}
+    {{if gt $d.Total 0}}{{$empty = dict "Sub" true "Icon" "wrench" "Title" "Nothing on this page" "Text" "There are no older services." "Href" (withQuery "/services" ($d.PageQuery 1)) "Action" "Back to the newest" "ActionIcon" "arrow-left"}}
+    {{else if $d.Archived}}{{$empty = dict "Sub" true "Icon" "wrench" "Title" "No services for this vehicle" "Text" "It is archived; restore it to log services."}}
+    {{else if $d.VehicleID}}{{$empty = dict "Sub" true "Icon" "wrench" "Title" (or (and $d.BookTotal "No services since you bought it") "No services for this vehicle yet") "Text" "Log a service to keep the history and take the parts from stock." "Href" (print "/services/new?vehicle=" $d.VehicleID) "Action" "Log service"}}{{end}}
+    {{template "services-card" (dict "Services" $d.Services "Here" $d.Scope "Meta" (plural $d.Total "service") "EmptyBox" $empty "Labor" $d.Labor
+      "Prev" (and (gt $d.Page 1) (withQuery "/services" ($d.PageQuery (add $d.Page -1)))) "Next" (and $d.More (withQuery "/services" ($d.PageQuery (add $d.Page 1)))))}}
+    {{if $d.BookTotal}}
+    {{$bookEmpty := dict "Sub" true "Icon" "book-open" "Title" "Nothing on this page" "Text" "There are no older services." "Href" (withQuery "/services" ($d.BookPageQuery 1)) "Action" "Back to the newest" "ActionIcon" "arrow-left"}}
+    {{template "services-card" (dict "Book" true "Services" $d.Book "Here" $d.Scope "Meta" (plural $d.BookTotal "service") "EmptyBox" $bookEmpty "Labor" $d.BookLabor
+      "Prev" (and (gt $d.BookPage 1) (withQuery "/services" ($d.BookPageQuery (add $d.BookPage -1)))) "Next" (and $d.BookMore (withQuery "/services" ($d.BookPageQuery (add $d.BookPage 1)))))}}
     {{end}}
-  </section>
+  </div>
   <section class="card">
     <div class="card-head">
       <h2>{{icon "list-checks"}} {{if $d.ShowArchivedKits}}Archived kits{{else}}Service kits{{end}}</h2>

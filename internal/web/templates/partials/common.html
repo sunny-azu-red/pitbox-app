@@ -391,15 +391,11 @@
 {{end}}
 
 {{/* dict "Services" []ServiceRecord "Here" vehicle id (0 for none): the
-     vehicle the page is about, whose chip the rows leave out. The list is
-     newest first, so the services from before the vehicle was bought (the
-     service book) come last: a line with a pill heads them (a page of
-     them only, at its top). Lists of every vehicle leave them out
-     (store.ServiceFilter). */}}
-{{define "service-list"}}{{$here := or .Here 0}}{{$book := false}}
+     vehicle the page is about, whose chip the rows leave out. Newest
+     first. */}}
+{{define "service-list"}}{{$here := or .Here 0}}
 <ul class="list">
 {{range .Services}}
-  {{if and .BeforePurchase (not $book)}}{{$book = true}}<li class="owners-rule"><span class="owners-pill">Previous owners</span></li>{{end}}
   <li>
     <span class="grow">
       <a class="title" href="/services/{{.ID}}">{{.Title}}</a>
@@ -409,6 +405,30 @@
   </li>
 {{end}}
 </ul>
+{{end}}
+
+{{/* A card of services: the user's own (Service history) or, with "Book",
+     the previous owners' (the service book: dated before the vehicle was
+     bought), which a page shows only when there are any, under the
+     other. Both look and work alike. dict "Book" bool, "Services"
+     []ServiceRecord, "Here" (service-list), "More" an address for "All
+     services →" in the head, else "Meta" (e.g. how many), "Empty" the
+     text without services, or "EmptyBox" a dict for the "empty" partial,
+     "Prev" and "Next" the pager's addresses, "Labor" float64: the labour
+     of all of them, not just those listed. */}}
+{{define "services-card"}}
+<section class="card">
+  <div class="card-head"><h2>{{if .Book}}{{icon "book-open"}} Previous owners{{else}}{{icon "wrench"}} Service history{{end}}</h2>{{with .More}}<a class="more" href="{{.}}">All services →</a>{{else}}{{with .Meta}}<span class="meta">{{.}}</span>{{end}}{{end}}</div>
+  {{if .Services}}{{template "service-list" (dict "Services" .Services "Here" .Here)}}
+  {{else if .EmptyBox}}{{template "empty" .EmptyBox}}
+  {{else}}<div class="card-body muted small">{{.Empty}}</div>{{end}}
+  {{if and .Services (or .Labor .Prev .Next)}}
+  <div class="card-foot">
+    {{- template "pager" (dict "Prev" .Prev "Next" .Next)}}
+    {{- if .Labor}}{{template "labour-total" .Labor}}{{end -}}
+  </div>
+  {{end}}
+</section>
 {{end}}
 
 {{/* A card footer's labour total, all of the services and not just those listed: float64 */}}

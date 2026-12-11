@@ -1,19 +1,24 @@
 package web
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 )
 
 // Services from before the purchase (the service book), over HTTP: Log
 // service switches by its date (no parts or labour, Break-in offered for a
 // kit on a vehicle bought past it), the services save and edit, refuse
-// labour, go to the trash and come back with Undo, and list under a
-// "Previous owners" line on the vehicle's page, the kit's and the services
-// page for that vehicle, while the services page for every vehicle leaves
-// them out.
+// labour, go to the trash and come back with Undo, and list in a
+// Previous owners card under Service history on the vehicle's page, the
+// kit's and the services page for that vehicle, each card with its own
+// labour, while the services page for every vehicle leaves them out.
 func TestServiceBookOverHTTP(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
 	rec := a.post("/vehicles", url.Values{"name": {"LittleJoy"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
@@ -64,18 +69,30 @@ func TestServiceBookOverHTTP(t *testing.T) {
 	// The odometer stays: 2 600.
 	expect(t, a.get(vPath), http.StatusOK, "2 600 km")
 
-	// Below the line, newest first, on the vehicle's page, the kit's and the
-	// services page for the vehicle; not on the one for every vehicle.
-	rule := `<li class="owners-rule"><span class="owners-pill">Previous owners</span></li>`
+	// In their own card under Service history, newest first, on the
+	// vehicle's page, the kit's and the services page for the vehicle; not
+	// on the one for every vehicle. Service history's labour is the user's.
+	book := `<h2><svg class="icon" aria-hidden="true"><use href="#i-book-open"></use></svg> Previous owners</h2>`
 	for _, page := range []string{vPath, kitPath, "/services?v=" + id} {
 		body := a.get(page).Body.String()
-		own, line, book := strings.Index(body, "Chain clean"), strings.Index(body, rule), strings.Index(body, "2 Mar 2022")
-		if page == kitPath {
-			own = line - 1 // the kit has no own service
+		history, own, card := strings.Index(body, "Service history</h2>"), strings.Index(body, "Chain clean"), strings.Index(body, book)
+		// The dates show in the facts too: the card's, after its heading.
+		newest, oldest := -1, -1
+		if card >= 0 {
+			newest, oldest = strings.Index(body[card:], "6 Nov 2023"), strings.Index(body[card:], "2 Mar 2022")
 		}
-		if own < 0 || own >= line || line >= book || strings.Count(body, rule) != 1 {
-			t.Errorf("%s: own service at %d, the line at %d (%d of them), the book at %d; want them in that order, one line",
-				page, own, line, strings.Count(body, rule), book)
+		if page == kitPath {
+			own = history + 1 // the kit has no own service
+			if !strings.Contains(body, "No services logged with this kit since you bought the vehicle.") {
+				t.Errorf("%s: its own card doesn't say it has none since the purchase", page)
+			}
+		}
+		if history < 0 || own <= history || card <= own || newest < 0 || oldest <= newest || strings.Count(body, "Previous owners") != 1 {
+			t.Errorf("%s: Service history at %d, own service at %d, the book's card at %d (%d of them), its services at %d and %d; want them in that order, one card",
+				page, history, own, card, strings.Count(body, "Previous owners"), newest, oldest)
+		}
+		if page != kitPath && (!strings.Contains(body, "Labour in total</span><strong>20.00 EUR") || strings.Count(body, "Labour in total") != 1) {
+			t.Errorf("%s: want one labour total, the user's 20.00 EUR (the book has none)", page)
 		}
 	}
 	all := a.get("/services")
@@ -316,4 +333,46 @@ func TestServiceBookEditKeepsLabour(t *testing.T) {
 	own.Del("labor_cost")
 	expect(t, a.postV(svc, own), http.StatusSeeOther)
 	expectNot(t, a.get(svc+"/edit"), "data-keeps-own")
+}
+
+// The previous owners' card on the services page has pages of its own
+// (book_page), each pager keeping the other's page; the vehicle page shows
+// the newest of the book and links to all of it when there are more.
+func TestServiceBookPaging(t *testing.T) {
+	a := warrantyApp(t) // 23 Nov 2026
+	rec := a.post("/vehicles", url.Values{"name": {"Car"}, "kind": {"car"}, "color": {"#e8a33d"}, "odometer": {"112300"},
+		"purchased_on": {"2025-03-01"}, "odometer_at_purchase": {"112250"}, "first_registered_on": {"2012-05-10"}})
+	expect(t, rec, http.StatusSeeOther)
+	vPath := rec.Header().Get("Location")
+	car := mustID(t, vPath)
+	for i := range 101 {
+		in := stock.ServiceInput{VehicleID: car, Title: fmt.Sprintf("Stamp %d", i), Odometer: ptr(1000 * (i + 1)),
+			PerformedOn: time.Date(2013, 1, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, 7*i)}
+		in.Normalize()
+		if _, err := a.store.CreateService(context.Background(), in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	own := stock.ServiceInput{VehicleID: car, Title: "Own service", Odometer: ptr(112300), PerformedOn: time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)}
+	own.Normalize()
+	if _, err := a.store.CreateService(context.Background(), own); err != nil {
+		t.Fatal(err)
+	}
+	q := "/services?v=" + itoa(car)
+	page := a.get(q)
+	expect(t, page, http.StatusOK, `<span class="meta">1 service</span>`, `<span class="meta">101 services</span>`, "Own service", "Stamp 100",
+		`href="/services?book_page=2&amp;v=`+itoa(car)+`"`)
+	expectNot(t, page, ">Stamp 0<", "?page=")
+	page = a.get(q + "&book_page=2")
+	expect(t, page, http.StatusOK, "Own service", ">Stamp 0<", `href="`+q+`"`)
+	expectNot(t, page, "Stamp 100")
+	// Past the last page: the book's card says so, and Service history stays.
+	expect(t, a.get(q+"&book_page=3"), http.StatusOK, "Own service", "Nothing on this page", `href="`+q+`"`)
+
+	vehicle := a.get(vPath)
+	expect(t, vehicle, http.StatusOK, "Stamp 100", "Stamp 91")
+	expectNot(t, vehicle, "Stamp 90<")
+	if n := strings.Count(vehicle.Body.String(), `href="`+q+`">All services →</a>`); n != 2 {
+		t.Errorf("vehicle page: %d links to all services, want 2 (each card)", n)
+	}
 }

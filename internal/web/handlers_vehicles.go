@@ -439,12 +439,15 @@ type vehiclePage struct {
 	Kits       []kitView
 	Sections   []stock.Section
 	VehicleMap map[int64]stock.Vehicle
-	Services   []stock.ServiceRecord
+	Services   []stock.ServiceRecord // its own services, newest first (as many as the setting shows)
+	Book       []stock.ServiceRecord // the previous owners' (the service book), as many
+	BookMore   bool                  // the book has more than Book shows
 	ItemCount  int
 	StockQuery string
 	// What refers to the vehicle: with any, it is archived, not deleted.
 	ServiceCount, KitCount int
-	Labor                  float64 // labour cost of all its services
+	Labor                  float64 // labour cost of all its own services
+	BookLabor              float64 // and of all the book's
 }
 
 func (s *Server) vehicleShow(w http.ResponseWriter, r *http.Request) error {
@@ -472,20 +475,37 @@ func (s *Server) vehicleShow(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	services, err := s.store.ListServices(ctx, store.ServiceFilter{VehicleID: id, Limit: stock.Current().VehicleServices})
+	rows := stock.Current().VehicleServices
+	own := store.ServiceFilter{VehicleID: id, Side: store.OwnSide}
+	book := store.ServiceFilter{VehicleID: id, Side: store.BookSide}
+	own.Limit, book.Limit = rows, rows+1 // one more: whether the book card links to all
+	services, err := s.store.ListServices(ctx, own)
 	if err != nil {
 		return err
+	}
+	bookServices, err := s.store.ListServices(ctx, book)
+	if err != nil {
+		return err
+	}
+	bookMore := len(bookServices) > rows
+	if bookMore {
+		bookServices = bookServices[:rows]
 	}
 	serviceCount, kitCount, err := s.store.VehicleUsage(ctx, id)
 	if err != nil {
 		return err
 	}
-	labor, err := s.store.LaborTotal(ctx, id)
+	labor, err := s.store.LaborTotal(ctx, own)
+	if err != nil {
+		return err
+	}
+	bookLabor, err := s.store.LaborTotal(ctx, book)
 	if err != nil {
 		return err
 	}
 	p := vehiclePage{
-		ServiceCount: serviceCount, KitCount: kitCount, Labor: labor,
+		ServiceCount: serviceCount, KitCount: kitCount, Labor: labor, BookLabor: bookLabor,
+		Book: bookServices, BookMore: bookMore,
 		Vehicle: v, Kits: scopeKits(s.kitViews(kits, vehicles), id), Sections: stock.GroupByVehicles(items, vehicles),
 		VehicleMap: vehicleMap(vehicles), Services: services, ItemCount: len(items),
 		StockQuery: "v=" + strconv.FormatInt(id, 10),

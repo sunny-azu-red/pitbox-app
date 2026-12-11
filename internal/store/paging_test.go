@@ -94,13 +94,83 @@ func TestPagingAndTotals(t *testing.T) {
 		{0, 5, labor}, // every vehicle
 		{k1290 + 100, 0, 0},
 	} {
-		n, err := s.CountServices(ctx, tc.vehicle)
+		n, err := s.CountServices(ctx, store.ServiceFilter{VehicleID: tc.vehicle})
 		if err != nil || n != tc.count {
 			t.Errorf("CountServices(%d) = %d, %v; want %d", tc.vehicle, n, err, tc.count)
 		}
-		total, err := s.LaborTotal(ctx, tc.vehicle)
+		total, err := s.LaborTotal(ctx, store.ServiceFilter{VehicleID: tc.vehicle})
 		if err != nil || total != tc.labor {
 			t.Errorf("LaborTotal(%d) = %v, %v; want %v", tc.vehicle, total, err, tc.labor)
+		}
+	}
+}
+
+// A vehicle's services split at its purchase day: its own on or after it,
+// the previous owners' (the service book) before it. Every vehicle's are
+// only their own, whatever Side asks for.
+func TestServiceSides(t *testing.T) {
+	s, ctx := newStore(t)
+	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
+	in := stock.VehicleInput{Name: "Car", Kind: stock.KindCar, Odometer: ptr(112300), OdometerAtPurchase: ptr(112250),
+		PurchasedOn: ptr(day(2025, 3, 1)), FirstRegisteredOn: ptr(day(2012, 5, 10))}
+	in.Normalize()
+	car, err := s.CreateVehicle(ctx, anchored(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := mustVehicle(t, s, "KTM 390")
+	ids := map[string]int64{}
+	for _, c := range []struct {
+		title   string
+		vehicle int64
+		on      time.Time
+		odo     int
+		labor   *float64
+	}{
+		{"Book 1", car, day(2020, 6, 1), 90000, nil},
+		{"Book 2", car, day(2025, 2, 28), 112000, nil},     // the day before the purchase
+		{"Own 1", car, day(2025, 3, 1), 112250, ptr(40.0)}, // the purchase day is the user's
+		{"Own 2", car, day(2025, 9, 1), 112300, ptr(60.0)},
+		{"Other", other, day(2025, 9, 1), 0, ptr(5.0)},
+	} {
+		svc := stock.ServiceInput{VehicleID: c.vehicle, Title: c.title, PerformedOn: c.on, Odometer: ptr(c.odo), LaborCost: c.labor}
+		svc.Normalize()
+		if ids[c.title], err = s.CreateService(ctx, svc); err != nil {
+			t.Fatalf("%s: %v", c.title, err)
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		f     store.ServiceFilter
+		want  []string
+		labor float64
+	}{
+		{"both", store.ServiceFilter{VehicleID: car}, []string{"Own 2", "Own 1", "Book 2", "Book 1"}, 100},
+		{"own", store.ServiceFilter{VehicleID: car, Side: store.OwnSide}, []string{"Own 2", "Own 1"}, 100},
+		{"book", store.ServiceFilter{VehicleID: car, Side: store.BookSide}, []string{"Book 2", "Book 1"}, 0},
+		{"book paged", store.ServiceFilter{VehicleID: car, Side: store.BookSide, Limit: 1, Offset: 1}, []string{"Book 1"}, 0},
+		{"every vehicle", store.ServiceFilter{}, []string{"Other", "Own 2", "Own 1"}, 105}, // a shared day: the newer first
+		{"every vehicle's book", store.ServiceFilter{Side: store.BookSide}, []string{"Other", "Own 2", "Own 1"}, 105},
+	} {
+		list, err := s.ListServices(ctx, tc.f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, r := range list {
+			got = append(got, r.Title)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: ListServices = %v, want %v", tc.name, got, tc.want)
+		}
+		count := tc.f
+		count.Limit, count.Offset = 0, 0
+		all, _ := s.ListServices(ctx, count)
+		if n, err := s.CountServices(ctx, tc.f); err != nil || n != len(all) {
+			t.Errorf("%s: CountServices = %d, %v; want %d", tc.name, n, err, len(all))
+		}
+		if total, err := s.LaborTotal(ctx, tc.f); err != nil || total != tc.labor {
+			t.Errorf("%s: LaborTotal = %v, %v; want %v", tc.name, total, err, tc.labor)
 		}
 	}
 }
