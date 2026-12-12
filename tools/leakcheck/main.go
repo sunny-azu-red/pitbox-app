@@ -16,7 +16,7 @@
 //	go run ./tools/leakcheck             every file git keeps or would (tracked, or new and not ignored)
 //	go run ./tools/leakcheck -staged     the files a commit is about to record
 //	go run ./tools/leakcheck -msg FILE   a commit message
-//	go run ./tools/leakcheck -history    every file and message in the history
+//	go run ./tools/leakcheck -history [REF…]  every file and message in the history (of the refs, else all)
 //
 // Exit status: 0 nothing found, 1 real data found, 2 the check couldn't
 // run (the database out of reach): a commit is refused then too.
@@ -44,7 +44,7 @@ import (
 var (
 	staged  = flag.Bool("staged", false, "check the files staged for a commit")
 	msg     = flag.String("msg", "", "check a commit message file")
-	history = flag.Bool("history", false, "check every blob and commit message in the history")
+	history = flag.Bool("history", false, "check every blob and commit message in the history of the refs given (default: all)")
 )
 
 func main() {
@@ -113,9 +113,13 @@ func run() int {
 }
 
 // checkHistory reads every blob and every commit message reachable from
-// any ref, once each.
+// the refs given (all of them by default), once each.
 func checkHistory(report func(string, []byte)) error {
-	out, err := gitOut("rev-list", "--objects", "--all")
+	refs := flag.Args()
+	if len(refs) == 0 {
+		refs = []string{"--all"}
+	}
+	out, err := gitOut(append([]string{"rev-list", "--objects"}, refs...)...)
 	if err != nil {
 		return err
 	}
