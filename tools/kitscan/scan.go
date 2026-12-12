@@ -83,7 +83,7 @@ var ruleText = [][2]string{
 	{"H3", "The book loses only what the previous owner's own app lost: lost by the book means lost on the bike bought new with the same services, each miss done late is one there too."},
 	{"H5", "A break-in restarts nothing: with only the break-in logged, the Full is due at the kit's distance from 0."},
 	{"H7", "Stamps (services with no kit) change no schedule and no verdict."},
-	{"H8", "A book kept from new schedules every day after the purchase exactly as the same services on the bike bought new, while the warranty runs alike in both."},
+	{"H8", "A book kept from new schedules every day after the purchase exactly as the same services on the bike bought new, while the warranty runs alike in both, except which of the Full and an inspection first by only one measure is next: the pace decides it, each bike's from its own purchase (counted)."},
 	{"I0", "An inspection is a service with no kit for every other rule: the same history with each inspection a kit-less service, on the kit without inspections, gives the same Full, break-in, warranty and misses, the same next kind and due unless an inspection is next (then the Full), and the same kinds offered but Inspection."},
 	{"I1", "Without a book, the first inspection due falls after the purchase, in reading and date."},
 	{"I2", "No inspection is next while the break-in is waited for."},
@@ -502,6 +502,43 @@ func (s *scen) paceTurned(st *state, d, odo int, a ans) bool {
 
 // eventPaceKnown counts R10's turn from the Full back to an inspection the
 // vehicle's pace brings first, the day the pace becomes known or changes.
+// eventPaceH8 is H8's counted difference: the bike with its book and the
+// same bike bought new disagree on which of the Full and an inspection is
+// next because each one's pace runs from its own purchase.
+const eventPaceH8 = "H8: the pace decides, each bike's from its own purchase: Full and Inspection differ (counted)"
+
+// paceSplit reports whether a and o differ only in which of the Full and an
+// inspection is next (and so what is due), on a kit with a distance and a
+// time, where the inspection comes first by only one measure: there the
+// vehicle's pace decides (inspectionFirst), and the two bikes' paces run from
+// different purchases.
+func paceSplit(sh shape, a, o ans) bool {
+	if sh.Dist == nil || sh.Months == nil {
+		return false
+	}
+	kinds := a.Next == stock.TierFull && o.Next == tierInspection || a.Next == tierInspection && o.Next == stock.TierFull
+	if !kinds || dueKey(a.Inter) != dueKey(o.Inter) || dueKey(a.Full) != dueKey(o.Full) || dueKey(a.BI) != dueKey(o.BI) || dueKey(a.Insp) != dueKey(o.Insp) {
+		return false
+	}
+	f, i := a.Full, a.Insp
+	if f.DueOdometer == nil || f.DueDate == nil || i.DueOdometer == nil || i.DueDate == nil {
+		return false
+	}
+	byReading, byDate := *i.DueOdometer < *f.DueOdometer, i.DueDate.Before(*f.DueDate)
+	return byReading != byDate
+}
+
+// svcKey is enough of a history to tell when two riders' services part:
+// both start from the same book and log at most one service a day, so the
+// count and the last one differ on the first day they do.
+func svcKey(all []svc) string {
+	if len(all) == 0 {
+		return ""
+	}
+	x := all[len(all)-1]
+	return fmt.Sprintf("%d %s %d %s", len(all), ds(x.Date), x.Odo, x.Tier)
+}
+
 const eventPaceKnown = "R10: the pace became known or changed: Full → Inspection (an inspection first by only one measure)"
 
 // r9 measures how long the full parts stayed in, for an on-time rider,
@@ -794,14 +831,19 @@ func missesText(w stock.Warranty) string {
 // equivNew is H8: the bike with its book, and the same bike bought new on
 // its registration day with the same services as its own, followed by the
 // same rider from the purchase: the schedules agree every day while the
-// warranty runs alike.
+// warranty runs alike, except where the pace decides which of the Full and
+// an inspection is next (paceSplit): the bike bought new averages in the
+// first owner's riding (decided 2026-12-12, counted). From the day the two
+// log different services they are compared no further.
 func equivNew(R *results, sh shape, v veh, r rider, p string, b []svc, days int) {
 	s := newScen(sh, v, r, p)
 	s.checked["H8"] = true
 	pv := prevOwner(v)
 	var other []ans
+	var otherSvc []string
 	sim(sh, pv, r, b, v.Purchased, v.Podo, days, func(d int, today time.Time, odo int, a ans, k stock.Kit, all []svc) {
 		other = append(other, a)
+		otherSvc = append(otherSvc, svcKey(all))
 	})
 	split, h8noted := false, false
 	sim(sh, v, r, b, v.Purchased, v.Podo, days, func(d int, today time.Time, odo int, a ans, k stock.Kit, all []svc) {
@@ -817,14 +859,24 @@ func equivNew(R *results, sh shape, v veh, r rider, p string, b []svc, days int)
 			split = true
 			return
 		}
-		if a.schedKey() != o.schedKey() {
-			s.fail("H8", today, "with the book %s; bought new %s", a.schedKey(), o.schedKey())
-			if !h8noted {
-				h8noted = true
-				kitSvc := len(kitServices(b)) > 0
-				_, last, _ := milestone(sh, regOf(v), v.Purchased, v.Podo)
-				s.events[fmt.Sprintf("H8 broken: kit services in the book %v, purchase on a Full milestone day %v", kitSvc, last.Equal(v.Purchased))]++
-			}
+		if svcKey(all) != otherSvc[d] {
+			// The pace had them log different services: compared no further.
+			split = true
+			return
+		}
+		if a.schedKey() == o.schedKey() {
+			return
+		}
+		if paceSplit(sh, a, o) {
+			s.events[eventPaceH8]++
+			return
+		}
+		s.fail("H8", today, "with the book %s; bought new %s", a.schedKey(), o.schedKey())
+		if !h8noted {
+			h8noted = true
+			kitSvc := len(kitServices(b)) > 0
+			_, last, _ := milestone(sh, regOf(v), v.Purchased, v.Podo)
+			s.events[fmt.Sprintf("H8 broken: kit services in the book %v, purchase on a Full milestone day %v", kitSvc, last.Equal(v.Purchased))]++
 		}
 	})
 	R.merge(s, "Book: as bought new (H8)")

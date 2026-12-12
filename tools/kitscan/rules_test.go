@@ -249,3 +249,49 @@ func TestInspectionsThroughFebruary(t *testing.T) {
 		}
 	}
 }
+
+// H8 on the pace (decided 2026-12-12): a used bike registered on
+// 1 Jan 2022, its book kept from new by a first owner at about 28 km a day,
+// bought on 1 Jan 2025 at 31 000 km by a rider at 10 km a day who logs late
+// past the grace. On 15 Mar 2026 the inspection (37 370 km or 14 Jun) comes
+// first by distance and the Full (40 630 km or 13 Jun) by date: at 10 km a
+// day the Full is next, while the same bike bought new, at its 23 km a day
+// since 2022, has the inspection. Counted, not broken; any other difference
+// still breaks H8.
+func TestH8Pace(t *testing.T) {
+	sh := shape{Dist: ip(8000), Months: ip(12), Insp: 3}
+	v := veh{Name: "used 31000 km · reg 3 years before", Reg: dp("2022-01-01"), Purchased: day("2025-01-01"), Podo: 31000}
+	r := rider{Name: "10 km/day, late past it", Rate: 10, Late: 2}
+	b, ok := book(sh, v, "kept from new")
+	if !ok || len(kitServices(b)) == 0 {
+		t.Fatal("no book")
+	}
+	R := newResults()
+	equivNew(R, sh, v, r, "kept from new", b, 365*3+1)
+	if n := R.RuleScen["H8"]; n != 0 {
+		t.Errorf("H8 broken: %v", R.Examples)
+	}
+	if R.Events[eventPaceH8] == 0 {
+		t.Errorf("%q not counted: %v", eventPaceH8, R.Events)
+	}
+
+	today, odo := day("2026-03-15"), 31000+10*438
+	var svcs []svc
+	sim(sh, v, r, b, v.Purchased, v.Podo, 438, func(d int, _ time.Time, _ int, _ ans, _ stock.Kit, all []svc) { svcs = all })
+	a, _ := answer(sh, v, svcs, odo, today)
+	o, _ := answer(sh, prevOwner(v), svcs, odo, today)
+	if a.Next != stock.TierFull || o.Next != tierInspection || !paceSplit(sh, a, o) {
+		t.Fatalf("15 Mar 2026: next %s with the book, %s bought new, want Full and Inspection told apart by the pace", a.Next, o.Next)
+	}
+	// Any other difference is not the pace's.
+	moved := o
+	d := *o.Full.DueDate
+	d = d.AddDate(0, 0, 1)
+	moved.Full.DueDate = &d
+	if paceSplit(sh, a, moved) {
+		t.Error("a different Full due counted as the pace's")
+	}
+	if paceSplit(shape{Dist: ip(8000), Insp: 3}, a, o) {
+		t.Error("a kit without a time counted as the pace's")
+	}
+}
