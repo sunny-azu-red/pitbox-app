@@ -142,12 +142,12 @@ table{font-size:13px}th,td{padding:7px 8px}
 </header>
 
 <nav class="jump" aria-label="Sections">
-  <a href="#rules">Rules</a><a href="#runs">Runs</a><a href="#decisions">Decisions</a><a href="#events">Counted</a><a href="#cases">Inspection cases</a><a href="#sims">Simulations</a><a href="#grid">Matrix</a><a href="#situations">Situations</a><a href="#real">Your kits</a><a href="#samples">Samples</a>
+  <a href="#rules">Rules</a><a href="#runs">Runs</a><a href="#events">Counted</a><a href="#cases">Inspection cases</a><a href="#sims">Simulations</a><a href="#grid">Matrix</a><a href="#situations">Situations</a><a href="#samples">Samples</a>
 </nav>
 
 <section id="rules">
   <header><h2>Every rule held, but the one kept on purpose</h2>
-  <p>Each bar is the scenarios that checked the rule (on a log scale), across the full scan, the inspection scan and the book runs (a scenario is one kit shape, vehicle, rider and service book, followed every day). Green held everywhere; amber is FI3's I4, kept by decision; red would be a rule broken. Open a rule for its runs and examples.</p></header>
+  <p>Each bar is the scenarios that checked the rule (on a log scale), across the full scan, the inspection scan and the book runs (a scenario is one kit shape, vehicle, rider and service book, followed every day). Green held everywhere; amber is I4, which one combination breaks on purpose (FI3: on a kit with both a break-in and inspections, a light rider who reaches Break-in at only after the first step's months sees no inspection before the break-in, so that first cycle has one fewer; case I12); red would be a rule broken. Open a rule for its runs and examples.</p></header>
   <div class="legend"><span class="st ok">held</span><span class="st stated">stated</span><span class="st bad">broken</span><span class="st none">not run</span></div>
   <div class="board" id="board"></div>
 </section>
@@ -156,31 +156,6 @@ table{font-size:13px}th,td{padding:7px 8px}
   <header><h2>The runs</h2><p>Each run of <code>scripts/kitscan.sh</code>, one at a time, on the code as committed. A scenario is followed every day; days are the scenario-days checked.</p></header>
   <div class="tbl"><table><thead><tr><th>Run</th><th>What it varies</th><th class="num">Scenarios</th><th class="num">Days</th><th class="num">Time</th><th>Result</th></tr></thead><tbody id="runrows"></tbody></table></div>
   <p class="muted" id="subsets"></p>
-</section>
-
-<section id="decisions">
-  <header><h2>Decisions and stated findings</h2><p>What the rules allow on purpose, and the choices behind them.</p></header>
-  <div class="two">
-    <div class="box"><h3>Q1 of 2026-12-09: when the inspection comes first by only one measure</h3>
-      <p>On a used vehicle the distance and the months can be at different steps (bought at 45 000 km on a 60 000 km / 36 month kit, registered that day): the inspection comes first by one measure and the Full by the other. Option 1 let the Full take over within half a step by either measure, and took a light rider's on-time inspection. Option 2, taken literally, let it take over only in the measure the inspection comes first by: it logged inspections on the Full's own target (I11) and kept full parts past their limit (R9). The rule built: <b>the vehicle's pace since the purchase decides</b> which comes first, in days.</p>
-      <div class="tbl"><table><thead><tr><th>On the 60k / 36mo · 2 insp shapes</th><th class="num">Scenarios</th><th class="num">X10</th><th>Broken</th></tr></thead><tbody id="q1rows"></tbody></table></div>
-      <p class="muted">X10 counts on-time riders whose inspection within half a step of the Full was left out in a used vehicle's first cycle. The three subset runs are in <code>docs/kit-matrix/q1/</code>.</p>
-    </div>
-    <div class="box"><h3>2026-12-11: the day the pace becomes known</h3>
-      <p>Until a vehicle has been kept 30 days and ridden, its pace isn't known and the half step decides. A light rider bought at 9 800 km on a 12 000 km / 12 month kit with 2 inspections sees the Full from day 20 (2 000 km left, half a step), then the inspection the months bring on 1 May from day 30, when the pace (10 km a day) puts the Full 200 days off. Kept (option A): it shows the Full when the distance says it is close. Showing the inspection until the pace is known (option B) kept heavy riders on Inspection while the Full came close, and logged an inspection weeks before the Full on some used vehicles. R10 counts the turn instead of breaking on it; a pace that changes later turns Next either way. <a href="https://claude.ai/artifact/Dpyn9G38ft6hvhsjh6ifHB">The comparison</a>.</p>
-      <p class="muted" id="paceCount"></p>
-    </div>
-    <div class="box"><h3>FI3 (kept, 2026-12-09)</h3>
-      <p>On a kit with both a break-in and inspections, a light rider who reaches Break-in at only after the first step's months sees no inspection before the break-in, so that first cycle has one fewer: 3 km a day, 1 000 km in month 11 on a 15 000 km / 12 month kit with 2 inspections. It is the only rule the scans break (I4: a rider on time logs exactly as many inspections between two Fulls as the kit has). Inspections before a pending break-in would be a new rule beside the break-in window, for a combination unlikely in a manual. Case I12 shows it.</p>
-      <p class="muted" id="fi3Count"></p>
-    </div>
-    <div class="box"><h3>Stated, not prevented: B7 and L13</h3>
-      <p>A Full saved inside the break-in window before the window was enforced still counts as the break-in (B7), as does one left the kit's first there by a later change: the break-in deleted or moved off the kit, a restore, or Break-in at raised. A halfway service left first there doesn't (L13). Changing a Full into an inspection takes it out of the Full chain, as deleting it does. The store's fuzz found no other way to break a rule.</p>
-    </div>
-    <div class="box"><h3>Halfway, renamed</h3>
-      <p>The lighter service between full services is <b>Halfway</b> everywhere, in the code and the database (migration 00003: the columns, the kind <code>halfway</code>, the titles the app gave and the trash's snapshots), so it can't be confused with an inspection. A kit has Halfway or 1–3 inspections, never both (I7). Inspections take no parts, are never required by the warranty, and come at equal steps of the distance and the time.</p>
-    </div>
-  </div>
 </section>
 
 <section id="events">
@@ -195,7 +170,7 @@ table{font-size:13px}th,td{padding:7px 8px}
 </section>
 
 <section id="sims">
-  <header><h2>Simulations: the sample kit</h2><p>10 000 km / 12 months, Required by the warranty, with or without Halfway and a break-in at 1 000 km, on a new vehicle, a used one (7 900 km, registered 11 Nov 2021) and the same with its previous owner's book kept from new, three warranties, for light (300 km a month), medium (700) and heavy (1 500) riders on time, and riders late inside and past the grace. Three years; each dot is a service logged, each ring a day Next turned with nothing logged.</p></header>
+  <header><h2>Simulations: the sample kit</h2><p>10 000 km / 12 months, Required by the warranty, with or without Halfway and a break-in at 1 000 km, on a new vehicle, a used one (7 900 km, registered 1 Nov 2021) and the same with its previous owner's book kept from new, three warranties, for light (300 km a month), medium (700) and heavy (1 500) riders on time, and riders late inside and past the grace. Three years; each dot is a service logged, each ring a day Next turned with nothing logged.</p></header>
   <div class="filters" id="simf"></div>
   <div class="legend"><span class="k b">Break-in</span><span class="k h">Halfway</span><span class="k f">Full</span><span class="k x">Next turns</span><span><b style="color:var(--over)">lost</b>: the warranty lost, and when</span></div>
   <div class="cases" id="simlist"></div>
@@ -210,11 +185,6 @@ table{font-size:13px}th,td{padding:7px 8px}
 <section id="situations">
   <header><h2>The situations</h2><p>What the scans vary, from their own lists.</p></header>
   <div class="two" id="sitboxes"></div>
-</section>
-
-<section id="real">
-  <header><h2>Your kits (dev)</h2><p>Every kit in <code>dev</code>, replayed day by day from its vehicle's purchase to today on its own services, read through a read-only export. What Next says today:</p></header>
-  <div class="tbl"><table><thead><tr><th>Vehicle</th><th>Kit</th><th>Today</th><th class="num">Days</th></tr></thead><tbody id="realrows"></tbody></table></div>
 </section>
 
 <section id="samples">
@@ -280,13 +250,6 @@ function render(d){
     const res=r.missing?`<span class="st none">not run</span>`:r.result.startsWith("broken")?`<span class="st bad">${esc(r.result)}</span>`:r.result==="DIFFERENT"?`<span class="st bad">different</span>`:esc(r.result);
     return `<tr><td><b>${esc(r.title)}</b><br><code>${esc(r.command)}</code></td><td>${esc(r.what)}</td><td class="num">${r.scenarios?nf(r.scenarios):"—"}</td><td class="num">${r.days?nf(r.days):"—"}</td><td class="num">${esc(r.time||"—")}</td><td>${res}</td></tr>`}).join("");
   $("subsets").textContent=d.subsets||"";
-
-  // Q1
-  $("q1rows").innerHTML=d.q1.map(q=>{const b=Object.entries(q.broken).sort();return `<tr><td>${esc(q.title)}</td><td class="num">${nf(q.scenarios)}</td><td class="num">${nf(q.x10)}</td><td>${b.map(([k,n])=>`<span class="nw">${esc(k)} ${nf(n)}</span>`).join(", ")}${b.length===1&&b[0][0]==="I4"?" <span class=muted>(FI3 only)</span>":""}</td></tr>`}).join("");
-  const ev=(id,pre)=>Object.entries(runs[id]?.events||{}).filter(([k])=>k.startsWith(pre)).reduce((a,[,n])=>a+n,0);
-  const paceN=["insp",...BOOKS].reduce((a,id)=>a+ev(id,"R10: the pace"),0);
-  $("paceCount").textContent=`In these runs: ${nf(paceN)} turns counted.`;
-  $("fi3Count").textContent=`In these runs: I4 broken in ${nf(i4?.broken)} scenarios, all FI3's.`;
 
   // events
   const evKeys=new Set();for(const id of ["scan","insp",...BOOKS])for(const k in runs[id]?.events||{})evKeys.add(k);
@@ -361,9 +324,6 @@ function render(d){
     box(`Riders (${s.inspRiders.length})`,"3, 10, 25 and 60 km a day; on time, late inside the grace, late past it; on kits with inspections also early, and never inspecting.",s.inspRiders),
     box(`Service books (${s.profiles.length} profiles)`,`On the used vehicles registered before the purchase (${s.bookVehicles.length}), with riders at ${s.bookRiders.length===6?"10 and 60 km a day":esc(s.bookRiders.join(", "))}, three years. "none" is the no-book scan.`,s.profiles)
   ].join("");
-
-  // your kits
-  $("realrows").innerHTML=(d.real||[]).map(r=>`<tr><td>${esc(r.Vehicle)}</td><td>${esc(r.Kit)}</td><td>${esc(r.Words)}</td><td class="num">${nf(r.Days)}</td></tr>`).join("");
 
   // samples
   $("samplesLead").innerHTML=`${nf(d.samples.samples)} samples: every kit shape on the used vehicles without a warranty and one bought new, with six service books, a rider's first 200 days on time, then each kind (and a service with no kit) tried at readings around the purchase and the break-in window, on days in the book, the purchase day and later: ${nf(d.samples.tries)} tries. What the store's checks (as the harness copies them, <code>canSave</code>) refuse, and why:`;
