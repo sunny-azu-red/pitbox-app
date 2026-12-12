@@ -126,7 +126,7 @@ func icRun(id, title, kitDesc, vehDesc, riderDesc string, sh shape, v veh, rate 
 }
 
 func runICases() {
-	killjoy := veh{Name: "KillJoy", Reg: dp("2015-08-01"), Purchased: day("2024-07-11"), Podo: 112250}
+	oldBike := veh{Name: "used, registered 2015", Reg: dp("2015-09-01"), Purchased: day("2024-08-10"), Podo: 112000}
 	newCar := veh{Name: "new, warranty to 2029", Purchased: day("2025-01-01"), WOn: dp("2029-12-31")}
 	newBike := newCar
 	usedDemo := veh{Name: "demo", Reg: dp("2023-12-10"), Purchased: day("2025-01-01"), Podo: 0}
@@ -141,10 +141,10 @@ func runICases() {
 	add := func(c icCase, lead string) { c.Lead = lead; cs = append(cs, c) }
 	y := 365
 
-	add(icRun("I1", "The manual's air filter: I, I, R", "Air Filter: 60 000 km / 36 months, 2 inspections (every 20 000 km / 12 months)", "KillJoy: used, bought 11 Jul 2024 at 112 250 km, first registered 1 Aug 2015, no warranty", "29 km a day (KillJoy's own), on time", airFilter, killjoy, 29, 0, 6*y, 0, nil),
-		"Nothing logged with the kit: the schedule counts from the manual's milestones, as if the first owner had kept to them. Nine years (3 × 36 months) from the registration fall on 1 Aug 2024, three weeks after the purchase, so the first service is the replacement. Then two inspections and a replacement, each a step apart, whichever of the 20 000 km or the 12 months comes first.")
-	add(icRun("I2", "Brake fluid: I, R", "Brake Fluid: 40 000 km / 24 months, 1 inspection (every 20 000 km / 12 months)", "KillJoy", "29 km a day, on time", brakeFluid, killjoy, 29, 0, 5*y, 0, nil),
-		"One inspection halves the distance and the time alike: at 12 months, not 24 as Halfway would put it. Bought three weeks before the 12-month visit (1 Aug 2024) with the replacement's 120 000 km within half a step, the replacement shows next until the pace is known; from 10 Aug, at 29 km a day, the replacement is eight months off, so the overdue inspection is next (the pace becoming known, counted by R10) and is done that day.")
+	add(icRun("I1", "The manual's air filter: I, I, R", "Air Filter: 60 000 km / 36 months, 2 inspections (every 20 000 km / 12 months)", "used, bought 10 Aug 2024 at 112 000 km, first registered 1 Sep 2015, no warranty", "30 km a day, on time", airFilter, oldBike, 30, 0, 6*y, 0, nil),
+		"Nothing logged with the kit: the schedule counts from the manual's milestones, as if the first owner had kept to them. Nine years (3 × 36 months) from the registration fall on 1 Sep 2024, three weeks after the purchase, so the first service is the replacement. Then two inspections and a replacement, each a step apart, whichever of the 20 000 km or the 12 months comes first.")
+	add(icRun("I2", "Brake fluid: I, R", "Brake Fluid: 40 000 km / 24 months, 1 inspection (every 20 000 km / 12 months)", "the same used vehicle", "30 km a day, on time", brakeFluid, oldBike, 30, 0, 5*y, 0, nil),
+		"One inspection halves the distance and the time alike: at 12 months, not 24 as Halfway would put it. Bought three weeks before the 12-month visit (1 Sep 2024) with the replacement's 120 000 km within half a step, the replacement shows next until the pace is known; from 9 Sep, at 30 km a day, the replacement is eight months off, so the overdue inspection is next (the pace becoming known, counted by R10) and is done that day.")
 	add(icRun("I3", "Light use: the months decide", "Air Filter: 60 000 km / 36 months, 2 inspections", "new car, warranty to 2029", "8 km a day (about 3 000 km a year)", airFilter, newCar, 8, 0, 7*y, 0, nil),
 		"The distance never comes first: an inspection every 12 months, the replacement every 36.")
 	add(icRun("I4", "Three inspections: every 3 months", "Service: 20 000 km / 12 months, 3 inspections (every 5 000 km / 3 months)", "new car, warranty to 2029", "10 km a day", quarterly, newCar, 10, 0, 2*y+30, 0, nil),

@@ -55,14 +55,6 @@ type pageCell struct {
 	Broken  map[string]int `json:"broken,omitempty"`
 }
 
-type pageQ1 struct {
-	ID        string         `json:"id"`
-	Title     string         `json:"title"`
-	Scenarios int            `json:"scenarios"`
-	Broken    map[string]int `json:"broken"`
-	X10       int            `json:"x10"`
-}
-
 type pageData struct {
 	Commit     string     `json:"commit"`
 	Generated  string     `json:"generated"`
@@ -86,9 +78,7 @@ type pageData struct {
 		Tries   int            `json:"tries"`
 		Refused map[string]int `json:"refused"` // the store's reason → tries
 	} `json:"samples"`
-	Real    json.RawMessage `json:"real"`
-	Subsets string          `json:"subsets,omitempty"` // -note: the subsets run instead of a whole run
-	Q1      []pageQ1        `json:"q1"`
+	Subsets string `json:"subsets,omitempty"` // -note: the subsets run instead of a whole run
 }
 
 // runDefs are the runs in the order MATRIX.md has them, each with its
@@ -98,7 +88,6 @@ var runDefs = []struct{ id, title, what, cmd string }{
 	{"icases", "Inspection cases", "I1–I15: one kit, vehicle and rider each, day by day, with the services a rider on time logs.", "scripts/kitscan.sh run icases -mode icases"},
 	{"sims", "Simulations", "The sample kit (10 000 km / 12 months, Halfway, break-in at 1 000 km) on new and used vehicles, with and without a warranty, for light, normal and heavy riders on time, late and past the grace.", "scripts/kitscan.sh run sims -mode sims"},
 	{"samples", "Samples", "Every kit shape on the used vehicles without a warranty and one bought new, with six service books: what Log service offers and which services the store's checks refuse, at readings around the break-in window and the purchase.", "scripts/kitscan.sh run samples -mode samples"},
-	{"real", "Your kits (dev)", "Every kit in dev (read-only export) on its own vehicle and services, as it stands today.", "scripts/kitscan.sh export && scripts/kitscan.sh run real -mode real"},
 	{"diff", "Differential", "Every kit shape without inspections × vehicles × riders, four years, every day's answer hashed on the code before inspections (b66292d) and on this code: IDENTICAL means kits without inspections schedule exactly as before.", "scripts/kitscan.sh diff"},
 	{"scan", "Full scan", "Every kit shape the form accepts without inspections (Halfway or not, break-in or not, Required or not) × every vehicle × every rider, four years; then the used vehicles with each service-book profile.", "scripts/kitscan.sh run scan -mode scan"},
 	{"insp", "Inspection scan", "Every kit shape with 1–3 inspections the form accepts × every vehicle × every rider (also early, and never inspecting), four years, no service book.", "scripts/kitscan.sh run insp -mode insp -no-books"},
@@ -146,7 +135,7 @@ func readJSON(path string, v any) error {
 }
 
 // brokenBeyond lists the rules a run broke beyond the stated one (FI3's
-// I4, kept on 2026-12-09).
+// I4, kept on purpose).
 func brokenBeyond(m map[string]int) []string {
 	var out []string
 	for k := range m {
@@ -214,13 +203,6 @@ func runPage() {
 			}
 			r.Scenarios, r.Time = len(ss), runTime(dir, def.id)
 			r.Result = fmt.Sprintf("%d samples, %d tries", len(ss), d.Samples.Tries)
-		case "real":
-			var rs []json.RawMessage
-			if err := readJSON(filepath.Join(dir, "real.json"), &rs); err != nil {
-				panic(err)
-			}
-			d.Real, _ = json.Marshal(rs)
-			r.Scenarios, r.Result, r.Time = len(rs), fmt.Sprintf("%d kits", len(rs)), runTime(dir, def.id)
 		case "diff":
 			res, err := os.ReadFile(filepath.Clean(filepath.Join(dir, "diff.result")))
 			if err != nil {
@@ -318,25 +300,6 @@ func runPage() {
 	}
 	for _, r := range bookRiders() {
 		s.BookRiders = append(s.BookRiders, r.Name)
-	}
-
-	// Q1 of 2026-12-09: the subset runs kept beside the page.
-	for _, q := range []struct{ id, title string }{
-		{"sub-opt1", "Option 1: the Full takes over within half a step by either measure"},
-		{"sub-opt2", "Option 2, literal: it takes over only in the measure the inspection comes first by"},
-		{"sub-opt2p", "Option 2 with the pace (built)"},
-	} {
-		var R results
-		if err := readJSON(filepath.Join(*q1Dir, q.id+".json"), &R); err != nil {
-			panic(err)
-		}
-		x10 := 0
-		for k, n := range R.Events {
-			if strings.HasPrefix(k, "X10") {
-				x10 += n
-			}
-		}
-		d.Q1 = append(d.Q1, pageQ1{ID: q.id, Title: q.title, Scenarios: R.Scenarios, Broken: R.RuleScen, X10: x10})
 	}
 
 	b, err := json.Marshal(d)

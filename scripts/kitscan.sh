@@ -9,9 +9,8 @@
 #   scripts/kitscan.sh run <name> -mode <mode> [flags…]  a run, in the foreground
 #   scripts/kitscan.sh diff [flags…]                    the differential (below)
 #   scripts/kitscan.sh status                           every run's last progress line
-#   scripts/kitscan.sh export                           dev's kits for -mode real (read-only)
 #
-# Modes: diff, scan, insp, sims, samples, icases, real, rules. Flags: -years N,
+# Modes: diff, scan, insp, sims, samples, icases, rules. Flags: -years N,
 # -no-books, -books-only; SCAN_SHAPE=<part of a shape's name>, SCAN_VEH=…
 # filter the scenarios. Each long mode uses every core: run one at a time,
 # in the background (`nohup scripts/kitscan.sh run insp -mode insp -no-books &`),
@@ -71,25 +70,8 @@ status)
     echo "(a run is going)"
   fi
   ;;
-export)
-  # dev only, in a read-only transaction: never public (AGENTS.md).
-  set -a; . ./.env; set +a
-  [ "${DB_SCHEMA:-}" = dev ] || { echo "export reads DB_SCHEMA=dev only (it is '${DB_SCHEMA:-public}')"; exit 1; }
-  PGPASSWORD="$DB_PASSWORD" PGOPTIONS="-c default_transaction_read_only=on" \
-    psql -h "$DB_HOST" -p "${DB_PORT:-5432}" -U "$DB_USERNAME" -d "$DB_DATABASE" -X -q -A -t -v ON_ERROR_STOP=1 -o "$dir/dev-export.json" <<'SQL'
-SELECT json_build_object(
-  'vehicles', (SELECT json_agg(json_build_object('id', id, 'name', name, 'odo', odometer, 'podo', odometer_at_purchase,
-      'purchased', purchased_on, 'reg', first_registered_on, 'won', warranty_ends_on, 'wat', warranty_ends_at) ORDER BY id) FROM dev.vehicles),
-  'kits', (SELECT json_agg(json_build_object('id', id, 'vehicle', vehicle_id, 'name', name, 'dist', interval_distance,
-      'months', interval_months, 'bi', break_in_at, 'halfway', COALESCE(to_jsonb(k) -> 'halfway', to_jsonb(k) -> 'intermediate'), -- before 00003 too
-      'insp', inspections, 'req', warranty_required, 'archived', archived_at IS NOT NULL) ORDER BY id) FROM dev.service_kits k),
-  'services', (SELECT json_agg(json_build_object('id', id, 'vehicle', vehicle_id, 'kit', kit_id, 'tier', kit_tier,
-      'date', performed_on, 'odo', odometer) ORDER BY id) FROM dev.service_records));
-SQL
-  echo "Wrote $dir/dev-export.json"
-  ;;
 *)
-  sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
   ;;
 esac

@@ -113,8 +113,8 @@ func runSims() {
 					vname := "New, bought 1 Jan 2025"
 					var b []svc
 					if kind != "new" {
-						v.Reg, v.Podo = dp("2021-11-11"), 7900
-						vname = "Used at 7 900 km, registered 11 Nov 2021"
+						v.Reg, v.Podo = dp("2021-11-01"), 7900
+						vname = "Used at 7 900 km, registered 1 Nov 2021"
 					}
 					if kind == "book" {
 						var ok bool
