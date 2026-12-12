@@ -338,14 +338,14 @@ test("a vehicle's Bought shows the purchase reading and registration only when u
   const at = page.getByRole("textbox", { name: "Odometer at purchase (km)", exact: true });
   const reg = field(page, "First registered on");
   await expect(page.locator('input[name="bought"]:checked')).toHaveCount(0);
-  // Nor is a type: it is required, and a guess would go unnoticed.
-  await expect(page.locator('input[name="kind"]:checked')).toHaveCount(0);
+  // The type starts on Motorcycle.
+  await expect(page.locator('input[name="kind"]:checked')).toHaveValue("motorcycle");
   await expect(at).toBeHidden();
   await expect(reg).toBeHidden();
   await field(page, "Name").fill("Bought test");
   await page.getByRole("button", { name: "Save vehicle" }).click();
   await expect(page.locator("#bought-err")).toHaveText("Choose New or Used or demo");
-  await expect(page.locator("#kind-err")).toHaveText("Choose Motorcycle, Car or Other");
+  await expect(page.locator("#kind-err")).toHaveCount(0);
 
   await page.locator("label", { hasText: exact("Used or demo") }).click();
   await expect(at).toBeVisible();

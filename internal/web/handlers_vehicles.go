@@ -242,8 +242,9 @@ func (s *Server) vehicleNew(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	// No type is picked: it is required, and a guess would go unnoticed.
-	f := vehicleForm{DistanceUnit: string(stock.UnitKm), Color: palette[len(vehicles)%len(palette)]}
+	// Motorcycle is picked, the type most vehicles here are; a form sent
+	// without one is still refused, never saved as a motorcycle.
+	f := vehicleForm{Kind: string(stock.KindMotorcycle), DistanceUnit: string(stock.UnitKm), Color: palette[len(vehicles)%len(palette)]}
 	return s.renderVehicleForm(w, r, http.StatusOK, f, true)
 }
 

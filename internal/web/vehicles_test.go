@@ -92,13 +92,14 @@ func TestVehicleEditFormHasNoOdometer(t *testing.T) {
 	expect(t, a.get("/vehicles?archived=1"), http.StatusOK, "<strong>1</strong> kit")
 }
 
-// Add vehicle picks no type: it is required, and a guess would go
-// unnoticed. Saving without one says so under Type, keeping what was typed.
+// Add vehicle opens with Motorcycle picked. A type is still required:
+// a form sent without one is refused, never saved as a motorcycle, and
+// says so under Type, keeping what was typed.
 func TestVehicleTypeIsChosen(t *testing.T) {
 	a := newApp(t)
 	form := a.get("/vehicles/new")
-	expect(t, form, http.StatusOK, `name="kind" value="motorcycle"`)
-	expectNot(t, form, `name="kind" value="motorcycle" checked`, `name="kind" value="car" checked`, `name="kind" value="other" checked`)
+	expect(t, form, http.StatusOK, `name="kind" value="motorcycle" checked`, `placeholder="e.g. Happiness"`)
+	expectNot(t, form, `name="kind" value="car" checked`, `name="kind" value="other" checked`)
 	rec := a.post("/vehicles", url.Values{"name": {"Kestrel"}, "kind": {""}})
 	expect(t, rec, http.StatusUnprocessableEntity, `value="Kestrel"`, `id="kind-err"`, "Choose Motorcycle, Car or Other")
 	expect(t, a.post("/vehicles", url.Values{"name": {"Kestrel"}, "kind": {"car"}}), http.StatusSeeOther)

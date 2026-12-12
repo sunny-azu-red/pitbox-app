@@ -9,7 +9,7 @@
     <div class="form-grid">
       <div class="field{{if index $e "name"}} has-error{{end}}">
         <div class="label-row"><label for="name">Name</label>{{template "req"}}{{template "tip" (dict "For" "Name" "ID" "name-tip" "Text" "Keep it short: it is used on chips and headings.")}}</div>
-        <input class="input" id="name" name="name" value="{{$f.Name}}" required maxlength="80" placeholder="e.g. KTM 390" autofocus {{invalid (index $e "name") "name" "name-tip"}}>
+        <input class="input" id="name" name="name" value="{{$f.Name}}" required maxlength="80" placeholder="e.g. Happiness" autofocus {{invalid (index $e "name") "name" "name-tip"}}>
         {{template "field-err" (fieldErr (index $e "name") "name")}}
       </div>
       <fieldset class="field span-2{{if index $e "kind"}} has-error{{end}}"{{with index $e "kind"}} aria-describedby="kind-err"{{end}}>
