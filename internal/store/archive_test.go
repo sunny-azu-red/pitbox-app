@@ -249,7 +249,7 @@ func TestArchiveVehicleInsteadOfDelete(t *testing.T) {
 // A stale version is still stale, and a missing kit gone.
 func TestArchiveKitRequiredByWarranty(t *testing.T) {
 	s, ctx := newStore(t)
-	v := mustVehicle(t, s, "GreyJoy")
+	v := mustVehicle(t, s, "Falcon")
 	kit := stock.KitInput{VehicleID: v, Name: "Oil Service", IntervalMonths: ptr(12), WarrantyRequired: true}
 	kit.Normalize()
 	id, err := s.CreateKit(ctx, kit)

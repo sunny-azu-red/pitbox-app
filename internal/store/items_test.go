@@ -67,7 +67,7 @@ func TestListItemsFilters(t *testing.T) {
 	mustItem(t, s, stock.ItemInput{Name: "Rear Brake Pads", Brand: "KTM", Category: "Brakes", Unit: stock.UnitPiece, Quantity: 1, VehicleIDs: []int64{k390},
 		SKUs: []stock.SKU{{Code: "90313090000", Kind: stock.SKUOEM}}})
 	mustItem(t, s, stock.ItemInput{Name: "Oil Filter", Brand: "Hiflofiltro", Category: "Filters", Unit: stock.UnitPiece, Quantity: 1, VehicleIDs: []int64{k1290},
-		SKUs: []stock.SKU{{Code: "HF-650", Kind: stock.SKUManufacturer}}})
+		SKUs: []stock.SKU{{Code: "XF-650", Kind: stock.SKUManufacturer}}})
 	mustItem(t, s, stock.ItemInput{Name: "M3.0 Ready To Use", Brand: "Motorex", Unit: stock.UnitML, Quantity: 640, VehicleIDs: []int64{k390, k1290}, ExpiresOn: &soon})
 	mustItem(t, s, stock.ItemInput{Name: "Brake cleaner", Unit: stock.UnitML, Quantity: 0, MinQuantity: ptr(500.0), ExpiresOn: &soon})
 	mustItem(t, s, stock.ItemInput{Name: "Wiper blades", Unit: stock.UnitPiece, Quantity: 2, VehicleIDs: []int64{car}})
@@ -86,7 +86,7 @@ func TestListItemsFilters(t *testing.T) {
 		{"search name", store.ItemFilter{Query: "brake"}, []string{"Brake cleaner", "Rear Brake Pads"}},
 		{"search brand+name", store.ItemFilter{Query: "KTM Rear"}, []string{"Rear Brake Pads"}},
 		{"search sku", store.ItemFilter{Query: "90313090000"}, []string{"Rear Brake Pads"}},
-		{"search sku normalized", store.ItemFilter{Query: "hf650"}, []string{"Oil Filter"}},
+		{"search sku normalized", store.ItemFilter{Query: "xf650"}, []string{"Oil Filter"}},
 		{"search wildcard is literal", store.ItemFilter{Query: "%"}, []string{}},
 		{"category", store.ItemFilter{Category: "filters"}, []string{"Oil Filter"}},
 		{"low", store.ItemFilter{LowStock: true}, []string{"Brake cleaner"}},
@@ -345,7 +345,7 @@ func TestFitsAllPlusGeneral(t *testing.T) {
 // edited keeping it.
 func TestRestoringAnItemWhoseBarcodeWasTaken(t *testing.T) {
 	s, _, ctx := newStorePool(t)
-	barcode := []stock.SKU{{Code: "7611197108900", Kind: stock.SKUBarcode}}
+	barcode := []stock.SKU{{Code: "2011197108903", Kind: stock.SKUBarcode}}
 	old := mustItem(t, s, stock.ItemInput{Name: "Coolant", Unit: stock.UnitPiece, SKUs: barcode})
 	trashID, err := s.DeleteItem(ctx, old, cur(t, s, store.WhatItem, old))
 	if err != nil {

@@ -164,8 +164,8 @@ func TestItemShow_SKUDisplayOrder(t *testing.T) {
 			{Code: "MOTO-1L", Kind: stock.SKUManufacturer, Brand: "Motorex", PackSize: &p1L},
 			{Code: "SILK-4L", Kind: stock.SKUManufacturer, Brand: "Silkolene", PackSize: &p4L},
 			{Code: "SILK-1L", Kind: stock.SKUManufacturer, Brand: "Silkolene", PackSize: &p1L},
-			{Code: "5031131762357", Kind: stock.SKUBarcode, Brand: "Silkolene", PackSize: &p1L},
-			{Code: "7611197012818", Kind: stock.SKUBarcode, Brand: "Motorex", PackSize: &p1L},
+			{Code: "2031131762350", Kind: stock.SKUBarcode, Brand: "Silkolene", PackSize: &p1L},
+			{Code: "2011197012811", Kind: stock.SKUBarcode, Brand: "Motorex", PackSize: &p1L},
 		},
 	}
 	in.Normalize()
@@ -178,7 +178,7 @@ func TestItemShow_SKUDisplayOrder(t *testing.T) {
 	rec := a.get(itemPath(id))
 	expect(t, rec, http.StatusOK)
 	body := rec.Body.String()
-	wantOrder := []string{"SILK-1L", "5031131762357", "SILK-4L", "MOTO-1L", "7611197012818", "MOTO-4L"}
+	wantOrder := []string{"SILK-1L", "2031131762350", "SILK-4L", "MOTO-1L", "2011197012811", "MOTO-4L"}
 	lastIdx := 0
 	for _, code := range wantOrder {
 		idx := strings.Index(body[lastIdx:], `>`+code+`</a>`)
@@ -201,7 +201,7 @@ func TestItemShow_SKUDisplayOrder(t *testing.T) {
 	rec = a.get(itemPath(id))
 	expect(t, rec, http.StatusOK)
 	body = rec.Body.String()
-	wantMotorexFirst := []string{"MOTO-1L", "7611197012818", "MOTO-4L", "SILK-1L", "5031131762357", "SILK-4L"}
+	wantMotorexFirst := []string{"MOTO-1L", "2011197012811", "MOTO-4L", "SILK-1L", "2031131762350", "SILK-4L"}
 	lastIdx = 0
 	for _, code := range wantMotorexFirst {
 		idx := strings.Index(body[lastIdx:], `>`+code+`</a>`)
@@ -221,13 +221,13 @@ func TestItemForm_SKUOrder(t *testing.T) {
 	in := stock.ItemInput{
 		Name: "Engine Oil 10W-50", Brand: "Motorex", Unit: stock.UnitML, Quantity: 1500,
 		SKUs: []stock.SKU{
-			{Code: "MO 014621", Kind: stock.SKURetailer, Brand: "Motorex", PackSize: &p4L},
-			{Code: "305664", Kind: stock.SKUManufacturer, Brand: "Motorex", PackSize: &p4L},
-			{Code: "U6913033", Kind: stock.SKUOEM, Brand: "KTM", PackSize: &p4L},
-			{Code: "MO 014614", Kind: stock.SKURetailer, Brand: "Motorex", PackSize: &p1L},
-			{Code: "7611197124412", Kind: stock.SKUBarcode, Brand: "Motorex", PackSize: &p1L},
-			{Code: "308249", Kind: stock.SKUManufacturer, Brand: "Motorex", PackSize: &p1L},
-			{Code: "U6920032", Kind: stock.SKUOEM, Brand: "KTM", PackSize: &p1L},
+			{Code: "MX 014621", Kind: stock.SKURetailer, Brand: "Motorex", PackSize: &p4L},
+			{Code: "405664", Kind: stock.SKUManufacturer, Brand: "Motorex", PackSize: &p4L},
+			{Code: "W6913033", Kind: stock.SKUOEM, Brand: "KTM", PackSize: &p4L},
+			{Code: "MX 014614", Kind: stock.SKURetailer, Brand: "Motorex", PackSize: &p1L},
+			{Code: "2011197124415", Kind: stock.SKUBarcode, Brand: "Motorex", PackSize: &p1L},
+			{Code: "408249", Kind: stock.SKUManufacturer, Brand: "Motorex", PackSize: &p1L},
+			{Code: "W6920032", Kind: stock.SKUOEM, Brand: "KTM", PackSize: &p1L},
 		},
 	}
 	in.Normalize()
@@ -235,7 +235,7 @@ func TestItemForm_SKUOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"U6920032", "U6913033", "308249", "7611197124412", "MO 014614", "305664", "MO 014621"}
+	want := []string{"W6920032", "W6913033", "408249", "2011197124415", "MX 014614", "405664", "MX 014621"}
 	for _, page := range []string{itemPath(id) + "/edit", "/items/new?from=" + itoa(id)} {
 		rec := a.get(page)
 		expect(t, rec, http.StatusOK)
@@ -249,7 +249,7 @@ func TestItemForm_SKUOrder(t *testing.T) {
 	}
 	// A save that comes back with errors keeps the rows as typed.
 	edit := a.get(itemPath(id) + "/edit")
-	typed := []string{"MO 014621", "U6920032", "308249"}
+	typed := []string{"MX 014621", "W6920032", "408249"}
 	form := url.Values{"name": {""}, "brand": {"Motorex"}, "unit": {"ml"}, "quantity": {"1500"}, "quantity_unit": {"ml"},
 		"quantity_was": {"1500"}, "version": {formVersion(t, edit.Body.String(), itemPath(id))},
 		"sku_code": typed, "sku_kind": {"retailer", "oem", "manufacturer"}, "sku_brand": {"Motorex", "KTM", "Motorex"},
@@ -268,7 +268,7 @@ func TestItemForm_SKUOrder(t *testing.T) {
 	rec = a.get(itemPath(id))
 	body := rec.Body.String()
 	last := 0
-	for _, code := range []string{"308249", "7611197124412", "MO 014614", "305664", "MO 014621", "U6920032", "U6913033"} {
+	for _, code := range []string{"408249", "2011197124415", "MX 014614", "405664", "MX 014621", "W6920032", "W6913033"} {
 		i := strings.Index(body[last:], `>`+code+`</a>`)
 		if i < 0 {
 			t.Fatalf("item page: %q not found in order", code)
@@ -531,19 +531,19 @@ func TestDuplicateKeepsBarcodesButNotExpiry(t *testing.T) {
 	a := newApp(t)
 	exp := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 	in := stock.ItemInput{Name: "Coolant", Unit: stock.UnitML, Quantity: 1000, ExpiresOn: &exp,
-		SKUs: []stock.SKU{{Code: "7611197108900", Kind: stock.SKUBarcode}, {Code: "M30", Kind: stock.SKUManufacturer}}}
+		SKUs: []stock.SKU{{Code: "2011197108903", Kind: stock.SKUBarcode}, {Code: "M30", Kind: stock.SKUManufacturer}}}
 	in.Normalize()
 	id, err := a.store.CreateItem(context.Background(), in)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rec := a.get("/items/new?from=" + itoa(id))
-	expect(t, rec, http.StatusOK, `value="M30"`, `value="7611197108900"`, `name="expires_on" value=""`)
+	expect(t, rec, http.StatusOK, `value="M30"`, `value="2011197108903"`, `name="expires_on" value=""`)
 
 	// Saved as it came, the barcode is refused at its row: a scan finds
 	// one item. Another barcode saves.
 	form := url.Values{"name": {"Coolant 5 L"}, "unit": {"ml"}, "quantity": {"0"},
-		"sku_code": {"M30", "7611197108900"}, "sku_kind": {"manufacturer", "barcode"}, "sku_brand": {"", ""}, "sku_pack": {"", ""}}
+		"sku_code": {"M30", "2011197108903"}, "sku_kind": {"manufacturer", "barcode"}, "sku_brand": {"", ""}, "sku_pack": {"", ""}}
 	rec = a.post("/items", form)
 	expect(t, rec, http.StatusUnprocessableEntity, "Already on Coolant. A barcode belongs to one item.", "Check the SKU rows")
 	form["sku_code"] = []string{"M30", "4006381333931"}
@@ -564,7 +564,7 @@ func TestABarcodeBelongsToOneItem(t *testing.T) {
 		}
 		return id
 	}
-	old := mk("Old filter", "7611197108900")
+	old := mk("Old filter", "2011197108903")
 	if _, err := a.store.ArchiveItem(ctx, old, cur(t, a.store, store.WhatItem, old)); err != nil {
 		t.Fatal(err)
 	}
@@ -573,7 +573,7 @@ func TestABarcodeBelongsToOneItem(t *testing.T) {
 		return a.postV("/items/"+itoa(filter), url.Values{"name": {"Filter"}, "unit": {"piece"}, "quantity": {"0"}, "quantity_was": {"0"},
 			"sku_code": {code}, "sku_kind": {"barcode"}, "sku_brand": {""}, "sku_pack": {""}})
 	}
-	expect(t, edit("7611 197108 900"), http.StatusUnprocessableEntity, "Already on Old filter (archived).")
+	expect(t, edit("2011 197108 903"), http.StatusUnprocessableEntity, "Already on Old filter (archived).")
 	expect(t, edit("4006381333931"), http.StatusSeeOther)
 	// A UPC-A and its EAN-13 are one product.
 	mk("Chain lube", "0036000291452")
@@ -697,7 +697,7 @@ func TestRefusedFormsKeepNewFields(t *testing.T) {
 	// No name: refused.
 	expect(t, a.post("/items", url.Values{
 		"unit": {"ml"}, "quantity": {"1"}, "quantity_unit": {"l"}, "total_price": {"20"}, "bought_note": {"Spring sale"},
-		"sku_code": {"308100"}, "sku_kind": {"manufacturer"}, "sku_brand": {"Motorex"}, "sku_pack": {"1"}, "sku_pack_unit": {"l"},
+		"sku_code": {"408100"}, "sku_kind": {"manufacturer"}, "sku_brand": {"Motorex"}, "sku_pack": {"1"}, "sku_pack_unit": {"l"},
 	}), http.StatusUnprocessableEntity, `name="sku_brand" value="Motorex"`, "Spring sale")
 
 	// A purchase odometer above the odometer: refused.

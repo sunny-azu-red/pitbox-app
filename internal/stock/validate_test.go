@@ -13,7 +13,7 @@ func TestItemInputValidate(t *testing.T) {
 		SKUs: []SKU{
 			{Code: " 77038005044 ", Kind: SKUOEM},
 			{}, // empty row is dropped
-			{Code: "HF155", Kind: ""},
+			{Code: "XF155", Kind: ""},
 		},
 		VehicleIDs: []int64{2, 1, 2, 0},
 	}
@@ -132,14 +132,14 @@ func TestValidGTIN(t *testing.T) {
 		code string
 		want bool
 	}{
-		{"7611197108900", true},  // EAN-13
-		{"7611197115052", true},  // EAN-13
-		{"7611197108901", false}, // wrong check digit
+		{"2011197108903", true},  // EAN-13
+		{"2011197115055", true},  // EAN-13
+		{"2011197108904", false}, // wrong check digit
 		{"036000291452", true},   // UPC-A
 		{"96385074", true},       // EAN-8
 		{"10614141000415", true}, // GTIN-14
 		{"036000291453", false},  // UPC-A, wrong check digit
-		{"761119710890X", false},
+		{"201119710890X", false},
 		{"12345", false},
 		{"", false},
 	}
@@ -153,10 +153,10 @@ func TestValidGTIN(t *testing.T) {
 func TestItemInputBarcodeSKU(t *testing.T) {
 	in := ItemInput{
 		Name: "Coolant", Unit: UnitML, Quantity: 1000,
-		SKUs: []SKU{{Code: " 7 611197 108900 ", Kind: SKUBarcode}, {Code: "7611197108901", Kind: SKUBarcode}},
+		SKUs: []SKU{{Code: " 2 011197 108903 ", Kind: SKUBarcode}, {Code: "2011197108904", Kind: SKUBarcode}},
 	}
 	in.Normalize()
-	if in.SKUs[0].Code != "7611197108900" {
+	if in.SKUs[0].Code != "2011197108903" {
 		t.Errorf("barcode spaces not removed: %q", in.SKUs[0].Code)
 	}
 	errs := in.Validate()
@@ -170,7 +170,7 @@ func TestItemInputBarcodeSKU(t *testing.T) {
 
 func TestVehicleInputValidate(t *testing.T) {
 	bought := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
-	in := VehicleInput{Name: " KTM 390 ", Kind: KindMotorcycle, DistanceUnit: UnitKm, VIN: " vbkte st0123 456789 ", Make: "KTM", Model: "390 Duke", Year: ptr(2021),
+	in := VehicleInput{Name: " KTM 390 ", Kind: KindMotorcycle, DistanceUnit: UnitKm, VIN: " smpte st0123 456789 ", Make: "KTM", Model: "390 Adventure", Year: ptr(2021),
 		Odometer: ptr(12000), Bought: BoughtNew, PurchasedOn: &bought, OdometerAtPurchase: ptr(0)}
 	in.Normalize()
 	if errs := in.ValidateNew(); errs.Any() {
@@ -193,15 +193,15 @@ func TestVehicleInputValidate(t *testing.T) {
 	if errs := (VehicleInput{Name: "KTM", Kind: KindMotorcycle, Color: "#ffffff"}).Validate(); errs["odometer"] != "" {
 		t.Errorf("an edit has no odometer, got %v", errs)
 	}
-	if in.Color != "#f97316" || in.VIN != "VBKTEST0123456789" {
+	if in.Color != "#f97316" || in.VIN != "SMPTEST0123456789" {
 		t.Errorf("defaults not applied: %+v", in)
 	}
 	// A VIN entered is 17 letters and digits without I, O or Q; spaces
 	// and case don't matter.
 	for vin, ok := range map[string]bool{
-		"": true, "VBKTEST0123456789": true, "vbktest0123456789": true, "VBKT EST0 1234 56789": true,
-		"VBKTEST012345678": false, "VBKTEST01234567890": false, "VBKTESTI12345678X": false,
-		"VBKTESTO12345678X": false, "VBKTESTQ12345678X": false, "VBK-TEST012345678": false,
+		"": true, "SMPTEST0123456789": true, "smptest0123456789": true, "SMPT EST0 1234 56789": true,
+		"SMPTEST012345678": false, "SMPTEST01234567890": false, "SMPTESTI12345678X": false,
+		"SMPTESTO12345678X": false, "SMPTESTQ12345678X": false, "SMP-TEST012345678": false,
 	} {
 		k := VehicleInput{Name: "KTM", Kind: KindMotorcycle, DistanceUnit: UnitKm, VIN: vin}
 		k.Normalize()
@@ -249,7 +249,7 @@ func TestVehicleInputValidate(t *testing.T) {
 	validDate := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
 	zeroOdo := 0
 	currOdo := 1000
-	good := VehicleInput{Name: "GreyJoy", Kind: KindMotorcycle, DistanceUnit: UnitKm, Color: "#ffffff", Make: "KTM", Model: "1290 Super Adventure S", Year: ptr(2024), VIN: "VBKTEST1234567890",
+	good := VehicleInput{Name: "Falcon", Kind: KindMotorcycle, DistanceUnit: UnitKm, Color: "#ffffff", Make: "KTM", Model: "1290 Super Adventure S", Year: ptr(2024), VIN: "SMPTEST1234567890",
 		Bought: BoughtNew, PurchasedOn: &validDate, OdometerAtPurchase: &zeroOdo, Odometer: &currOdo}
 	if errs := good.ValidateNew(); errs.Any() {
 		t.Errorf("unexpected error on valid input: %v", errs)
@@ -259,7 +259,7 @@ func TestVehicleInputValidate(t *testing.T) {
 	// used (or as a demo): First registered on is required, by the purchase
 	// at the latest; the reading may be 0 (a pre-registered bike nobody
 	// rode).
-	reg := ptr(time.Date(2021, 11, 11, 0, 0, 0, 0, time.UTC))
+	reg := ptr(time.Date(2021, 11, 18, 0, 0, 0, 0, time.UTC))
 	for _, tt := range []struct {
 		name   string
 		bought Bought
@@ -268,15 +268,15 @@ func TestVehicleInputValidate(t *testing.T) {
 		field  string // the field with an error, "" for none
 	}{
 		{"new", BoughtNew, 0, nil, ""},
-		{"new with a reading", BoughtNew, 2148, nil, "odometer_at_purchase"},
+		{"new with a reading", BoughtNew, 2350, nil, "odometer_at_purchase"},
 		{"new with a registration", BoughtNew, 0, reg, "first_registered_on"},
 		{"nothing chosen", "", 0, nil, "bought"},
-		{"used", BoughtUsed, 2148, reg, ""},
+		{"used", BoughtUsed, 2350, reg, ""},
 		{"used at 0, pre-registered", BoughtUsed, 0, reg, ""},
-		{"used without a registration", BoughtUsed, 2148, nil, "first_registered_on"},
-		{"used, registered the purchase day", BoughtUsed, 2148, ptr(validDate), ""},
-		{"used, registered after the purchase", BoughtUsed, 2148, ptr(validDate.AddDate(0, 0, 1)), "first_registered_on"},
-		{"used, year out of range", BoughtUsed, 2148, ptr(time.Date(1899, 12, 31, 0, 0, 0, 0, time.UTC)), "first_registered_on"},
+		{"used without a registration", BoughtUsed, 2350, nil, "first_registered_on"},
+		{"used, registered the purchase day", BoughtUsed, 2350, ptr(validDate), ""},
+		{"used, registered after the purchase", BoughtUsed, 2350, ptr(validDate.AddDate(0, 0, 1)), "first_registered_on"},
+		{"used, year out of range", BoughtUsed, 2350, ptr(time.Date(1899, 12, 31, 0, 0, 0, 0, time.UTC)), "first_registered_on"},
 	} {
 		in := good
 		in.Bought, in.OdometerAtPurchase, in.FirstRegisteredOn = tt.bought, ptr(tt.at), tt.on

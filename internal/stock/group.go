@@ -144,7 +144,7 @@ func ExportText(sections []Section) string {
 // ExportShoppingText renders the shopping list in the same plain format.
 //
 // names, when given, are the vehicles' names by id: each line then ends
-// with the vehicles it is for ("[GreyJoy, KillJoy]"), which the whole list
+// with the vehicles it is for ("[Falcon, Kestrel]"), which the whole list
 // needs and a vehicle's part doesn't. Vehicles without a name (the sole
 // active one, which needs no saying) are left out.
 func ExportShoppingText(entries []ShoppingEntry, names map[int64]string) string {
@@ -220,7 +220,7 @@ func PriceIn(p float64, u Unit, shown string) (float64, string) {
 // files read by other programs.
 func FormatMoney(v float64) string { return strconv.FormatFloat(v, 'f', 2, 64) }
 
-// skuCell describes one SKU of it for the CSV: "Manufacturer:308100
+// skuCell describes one SKU of it for the CSV: "Manufacturer:408100
 // (Motorex, pack 1 L)", the pack in the unit it was typed in (SKU.Pack).
 func skuCell(s SKU, it Item) string {
 	var extra []string

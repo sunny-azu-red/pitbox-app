@@ -146,8 +146,8 @@ func TestExportShoppingText(t *testing.T) {
 	}
 	// The whole list says whose each part is; a vehicle without a name
 	// (3: the sole active one) is left out.
-	got = ExportShoppingText(entries, map[int64]string{1: "GreyJoy", 2: "KillJoy"})
-	want = "Shopping list\n-------------\n2 pcs - OEM Oil Filter [GreyJoy, KillJoy]\n4 L - Motorex Power Synt (4 L can)\n- Chain lube\n"
+	got = ExportShoppingText(entries, map[int64]string{1: "Falcon", 2: "Kestrel"})
+	want = "Shopping list\n-------------\n2 pcs - OEM Oil Filter [Falcon, Kestrel]\n4 L - Motorex Power Synt (4 L can)\n- Chain lube\n"
 	if got != want {
 		t.Errorf("with names, got\n%s\nwant\n%s", got, want)
 	}
@@ -222,14 +222,14 @@ func TestWriteMovementsCSV(t *testing.T) {
 // (DisplaySKUs: the item's own brand first), not in the order added.
 func TestWriteCSVSKUOrder(t *testing.T) {
 	it := Item{ID: 1, Brand: "Motorex", Name: "Coolant", Unit: UnitML, SKUs: []SKU{
-		{Code: "U6920035", Kind: SKUOEM, Brand: "KTM"},
-		{Code: "308100", Kind: SKUManufacturer, Brand: "Motorex"},
+		{Code: "W6920035", Kind: SKUOEM, Brand: "KTM"},
+		{Code: "408100", Kind: SKUManufacturer, Brand: "Motorex"},
 	}}
 	var buf strings.Builder
 	if err := WriteCSV(&buf, []Item{it}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if out := buf.String(); !strings.Contains(out, `Manufacturer:308100 (Motorex); OEM:U6920035 (KTM)`) {
+	if out := buf.String(); !strings.Contains(out, `Manufacturer:408100 (Motorex); OEM:W6920035 (KTM)`) {
 		t.Errorf("CSV SKUs not in page order:\n%s", out)
 	}
 }

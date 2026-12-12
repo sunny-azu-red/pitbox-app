@@ -851,7 +851,7 @@ func TestDeletingAnItemAndTickingOffItsEntryTakeTurns(t *testing.T) {
 // they take turns, and the second finds it on the first's item.
 func TestTwoSavesOfOneBarcodeTakeTurns(t *testing.T) {
 	s, pool, ctx := newStorePool(t)
-	const code = "7611197108900"
+	const code = "2011197108903"
 	// The key lockBarcodes takes for it: its GTIN-14 in this schema.
 	h := hold(t, pool, `SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ' barcode ' || lpad($1::text, 14, '0'), 0))`, code)
 	var key int64

@@ -23,8 +23,8 @@ import (
 // labour, while the services page for every vehicle leaves them out.
 func TestServiceBookOverHTTP(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
-	rec := a.post("/vehicles", url.Values{"name": {"LittleJoy"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
-		"purchased_on": {"2024-07-04"}, "odometer_at_purchase": {"2148"}, "first_registered_on": {"2021-11-11"}})
+	rec := a.post("/vehicles", url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
+		"purchased_on": {"2024-07-09"}, "odometer_at_purchase": {"2350"}, "first_registered_on": {"2021-11-18"}})
 	expect(t, rec, http.StatusSeeOther)
 	vPath := rec.Header().Get("Location")
 	id := itoa(mustID(t, vPath))
@@ -40,7 +40,7 @@ func TestServiceBookOverHTTP(t *testing.T) {
 	// Today: the user's own service. Break-in is there for the book only,
 	// hidden; parts and labour show.
 	form := a.get("/services/new?kit=" + kitID)
-	expect(t, form, http.StatusOK, `data-bought="2024-07-04"`, `<div class="form-grid" data-kit-tiers>`,
+	expect(t, form, http.StatusOK, `data-bought="2024-07-09"`, `<div class="form-grid" data-kit-tiers>`,
 		`<label title="Break-in" data-book-tier hidden>`, `<span data-book-line hidden>`, `name="labor_cost"`, "Parts used",
 		`<span data-own-line>Who did the work, such as the dealer. Leave it empty for work you did yourself.</span><span data-book-line hidden>Who did the work, such as the dealer. Leave it empty if you don&#39;t know.</span>`)
 	// Dated before the purchase: the book. Its line says so and to buy the
@@ -94,7 +94,7 @@ func TestServiceBookOverHTTP(t *testing.T) {
 	rec = a.post("/services", svc("full", "2023-11-06", "2010"))
 	expect(t, rec, http.StatusSeeOther)
 	last := rec.Header().Get("Location")
-	expect(t, a.post("/services", url.Values{"vehicle_id": {id}, "title": {"Chain clean"}, "performed_on": {"2024-08-01"}, "odometer": {"2600"},
+	expect(t, a.post("/services", url.Values{"vehicle_id": {id}, "title": {"Chain clean"}, "performed_on": {"2024-08-06"}, "odometer": {"2600"},
 		"labor_cost": {"20"}}), http.StatusSeeOther)
 	// The odometer stays: 2 600.
 	expect(t, a.get(vPath), http.StatusOK, "2 600 km")
@@ -277,8 +277,8 @@ func TestBreakInWindowLeftByDelete(t *testing.T) {
 // on a vehicle bought past Break-in at, are refused.
 func TestServiceBookMovedByItsDay(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
-	rec := a.post("/vehicles", url.Values{"name": {"LittleJoy"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
-		"purchased_on": {"2024-07-04"}, "odometer_at_purchase": {"2148"}, "first_registered_on": {"2021-11-11"},
+	rec := a.post("/vehicles", url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
+		"purchased_on": {"2024-07-09"}, "odometer_at_purchase": {"2350"}, "first_registered_on": {"2021-11-18"},
 		"has_warranty": {"1"}, "warranty_ends_on": {"2032-11-11"}})
 	expect(t, rec, http.StatusSeeOther)
 	vPath := rec.Header().Get("Location")
@@ -310,7 +310,7 @@ func TestServiceBookMovedByItsDay(t *testing.T) {
 	// day back into the book: the first inside the window on a vehicle
 	// bought at 1 050, refused as a new one there is.
 	rec = a.post("/vehicles", url.Values{"name": {"Demo"}, "kind": {"motorcycle"}, "color": {"#3d8be8"}, "odometer": {"1200"},
-		"purchased_on": {"2024-07-04"}, "odometer_at_purchase": {"1050"}, "first_registered_on": {"2024-01-15"}})
+		"purchased_on": {"2024-07-09"}, "odometer_at_purchase": {"1050"}, "first_registered_on": {"2024-01-15"}})
 	expect(t, rec, http.StatusSeeOther)
 	demo := itoa(mustID(t, rec.Header().Get("Location")))
 	rec = a.post("/kits", url.Values{"vehicle_id": {demo}, "name": {"Oil Service"}, "interval_distance": {"10000"}, "break_in_at": {"1000"}})
@@ -319,7 +319,7 @@ func TestServiceBookMovedByItsDay(t *testing.T) {
 	dsvc := func(tier, on, odo string) url.Values {
 		return url.Values{"vehicle_id": {demo}, "kit_id": {demoKit}, "kit_tier": {tier}, "title": {"Oil Service"}, "performed_on": {on}, "odometer": {odo}}
 	}
-	rec = a.post("/services", dsvc("full", "2024-07-04", "1050"))
+	rec = a.post("/services", dsvc("full", "2024-07-09", "1050"))
 	expect(t, rec, http.StatusSeeOther)
 	full := rec.Header().Get("Location")
 	expect(t, a.postV(full, dsvc("full", "2024-07-03", "1050")), http.StatusUnprocessableEntity,
@@ -334,16 +334,16 @@ func TestServiceBookMovedByItsDay(t *testing.T) {
 // that first: the kit's refusals depend on its side of the purchase.
 func TestServiceBookFloorFirst(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
-	rec := a.post("/vehicles", url.Values{"name": {"LittleJoy"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
-		"purchased_on": {"2024-07-04"}, "odometer_at_purchase": {"2148"}, "first_registered_on": {"2021-11-11"}})
+	rec := a.post("/vehicles", url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
+		"purchased_on": {"2024-07-09"}, "odometer_at_purchase": {"2350"}, "first_registered_on": {"2021-11-18"}})
 	expect(t, rec, http.StatusSeeOther)
 	id := itoa(mustID(t, rec.Header().Get("Location")))
 	rec = a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Oil Service"}, "interval_distance": {"10000"}, "break_in_at": {"1000"}})
 	expect(t, rec, http.StatusSeeOther)
 	kitID := itoa(mustID(t, rec.Header().Get("Location")))
 	body := a.post("/services", url.Values{"vehicle_id": {id}, "kit_id": {kitID}, "kit_tier": {"break_in"}, "title": {"Oil Service"},
-		"performed_on": {"2022-03-02"}, "odometer": {"2200"}})
-	expect(t, body, http.StatusUnprocessableEntity, "Higher than 2 148 km, the vehicle&#39;s purchase odometer")
+		"performed_on": {"2022-03-02"}, "odometer": {"2400"}})
+	expect(t, body, http.StatusUnprocessableEntity, "Higher than 2 350 km, the vehicle&#39;s purchase odometer")
 	expectNot(t, body, "overdue")
 }
 
@@ -352,12 +352,12 @@ func TestServiceBookFloorFirst(t *testing.T) {
 // the Previous owners card's.
 func TestServiceBookEditKeepsLabour(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
-	rec := a.post("/vehicles", url.Values{"name": {"LittleJoy"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
-		"purchased_on": {"2024-07-04"}, "odometer_at_purchase": {"2148"}, "first_registered_on": {"2021-11-11"}})
+	rec := a.post("/vehicles", url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
+		"purchased_on": {"2024-07-09"}, "odometer_at_purchase": {"2350"}, "first_registered_on": {"2021-11-18"}})
 	expect(t, rec, http.StatusSeeOther)
 	vPath := rec.Header().Get("Location")
 	id := itoa(mustID(t, vPath))
-	own := url.Values{"vehicle_id": {id}, "title": {"Chain clean"}, "performed_on": {"2024-08-01"}, "odometer": {"2600"}, "labor_cost": {"20"}}
+	own := url.Values{"vehicle_id": {id}, "title": {"Chain clean"}, "performed_on": {"2024-08-06"}, "odometer": {"2600"}, "labor_cost": {"20"}}
 	rec = a.post("/services", own)
 	expect(t, rec, http.StatusSeeOther)
 	svc := rec.Header().Get("Location")
@@ -381,8 +381,8 @@ func TestServiceBookEditKeepsLabour(t *testing.T) {
 // tier too, and a shortage offers no Add missing.
 func TestServiceBookStartsEmpty(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
-	rec := a.post("/vehicles", url.Values{"name": {"LittleJoy"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
-		"purchased_on": {"2024-07-04"}, "odometer_at_purchase": {"2148"}, "first_registered_on": {"2021-11-11"}})
+	rec := a.post("/vehicles", url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
+		"purchased_on": {"2024-07-09"}, "odometer_at_purchase": {"2350"}, "first_registered_on": {"2021-11-18"}})
 	expect(t, rec, http.StatusSeeOther)
 	id := itoa(mustID(t, rec.Header().Get("Location")))
 	rec = a.post("/items", url.Values{"name": {"Oil filter"}, "unit": {"piece"}, "quantity": {"0"}})
@@ -439,8 +439,8 @@ func TestServiceBookStartsEmpty(t *testing.T) {
 	if !strings.Contains(rows(form), row) {
 		t.Error("the previous owner's service lost its row on the error")
 	}
-	svc.Set("performed_on", "2024-08-01")
-	svc.Set("odometer", "2300")
+	svc.Set("performed_on", "2024-08-06")
+	svc.Set("odometer", "2500")
 	expect(t, a.post("/services", svc), http.StatusUnprocessableEntity, "Add missing</button>", `id="service-short-form"`)
 }
 
@@ -450,7 +450,7 @@ func TestServiceBookStartsEmpty(t *testing.T) {
 func TestServiceBookPaging(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
 	rec := a.post("/vehicles", url.Values{"name": {"Car"}, "kind": {"car"}, "color": {"#e8a33d"}, "odometer": {"112300"},
-		"purchased_on": {"2025-03-01"}, "odometer_at_purchase": {"112250"}, "first_registered_on": {"2012-05-10"}})
+		"purchased_on": {"2025-03-01"}, "odometer_at_purchase": {"112150"}, "first_registered_on": {"2012-05-10"}})
 	expect(t, rec, http.StatusSeeOther)
 	vPath := rec.Header().Get("Location")
 	car := mustID(t, vPath)
@@ -492,7 +492,7 @@ func TestServiceBookPaging(t *testing.T) {
 func TestServiceBookOnlyArchived(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
 	rec := a.post("/vehicles", url.Values{"name": {"Car"}, "kind": {"car"}, "color": {"#e8a33d"}, "odometer": {"112300"},
-		"purchased_on": {"2025-03-01"}, "odometer_at_purchase": {"112250"}, "first_registered_on": {"2012-05-10"}})
+		"purchased_on": {"2025-03-01"}, "odometer_at_purchase": {"112150"}, "first_registered_on": {"2012-05-10"}})
 	expect(t, rec, http.StatusSeeOther)
 	vPath := rec.Header().Get("Location")
 	id := itoa(mustID(t, vPath))

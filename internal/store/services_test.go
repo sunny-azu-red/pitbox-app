@@ -562,7 +562,7 @@ func TestKitHalfwayStoreFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	oemKit := mustItem(t, s, stock.ItemInput{Name: "Oil Filter Service Kit", Brand: "OEM", Unit: stock.UnitPiece, Quantity: 2, VehicleIDs: []int64{k1290}})
-	hiflo := mustItem(t, s, stock.ItemInput{Name: "HF650", Brand: "Hiflofiltro", Unit: stock.UnitPiece, Quantity: 2, VehicleIDs: []int64{k1290}})
+	hiflo := mustItem(t, s, stock.ItemInput{Name: "XF650", Brand: "Hiflofiltro", Unit: stock.UnitPiece, Quantity: 2, VehicleIDs: []int64{k1290}})
 	oring := mustItem(t, s, stock.ItemInput{Name: "Cap O-Ring", Brand: "OEM", Unit: stock.UnitPiece, Quantity: 4, VehicleIDs: []int64{k1290}})
 	oil := mustItem(t, s, stock.ItemInput{Name: "10W50", Brand: "Motorex", Unit: stock.UnitML, Quantity: 10000, VehicleIDs: []int64{k1290}})
 
@@ -855,8 +855,8 @@ func TestBreakInAtBelowThePurchase(t *testing.T) {
 	pool := testdb.New(t)
 	s, ctx := store.New(pool), context.Background()
 	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
-	usedIn := stock.VehicleInput{Name: "LittleJoy", Odometer: ptr(2500), OdometerAtPurchase: ptr(2148),
-		PurchasedOn: ptr(day(2024, 7, 4)), FirstRegisteredOn: ptr(day(2021, 11, 11))}
+	usedIn := stock.VehicleInput{Name: "Lark", Odometer: ptr(2500), OdometerAtPurchase: ptr(2350),
+		PurchasedOn: ptr(day(2024, 7, 9)), FirstRegisteredOn: ptr(day(2021, 11, 18))}
 	usedIn.Normalize()
 	used, err := s.CreateVehicle(ctx, anchored(usedIn))
 	if err != nil {
@@ -866,7 +866,7 @@ func TestBreakInAtBelowThePurchase(t *testing.T) {
 	in.Normalize()
 	kit, err := s.CreateKit(ctx, in)
 	if err != nil {
-		t.Fatalf("Break-in at 1 000 on a vehicle bought at 2 148: %v, want it saved", err)
+		t.Fatalf("Break-in at 1 000 on a vehicle bought at 2 350: %v, want it saved", err)
 	}
 	svc := func(tier stock.KitTier, on time.Time, odo int) stock.ServiceInput {
 		in := stock.ServiceInput{VehicleID: used, KitID: &kit, KitTier: tier, Title: "Oil", PerformedOn: on, Odometer: ptr(odo)}
@@ -874,7 +874,7 @@ func TestBreakInAtBelowThePurchase(t *testing.T) {
 		return in
 	}
 	var conflict *store.ConflictError
-	if _, err := s.CreateService(ctx, svc(stock.TierBreakIn, day(2024, 8, 1), 2500)); !errors.As(err, &conflict) ||
+	if _, err := s.CreateService(ctx, svc(stock.TierBreakIn, day(2024, 8, 6), 2500)); !errors.As(err, &conflict) ||
 		conflict.Message != "This kit has no break-in on this vehicle" {
 		t.Errorf("a break-in after the purchase: %v, want it refused", err)
 	}
@@ -900,7 +900,7 @@ func TestBreakInAtBelowThePurchase(t *testing.T) {
 	}
 
 	// A new bike's purchase reading may go past its kit's Break-in at.
-	newBike := mustVehicle(t, s, "GreyJoy") // bought at 0
+	newBike := mustVehicle(t, s, "Falcon") // bought at 0
 	in = stock.KitInput{VehicleID: newBike, Name: "Oil", IntervalDistance: ptr(8000), BreakInAt: ptr(1000)}
 	in.Normalize()
 	if _, err := s.CreateKit(ctx, in); err != nil {
@@ -909,7 +909,7 @@ func TestBreakInAtBelowThePurchase(t *testing.T) {
 	if err := s.SetOdometer(ctx, newBike, 5000); err != nil {
 		t.Fatal(err)
 	}
-	bike := stock.VehicleInput{Name: "GreyJoy", OdometerAtPurchase: ptr(1000)}
+	bike := stock.VehicleInput{Name: "Falcon", OdometerAtPurchase: ptr(1000)}
 	bike.Normalize()
 	if err := s.UpdateVehicle(ctx, newBike, anchored(vehicleV(t, s, newBike, bike))); err != nil {
 		t.Errorf("purchase reading at the kit's break-in: %v, want it saved", err)

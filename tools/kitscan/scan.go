@@ -669,7 +669,7 @@ func bookVehicles() []veh {
 			continue
 		}
 		switch v.Podo {
-		case 600, 2148, 7900, 16200, 31000:
+		case 600, 2350, 7900, 16200, 31000:
 		default:
 			continue
 		}

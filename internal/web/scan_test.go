@@ -29,10 +29,10 @@ func TestScanOpensTheItem(t *testing.T) {
 	a := newApp(t)
 	ctx := context.Background()
 	k390, k1290 := a.seed()
-	coolant := barcodeItem(t, a, "Coolant", "7611197108900", k1290)
-	expectRedirect(t, a.get("/stock?scan=7611197108900"), itemPath(coolant))
-	expectRedirect(t, a.get("/stock?scan=7611+197108+900"), itemPath(coolant))
-	expectRedirect(t, a.getWorking("/stock?scan=7611197108900", itoa(k390)), itemPath(coolant))
+	coolant := barcodeItem(t, a, "Coolant", "2011197108903", k1290)
+	expectRedirect(t, a.get("/stock?scan=2011197108903"), itemPath(coolant))
+	expectRedirect(t, a.get("/stock?scan=2011+197108+903"), itemPath(coolant))
+	expectRedirect(t, a.getWorking("/stock?scan=2011197108903", itoa(k390)), itemPath(coolant))
 	upc := barcodeItem(t, a, "Chain lube", "0036000291452")
 	expectRedirect(t, a.get("/stock?scan=036000291452"), itemPath(upc))
 	if _, err := a.store.ArchiveItem(ctx, upc, cur(t, a.store, store.WhatItem, upc)); err != nil {
@@ -68,16 +68,16 @@ func TestScanOpensTheItem(t *testing.T) {
 func TestAddItemWithThisBarcodeOnlyWhenNoneHasIt(t *testing.T) {
 	a := newApp(t)
 	k390, k1290 := a.seed()
-	barcodeItem(t, a, "Coolant", "7611197108900", k1290)
+	barcodeItem(t, a, "Coolant", "2011197108903", k1290)
 	barcodeItem(t, a, "Chain lube", "0036000291452")
-	for _, path := range []string{"/stock?q=7611197108900&v=" + itoa(k390), "/stock?q=7611197108900&cat=Brakes", "/stock?q=7611197108901", "/stock?q=M30",
+	for _, path := range []string{"/stock?q=2011197108903&v=" + itoa(k390), "/stock?q=2011197108903&cat=Brakes", "/stock?q=2011197108904", "/stock?q=M30",
 		"/stock?q=00036000291452"} {
 		rec := a.get(path)
 		expect(t, rec, http.StatusOK)
 		expectNot(t, rec, "Add item with this barcode")
 	}
 	// Working on the KTM 390: the page that follows it.
-	rec := a.getWorking("/stock?q=7611197108900&v="+itoa(k390)+"&general=1", itoa(k390))
+	rec := a.getWorking("/stock?q=2011197108903&v="+itoa(k390)+"&general=1", itoa(k390))
 	expect(t, rec, http.StatusOK, "1 more in other vehicles")
 	expectNot(t, rec, "Add item with this barcode")
 }

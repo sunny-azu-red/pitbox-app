@@ -114,7 +114,7 @@ async function addVehicle(page: Page, name: string, odometer: string, warrantyEn
   await field(page, "Model").fill(model.join(" "));
   await field(page, "Year").fill("2023");
   // A made-up VIN of 17, one per model (no I, O or Q).
-  await field(page, "VIN").fill(("VBKE2E" + model.join("").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/[IOQ]/g, "X")).padEnd(17, "0").slice(0, 17));
+  await field(page, "VIN").fill(("SMPE2E" + model.join("").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/[IOQ]/g, "X")).padEnd(17, "0").slice(0, 17));
   await page.getByRole("textbox", { name: "Odometer (km)", exact: true }).fill(odometer);
   await field(page, "Purchased on").fill("2024-03-01");
   await page.locator("label", { hasText: exact("Used or demo") }).click();
@@ -166,10 +166,10 @@ test("set up vehicles and the example inventory", async ({ page }) => {
   await addVehicle(page, "KTM 1290", "24500");
 
   const ktm390: ItemSpec[] = [
-    { brand: "KTM", name: "Rear Brake Pads", qty: "1", vehicles: ["KTM 390"], skus: [{ code: "90113090000", brand: "KTM" }] },
+    { brand: "KTM", name: "Rear Brake Pads", qty: "1", vehicles: ["KTM 390"], skus: [{ code: "50113090000", brand: "KTM" }] },
     { brand: "KTM", name: "Fuel Filter", qty: "1", vehicles: ["KTM 390"] },
     { brand: "KTM", name: "Air Filter", qty: "1", vehicles: ["KTM 390"] },
-    { brand: "KTM", name: "Oil Filter", qty: "1", min: "1", vehicles: ["KTM 390"], skus: [{ code: "90138015000", brand: "KTM" }] },
+    { brand: "KTM", name: "Oil Filter", qty: "1", min: "1", vehicles: ["KTM 390"], skus: [{ code: "50138015000", brand: "KTM" }] },
     { brand: "KTM", name: "Oil Screen 1 O-Ring", qty: "2", vehicles: ["KTM 390"] },
     { brand: "KTM", name: "Oil Screen 2 O-Ring", qty: "3", vehicles: ["KTM 390"] },
     {
@@ -184,7 +184,7 @@ test("set up vehicles and the example inventory", async ({ page }) => {
   ];
   const ktm1290: ItemSpec[] = [
     { brand: "KTM", name: "Rear Brake Pads (1290)", qty: "1", vehicles: ["KTM 1290"] },
-    { brand: "Hiflofiltro", name: "Oil Filter", qty: "1", vehicles: ["KTM 1290"], skus: [{ code: "HF-650", kind: "manufacturer", brand: "Hiflofiltro" }] },
+    { brand: "Hiflofiltro", name: "Oil Filter", qty: "1", vehicles: ["KTM 1290"], skus: [{ code: "XF-650", kind: "manufacturer", brand: "Hiflofiltro" }] },
     { brand: "KTM", name: "Oil Screen 1+2 O-Ring", qty: "6", vehicles: ["KTM 1290"] },
     { brand: "Motorex", name: "10W50 Power Synt 4T", volume: true, qty: "1.5", qtyUnit: "l", vehicles: ["KTM 1290"] },
   ];
@@ -394,7 +394,7 @@ test("filter stock by vehicle and copy it as text", async ({ page, context }, te
 
   // Search by SKU, with or without the dash.
   await page.goto("/stock");
-  await page.locator("#q").fill("hf650");
+  await page.locator("#q").fill("xf650");
   await expect(page.locator(".item-row")).toHaveCount(1);
   await expect(page.locator(".item-row")).toContainText("Hiflofiltro");
 

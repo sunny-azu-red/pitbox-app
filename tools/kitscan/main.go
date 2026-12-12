@@ -199,7 +199,7 @@ func vehicles() []veh {
 		{"reg the same day", "2025-01-01"}, {"reg 4 months before", "2024-09-01"}, {"reg on a 31st", "2024-08-31"},
 		{"reg 10 Dec 2023", "2023-12-10"}, {"reg 3 years before", "2022-01-01"}, {"reg 29 Feb 2020", "2020-02-29"},
 	}
-	for _, odo := range []int{0, 600, 2148, 7900, 9800, 10000, 10300, 16200, 31000} {
+	for _, odo := range []int{0, 600, 2350, 7900, 9800, 10000, 10300, 16200, 31000} {
 		for _, r := range regs {
 			for _, w := range warranties {
 				g := fmt.Sprintf("Used at %d", odo)

@@ -123,7 +123,7 @@ One name for each thing, everywhere: pages, messages, comments and docs. `TestVo
 | Shopping list (the list, and its dashboard tile) · N suggested (what the list could take) | To buy |
 | Dash · Stock · Services · Shop · More (the phone's tab bar, short so they fit; the sidebar says Dashboard and Shopping, and More opens the sidebar as a sheet) | Home, Cart, Menu |
 | Low stock (the tile, the filter and the dashboard card) · Below the minimum of 2 pcs | Running low, Below minimum of |
-| Short for the Air Filter kit · Short for the Oil change service (a shopping reason or note, `stock.ShortNote`: what needs the part; its vehicle is a chip, never text) | Short for GreyJoy: Air Filter |
+| Short for the Air Filter kit · Short for the Oil change service (a shopping reason or note, `stock.ShortNote`: what needs the part; its vehicle is a chip, never text) | Short for Falcon: Air Filter |
 | Service history (a vehicle's or all services) · No services yet | Service log, Nothing logged yet |
 | Visit (a vehicle's services on one day at one workshop, your own work a workshop of its own: a row of Service history that opens to them; *Visits per page*) · 2 services (its count) | Trip, appointment, job |
 | 300 km overdue · 3 days overdue · done overdue | over, late, too late |

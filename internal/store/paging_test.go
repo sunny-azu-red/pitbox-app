@@ -113,7 +113,7 @@ func TestPagingAndTotals(t *testing.T) {
 func TestServiceSides(t *testing.T) {
 	s, ctx := newStore(t)
 	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
-	in := stock.VehicleInput{Name: "Car", Kind: stock.KindCar, Odometer: ptr(112300), OdometerAtPurchase: ptr(112250),
+	in := stock.VehicleInput{Name: "Car", Kind: stock.KindCar, Odometer: ptr(112300), OdometerAtPurchase: ptr(112150),
 		PurchasedOn: ptr(day(2025, 3, 1)), FirstRegisteredOn: ptr(day(2012, 5, 10))}
 	in.Normalize()
 	car, err := s.CreateVehicle(ctx, anchored(in))
@@ -131,7 +131,7 @@ func TestServiceSides(t *testing.T) {
 	}{
 		{"Book 1", car, day(2020, 6, 1), 90000, ptr(25.0)}, // the previous owner's invoice
 		{"Book 2", car, day(2025, 2, 28), 112000, nil},     // the day before the purchase
-		{"Own 1", car, day(2025, 3, 1), 112250, ptr(40.0)}, // the purchase day is the user's
+		{"Own 1", car, day(2025, 3, 1), 112150, ptr(40.0)}, // the purchase day is the user's
 		{"Own 2", car, day(2025, 9, 1), 112300, ptr(60.0)},
 		{"Other", other, day(2025, 9, 1), 0, ptr(5.0)},
 	} {

@@ -99,22 +99,22 @@ func TestVehicleTypeIsChosen(t *testing.T) {
 	form := a.get("/vehicles/new")
 	expect(t, form, http.StatusOK, `name="kind" value="motorcycle"`)
 	expectNot(t, form, `name="kind" value="motorcycle" checked`, `name="kind" value="car" checked`, `name="kind" value="other" checked`)
-	rec := a.post("/vehicles", url.Values{"name": {"KillJoy"}, "kind": {""}})
-	expect(t, rec, http.StatusUnprocessableEntity, `value="KillJoy"`, `id="kind-err"`, "Choose Motorcycle, Car or Other")
-	expect(t, a.post("/vehicles", url.Values{"name": {"KillJoy"}, "kind": {"car"}}), http.StatusSeeOther)
+	rec := a.post("/vehicles", url.Values{"name": {"Kestrel"}, "kind": {""}})
+	expect(t, rec, http.StatusUnprocessableEntity, `value="Kestrel"`, `id="kind-err"`, "Choose Motorcycle, Car or Other")
+	expect(t, a.post("/vehicles", url.Values{"name": {"Kestrel"}, "kind": {"car"}}), http.StatusSeeOther)
 }
 
 // A VIN entered is a real one and no other vehicle's: the form comes back
 // with the error under VIN, keeping what was typed.
 func TestVehicleVIN(t *testing.T) {
 	a := newApp(t)
-	expect(t, a.post("/vehicles", url.Values{"name": {"GreyJoy"}, "vin": {"vbkt est0123 456789"}}), http.StatusSeeOther)
-	expect(t, a.post("/vehicles", url.Values{"name": {"LittleJoy"}, "vin": {"VBK1"}}), http.StatusUnprocessableEntity,
-		`id="vin-err"`, "A VIN is 17 letters and digits, without I, O or Q", `value="VBK1"`)
-	expect(t, a.post("/vehicles", url.Values{"name": {"LittleJoy"}, "vin": {"VBKTEST0123456789"}}), http.StatusUnprocessableEntity,
-		`id="vin-err"`, "GreyJoy has this VIN already", `value="VBKTEST0123456789"`)
-	expect(t, a.post("/vehicles", url.Values{"name": {"LittleJoy"}, "vin": {""}}), http.StatusSeeOther)
-	expect(t, a.get("/vehicles"), http.StatusOK, "GreyJoy", "LittleJoy")
+	expect(t, a.post("/vehicles", url.Values{"name": {"Falcon"}, "vin": {"smpt est0123 456789"}}), http.StatusSeeOther)
+	expect(t, a.post("/vehicles", url.Values{"name": {"Lark"}, "vin": {"SMP1"}}), http.StatusUnprocessableEntity,
+		`id="vin-err"`, "A VIN is 17 letters and digits, without I, O or Q", `value="SMP1"`)
+	expect(t, a.post("/vehicles", url.Values{"name": {"Lark"}, "vin": {"SMPTEST0123456789"}}), http.StatusUnprocessableEntity,
+		`id="vin-err"`, "Falcon has this VIN already", `value="SMPTEST0123456789"`)
+	expect(t, a.post("/vehicles", url.Values{"name": {"Lark"}, "vin": {""}}), http.StatusSeeOther)
+	expect(t, a.get("/vehicles"), http.StatusOK, "Falcon", "Lark")
 }
 
 // What is only shown (make, model, year, VIN, plate) is optional: a
@@ -161,7 +161,7 @@ func TestVehicleMakeModelSuggestions(t *testing.T) {
 
 	// Creating a vehicle adds its make and model to suggestions.
 	rec := a.post("/vehicles", url.Values{
-		"name":  {"LittleJoy"},
+		"name":  {"Lark"},
 		"kind":  {"motorcycle"},
 		"make":  {"KTM"},
 		"model": {"390 Adventure"},
@@ -187,16 +187,16 @@ func TestDistanceUnit(t *testing.T) {
 		`Odometer at purchase<span class="label-unit"></span>`, "<h2>Odometer</h2>")
 	expect(t, a.post("/vehicles", url.Values{"name": {"NoUnit"}, "distance_unit": {""}}), http.StatusUnprocessableEntity,
 		`id="distance_unit-err"`, "Choose km or mi")
-	expect(t, a.post("/vehicles", url.Values{"name": {"LittleJoy"}, "odometer": {"8000"}}), http.StatusSeeOther)
+	expect(t, a.post("/vehicles", url.Values{"name": {"Lark"}, "odometer": {"8000"}}), http.StatusSeeOther)
 	rec := a.post("/vehicles", url.Values{
-		"name": {"GreyJoy"}, "kind": {"motorcycle"}, "color": {"#2563eb"}, "odometer": {"12000"}, "distance_unit": {"mi"},
+		"name": {"Falcon"}, "kind": {"motorcycle"}, "color": {"#2563eb"}, "odometer": {"12000"}, "distance_unit": {"mi"},
 	})
 	expect(t, rec, http.StatusSeeOther)
 	vPath := rec.Header().Get("Location")
 	vID := itoa(mustID(t, vPath))
 	expect(t, a.get(vPath), http.StatusOK, `aria-label="Odometer in mi"`, "<dt>Distance unit</dt><dd>mi</dd>", `placeholder="e.g. 7800"`)
 	// Its edit form's examples are in mi too, with km's for a switch.
-	expect(t, a.get(vPath+"/edit"), http.StatusOK, `placeholder="e.g. 1335" data-example-km="e.g. 2148" data-example-mi="e.g. 1335"`)
+	expect(t, a.get(vPath+"/edit"), http.StatusOK, `placeholder="e.g. 1460" data-example-km="e.g. 2350" data-example-mi="e.g. 1460"`)
 	list := a.get("/vehicles")
 	// A card shows the figure, then its unit under it: each vehicle its own.
 	expect(t, list, http.StatusOK, "12\u202f000</strong><span>mi</span>", "8\u202f000</strong><span>km</span>")
@@ -211,11 +211,11 @@ func TestDistanceUnit(t *testing.T) {
 	expect(t, a.post("/kits", url.Values{"vehicle_id": {vID}, "name": {"Long"}, "interval_distance": {"9999999"}}),
 		http.StatusUnprocessableEntity, "That is more than 1 000 000 mi")
 	rec = a.post(vPath+"/odometer", url.Values{"odometer": {"12500"}})
-	if f := flashOf(t, rec); f.Message != "Set GreyJoy's odometer to 12\u202f500 mi" {
+	if f := flashOf(t, rec); f.Message != "Set Falcon's odometer to 12\u202f500 mi" {
 		t.Errorf("flash = %q", f.Message)
 	}
 	// Changed to km, the numbers stay as they were.
-	expect(t, a.postV(vPath, url.Values{"name": {"GreyJoy"}, "kind": {"motorcycle"}, "color": {"#2563eb"}, "distance_unit": {"km"}}), http.StatusSeeOther)
+	expect(t, a.postV(vPath, url.Values{"name": {"Falcon"}, "kind": {"motorcycle"}, "color": {"#2563eb"}, "distance_unit": {"km"}}), http.StatusSeeOther)
 	expect(t, a.get(vPath), http.StatusOK, `aria-label="Odometer in km"`, `value="12500"`)
 	expect(t, a.get("/vehicles"), http.StatusOK, "12\u202f500</strong><span>km</span>")
 }
@@ -224,7 +224,7 @@ func TestVehiclePurchaseBaselineFlow(t *testing.T) {
 	a := newApp(t)
 	// Create vehicle with purchase baseline
 	rec := a.post("/vehicles", url.Values{
-		"name":                 {"GreyJoy"},
+		"name":                 {"Falcon"},
 		"kind":                 {"motorcycle"},
 		"color":                {"#2563eb"},
 		"odometer":             {"500"},
@@ -236,7 +236,7 @@ func TestVehiclePurchaseBaselineFlow(t *testing.T) {
 
 	// Vehicle show page renders purchase details
 	show := a.get(vPath)
-	expect(t, show, http.StatusOK, "GreyJoy", "<dt>Purchased</dt><dd>1 Mar 2026 · new</dd>")
+	expect(t, show, http.StatusOK, "Falcon", "<dt>Purchased</dt><dd>1 Mar 2026 · new</dd>")
 	expectNot(t, show, "<dt>First registered</dt>")
 
 	// Edit form retains purchase values
@@ -272,7 +272,7 @@ func TestVehiclePurchaseBaselineFlow(t *testing.T) {
 // warranty (Ends soon by the mi distance, 600), and the store's messages.
 func TestDistanceUnitEverywhere(t *testing.T) {
 	a := newApp(t)
-	rec := a.post("/vehicles", url.Values{"name": {"GreyJoy"}, "distance_unit": {"mi"}, "odometer": {"12000"},
+	rec := a.post("/vehicles", url.Values{"name": {"Falcon"}, "distance_unit": {"mi"}, "odometer": {"12000"},
 		"has_warranty": {"1"}, "warranty_ends_on": {"2029-12-31"}, "warranty_ends_at": {"12800"}})
 	expect(t, rec, http.StatusSeeOther)
 	vPath := rec.Header().Get("Location")

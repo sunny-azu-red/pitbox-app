@@ -169,7 +169,7 @@ func TestPartNumberLinks(t *testing.T) {
 	t.Run("with brand", func(t *testing.T) {
 		inWithBrand := stock.ItemInput{
 			Name: "Oil", Unit: stock.UnitML, Brand: "Silkolene",
-			SKUs: []stock.SKU{{Code: "601449901", Kind: stock.SKUManufacturer, Brand: "Silkolene"}},
+			SKUs: []stock.SKU{{Code: "701449901", Kind: stock.SKUManufacturer, Brand: "Silkolene"}},
 		}
 		inWithBrand.Normalize()
 		oilID, err := a.store.CreateItem(context.Background(), inWithBrand)
@@ -186,8 +186,8 @@ func TestPartNumberLinks(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := u.Query().Get("q"); got != "Silkolene 601449901" {
-			t.Errorf("got query %q, want %q", got, "Silkolene 601449901")
+		if got := u.Query().Get("q"); got != "Silkolene 701449901" {
+			t.Errorf("got query %q, want %q", got, "Silkolene 701449901")
 		}
 	})
 	// A search URL that isn't http(s) (the Settings page refuses one,

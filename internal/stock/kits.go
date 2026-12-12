@@ -141,8 +141,8 @@ func dueSoonDistance(intervalDistance int, u DistanceUnit) int {
 // vehicle bought new, Vehicle.BoughtNew), as if the first owner had kept to
 // them. Only the user's own
 // services are logged, so the first one due is the next milestone after the
-// purchase (Purchased, at the reading Odo): LittleJoy, bought at 2 148 km,
-// owes its 15 000 km service at 15 000, not 17 148.
+// purchase (Purchased, at the reading Odo): Lark, bought at 2 350 km,
+// owes its 15 000 km service at 15 000, not 17 350.
 type Start struct {
 	Registered time.Time
 	Purchased  time.Time

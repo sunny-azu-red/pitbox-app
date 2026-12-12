@@ -194,11 +194,11 @@ func TestSchemaInvariants(t *testing.T) {
 		{"registered after the purchase", `UPDATE vehicles SET first_registered_on = '2021-01-01', odometer_at_purchase = 5`,
 			"vehicles_first_registered_on_check"},
 		{"a distance unit of miles", `UPDATE vehicles SET distance_unit = 'miles'`, "vehicles_distance_unit_check"},
-		{"a VIN that isn't one", `UPDATE vehicles SET vin = 'VBK1'`, "vehicles_vin_check"},
-		{"a VIN with an O", `UPDATE vehicles SET vin = 'VBKTEST01234567O9'`, "vehicles_vin_check"},
+		{"a VIN that isn't one", `UPDATE vehicles SET vin = 'SMP1'`, "vehicles_vin_check"},
+		{"a VIN with an O", `UPDATE vehicles SET vin = 'SMPTEST01234567O9'`, "vehicles_vin_check"},
 		{"a VIN another vehicle has", `
-			UPDATE vehicles SET vin = 'VBKTEST0123456789';
-			INSERT INTO vehicles (name, vin, odometer, purchased_on, odometer_at_purchase) VALUES ('Duke', 'VBKTEST0123456789', 0, '2020-01-01', 0)`,
+			UPDATE vehicles SET vin = 'SMPTEST0123456789';
+			INSERT INTO vehicles (name, vin, odometer, purchased_on, odometer_at_purchase) VALUES ('Duke', 'SMPTEST0123456789', 0, '2020-01-01', 0)`,
 			"vehicles_vin_key"},
 		{"a halfway service without an interval", `INSERT INTO service_kits (vehicle_id, name, halfway) VALUES (1, 'Wash', true)`,
 			"service_kits_halfway_needs_interval"},

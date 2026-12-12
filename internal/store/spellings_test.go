@@ -130,15 +130,15 @@ func TestSpellings(t *testing.T) {
 	})
 
 	t.Run("a vehicle's make and model", func(t *testing.T) {
-		for i, mm := range [][2]string{{"KTM", "390 Duke"}, {"ktm", "390 DUKE"}} {
+		for i, mm := range [][2]string{{"KTM", "390 Adventure"}, {"ktm", "390 ADVENTURE"}} {
 			in := stock.VehicleInput{Name: "Bike " + strconv.Itoa(i), Make: mm[0], Model: mm[1]}
 			in.Normalize()
 			id, err := s.CreateVehicle(ctx, anchored(in))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := col(t, `SELECT make || '|' || model FROM vehicles WHERE id = $1`, id); got != "KTM|390 Duke" {
-				t.Errorf("vehicle = %q, want KTM|390 Duke", got)
+			if got := col(t, `SELECT make || '|' || model FROM vehicles WHERE id = $1`, id); got != "KTM|390 Adventure" {
+				t.Errorf("vehicle = %q, want KTM|390 Adventure", got)
 			}
 		}
 	})

@@ -70,7 +70,7 @@ func TestWarrantyLabels(t *testing.T) {
 func TestVehicleWarrantyValidate(t *testing.T) {
 	day := func(y int, m time.Month, d int) *time.Time { t := time.Date(y, m, d, 0, 0, 0, 0, time.UTC); return &t }
 	base := func(edit func(*VehicleInput)) Errors {
-		in := VehicleInput{Name: "A", Kind: KindMotorcycle, DistanceUnit: UnitKm, Color: "#ffffff", Make: "KTM", Model: "390", Year: ptr(2024), VIN: "VBKTEST0123456789",
+		in := VehicleInput{Name: "A", Kind: KindMotorcycle, DistanceUnit: UnitKm, Color: "#ffffff", Make: "KTM", Model: "390", Year: ptr(2024), VIN: "SMPTEST0123456789",
 			Odometer: ptr(10000), Bought: BoughtNew, PurchasedOn: day(2024, 1, 1), OdometerAtPurchase: ptr(0)}
 		edit(&in)
 		return in.Validate()
@@ -90,8 +90,8 @@ func TestVehicleWarrantyValidate(t *testing.T) {
 		{"unticked with nothing", base(func(in *VehicleInput) {}), ""},
 		// Bought used: its warranty may have ended before it was bought.
 		{"date before the purchase", base(func(in *VehicleInput) {
-			in.HasWarranty, in.PurchasedOn, in.WarrantyEndsOn = true, day(2024, 7, 4), day(2023, 11, 11)
-			in.Bought, in.OdometerAtPurchase, in.FirstRegisteredOn = BoughtUsed, ptr(2148), day(2021, 11, 11)
+			in.HasWarranty, in.PurchasedOn, in.WarrantyEndsOn = true, day(2024, 7, 9), day(2023, 11, 18)
+			in.Bought, in.OdometerAtPurchase, in.FirstRegisteredOn = BoughtUsed, ptr(2350), day(2021, 11, 18)
 		}), ""},
 		{"date year out of range", base(func(in *VehicleInput) { in.HasWarranty, in.WarrantyEndsOn = true, day(2101, 1, 1) }), "warranty_ends_on"},
 		{"reading 0", base(func(in *VehicleInput) { in.HasWarranty, in.WarrantyEndsAt = true, ptr(0) }), "warranty_ends_at"},
@@ -151,8 +151,8 @@ func TestWarrantyLost(t *testing.T) {
 		{"a Full by 1 100 counts as the break-in", []WarrantyKit{oil(10000, b, svc(TierFull, day(2025, 10, 1), 700))}, day(2030, 1, 1), 1500, day(2025, 11, 1), WarrantyActive, ""},
 		{"full at 11 000, the grace", []WarrantyKit{oil(10000, nil, svc(TierFull, day(2025, 10, 1), 11000))}, day(2030, 1, 1), 12000, day(2025, 11, 1), WarrantyActive, ""},
 		{"full at 11 001", []WarrantyKit{oil(10000, nil, svc(TierFull, day(2025, 10, 1), 11001))}, day(2030, 1, 1), 12000, day(2025, 11, 1), WarrantyLost, TierFull},
-		{"GreyJoy: full at 16 500 on a 15 000 kit", []WarrantyKit{oil(15000, nil, svc(TierFull, day(2025, 10, 1), 16500))}, day(2030, 1, 1), 17000, day(2025, 11, 1), WarrantyActive, ""},
-		{"GreyJoy: full at 16 501", []WarrantyKit{oil(15000, nil, svc(TierFull, day(2025, 10, 1), 16501))}, day(2030, 1, 1), 17000, day(2025, 11, 1), WarrantyLost, TierFull},
+		{"Falcon: full at 16 500 on a 15 000 kit", []WarrantyKit{oil(15000, nil, svc(TierFull, day(2025, 10, 1), 16500))}, day(2030, 1, 1), 17000, day(2025, 11, 1), WarrantyActive, ""},
+		{"Falcon: full at 16 501", []WarrantyKit{oil(15000, nil, svc(TierFull, day(2025, 10, 1), 16501))}, day(2030, 1, 1), 17000, day(2025, 11, 1), WarrantyLost, TierFull},
 		{"full 30 days past the year", []WarrantyKit{oil(10000, nil, svc(TierFull, day(2026, 1, 31), 4000))}, day(2030, 1, 1), 4500, day(2026, 2, 5), WarrantyActive, ""},
 		{"full 31 days past the year", []WarrantyKit{oil(10000, nil, svc(TierFull, day(2026, 2, 1), 4000))}, day(2030, 1, 1), 4500, day(2026, 2, 5), WarrantyLost, TierFull},
 		{"no full yet, 30 days past the year", []WarrantyKit{oil(10000, nil)}, day(2030, 1, 1), 4000, day(2026, 1, 31), WarrantyActive, ""},
@@ -330,22 +330,22 @@ func TestWarrantyMisses(t *testing.T) {
 }
 
 // The warranty's first limit for a kit is its first milestone after the
-// purchase (Start): LittleJoy's Valve Check was due at 15 000 (16 500 with
-// the grace), so the one done at 21 679 missed it. Milestones before the
+// purchase (Start): Lark's Valve Check was due at 15 000 (16 500 with
+// the grace), so the one done at 21 640 missed it. Milestones before the
 // purchase were the first owner's: no miss falls before it.
 func TestWarrantyMissesFromStart(t *testing.T) {
 	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
 	valve := WarrantyKit{KitID: 1, Name: "Valve Check", IntervalDistance: ptr(15000),
-		Services: []ServiceRef{{ID: 1, PerformedOn: day(2025, 10, 2), Odometer: 21679, Tier: TierFull}}}
-	lj := Vehicle{Odometer: 27102, PurchasedOn: day(2024, 7, 4), OdometerAtPurchase: 2148,
+		Services: []ServiceRef{{ID: 1, PerformedOn: day(2025, 10, 7), Odometer: 21640, Tier: TierFull}}}
+	lj := Vehicle{Odometer: 27102, PurchasedOn: day(2024, 7, 9), OdometerAtPurchase: 2350,
 		WarrantyEndsOn: ptr(day(2032, 11, 11)), WarrantyKits: []WarrantyKit{valve}}
 	for _, tt := range []struct {
 		registered  *time.Time
 		due, latest int
 		lostOn      time.Time
 	}{
-		{ptr(day(2021, 11, 11)), 15000, 16500, day(2025, 10, 2)},
-		{nil, 15000, 16500, day(2025, 10, 2)}, // the distance grid needs no date
+		{ptr(day(2021, 11, 18)), 15000, 16500, day(2025, 10, 7)},
+		{nil, 15000, 16500, day(2025, 10, 7)}, // the distance grid needs no date
 	} {
 		v := lj
 		v.FirstRegisteredOn = tt.registered
@@ -354,8 +354,8 @@ func TestWarrantyMissesFromStart(t *testing.T) {
 			t.Fatalf("misses = %+v, want the Valve Check", w.Misses)
 		}
 		m := w.Misses[0]
-		if deref(m.DueOdometer) != tt.due || deref(m.latestOdometer) != tt.latest || m.Done == nil || m.Done.Odometer != 21679 || !m.lostOn.Equal(tt.lostOn) {
-			t.Errorf("miss due %v, latest %v, done %+v, lost %s; want %d, %d, 21 679, %s", deref(m.DueOdometer), deref(m.latestOdometer),
+		if deref(m.DueOdometer) != tt.due || deref(m.latestOdometer) != tt.latest || m.Done == nil || m.Done.Odometer != 21640 || !m.lostOn.Equal(tt.lostOn) {
+			t.Errorf("miss due %v, latest %v, done %+v, lost %s; want %d, %d, 21 640, %s", deref(m.DueOdometer), deref(m.latestOdometer),
 				m.Done, m.lostOn.Format(time.DateOnly), tt.due, tt.latest, tt.lostOn.Format(time.DateOnly))
 		}
 	}
@@ -364,17 +364,17 @@ func TestWarrantyMissesFromStart(t *testing.T) {
 	// 20 000 and two anniversaries passed before the purchase. Nothing is
 	// missed until 30 000 or the next anniversary (+ the grace).
 	oil := WarrantyKit{KitID: 2, Name: "Oil Service", IntervalDistance: ptr(10000), IntervalMonths: ptr(12)}
-	v := Vehicle{Odometer: 20100, PurchasedOn: day(2025, 1, 1), OdometerAtPurchase: 20000, FirstRegisteredOn: ptr(day(2021, 11, 11)),
+	v := Vehicle{Odometer: 20100, PurchasedOn: day(2025, 1, 1), OdometerAtPurchase: 20000, FirstRegisteredOn: ptr(day(2021, 11, 18)),
 		WarrantyEndsOn: ptr(day(2029, 12, 31)), WarrantyKits: []WarrantyKit{oil}}
 	if w := v.Warranty(day(2025, 1, 2)); w.State != WarrantyActive {
 		t.Errorf("the day after buying it: %s %+v, want active", w.State, w.Misses)
 	}
 	v.Odometer = 29000
-	if w := v.Warranty(day(2025, 12, 11)); w.State != WarrantyActive {
-		t.Errorf("by 11 Dec 2025 (11 Nov + 30 days): %s, want active", w.State)
+	if w := v.Warranty(day(2025, 12, 18)); w.State != WarrantyActive {
+		t.Errorf("by 18 Dec 2025 (18 Nov + 30 days): %s, want active", w.State)
 	}
-	if w := v.Warranty(day(2025, 12, 12)); w.State != WarrantyLost || firstMiss(w).latestOdometer == nil || *firstMiss(w).latestOdometer != 31000 {
-		t.Errorf("12 Dec 2025: %s %+v, want lost, latest 31 000", w.State, firstMiss(w))
+	if w := v.Warranty(day(2025, 12, 19)); w.State != WarrantyLost || firstMiss(w).latestOdometer == nil || *firstMiss(w).latestOdometer != 31000 {
+		t.Errorf("19 Dec 2025: %s %+v, want lost, latest 31 000", w.State, firstMiss(w))
 	}
 }
 
@@ -392,7 +392,7 @@ func TestWarrantyMissKinds(t *testing.T) {
 		{"one kind", WarrantyKit{IntervalDistance: ptr(15000)}, 0, false},
 		{"halfway", WarrantyKit{IntervalDistance: ptr(8000), IntervalMonths: ptr(12), Halfway: true}, 0, true},
 		{"a break-in on the vehicle", WarrantyKit{IntervalDistance: ptr(8000), BreakInAt: ptr(1000)}, 0, true},
-		{"bought past Break-in at: one kind", WarrantyKit{IntervalDistance: ptr(8000), BreakInAt: ptr(1000)}, 2148, false},
+		{"bought past Break-in at: one kind", WarrantyKit{IntervalDistance: ptr(8000), BreakInAt: ptr(1000)}, 2350, false},
 	} {
 		tt.kit.KitID, tt.kit.Name = 1, "Kit"
 		v := Vehicle{Odometer: tt.boughtAt + 20000, PurchasedOn: day(2025, 1, 1), OdometerAtPurchase: tt.boughtAt,

@@ -196,7 +196,7 @@ func TestSettingsFormErrors(t *testing.T) {
 func TestGraceSettingOverHTTP(t *testing.T) {
 	keepSettings(t)
 	a := warrantyApp(t) // 23 Nov 2026
-	rec := a.post("/vehicles", url.Values{"name": {"GreyJoy"}, "kind": {"motorcycle"}, "color": {"#d65151"}, "odometer": {"3000"},
+	rec := a.post("/vehicles", url.Values{"name": {"Falcon"}, "kind": {"motorcycle"}, "color": {"#d65151"}, "odometer": {"3000"},
 		"purchased_on": {"2026-01-01"}, "odometer_at_purchase": {"0"}, "has_warranty": {"1"}, "warranty_ends_on": {"2029-12-31"}})
 	expect(t, rec, http.StatusSeeOther)
 	path := rec.Header().Get("Location")

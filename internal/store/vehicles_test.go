@@ -24,7 +24,7 @@ func TestVehicles(t *testing.T) {
 
 	// An edit leaves the odometer (Odometer is Add vehicle's): it changes
 	// with SetOdometer.
-	upd := stock.VehicleInput{Name: "KTM 390 Duke", Kind: stock.KindMotorcycle, Make: "KTM", Year: ptr(2021), Color: "#ff6600", Odometer: ptr(12000)}
+	upd := stock.VehicleInput{Name: "KTM 390 Adventure", Kind: stock.KindMotorcycle, Make: "KTM", Year: ptr(2021), Color: "#ff6600", Odometer: ptr(12000)}
 	if err := s.UpdateVehicle(ctx, id, anchored(vehicleV(t, s, id, upd))); err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestVehicles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Name != "KTM 390 Duke" || *v.Year != 2021 || v.Odometer != 0 || v.Subtitle() != "KTM (2021)" {
+	if v.Name != "KTM 390 Adventure" || *v.Year != 2021 || v.Odometer != 0 || v.Subtitle() != "KTM (2021)" {
 		t.Errorf("vehicle = %+v", v)
 	}
 	if err := s.SetOdometer(ctx, id, 12500); err != nil {
@@ -122,7 +122,7 @@ func TestOdometerGuards(t *testing.T) {
 		t.Fatal(err)
 	}
 	upd := vin
-	upd.Name = "KTM 390 Duke"
+	upd.Name = "KTM 390 Adventure"
 	if err := s.UpdateVehicle(ctx, v, anchored(vehicleV(t, s, v, upd))); err != nil {
 		t.Errorf("rename: %v", err)
 	}
@@ -206,7 +206,7 @@ func TestVehiclePurchaseBaseline(t *testing.T) {
 	purchaseOdo := 0
 	currentOdo := 1000
 	in := stock.VehicleInput{
-		Name:               "GreyJoy",
+		Name:               "Falcon",
 		Kind:               stock.KindMotorcycle,
 		PurchasedOn:        &pDate,
 		OdometerAtPurchase: &purchaseOdo,
@@ -279,7 +279,7 @@ func TestVehiclePurchaseBaseline(t *testing.T) {
 	// Try to update OdometerAtPurchase higher than the service reading (5000 km)
 	badOdo := 6000
 	upd := vehicleV(t, s, id, stock.VehicleInput{
-		Name:               "GreyJoy",
+		Name:               "Falcon",
 		Kind:               stock.KindMotorcycle,
 		PurchasedOn:        &pDate,
 		OdometerAtPurchase: &badOdo,
@@ -293,7 +293,7 @@ func TestVehiclePurchaseBaseline(t *testing.T) {
 	// Try to update PurchasedOn later than the service date (2026-06-01)
 	badDate := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
 	upd = vehicleV(t, s, id, stock.VehicleInput{
-		Name:               "GreyJoy",
+		Name:               "Falcon",
 		Kind:               stock.KindMotorcycle,
 		PurchasedOn:        &badDate,
 		OdometerAtPurchase: &purchaseOdo,
@@ -306,7 +306,7 @@ func TestVehiclePurchaseBaseline(t *testing.T) {
 	// Good update: earlier date and valid odometer
 	goodDate := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
 	upd = stock.VehicleInput{
-		Name:               "GreyJoy",
+		Name:               "Falcon",
 		Kind:               stock.KindMotorcycle,
 		Color:              "#f97316",
 		PurchasedOn:        &goodDate,
@@ -324,7 +324,7 @@ func TestVehiclePurchaseBaseline(t *testing.T) {
 
 	// Trash and restore on a standalone vehicle preserves purchased_on and odometer_at_purchase
 	standalone := stock.VehicleInput{
-		Name:               "KillJoy",
+		Name:               "Kestrel",
 		Kind:               stock.KindMotorcycle,
 		Color:              "#2563eb",
 		PurchasedOn:        &goodDate,
@@ -364,7 +364,7 @@ func TestVehiclePurchaseBaseline(t *testing.T) {
 func TestServiceBookServices(t *testing.T) {
 	s, ctx := newStore(t)
 	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
-	carIn := stock.VehicleInput{Name: "Car", Kind: stock.KindCar, Odometer: ptr(112300), OdometerAtPurchase: ptr(112250),
+	carIn := stock.VehicleInput{Name: "Car", Kind: stock.KindCar, Odometer: ptr(112300), OdometerAtPurchase: ptr(112150),
 		PurchasedOn: ptr(day(2025, 3, 1)), FirstRegisteredOn: ptr(day(2012, 5, 10))}
 	carIn.Normalize()
 	car, err := s.CreateVehicle(ctx, anchored(carIn))
@@ -389,7 +389,7 @@ func TestServiceBookServices(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a stamp from the book: %v, want it saved", err)
 	}
-	if _, err := s.CreateService(ctx, svc(day(2025, 2, 28), 112250)); err != nil {
+	if _, err := s.CreateService(ctx, svc(day(2025, 2, 28), 112150)); err != nil {
 		t.Errorf("the day before the purchase at its reading: %v, want it saved", err)
 	}
 	if v, _ := s.GetVehicle(ctx, car); v.Odometer != 112300 {
@@ -442,11 +442,11 @@ func TestServiceBookServices(t *testing.T) {
 		in.Odometer = ptr(113000)
 		return s.UpdateVehicle(ctx, car, anchored(vehicleV(t, s, car, in)))
 	}
-	refused("the purchase on the book's last day", "purchased_on", edit(day(2025, 2, 28), 112250, ptr(day(2012, 5, 10))))
-	refused("the purchase after the own service", "purchased_on", edit(day(2025, 4, 2), 112250, ptr(day(2012, 5, 10))))
+	refused("the purchase on the book's last day", "purchased_on", edit(day(2025, 2, 28), 112150, ptr(day(2012, 5, 10))))
+	refused("the purchase after the own service", "purchased_on", edit(day(2025, 4, 2), 112150, ptr(day(2012, 5, 10))))
 	refused("the purchase reading below the book's", "odometer_at_purchase", edit(day(2025, 3, 1), 112000, ptr(day(2012, 5, 10))))
 	refused("the purchase reading above the own service's", "odometer_at_purchase", edit(day(2025, 3, 1), 113001, ptr(day(2012, 5, 10))))
-	refused("first registered after the book's first", "first_registered_on", edit(day(2025, 3, 1), 112250, ptr(day(2024, 3, 21))))
+	refused("first registered after the book's first", "first_registered_on", edit(day(2025, 3, 1), 112150, ptr(day(2024, 3, 21))))
 	newIn := carIn
 	newIn.Bought, newIn.FirstRegisteredOn, newIn.OdometerAtPurchase = stock.BoughtNew, nil, ptr(0)
 	newIn.Odometer = ptr(113000)
@@ -477,7 +477,7 @@ func TestServiceBookServices(t *testing.T) {
 		t.Errorf("the invoice restored: labour %v, %d parts, the filter at %v; want 80, 1 and 1", got.LaborCost, len(got.Parts), mustGet(t, s, filter).Quantity)
 	}
 	assertLedger(t, s)
-	bike := mustVehicle(t, s, "GreyJoy") // bought new on 1 Jan 2020
+	bike := mustVehicle(t, s, "Falcon") // bought new on 1 Jan 2020
 	in := svc(day(2019, 12, 1), 0)
 	in.VehicleID = bike
 	_, err = s.CreateService(ctx, in)
@@ -494,7 +494,7 @@ func TestVehicleVINUnique(t *testing.T) {
 		in.Normalize()
 		return anchored(in)
 	}
-	grey, err := s.CreateVehicle(ctx, withVIN("GreyJoy", "VBKTEST0123456789"))
+	grey, err := s.CreateVehicle(ctx, withVIN("Falcon", "SMPTEST0123456789"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -507,28 +507,28 @@ func TestVehicleVINUnique(t *testing.T) {
 			t.Errorf("%s: %v, want %q on vin", what, err, want)
 		}
 	}
-	_, err = s.CreateVehicle(ctx, withVIN("LittleJoy", "vbktest0123456789"))
-	conflict("a new vehicle", err, "GreyJoy has this VIN already")
-	little, err := s.CreateVehicle(ctx, withVIN("LittleJoy", "VBKTEST1234567890"))
+	_, err = s.CreateVehicle(ctx, withVIN("Lark", "smptest0123456789"))
+	conflict("a new vehicle", err, "Falcon has this VIN already")
+	little, err := s.CreateVehicle(ctx, withVIN("Lark", "SMPTEST1234567890"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	conflict("an edit", s.UpdateVehicle(ctx, little, vehicleV(t, s, little, withVIN("LittleJoy", "VBKTEST0123456789"))),
-		"GreyJoy has this VIN already")
-	if err := s.UpdateVehicle(ctx, little, vehicleV(t, s, little, withVIN("LittleJoy", "VBKTEST1234567890"))); err != nil {
+	conflict("an edit", s.UpdateVehicle(ctx, little, vehicleV(t, s, little, withVIN("Lark", "SMPTEST0123456789"))),
+		"Falcon has this VIN already")
+	if err := s.UpdateVehicle(ctx, little, vehicleV(t, s, little, withVIN("Lark", "SMPTEST1234567890"))); err != nil {
 		t.Errorf("saving its own VIN again: %v", err)
 	}
 	if err := s.ArchiveVehicle(ctx, grey, cur(t, s, store.WhatVehicle, grey)); err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.CreateVehicle(ctx, withVIN("KillJoy", "VBKTEST0123456789"))
-	conflict("an archived vehicle's VIN", err, "GreyJoy has this VIN already")
+	_, err = s.CreateVehicle(ctx, withVIN("Kestrel", "SMPTEST0123456789"))
+	conflict("an archived vehicle's VIN", err, "Falcon has this VIN already")
 
 	// Two at once: one saves, the other is refused by the index.
 	errs := make(chan error, 2)
 	for _, name := range []string{"Twin A", "Twin B"} {
 		go func() {
-			_, err := s.CreateVehicle(ctx, withVIN(name, "VBKTEST2345678901"))
+			_, err := s.CreateVehicle(ctx, withVIN(name, "SMPTEST2345678901"))
 			errs <- err
 		}()
 	}
@@ -552,15 +552,15 @@ func TestVehicleVINUnique(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	taker, err := s.CreateVehicle(ctx, withVIN("NewJoy", "VBKTEST1234567890"))
+	taker, err := s.CreateVehicle(ctx, withVIN("Newcomer", "SMPTEST1234567890"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var c *store.ConflictError
-	if _, err := s.RestoreTrash(ctx, trashID); !errors.As(err, &c) || !strings.Contains(c.Message, "NewJoy has its VIN VBKTEST1234567890 now") {
+	if _, err := s.RestoreTrash(ctx, trashID); !errors.As(err, &c) || !strings.Contains(c.Message, "Newcomer has its VIN SMPTEST1234567890 now") {
 		t.Errorf("restore into a taken VIN: %v", err)
 	}
-	if err := s.UpdateVehicle(ctx, taker, vehicleV(t, s, taker, withVIN("NewJoy", ""))); err != nil {
+	if err := s.UpdateVehicle(ctx, taker, vehicleV(t, s, taker, withVIN("Newcomer", ""))); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.RestoreTrash(ctx, trashID); err != nil {

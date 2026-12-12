@@ -38,7 +38,7 @@
       </div>
       <div class="field{{if index $e "model"}} has-error{{end}}">
         <label for="model">Model</label>
-        <input class="input" id="model" name="model" value="{{$f.Model}}" placeholder="e.g. 390 Duke" list="models" autocomplete="off" {{invalid (index $e "model") "model"}}>
+        <input class="input" id="model" name="model" value="{{$f.Model}}" placeholder="e.g. 390 Adventure" list="models" autocomplete="off" {{invalid (index $e "model") "model"}}>
         {{template "datalist" (dict "ID" "models" "Options" $d.Models)}}
         {{template "field-err" (fieldErr (index $e "model") "model")}}
       </div>
@@ -105,7 +105,7 @@
       </div>
       <div class="field span-2 used-only{{if index $e "odometer_at_purchase"}} has-error{{end}}">
         <div class="label-row"><label for="odometer_at_purchase">Odometer at purchase{{template "label-unit"}}</label>{{template "req"}}{{template "tip" (dict "For" "Odometer at purchase" "ID" "odometer-at-purchase-tip" "Text" "The odometer reading when you bought it.")}}</div>
-        <input class="input" id="odometer_at_purchase" name="odometer_at_purchase" value="{{$f.OdometerAtPurchase}}" required inputmode="numeric" placeholder="e.g. {{perUnit 2148 1335 $f.DistanceUnit}}" data-example-km="e.g. 2148" data-example-mi="e.g. 1335" {{invalid (index $e "odometer_at_purchase") "odometer_at_purchase" "odometer-at-purchase-tip"}}>
+        <input class="input" id="odometer_at_purchase" name="odometer_at_purchase" value="{{$f.OdometerAtPurchase}}" required inputmode="numeric" placeholder="e.g. {{perUnit 2350 1460 $f.DistanceUnit}}" data-example-km="e.g. 2350" data-example-mi="e.g. 1460" {{invalid (index $e "odometer_at_purchase") "odometer_at_purchase" "odometer-at-purchase-tip"}}>
         {{template "field-err" (fieldErr (index $e "odometer_at_purchase") "odometer_at_purchase")}}
       </div>
       <div class="field{{if $d.IsNew}} span-2{{end}} used-only{{if index $e "first_registered_on"}} has-error{{end}}">
