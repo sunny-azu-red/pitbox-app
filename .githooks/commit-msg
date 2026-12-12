@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Refuses a commit message that holds real data from the dev or public
+# schema (AGENTS.md, Never the owner's data).
+set -euo pipefail
+msg=$(realpath "$1")
+cd "$(git rev-parse --show-toplevel)"
+export PATH="$HOME/.local/go/bin:$PATH"
+exec go run ./tools/leakcheck -msg "$msg"

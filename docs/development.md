@@ -6,9 +6,10 @@
 2. Install the libvips command line tools, which process photos: `sudo apt install libvips-tools` (Debian/Ubuntu; it brings the JPEG, PNG, WebP, GIF and HEIC loaders). Without them the app starts with a warning, photo uploads are refused, and the photo tests skip (in CI they fail instead).
 3. `cp .env.example .env` and point it at a Postgres database. The user needs to be able to create schemas in that database. It does not need to create databases. Change `DB_SCHEMA` to `dev`: the example's `public` is for deploying (the real app's data), and a development build refuses to start on it (see below).
 4. Optional: [golangci-lint](https://golangci-lint.run/) v2 (the version CI pins in `ci.yml`), which `scripts/check.sh` runs when it is on `PATH` (otherwise it runs staticcheck), and gcc, which the race detector needs (`sudo apt install gcc`; without it `check.sh` runs the tests without `-race`).
-5. `go run ./cmd/pitbox` starts the app on `http://localhost:8080`.
-6. For the browser tests: Node, then `cd e2e && npm ci && npx playwright install chromium`.
-7. For CSS, HTML and browser JavaScript: the [Modern Web Guidance](https://developer.chrome.com/docs/modern-web-guidance) skill. In Claude Code it is the plugin `modern-web-guidance@googlechrome` (`claude plugin marketplace add GoogleChrome/modern-web-guidance`, then `claude plugin install modern-web-guidance@googlechrome`); any agent or person can use its CLI instead (below).
+5. `git config core.hooksPath .githooks`: the hooks refuse a commit that holds real data ([below](#never-the-owners-data)).
+6. `go run ./cmd/pitbox` starts the app on `http://localhost:8080`.
+7. For the browser tests: Node, then `cd e2e && npm ci && npx playwright install chromium`.
+8. For CSS, HTML and browser JavaScript: the [Modern Web Guidance](https://developer.chrome.com/docs/modern-web-guidance) skill. In Claude Code it is the plugin `modern-web-guidance@googlechrome` (`claude plugin marketplace add GoogleChrome/modern-web-guidance`, then `claude plugin install modern-web-guidance@googlechrome`); any agent or person can use its CLI instead (below).
 
 Useful flags:
 
@@ -54,6 +55,16 @@ DB_SCHEMA=e2e_playground PORT=8090 go run ./cmd/pitbox
 - The e2e tests use a pinned `@playwright/test` (Dependabot proposes updates). Run `npx playwright install chromium` the first time and after each upgrade.
 - `scripts/check.sh` checks formatting, `go mod tidy` and `go mod verify`, vet, lint (golangci-lint, or staticcheck without it), and runs the tests with `-race` (when gcc is there) and coverage (`coverage.out`; `go tool cover -html=coverage.out` shows it). CI runs it and the rest ([below](#ci)).
 - The forced-interleaving lock tests must stay in `internal/store/locks_test.go`: CI runs every test in that file with `-race -count=5`. Locally: `go test -count=5 -run "$(grep -oP '^func \KTest\w+' internal/store/locks_test.go | paste -sd'|')" ./internal/store/`.
+
+## Never the owner's data
+
+The repository is public, so it holds none of the owner's data: tests, e2e, docs, screenshots, the kit scans and the matrix use real makes, models, products and shops (KTM 390 Adventure, Motorex, Moto24) but made-up vehicle names, readings and days, and nothing else copied from `dev` or `public` (a plate, a VIN, a SKU, a note).
+
+`tools/leakcheck` enforces it. It reads both schemas in a read-only transaction: every text column of every table and the trash's snapshots (a column added later is read too), the vehicles' and services' readings, and the vehicles' registration, purchase and warranty days. It leaves out the app's own words (kinds, units, colours), makes and brands, short values, round hundreds and the built-in lists, and `tools/leakcheck/generic.txt` lists the real models, products and shops and the common words that are in the data too. Then it looks for each value in the files however it could be written: any case, a reading as `23457`, `23 457`, `23\u202f457` or `23,457`, a day as `2023-05-06`, `6 May 2023` or `d(2023, 5, 6)`. It prints what it finds (file:line, the column, the text) and exits 1.
+
+- The hooks in `.githooks` run it on every commit (the staged files) and commit message: `git config core.hooksPath .githooks` once per clone (worktrees share it, and find the main checkout's `.env`). Without the database (the VPN off) they refuse the commit: nothing was checked.
+- `scripts/check.sh` runs it on every tracked file, and fails when the hooks are off. CI can't reach the database, so there it is skipped.
+- `go run ./tools/leakcheck -history` checks every file and message in the history.
 
 ## CI
 

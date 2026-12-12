@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Refuses a commit whose files hold real data from the dev or public schema
+# (AGENTS.md, Never the owner's data). Installed by
+# `git config core.hooksPath .githooks`; never skip it (--no-verify).
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+export PATH="$HOME/.local/go/bin:$PATH"
+exec go run ./tools/leakcheck -staged

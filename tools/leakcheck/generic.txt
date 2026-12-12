@@ -1,0 +1,32 @@
+# What leakcheck lets be although it is in the real data: the common words
+# (a part's usual name, a generic job, the app's own old words) and the real
+# models, products and shops anyone can buy from. One a line, any case.
+# Never a vehicle's name, a plate, a VIN, a SKU, a note of the owner's, a
+# reading or a day: those are the owner's, however ordinary they look. The
+# built-in lists (stock.DefaultSettings: kit names, categories, …) count
+# already.
+Brake Cleaner
+Engine Oil 10W-50
+Front Brake Pads
+Fuel Filter
+Oil Filter
+Oil Filter Service Kit
+Rear Brake Pads
+Spark Plug
+Tyre change
+internal
+750 ml
+Edited quantity
+Oil Service (Break-in)
+Oil Service (Halfway)
+Oil Service (Intermediate)
+# Real models, products and shops (the owner's too: their names aren't the
+# owner's data, 2026-12-12).
+390 Adventure
+1290 Super Adventure S
+Outlander PHEV
+PRO 4 XP
+Power Synt 4T
+Coolant M3.0
+M3.0 Ready To Use
+Moto24
