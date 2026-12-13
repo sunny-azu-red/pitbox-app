@@ -1108,8 +1108,12 @@ test("form hints open from the question mark", async ({ page }) => {
 });
 
 test("a form's hints hang from their question mark, over the field's box and inside the card", async ({ page }) => {
-  for (const path of ["/settings", "/items/new", "/vehicles/new", "/services/new", "/shopping"]) {
-    await page.goto(path);
+  // Each project's window, then a 320px one (too narrow for a 340px hint
+  // between the 5px steps: it narrows to fit between them).
+  const pages = ["/settings", "/items/new", "/vehicles/new", "/services/new", "/shopping"];
+  for (const path of [...pages, "narrow /settings"]) {
+    if (path.startsWith("narrow ")) await page.setViewportSize({ width: 320, height: 754 });
+    await page.goto(path.replace("narrow ", ""));
     const tips = page.locator(".tip-btn:visible");
     const n = await tips.count();
     expect(n, `${path} has hints`).toBeGreaterThan(0);
@@ -1138,6 +1142,7 @@ test("a form's hints hang from their question mark, over the field's box and ins
       // right edge (the card's less its inset) where that would pass it.
       const limit = m.card.right - m.inset - 5;
       expect(m.h.right, `${what} 5px or more inside the fields' right edge`).toBeLessThanOrEqual(limit + .5);
+      expect(m.h.left, `${what} 5px or more inside the fields' left edge`).toBeGreaterThanOrEqual(m.card.left + m.inset + 5 - .5);
       const start = round(m.h.left) === round(m.q.left - 10), end = round(m.h.right) === round(limit);
       expect(start || end, `${what} 10px left of its "?" (${m.h.left - m.q.left}), or at the fields' edge`).toBe(true);
       // Its point, 16 × 10px, centred under (or over) the "?", its tip 3px
