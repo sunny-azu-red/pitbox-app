@@ -9,7 +9,7 @@
 5. `git config core.hooksPath .githooks`: the hooks refuse a commit that holds real data ([below](#never-the-owners-data)).
 6. `go run ./cmd/pitbox` starts the app on `http://localhost:8080`.
 7. For the browser tests: Node, then `cd e2e && npm ci && npx playwright install chromium`.
-8. For CSS, HTML and browser JavaScript: the [Modern Web Guidance](https://developer.chrome.com/docs/modern-web-guidance) skill. In Claude Code it is the plugin `modern-web-guidance@googlechrome` (`claude plugin marketplace add GoogleChrome/modern-web-guidance`, then `claude plugin install modern-web-guidance@googlechrome`); any agent or person can use its CLI instead (below). The repository's `.claude/settings.json` enables it and leaves out what this project never uses, so it isn't in every request an agent sends: the claude.ai connectors and the account's `engineering` and `productivity` plugins.
+8. For CSS, HTML and browser JavaScript: the [Modern Web Guidance](https://developer.chrome.com/docs/modern-web-guidance) skill. In Claude Code it is the plugin `modern-web-guidance@googlechrome` (`claude plugin marketplace add GoogleChrome/modern-web-guidance`, then `claude plugin install modern-web-guidance@googlechrome`; `claude plugin marketplace update googlechrome` and `claude plugin update modern-web-guidance@googlechrome` bring it up to date); any agent or person can use its CLI instead (below). The repository's `.claude/settings.json` enables it and leaves out what this project never uses, so it isn't in every request an agent sends: the claude.ai connectors and the account's `engineering` and `productivity` plugins.
 9. Optional, for the sister project: clone [Pitbox Tap](https://github.com/sunny-azu-red/pitbox-tap) beside it as `~/pitbox-tap`, and list it under `permissions.additionalDirectories` in `.claude/settings.local.json` (a machine's own file, not committed).
 
 Everything an agent needs to know is in the repository: the AGENTS.md files and these docs, not an agent's private memory, so a new machine or checkout starts with the same context.
@@ -89,7 +89,12 @@ npx -y modern-web-guidance@latest retrieve "precise-text-alignment"
 npx -y modern-web-guidance@latest legacy-scan internal/web    # old patterns the guides replace
 ```
 
-A guide's browser support notes can lag the browsers: check a feature in Chrome itself before relying on it, and check the result with the e2e tests. Where a guide and a hard rule in AGENTS.md disagree, the rule wins. `legacy-scan` is not part of `check.sh` or CI, since `@latest` over the network would make them change on their own.
+Run it inside the repository: it reads the committed `.mwgrc` (found by walking up to `.git`), which sets
+- `"allowVolatileFeatures": true`: guides for features only one engine has shipped, in the last three months, open instead of asking first. Chrome-only is what Pitbox targets.
+- `"allowOriginTrials": false`: Origin Trials need a token and aren't in stable Chrome.
+- `"telemetry": false`: no usage data (the agent's search queries, the guides read) is sent to Google.
+
+A guide's browser support notes can be wrong (one gives anchor positioning as Chrome 157): check a feature in Chrome itself, `CSS.supports("…")` in the e2e's Chromium and the release it shipped in on chromestatus.com, against the three Chromes Pitbox supports ([AGENTS.md](../AGENTS.md#browser-support-and-the-web-platform)), and check the result with the e2e tests. Its fallbacks, `@supports` gates and polyfills don't apply here. Where a guide and a hard rule in AGENTS.md disagree, the rule wins. `legacy-scan` is for a broad modernisation sweep only, not for a change to one feature, and is not part of `check.sh` or CI, since `@latest` over the network would make them change on their own.
 
 ## Adding a feature (checklist)
 

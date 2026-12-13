@@ -37,7 +37,7 @@ Go lives at `~/.local/go/bin` on the dev machine. Prefix commands with `PATH=$HO
 | Unit tests only (no DB needed) | `go test ./internal/stock/` |
 | E2E tests (Chrome: 2K screen, laptop window, phone) | `cd e2e && npx playwright test` |
 | Look at a page: crops or boxes, never a full page | `node e2e/shot.mjs <url> --sel <css>` or `--measure <css>` ([internal/web/AGENTS.md](internal/web/AGENTS.md#looking-at-a-page)) |
-| Web platform guidance (CSS, HTML, browser JS) | `npx -y modern-web-guidance@latest search "<query>"`, then `retrieve "<id>"` |
+| Web platform guidance (CSS, HTML, browser JS) | `npx -y modern-web-guidance@latest search "<query>"`, then `retrieve "<id>"`, inside the repo (it reads `.mwgrc`) |
 | Docker image | `docker build -t pitbox .` |
 | Check for real data (the hooks run it on each commit) | `go run ./tools/leakcheck` (`-staged`, `-msg FILE`, `-history`) |
 | Kit schedule scans (the matrix) | `scripts/kitscan.sh` ([docs/development.md](docs/development.md#kit-schedule-scans)) |
@@ -45,7 +45,7 @@ Go lives at `~/.local/go/bin` on the dev machine. Prefix commands with `PATH=$HO
 
 ## Browser support and the web platform
 
-- **The target is current stable Chrome,** on desktop and Android: the only browser Pitbox is used in. A feature may be used once it is in stable Chrome, whether or not it is in Baseline; Firefox and Safari aren't targets. Write no fallback code, `@supports` guard or polyfill. Pages still work in other browsers, plainly, but nothing is written or tested for them.
+- **The target is Chrome: the current stable release and the two before it,** on desktop and Android, the only browser Pitbox is used in. A feature may be used once the oldest of those three has it (about two months after it ships, at a release every four weeks), whether or not it is in Baseline; Firefox and Safari aren't targets. Check a feature in Chrome itself (`CSS.supports` in the e2e's Chromium, and the release it shipped in on chromestatus.com), never by a guide's support notes alone, which can be wrong. Write no fallback code, `@supports` guard or polyfill, whatever a guide's fallback section says. Pages still work in other browsers, plainly, but nothing is written or tested for them.
 - **The rest of the web platform rules** (native first, the Modern Web Guidance skill, one way to write each thing) and every rule for pages, CSS and forms are in [internal/web/AGENTS.md](internal/web/AGENTS.md).
 
 ## Hard rules
