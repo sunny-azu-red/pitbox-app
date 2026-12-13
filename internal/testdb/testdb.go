@@ -46,7 +46,7 @@ func New(t testing.TB) *pgxpool.Pool {
 		}
 		pool.Close()
 	})
-	if err := db.Migrate(ctx, pool); err != nil {
+	if _, _, err := db.Migrate(ctx, pool); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	return pool

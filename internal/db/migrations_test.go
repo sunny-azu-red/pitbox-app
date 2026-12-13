@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"io/fs"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -240,6 +242,45 @@ func TestSchemaInvariants(t *testing.T) {
 	var rows int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM settings`).Scan(&rows); err != nil || rows != 1 {
 		t.Errorf("settings: %d rows (%v), want the one", rows, err)
+	}
+}
+
+// Migrate reports the migrations it ran, which main logs: every file on an
+// empty schema, then none, at the same version.
+func TestMigrateReportsApplied(t *testing.T) {
+	pool, _ := migrationDB(t)
+	ctx := context.Background()
+	entries, err := fs.ReadDir(migrations, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files []string
+	for _, e := range entries {
+		files = append(files, e.Name())
+	}
+	last, err := strconv.ParseInt(strings.SplitN(files[len(files)-1], "_", 2)[0], 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	applied, version, err := Migrate(ctx, pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, a := range applied {
+		got = append(got, a.File)
+	}
+	if !slices.Equal(got, files) || version != last {
+		t.Errorf("first run: applied %v at version %d, want %v at %d", got, version, files, last)
+	}
+
+	applied, version, err = Migrate(ctx, pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(applied) != 0 || version != last {
+		t.Errorf("second run: applied %v at version %d, want none at %d", applied, version, last)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"strings"
 	"time"
 
@@ -56,23 +57,41 @@ func Open(ctx context.Context, cfg config.DB) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
-// Migrate applies all pending migrations.
-func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
+// Applied is a migration Migrate ran.
+type Applied struct {
+	File     string // its file name, e.g. 00004_service_workshop.sql
+	Duration time.Duration
+}
+
+// Migrate applies all pending migrations. It returns the ones it ran, in
+// order (also those that committed before one failed, with the error), and
+// the schema's migration version after them.
+func Migrate(ctx context.Context, pool *pgxpool.Pool) (applied []Applied, version int64, err error) {
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	defer sqlDB.Close()
 
 	sub, err := fs.Sub(migrations, "migrations")
 	if err != nil {
-		return err
+		return nil, 0, err
 	}
 	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, sub)
 	if err != nil {
-		return fmt.Errorf("migrations: %w", err)
+		return nil, 0, fmt.Errorf("migrations: %w", err)
 	}
-	if _, err := provider.Up(ctx); err != nil {
-		return fmt.Errorf("migrate up: %w", err)
+	results, err := provider.Up(ctx)
+	if partial, ok := errors.AsType[*goose.PartialError](err); ok {
+		results = partial.Applied
 	}
-	return nil
+	for _, r := range results {
+		applied = append(applied, Applied{File: path.Base(r.Source.Path), Duration: r.Duration})
+	}
+	if err != nil {
+		return applied, 0, fmt.Errorf("migrate up: %w", err)
+	}
+	if version, err = provider.GetDBVersion(ctx); err != nil {
+		return applied, 0, fmt.Errorf("migration version: %w", err)
+	}
+	return applied, version, nil
 }
 
 // ErrUnsafeSchema is returned by DropSchema for schemas that do not look

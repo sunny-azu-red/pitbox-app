@@ -72,10 +72,14 @@ func run() error {
 		return err
 	}
 	defer pool.Close()
-	if err := db.Migrate(ctx, pool); err != nil {
+	applied, migration, err := db.Migrate(ctx, pool)
+	for _, m := range applied {
+		logger.Info("migration applied", "file", m.File, "duration", m.Duration.Round(time.Millisecond))
+	}
+	if err != nil {
 		return err
 	}
-	logger.Info("database ready", "host", cfg.DB.Host, "database", cfg.DB.Database, "schema", schemaName(cfg.DB))
+	logger.Info("database ready", "host", cfg.DB.Host, "database", cfg.DB.Database, "schema", schemaName(cfg.DB), "migration", migration)
 	if *migrateOnly {
 		return nil
 	}
