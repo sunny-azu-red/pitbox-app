@@ -934,18 +934,27 @@ test("typing in the last row adds the next, and emptying it takes that one away"
   await skus.nth(2).locator('input[name="sku_pack"]').fill("4");
   await code(1).fill("");
   await expect(skus).toHaveCount(3);
+  // The empty row at the end has no × (it keeps its place); typing in
+  // any of its boxes shows it.
+  const remove = (i: number) => skus.nth(i).locator("[data-remove-row]");
+  await expect(remove(2)).toBeVisible();
   await skus.nth(2).locator('input[name="sku_pack"]').fill("");
+  await expect(remove(2)).toBeHidden();
+  await expect(remove(1)).toBeVisible();
   await code(1).fill("B2");
-  // × keeps an empty row at the end, even on that row itself.
-  await skus.nth(0).locator("[data-remove-row]").click();
+  // × keeps an empty row at the end, even when it removes the last one.
+  await remove(0).click();
   await expect(skus).toHaveCount(2);
-  await skus.nth(1).locator("[data-remove-row]").click();
+  await skus.nth(1).locator('input[name="sku_brand"]').fill("Motorex");
+  await remove(1).click();
   await expect(skus).toHaveCount(2);
   await expect(code(0)).toHaveValue("B2");
-  await expect(code(1)).toHaveValue("");
-  await skus.nth(0).locator("[data-remove-row]").click();
+  await expect(skus.nth(1).locator('input[name="sku_brand"]')).toHaveValue("");
+  await expect(remove(1)).toBeHidden();
+  await remove(0).click();
   await expect(skus).toHaveCount(1);
   await expect(code(0)).toHaveValue("");
+  await expect(remove(0)).toBeHidden();
 
   // A kit's parts and halfway parts: the item is what counts.
   await page.goto("/kits/new");
