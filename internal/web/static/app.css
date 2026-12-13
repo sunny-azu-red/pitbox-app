@@ -599,18 +599,22 @@
     &:hover { background: var(--accent-soft); color: var(--accent-strong); }
     &[disabled] { opacity: .4; cursor: not-allowed; background: var(--surface-2); color: var(--muted); }
   }
-  /* A close ×: round, 30px, no fill, in the colour of what it sits on, and
-     red only on hover. On the Working on bar it takes the vehicle's colour;
-     over the photo it sits on a small frosted disc, so any picture shows it. */
+  /* A close ×: round, 30px, no fill, in the colour of what it sits on;
+     hovered, on a see-through disc of that colour (closing deletes
+     nothing, so no red). On the Working on bar it takes the vehicle's
+     colour. Over the photo and the camera it sits on a small frosted disc,
+     so any picture shows it; there, with no colour of its own to take, it
+     turns red on hover, on the same disc. */
   .close-btn {
+    --x: var(--muted);
     display: inline-grid; place-items: center; width: var(--control-sm); height: var(--control-sm); padding: 0;
-    border-radius: 50%; border: 0; background: transparent; color: var(--muted); cursor: pointer;
+    border-radius: 50%; border: 0; background: transparent; color: color-mix(in oklab, var(--x) 70%, var(--text)); cursor: pointer;
     transition: background-color .15s, color .15s;
     & .icon { width: 16px; height: 16px; }
-    &:hover { background: alpha(from var(--danger-soft) / 85%); color: var(--danger); }
-    .working-on & { color: color-mix(in oklab, var(--chip) 70%, var(--text)); }
+    &:hover { background: alpha(from var(--x) / 18%); color: color-mix(in oklab, var(--x) 85%, var(--text)); }
+    .working-on & { --x: var(--chip); }
     :is(.lightbox, .scanner) & { position: absolute; top: 8px; right: 8px; background: alpha(from var(--surface) / 72%); backdrop-filter: blur(8px); }
-    :is(.working-on, .lightbox, .scanner) &:hover { background: alpha(from var(--danger-soft) / 90%); color: var(--danger); }
+    :is(.lightbox, .scanner) &:hover { background: alpha(from var(--surface) / 72%); color: var(--danger); }
   }
   .inline-form { display: inline; margin: 0; }
 

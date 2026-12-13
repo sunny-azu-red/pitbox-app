@@ -1508,7 +1508,19 @@ test("work on a vehicle", async ({ page }, testInfo) => {
   await page.goto("/stock");
   await page.getByPlaceholder(/Search name/).fill("Oil Filter");
   await expect(page).toHaveURL(/q=Oil/);
-  await bar.getByRole("button", { name: "All vehicles" }).click();
+  // Its ×, hovered, stays in the vehicle's colour on a see-through disc of
+  // it (red would say it deletes something).
+  const stop = bar.getByRole("button", { name: "All vehicles" });
+  await stop.hover();
+  await expect.poll(() => stop.evaluate((b) => {
+    const probe = document.createElement("i");
+    probe.style.background = `alpha(from ${getComputedStyle(b).getPropertyValue("--chip")} / 18%)`;
+    b.append(probe);
+    const want = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return getComputedStyle(b).backgroundColor === want;
+  })).toBe(true);
+  await stop.click();
   await expect(page.locator(".working-on")).toHaveCount(0);
   await expect(page).toHaveURL(/\/stock\?q=Oil\+Filter$/);
   await expect(page.locator("#results")).toContainText("Hiflofiltro");
@@ -1906,7 +1918,21 @@ test("the photo opens larger on the page, and Close, Esc or a tap outside closes
   expect(Math.max(shown.width / win.width, shown.height / win.height)).toBeGreaterThan(.8);
   expect(shown.width).toBeLessThanOrEqual(win.width);
   expect(shown.height).toBeLessThanOrEqual(win.height);
-  await viewer.getByRole("button", { name: "Close" }).click();
+  // Hovered, its × turns red on the same frosted disc.
+  const close = viewer.getByRole("button", { name: "Close" });
+  const colours = () => close.evaluate((b) => [getComputedStyle(b).backgroundColor, getComputedStyle(b).color]);
+  const atRest = await colours();
+  await close.hover();
+  const red = await close.evaluate((b) => {
+    const probe = document.createElement("i");
+    probe.style.color = "var(--danger)";
+    b.append(probe);
+    const c = getComputedStyle(probe).color;
+    probe.remove();
+    return c;
+  });
+  await expect.poll(colours).toEqual([atRest[0], red]);
+  await close.click();
   await expect(viewer).toBeHidden();
   await expect(open).toBeFocused();
 
