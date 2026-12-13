@@ -9,7 +9,10 @@
 5. `git config core.hooksPath .githooks`: the hooks refuse a commit that holds real data ([below](#never-the-owners-data)).
 6. `go run ./cmd/pitbox` starts the app on `http://localhost:8080`.
 7. For the browser tests: Node, then `cd e2e && npm ci && npx playwright install chromium`.
-8. For CSS, HTML and browser JavaScript: the [Modern Web Guidance](https://developer.chrome.com/docs/modern-web-guidance) skill. In Claude Code it is the plugin `modern-web-guidance@googlechrome` (`claude plugin marketplace add GoogleChrome/modern-web-guidance`, then `claude plugin install modern-web-guidance@googlechrome`); any agent or person can use its CLI instead (below).
+8. For CSS, HTML and browser JavaScript: the [Modern Web Guidance](https://developer.chrome.com/docs/modern-web-guidance) skill. In Claude Code it is the plugin `modern-web-guidance@googlechrome` (`claude plugin marketplace add GoogleChrome/modern-web-guidance`, then `claude plugin install modern-web-guidance@googlechrome`); any agent or person can use its CLI instead (below). The repository's `.claude/settings.json` enables it and leaves out what this project never uses, so it isn't in every request an agent sends: the claude.ai connectors and the account's `engineering` and `productivity` plugins.
+9. Optional, for the sister project: clone [Pitbox Tap](https://github.com/sunny-azu-red/pitbox-tap) beside it as `~/pitbox-tap`, and list it under `permissions.additionalDirectories` in `.claude/settings.local.json` (a machine's own file, not committed).
+
+Everything an agent needs to know is in the repository: the AGENTS.md files and these docs, not an agent's private memory, so a new machine or checkout starts with the same context.
 
 Useful flags:
 
@@ -93,7 +96,7 @@ A guide's browser support notes can lag the browsers: check a feature in Chrome 
 1. **Schema change?** Add a new migration file. Don't edit old ones.
 2. **A number, list, label or format someone could want different?** It's a setting, not a constant: a column of `settings` through a migration, on the Settings page ([conventions.md](conventions.md#settings)).
 3. **Rules** go in `internal/stock` with table-driven tests.
-4. **Queries** go in `internal/store`. Keep multi-row writes inside `inTx` (`inFormTx` for a form's save), route stock changes through `applyMovement`, and take row locks in the order AGENTS.md gives (items in id order, `FOR NO KEY UPDATE`, as `CreateService` does). Refuse archived things in the store, not just in the page.
+4. **Queries** go in `internal/store`. Keep multi-row writes inside `inTx` (`inFormTx` for a form's save), route stock changes through `applyMovement`, and take row locks in the order [internal/store/AGENTS.md](../internal/store/AGENTS.md) gives (items in id order, `FOR NO KEY UPDATE`, as `CreateService` does). Refuse archived things in the store, not just in the page.
 5. **Handler** goes in `internal/web/handlers_*.go`: parse into a form struct, validate, call the store, redirect with a flash message.
 6. **Template:** a page in `templates/pages`, plus a reusable block in `templates/partials/common.html` if needed. The page header comes from the layout: define `head-title` and, if the page has them, `head-line`, `head-actions` ([design.md](design.md#7-page-headers)). Use the existing partials (`empty`, `filter-chip`, `price-field`, `bought-fields`, `tip`, `field-err` with `invalid`, `expiry-badge`, `stock-badge`, `req`, …), native elements before JavaScript, the [words](conventions.md#words), [Design](design.md) and the whole-pixel rule for any CSS. A form follows the [Forms rules](design.md#6-layout). A new page goes in the e2e pixel, header and spacing tests' lists; a new form also in the forms tests' lists ("every form follows the Forms rules", "a form's gaps are 10px or 17px as you see them", and "a form's rows keep its columns" when it has SKU or part rows).
 7. Test it over HTTP in the feature's test file in `internal/web` (and in `versions_test.go` and `formkeys_test.go` for a new form or button, and in `trash_matrix_test.go` for a new kind of trash entry), and in the e2e spec for anything interactive.

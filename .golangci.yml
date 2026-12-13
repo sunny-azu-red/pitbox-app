@@ -46,7 +46,7 @@ linters:
       - path: _test\.go
         linters:
           - gosec
-      # Photos are processed by running vips (see AGENTS.md); photo.go
+      # Photos are processed by running vips (see internal/web/AGENTS.md); photo.go
       # builds the arguments itself and never goes through a shell.
       - path: internal/web/photo\.go
         linters:
