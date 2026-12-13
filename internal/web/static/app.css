@@ -1438,12 +1438,13 @@
   .section-shared { --chip: var(--accent); }
 
   /* ---- Stock rows -------------------------------------------------- */
-  .item-list { margin: 0; }
+  /* The hairline between rows is the list's: a rule in a 1px gap, only
+     between rows, whichever are shown (also for .list). */
+  .item-list { display: grid; row-gap: 1px; row-rule: 1px solid var(--border); margin: 0; }
   .item-row {
     display: grid; grid-template-columns: 80px minmax(0, 1fr) auto; gap: 14px; align-items: center;
-    padding: 10px var(--inset); border-top: 1px solid var(--border);
+    padding: 10px var(--inset);
     transition: background-color .15s;
-    .item-list > &:first-child { border-top: 0; }
     &:hover { background: color-mix(in oklab, var(--surface-2) 50%, var(--surface)); }
     &.htmx-swapping { opacity: .5; transition: opacity .2s; }
     &.flash-ok { animation: row-flash 1s ease-out; }
@@ -1519,9 +1520,8 @@
 
   /* ---- Lists (dashboard and detail pages) ------------------------- */
   .list {
-    margin: 0;
-    & > li { display: flex; align-items: center; gap: 12px; padding: 10px var(--inset); border-top: 1px solid var(--border); }
-    & > li:first-child { border-top: 0; }
+    display: grid; row-gap: 1px; row-rule: 1px solid var(--border); margin: 0;
+    & > li { display: flex; align-items: center; gap: 12px; padding: 10px var(--inset); }
     & .title { font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; }
     & a.title:hover { color: var(--accent-strong); }
     & .title.vehicle-title {
@@ -1555,9 +1555,9 @@
          rail with a branch to each, its last turning into it. The branch
          meets a line's middle, half of an even height. */
       & .list {
-        padding: 0 var(--inset) 10px;
+        row-gap: 0; row-rule: none; padding: 0 var(--inset) 10px;
         & > li {
-          display: block; position: relative; padding: 4px 0 4px 22px; border-top: 0;
+          display: block; position: relative; padding: 4px 0 4px 22px;
           &::before {
             content: ""; position: absolute; left: 4px; top: 0; height: 50%; width: 12px;
             border-left: 2px solid var(--border); border-bottom: 2px solid var(--border); border-bottom-left-radius: 6px;
