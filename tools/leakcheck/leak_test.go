@@ -54,4 +54,17 @@ func TestMatcherFindsEverySpelling(t *testing.T) {
 	if hs := m.find([]byte("Bluebell\x00binary")); hs != nil {
 		t.Errorf("binary file: %+v", hs)
 	}
+
+	// The kit matrix's data is checked for all but days.
+	if !skipDays["docs/kit-matrix/data.json"] {
+		t.Fatal("docs/kit-matrix/data.json is checked for days")
+	}
+	noDays := newMatcher(withoutDays(toks))
+	var got []string
+	for _, h := range noDays.find([]byte(`{"date":"2022-03-07","vehicle":"Bluebell","odo":23457}`)) {
+		got = append(got, h.text)
+	}
+	if want := []string{"Bluebell", "23457"}; !slices.Equal(got, want) {
+		t.Errorf("without days found %q, want %q", got, want)
+	}
 }

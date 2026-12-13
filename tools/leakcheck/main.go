@@ -61,10 +61,16 @@ func run() int {
 		fmt.Fprintln(os.Stderr, "leakcheck: nothing was checked, so the commit is refused. Reach the database (the VPN), then commit again.")
 		return 2
 	}
-	m := newMatcher(toks)
+	m, noDays := newMatcher(toks), newMatcher(withoutDays(toks))
 	found := 0
-	report := func(where string, b []byte) {
-		for _, h := range m.find(b) {
+	// report checks b, found at where; path is the file it is ("" for a
+	// commit message).
+	report := func(where, path string, b []byte) {
+		mm := m
+		if skipDays[path] {
+			mm = noDays
+		}
+		for _, h := range mm.find(b) {
 			found++
 			fmt.Printf("%s:%d: %s %q\n", where, h.line, h.label, h.text)
 		}
@@ -76,7 +82,7 @@ func run() int {
 			fmt.Fprintln(os.Stderr, "leakcheck:", err)
 			return 2
 		}
-		report("commit message", b)
+		report("commit message", "", b)
 	case *staged:
 		for _, p := range gitLines("diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z") {
 			b, err := gitOut("show", ":"+p)
@@ -84,7 +90,7 @@ func run() int {
 				fmt.Fprintln(os.Stderr, "leakcheck:", err)
 				return 2
 			}
-			report(p, b)
+			report(p, p, b)
 		}
 	case *history:
 		if err := checkHistory(report); err != nil {
@@ -100,7 +106,7 @@ func run() int {
 				fmt.Fprintln(os.Stderr, "leakcheck:", err)
 				return 2
 			}
-			report(p, b)
+			report(p, p, b)
 		}
 	}
 	if found > 0 {
@@ -114,7 +120,7 @@ func run() int {
 
 // checkHistory reads every blob and every commit message reachable from
 // the refs given (all of them by default), once each.
-func checkHistory(report func(string, []byte)) error {
+func checkHistory(report func(string, string, []byte)) error {
 	refs := flag.Args()
 	if len(refs) == 0 {
 		refs = []string{"--all"}
@@ -158,10 +164,10 @@ func checkHistory(report func(string, []byte)) error {
 		}
 		switch kind {
 		case "blob":
-			report(paths[id]+" (blob "+id[:10]+")", body[:size])
+			report(paths[id]+" (blob "+id[:10]+")", paths[id], body[:size])
 		case "commit":
 			if _, m, ok := bytes.Cut(body[:size], []byte("\n\n")); ok {
-				report("message of "+id[:10], m)
+				report("message of "+id[:10], "", m)
 			}
 		}
 	}

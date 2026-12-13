@@ -22,6 +22,25 @@ import (
 type token struct {
 	text  string
 	label string // where it comes from: schema.table.column
+	day   bool   // a day, which skipDays files aren't checked for
+}
+
+// skipDays lists the files not checked for the owner's days: the kit
+// matrix's data, which tools/kitscan writes from its sample vehicles (its
+// source is checked like any file) day by day over years, so it holds
+// almost every day, the owner's too, by chance. Names, readings and codes
+// are still checked there.
+var skipDays = map[string]bool{"docs/kit-matrix/data.json": true}
+
+// withoutDays is toks less the days.
+func withoutDays(toks []token) []token {
+	var out []token
+	for _, t := range toks {
+		if !t.day {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // Columns whose values are the app's own words (enums, units, formats) or
@@ -202,9 +221,9 @@ func codeTokens(code, label string) []token {
 		}
 	}
 	parts = append(parts, bare[start:])
-	toks := []token{{bare, label}}
+	toks := []token{{text: bare, label: label}}
 	if len(parts) > 1 {
-		toks = append(toks, token{strings.Join(parts, "-"), label}, token{strings.Join(parts, " "), label})
+		toks = append(toks, token{text: strings.Join(parts, "-"), label: label}, token{text: strings.Join(parts, " "), label: label})
 	}
 	return toks
 }
@@ -240,10 +259,10 @@ func textTokens(vals []string, label string, vehicle bool, generic map[string]bo
 		if _, err := time.Parse(time.DateOnly, v[:min(len(v), 10)]); err == nil {
 			continue // a day or a time stamp
 		}
-		toks = append(toks, token{v, label})
+		toks = append(toks, token{text: v, label: label})
 		if vehicle && strings.Contains(v, " ") { // a plate written together
 			if j := strings.ReplaceAll(v, " ", ""); len(j) >= 6 {
-				toks = append(toks, token{j, label})
+				toks = append(toks, token{text: j, label: label})
 			}
 		}
 	}
@@ -262,9 +281,9 @@ func numberTokens(n int, label string) []token {
 	for i := len(s); i > 0; i -= 3 {
 		grouped = append([]string{s[max(0, i-3):i]}, grouped...)
 	}
-	toks := []token{{s, label}}
+	toks := []token{{text: s, label: label}}
 	for _, sep := range []string{" ", "\u202f", `\u202f`, ",", "."} {
-		toks = append(toks, token{strings.Join(grouped, sep), label})
+		toks = append(toks, token{text: strings.Join(grouped, sep), label: label})
 	}
 	return toks
 }
@@ -278,7 +297,7 @@ func dateTokens(d time.Time, label string) []token {
 		d.Format("02.01.2006"), d.Format("02/01/2006"), d.Format("01/02/2006"),
 		fmt.Sprintf("%d, %d, %d", y, m, day), // d(2023, 5, 6) and time.Date(2023, 5, 6, …) in Go tests
 	} {
-		toks = append(toks, token{s, label})
+		toks = append(toks, token{text: s, label: label, day: true})
 	}
 	return toks
 }
@@ -316,7 +335,7 @@ func newMatcher(toks []token) *matcher {
 			continue
 		}
 		seen[low] = true
-		m.byWord[w] = append(m.byWord[w], token{low, t.label})
+		m.byWord[w] = append(m.byWord[w], token{text: low, label: t.label, day: t.day})
 	}
 	for _, ts := range m.byWord {
 		sort.Slice(ts, func(i, j int) bool { return len(ts[i].text) > len(ts[j].text) })
