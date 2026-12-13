@@ -1107,6 +1107,46 @@ test("form hints open from the question mark", async ({ page }) => {
   await expect(hint).toBeHidden();
 });
 
+test("a form's hints stay in its card, and on a phone are as wide as its fields", async ({ page }, testInfo) => {
+  for (const path of ["/settings", "/items/new", "/vehicles/new", "/services/new", "/shopping"]) {
+    await page.goto(path);
+    const tips = page.locator(".tip-btn:visible");
+    const n = await tips.count();
+    expect(n, `${path} has hints`).toBeGreaterThan(0);
+    for (let i = 0; i < n; i++) {
+      const help = tips.nth(i);
+      await help.evaluate((e) => e.scrollIntoView({ block: "center" }));
+      await help.click();
+      const hint = page.locator("#" + await help.getAttribute("popovertarget") + " .float-box");
+      await expect(hint).toBeVisible();
+      const m = await help.evaluate((e, id) => {
+        const r = (b: DOMRect) => ({ left: b.left, right: b.right, top: b.top, bottom: b.bottom });
+        const inset = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--inset"));
+        return { q: r(e.getBoundingClientRect()), h: r(document.querySelector(`#${id} .float-box`)!.getBoundingClientRect()), card: r(e.closest(".card")!.getBoundingClientRect()), inset };
+      }, await help.getAttribute("popovertarget"));
+      const what = `${path} hint ${i + 1}`;
+      const under = Math.round(m.h.top - m.q.bottom), over = Math.round(m.q.top - m.h.bottom);
+      expect(under === 6 || over === 6, `${what} 6px under or over its "?" (${under}, ${over})`).toBe(true);
+      if (phone(testInfo)) {
+        // Its sides the fields' (the card's less its inset), wherever its "?" is.
+        expect(Math.round(m.h.left), `${what}'s left at the fields'`).toBe(Math.round(m.card.left + m.inset));
+        expect(Math.round(m.h.right), `${what}'s right at the fields'`).toBe(Math.round(m.card.right - m.inset));
+      } else {
+        // At its "?", inside the card: starting 4px left of it, or ending
+        // 4px right of it where that would run past the card.
+        expect(m.h.left, `${what}'s left in its card`).toBeGreaterThanOrEqual(m.card.left - .5);
+        expect(m.h.right, `${what}'s right in its card`).toBeLessThanOrEqual(m.card.right + .5);
+        const start = Math.round(m.h.left) === Math.round(m.q.left - 4), end = Math.round(m.h.right) === Math.round(m.q.right + 4);
+        expect(start || end, `${what} at its "?"`).toBe(true);
+      }
+      // Off its "?", which would show it again on hover.
+      await page.keyboard.press("Escape");
+      await page.mouse.move(1, 1);
+      await expect(hint).toBeHidden();
+    }
+  }
+});
+
 // The screen's edges that popups stay inside: under the Working on bar and
 // over the tab bar where they stay in view (a phone), else the window's.
 async function popupEdges(page: Page) {

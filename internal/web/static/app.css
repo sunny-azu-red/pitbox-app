@@ -1010,19 +1010,29 @@
   }
   .tip:has(.float:popover-open) .tip-btn { color: var(--accent-strong); }
   /* The hint, anchored to its "?": 6px under it, starting 4px left of it;
-     ending at it when that runs off the screen; else centred under it,
-     kept 8px inside the screen; and the same 6px over it when there is no
-     room under it between the bars (each placement's insets keep it off
-     them). Washed in the accent, like its open "?", with a faint accent
-     edge: in the card's own surface it ran into the fields it covers. The
-     tint sets it apart, so it has no shadow. */
+     ending at it when that runs past its card; else centred under it,
+     inside the card; and the same 6px over it when there is no room under
+     it between the bars (each placement's insets keep it off them and
+     inside the card, --card). On a phone it is as wide as the card's
+     fields, its sides theirs (the card's edges less --inset), wherever its
+     "?" is: in the narrow column a hint at its "?" landed somewhere new
+     each time, past the card. Washed in the accent, like its open "?",
+     with a faint accent edge: in the card's own surface it ran into the
+     fields it covers. The tint sets it apart, so it has no shadow. */
+  .card { anchor-name: --card; anchor-scope: --card; }
   .tip-text {
-    inset: 0 auto var(--bar-bottom); margin: 6px 0 0 -4px; width: max-content; max-width: min(340px, calc(100vw - 16px));
+    inset: 0 anchor(--card right, 8px) var(--bar-bottom) 0; margin: 6px 0 0 -4px; width: max-content; max-width: 340px;
     position-area: bottom span-right;
-    position-try-fallbacks: --tip-end, --tip-centre, --tip-above, --tip-above-end, --tip-above-centre;
+    position-try-fallbacks: --tip-end, --tip-mid, --tip-above, --tip-above-end, --tip-above-mid;
     padding: 10px 12px; border: 1px solid alpha(from var(--accent) / 30%); border-radius: var(--radius);
     background: color-mix(in oklab, var(--accent-soft) 75%, var(--surface));
     color: var(--text); font-size: var(--text-sm); font-weight: 500; --lh: 1.5; letter-spacing: 0; text-transform: none;
+    @media (width <= 820px) {
+      position-area: none; margin: 0; width: auto; max-width: none;
+      inset: calc(anchor(bottom) + 6px) calc(anchor(--card right, var(--page)) + var(--inset)) var(--bar-bottom) calc(anchor(--card left, var(--page)) + var(--inset));
+      align-self: start;
+      position-try-fallbacks: --tip-phone-above;
+    }
   }
   /* Every other hint (the hint partial, and data-hint, app.js): a control's
      name, or what a button, link, badge or date means. The "?" hints' look,
@@ -1184,11 +1194,15 @@
   @position-try --more-fit { max-height: stretch; }
   @position-try --combo-above { position-area: top span-right; inset: var(--bar-top) auto 0; }
   @position-try --combo-below { position-area: bottom span-right; max-height: stretch; }
-  @position-try --tip-end { position-area: bottom span-left; margin: 6px -4px 0 0; }
   @position-try --tip-centre { position-area: bottom span-all; justify-self: anchor-center; inset: 0 auto var(--bar-bottom); margin: 6px 8px 0; }
-  @position-try --tip-above { position-area: top span-right; inset: var(--bar-top) auto 0; margin: 0 0 6px -4px; }
-  @position-try --tip-above-end { position-area: top span-left; inset: var(--bar-top) auto 0; margin: 0 -4px 6px 0; }
   @position-try --tip-above-centre { position-area: top span-all; justify-self: anchor-center; inset: var(--bar-top) auto 0; margin: 0 8px 6px; }
+  /* A "?" hint's placements stop at its card's edges (.tip-text). */
+  @position-try --tip-end { position-area: bottom span-left; inset: 0 0 var(--bar-bottom) anchor(--card left, 8px); margin: 6px -4px 0 0; }
+  @position-try --tip-above { position-area: top span-right; inset: var(--bar-top) anchor(--card right, 8px) 0 0; margin: 0 0 6px -4px; }
+  @position-try --tip-above-end { position-area: top span-left; inset: var(--bar-top) 0 0 anchor(--card left, 8px); margin: 0 -4px 6px 0; }
+  @position-try --tip-mid { position-area: bottom span-all; justify-self: anchor-center; inset: 0 anchor(--card right, 8px) var(--bar-bottom) anchor(--card left, 8px); margin: 6px 0 0; }
+  @position-try --tip-above-mid { position-area: top span-all; justify-self: anchor-center; inset: var(--bar-top) anchor(--card right, 8px) 0 anchor(--card left, 8px); margin: 0 0 6px; }
+  @position-try --tip-phone-above { inset-block: var(--bar-top) calc(anchor(top) + 6px); align-self: end; }
 
   .form-actions {
     display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; align-items: center;
