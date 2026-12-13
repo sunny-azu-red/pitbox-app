@@ -68,14 +68,13 @@
     <h2>Parts</h2>
     <p class="hint">The parts the job needs, so you see at a glance what is on the shelf and what to buy. Quantities accept units, e.g. <code>1.7 L</code> or <code>500 ml</code>. Missing an item? Save the kit, <a href="/items/new{{with $f.VehicleID}}?vehicle={{.}}{{end}}" target="_blank" data-vehicle-href="/items/new">add the item</a> (with 0 in stock), then edit the kit to include it.</p>
     {{template "err" (index $e "lines")}}
-    <div class="rows" id="kit-lines">
+    <div class="rows" id="kit-lines" data-row-template="kit-line-template">
       {{template "part-line-head"}}
       {{range $f.Lines}}{{template "line-row" (dict "Row" . "Prefix" "line")}}{{end}}
     </div>
     {{template "stock-badge-templates"}}
     {{template "item-picker" $d.Picker}}
     <template id="kit-line-template">{{template "line-row" (dict "Row" (emptyLine) "Prefix" "line")}}</template>
-    <button class="btn btn-sm mt" type="button" data-add-row="kit-line-template" data-rows="kit-lines">{{icon "plus"}} Add part</button>
   </div>
   {{/* What comes between full services: Halfway (stock.Kit.Halfway) or
        inspections (stock.Kit.Inspections), one or the other, so one choice.
@@ -103,12 +102,11 @@
     <div class="toggled-fields">
       <h3>Halfway parts</h3>
       {{template "err" (index $e "halfway_lines")}}
-      <div class="rows" id="halfway-lines">
+      <div class="rows" id="halfway-lines" data-row-template="halfway-line-template">
         {{template "part-line-head"}}
         {{range $f.HalfwayLines}}{{template "line-row" (dict "Row" . "Prefix" "halfway_line")}}{{end}}
       </div>
       <template id="halfway-line-template">{{template "line-row" (dict "Row" (emptyLine) "Prefix" "halfway_line")}}</template>
-      <button class="btn btn-sm mt" type="button" data-add-row="halfway-line-template" data-rows="halfway-lines">{{icon "plus"}} Add part</button>
     </div>
   </div>
   <div class="form-section">

@@ -27,7 +27,7 @@ type lineRow struct {
 }
 
 // withEmptyRow ends a repeating list of rows with one empty row to type
-// into, on add and edit forms alike; the Add button adds more.
+// into, on add and edit forms alike; typing in it adds the next (app.js).
 func withEmptyRow(rows []lineRow) []lineRow {
 	return append(rows, lineRow{})
 }

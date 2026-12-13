@@ -118,7 +118,7 @@
          it no parts, but a top-up still comes from stock. */}}
     <p class="hint"><span class="parts-hint">Remove rows for parts you did not use, or that did not come from your stock.</span><span class="inspection-hint">An inspection takes no parts from the kit. Add any you used, like a top-up.</span></p>
     {{template "err" (index $e "lines")}}
-    <div class="rows" id="part-lines" data-stock-need data-kit-parts="{{$f.KitParts}}" data-tier-parts="{{$f.TierParts}}">
+    <div class="rows" id="part-lines" data-stock-need data-row-template="part-line-template" data-kit-parts="{{$f.KitParts}}" data-tier-parts="{{$f.TierParts}}">
       {{template "part-line-head"}}
       {{range $f.Parts}}{{template "line-row" (dict "Row" . "Prefix" "part")}}{{end}}
     </div>
@@ -141,7 +141,6 @@
     {{template "stock-badge-templates"}}
     {{template "item-picker" $d.Picker}}
     <template id="part-line-template">{{template "line-row" (dict "Row" (emptyLine) "Prefix" "part")}}</template>
-    <button class="btn btn-sm mt" type="button" data-add-row="part-line-template" data-rows="part-lines">{{icon "plus"}} Add part</button>
   </div>
   <div class="form-section">
     <div class="field"><label for="notes">Notes</label><textarea class="input" id="notes" name="notes" placeholder="Anything worth remembering for next time">{{$f.Notes}}</textarea></div>

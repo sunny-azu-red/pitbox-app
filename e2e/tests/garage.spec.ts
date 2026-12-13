@@ -143,7 +143,6 @@ async function addItem(page: Page, it: ItemSpec) {
     await page.locator("label.chip-toggle").filter({ hasText: exact(v) }).click();
   }
   for (const [i, sku] of (it.skus ?? []).entries()) {
-    if (i > 0) await page.getByRole("button", { name: "Add SKU" }).click();
     await page.locator('input[name="sku_code"]').nth(i).fill(sku.code);
     if (sku.kind) await page.locator('select[name="sku_kind"]').nth(i).selectOption(sku.kind);
     if (sku.brand) await page.locator('input[name="sku_brand"]').nth(i).fill(sku.brand);
@@ -267,7 +266,7 @@ test("an item's units keep to one system", async ({ page }) => {
   // A new SKU's pack unit is the one above it.
   const packs = page.locator('select[name="sku_pack_unit"]');
   await packs.first().selectOption("qt");
-  await page.getByRole("button", { name: "Add SKU" }).click();
+  await page.locator('input[name="sku_code"]').first().fill("0-77");
   await expect(packs.nth(1)).toHaveValue("qt");
   // Pieces: one unit, so each box is locked: no chevron, nothing opens it,
   // out of the tab order, and still posted.
@@ -472,11 +471,9 @@ test("plan an oil service, shop for what is missing and log it", async ({ page }
   await expect(mine.getByRole("option").first()).toContainText("KTM Oil Filter");
   await pickPart(items.nth(0), "KTM Oil Filter");
   await qtys.nth(0).fill("1");
-  // One empty row to start with; Add part adds the next.
-  await page.getByRole("button", { name: "Add part" }).first().click();
+  // One empty row to start with; choosing its item adds the next.
   await pickPart(items.nth(1), "Silkolene 15W50 PRO 4 XP");
   await qtys.nth(1).fill("1.7 L");
-  await page.getByRole("button", { name: "Add part" }).first().click();
   await pickPart(items.nth(2), "KTM Oil Screen 1 O-Ring");
   await qtys.nth(2).fill("1");
   await page.getByRole("button", { name: "Save kit" }).click();
@@ -897,8 +894,8 @@ test("part rows show the item's stock badge, red when the rows ask for more", as
   await expect(badge(0)).toHaveAttribute("data-stock-level", /^(ok|low)$/);
 
   // Two rows of the same item count together, and removing one frees it.
-  await expect(rows).toHaveCount(1);
-  await page.getByRole("button", { name: "Add part" }).click();
+  // (Choosing the first row's item added the second.)
+  await expect(rows).toHaveCount(2);
   const second = rows.nth(1);
   await pickPart(second.locator('input[name="part_item_text"]'), "Silkolene 15W50 PRO 4 XP");
   await second.locator('select[name="part_unit"]').selectOption("ml");
@@ -906,8 +903,77 @@ test("part rows show the item's stock badge, red when the rows ask for more", as
   await expect(badge(0)).toHaveAttribute("data-stock-level", "short");
   await expect(badge(1)).toHaveAttribute("data-stock-level", "short");
   await second.locator("[data-remove-row]").click();
-  await expect(rows).toHaveCount(1);
+  await expect(rows).toHaveCount(2);
   await expect(badge(0)).toHaveAttribute("data-stock-level", /^(ok|low)$/);
+});
+
+test("typing in the last row adds the next, and emptying it takes that one away", async ({ page }) => {
+  // The item form's SKUs: the code is what counts, not the rest of the row.
+  await page.goto("/items/new");
+  await expect(page.getByRole("button", { name: "Add SKU" })).toHaveCount(0);
+  const skus = page.locator("#sku-rows .sku-line:not(.row-head)");
+  const code = (i: number) => skus.nth(i).locator('input[name="sku_code"]');
+  await expect(skus).toHaveCount(1);
+  await skus.nth(0).locator('input[name="sku_pack"]').fill("1");
+  await skus.nth(0).locator('input[name="sku_brand"]').fill("Motorex");
+  await expect(skus).toHaveCount(1);
+  await code(0).pressSequentially("7703");
+  await expect(skus).toHaveCount(2); // one, however much is typed
+  await expect(code(0)).toBeFocused();
+  await expect(code(1)).toHaveValue("");
+  // Emptied, the row it added goes: this one is the empty row again.
+  await code(0).fill("");
+  await expect(skus).toHaveCount(1);
+  await code(0).fill("A1");
+  await code(1).fill("B2");
+  await expect(skus).toHaveCount(3);
+  // Emptying a row higher up takes nothing away.
+  await code(0).fill("");
+  await expect(skus).toHaveCount(3);
+  // An empty row under one that isn't is kept when that one is emptied.
+  await skus.nth(2).locator('input[name="sku_pack"]').fill("4");
+  await code(1).fill("");
+  await expect(skus).toHaveCount(3);
+  await skus.nth(2).locator('input[name="sku_pack"]').fill("");
+  await code(1).fill("B2");
+  // × keeps an empty row at the end, even on that row itself.
+  await skus.nth(0).locator("[data-remove-row]").click();
+  await expect(skus).toHaveCount(2);
+  await skus.nth(1).locator("[data-remove-row]").click();
+  await expect(skus).toHaveCount(2);
+  await expect(code(0)).toHaveValue("B2");
+  await expect(code(1)).toHaveValue("");
+  await skus.nth(0).locator("[data-remove-row]").click();
+  await expect(skus).toHaveCount(1);
+  await expect(code(0)).toHaveValue("");
+
+  // A kit's parts and halfway parts: the item is what counts.
+  await page.goto("/kits/new");
+  await expect(page.getByRole("button", { name: "Add part" })).toHaveCount(0);
+  const lines = page.locator("#kit-lines .part-line:not(.row-head)");
+  await lines.nth(0).locator('input[name="line_qty"]').fill("1");
+  await expect(lines).toHaveCount(1);
+  await pickPart(lines.nth(0).locator('input[name="line_item_text"]'), "KTM Oil Filter");
+  await expect(lines).toHaveCount(2);
+  await pickPart(lines.nth(1).locator('input[name="line_item_text"]'), "Silkolene 15W50 PRO 4 XP");
+  await expect(lines).toHaveCount(3);
+  await lines.nth(1).locator('input[name="line_item_text"]').fill("");
+  await expect(lines).toHaveCount(2);
+  await showBetween(page);
+  const halfway = page.locator("#halfway-lines .part-line:not(.row-head)");
+  await expect(halfway).toHaveCount(1);
+  await halfway.nth(0).locator('input[name="halfway_line_item_text"]').pressSequentially("oil");
+  await expect(halfway).toHaveCount(2);
+  await expect(lines).toHaveCount(2);
+
+  // Log service's parts.
+  await page.goto("/services/new");
+  await expect(page.getByRole("button", { name: "Add part" })).toHaveCount(0);
+  const parts = page.locator("#part-lines .part-line:not(.row-head)");
+  await pickPart(parts.nth(0).locator('input[name="part_item_text"]'), "KTM Oil Filter");
+  await expect(parts).toHaveCount(2);
+  await parts.nth(0).locator('input[name="part_item_text"]').fill("");
+  await expect(parts).toHaveCount(1);
 });
 
 test("Log service offers the chosen vehicle's kits and keeps what was typed", async ({ page }) => {
@@ -2690,7 +2756,6 @@ test("a form's gaps are 10px or 17px as you see them", async ({ page }, testInfo
     ["/services/new", "Log service", async () => { await pickVehicle(page, "KTM 390"); }], [service + "/edit", "Edit service"],
     ["/services/new", "Log service with a part that names no item", async () => {
       await pickVehicle(page, "KTM 390");
-      await page.getByRole("button", { name: "Add part" }).click();
       const rows = page.locator("#part-lines .part-line:not(.row-head)");
       await rows.nth(0).locator('input[name="part_item_text"]').fill("No such part");
       await rows.nth(0).locator('input[name="part_qty"]').fill("1");
@@ -3267,8 +3332,9 @@ test("duplicate a kit for another vehicle", async ({ page }, testInfo) => {
   const shown = rows.locator("visible=true");
   const parts = await page.locator('input[name="line_item"]').evaluateAll((l) => l.filter((i) => (i as HTMLInputElement).value).length);
   expect(parts).toBeGreaterThan(0);
-  // With no vehicle picked, the list is the stock page's sections.
-  const empty = rows.last().locator('input[name="line_item_text"]');
+  // With no vehicle picked, the list is the stock page's sections. (The
+  // empty row by its place: typing in it adds another after it.)
+  const empty = rows.nth(parts).locator('input[name="line_item_text"]');
   await empty.fill("e");
   expect(await listGroups(page)).toEqual(["Only KTM 390", "Only KTM 1290", "Shared KTM 390 + KTM 1290", "General"]);
   await empty.press("Escape");
@@ -3277,15 +3343,16 @@ test("duplicate a kit for another vehicle", async ({ page }, testInfo) => {
   // and the list offers KTM 1290's items and the General ones.
   await pickVehicle(page, "KTM 1290");
   await expect(shown).toHaveCount(1);
-  await expect(shown.locator('input[name="line_item_text"]')).toHaveValue("");
-  await shown.locator('input[name="line_item_text"]').fill("e");
+  const left = shown.first().locator('input[name="line_item_text"]');
+  await expect(left).toHaveValue("");
+  await left.fill("e");
   expect(await listGroups(page)).toEqual(["For KTM 1290", "General"]);
   const offered = (name: string) => page.getByRole("listbox").getByRole("option").filter({ has: page.locator(".combo-text", { hasText: exact(name) }) });
   await expect(offered("KTM Oil Filter")).toHaveCount(0); // KTM 390's
   await expect(offered("Hiflofiltro Oil Filter")).toHaveCount(1);
   await expect(offered("KTM Oil Filter O-Ring")).toHaveCount(1); // shared
-  await shown.locator('input[name="line_item_text"]').press("Escape");
-  await shown.locator('input[name="line_item_text"]').fill("");
+  await left.press("Escape");
+  await left.fill("");
   // Back to KTM 390: they come back as they were.
   await pickVehicle(page, "KTM 390");
   await expect(shown).toHaveCount(parts + 1);
@@ -3468,6 +3535,8 @@ test("a scan fills a Barcode row, opens its item, or offers a new one", async ({
   await scan(button, "4006381333931");
   await expect(scanner).toBeHidden(); // read twice, then closed
   await expect(sku.locator('input[name="sku_code"]')).toHaveValue("4006381333931");
+  // Read like typed: it adds the next row.
+  await expect(page.locator(".sku-line:not(.row-head)")).toHaveCount(2);
   expect(await cameraOff()).toBe(true);
   await page.getByLabel("Name", { exact: true }).fill("Scanned Grease");
   await page.getByLabel("In stock").fill("1");

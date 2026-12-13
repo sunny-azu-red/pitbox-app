@@ -129,54 +129,83 @@
   });
 
   // ---- Repeating form rows ------------------------------------------------
-  // <button data-add-row="tpl-id" data-rows="container-id"> clones a <template>.
-  document.addEventListener("click", function (e) {
-    var add = e.target.closest("[data-add-row]");
-    if (add) {
-      e.preventDefault();
-      var added = addRow(add);
-      var focus = added && added.querySelector("input, select");
-      if (focus) focus.focus();
-      return;
+  // A list of rows (<div class="rows" data-row-template="tpl-id">: an item's
+  // SKUs, a kit's or service's parts) always ends with one empty row to
+  // type into (withEmptyRow). Typing in the first box of the last row (the
+  // SKU's code, the part's item) adds the next empty row from the
+  // template; emptying it again while the row under it is that untouched
+  // last row takes that row away, so this one is the empty row again. The
+  // other boxes (the amount, its unit) add and remove nothing.
+  document.addEventListener("input", function (e) {
+    var row = e.target.closest(".row-line");
+    var rows = row && row.parentElement;
+    if (!rows || !rows.matches(".rows[data-row-template]") || keyBox(row) !== e.target) return;
+    var shown = visibleRows(rows);
+    var at = shown.indexOf(row);
+    if (e.target.value.trim()) {
+      if (at === shown.length - 1) addRow(rows);
+    } else if (at === shown.length - 2 && blankRow(shown[at + 1])) {
+      shown[at + 1].remove();
     }
+  });
+  document.addEventListener("click", function (e) {
     var rm = e.target.closest("[data-remove-row]");
-    if (rm) {
-      e.preventDefault();
-      var row = rm.closest(".row-line");
-      var container = row && row.parentElement;
-      if (!row) return;
-      dirty = true;
-      // Keep at least one row: clear it instead of removing it. (Rows
-      // put aside for another vehicle, followVehicle, don't count.)
-      if (container && container.querySelectorAll(".row-line:not(.row-head):not([hidden])").length <= 1) {
-        row.classList.remove("has-error");
-        row.querySelectorAll("input").forEach(function (i) { i.value = ""; });
-        row.querySelectorAll("select").forEach(function (s) { s.selectedIndex = 0; delete s.dataset.before; delete s.dataset.picked; });
-        row.querySelectorAll("[data-stock-badge]").forEach(function (n) { n.textContent = ""; });
-        row.querySelectorAll(".has-error").forEach(function (el) { el.classList.remove("has-error"); });
-        row.querySelectorAll(".field-error").forEach(function (el) { el.remove(); });
-        row.querySelectorAll("input[data-item-pick]").forEach(followItem);
-        syncUnits(row.closest("form"));
-      } else {
-        row.remove();
-        // The rows left may share the removed row's item.
-        if (container) updateStockBadges(container);
-      }
-      return;
+    if (!rm) return;
+    e.preventDefault();
+    var row = rm.closest(".row-line");
+    var container = row && row.parentElement;
+    if (!row) return;
+    dirty = true;
+    // Keep at least one row: clear it instead of removing it. (Rows
+    // put aside for another vehicle, followVehicle, don't count.)
+    if (container && visibleRows(container).length <= 1) {
+      row.classList.remove("has-error");
+      row.querySelectorAll("input").forEach(function (i) { i.value = ""; });
+      row.querySelectorAll("select").forEach(function (s) { s.selectedIndex = 0; delete s.dataset.before; delete s.dataset.picked; });
+      row.querySelectorAll("[data-stock-badge]").forEach(function (n) { n.textContent = ""; });
+      row.querySelectorAll(".has-error").forEach(function (el) { el.classList.remove("has-error"); });
+      row.querySelectorAll(".field-error").forEach(function (el) { el.remove(); });
+      row.querySelectorAll("input[data-item-pick]").forEach(followItem);
+      syncUnits(row.closest("form"));
+    } else {
+      row.remove();
+      if (!container) return;
+      // Still one empty row at the end (the one removed may have been it).
+      var shown = visibleRows(container);
+      var last = shown[shown.length - 1];
+      if (last && keyBox(last) && keyBox(last).value.trim()) addRow(container);
+      // The rows left may share the removed row's item.
+      updateStockBadges(container);
     }
   });
 
-  // addRow adds the row of <button data-add-row="tpl-id"
-  // data-rows="container-id">'s template, and returns it.
-  function addRow(add) {
-    var tpl = document.getElementById(add.getAttribute("data-add-row"));
-    var rows = document.getElementById(add.getAttribute("data-rows"));
-    if (!tpl || !rows) return null;
+  // addRow adds a row from the template of rows (its data-row-template)
+  // at its end, and returns it.
+  function addRow(rows) {
+    var tpl = document.getElementById(rows.getAttribute("data-row-template"));
+    if (!tpl) return null;
     rows.appendChild(tpl.content.cloneNode(true));
     syncUnits(rows.closest("form"));
     var added = rows.lastElementChild;
     if (added) added.querySelectorAll('input[list]:not([type="color"])').forEach(enhanceCombo);
     return added;
+  }
+  // visibleRows are the rows of a list, without its heading and the rows
+  // put aside for another vehicle (followVehicle).
+  function visibleRows(rows) {
+    return Array.prototype.slice.call(rows.querySelectorAll(".row-line:not(.row-head):not([hidden])"));
+  }
+  // keyBox is a row's first box, whose text adds the next row: the SKU's
+  // code, the part's item.
+  function keyBox(row) {
+    return row.querySelector('input:not([type="hidden"])');
+  }
+  // blankRow tells whether nothing is typed in a row. Its selects don't
+  // count: they hold a default, as when saving (empty rows are dropped).
+  function blankRow(row) {
+    return Array.prototype.every.call(row.querySelectorAll('input:not([type="hidden"])'), function (i) {
+      return !i.value.trim();
+    });
   }
 
   // ---- Unit pickers -------------------------------------------------------
@@ -443,8 +472,7 @@
       rows.querySelectorAll(".part-line:not(.row-head):not([hidden]) input[data-item-pick]").forEach(followItem);
       if (!changed) return;
       if (!rows.querySelector(".part-line:not(.row-head):not([hidden])")) {
-        var add = form.querySelector('[data-add-row][data-rows="' + CSS.escape(rows.id) + '"]');
-        if (add) addRow(add);
+        if (rows.hasAttribute("data-row-template")) addRow(rows);
       }
       updateStockBadges(rows);
     });
