@@ -25,15 +25,21 @@ func useSettings(t *testing.T, edit func(*stock.Settings)) {
 	t.Cleanup(func() { stock.Use(old) })
 }
 
-// The row the init migration makes holds the defaults, and the table has the
-// columns GetSettings reads, in its order.
+// The row the migrations make holds the defaults, and the table has the
+// columns GetSettings reads, in its order. Its version is 1 or more: a
+// migration that changes a default the row still holds bumps it.
 func TestSettingsRow(t *testing.T) {
 	s, pool, ctx := newStorePool(t)
 	got, err := s.GetSettings(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := stock.DefaultSettings(); !reflect.DeepEqual(got, want) {
+	want := stock.DefaultSettings()
+	if got.Version < 1 {
+		t.Errorf("version %d", got.Version)
+	}
+	want.Version = got.Version
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("the row =\n%+v\nwant the defaults\n%+v", got, want)
 	}
 	rows, err := pool.Query(ctx, `SELECT column_name FROM information_schema.columns
@@ -45,9 +51,9 @@ func TestSettingsRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := append(append([]string{"id", "version"}, store.SettingsColumns...), "created_at", "updated_at")
-	if !slices.Equal(cols, want) {
-		t.Errorf("columns =\n%q\nwant\n%q", cols, want)
+	wantCols := append(append([]string{"id", "version"}, store.SettingsColumns...), "created_at", "updated_at")
+	if !slices.Equal(cols, wantCols) {
+		t.Errorf("columns =\n%q\nwant\n%q", cols, wantCols)
 	}
 	if n := reflect.TypeFor[stock.Settings]().NumField(); n != len(store.SettingsColumns)+1 {
 		t.Errorf("stock.Settings has %d fields, want Version and one a column (%d)", n, len(store.SettingsColumns))
@@ -58,14 +64,18 @@ func TestSettingsRow(t *testing.T) {
 // same form posted again was saved already.
 func TestUpdateSettings(t *testing.T) {
 	s, ctx := newStore(t)
-	in := stock.SettingsInput{Settings: stock.DefaultSettings(), FormKey: "0123456789abcdef0123456789abcdef"}
+	before, err := s.GetSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := stock.SettingsInput{Settings: before, FormKey: "0123456789abcdef0123456789abcdef"}
 	in.Currency, in.SKUSearchPrefix, in.NumberFormat, in.GracePercent = "LEI", "site:ro", stock.NumberDotComma, 15
 	in.Categories = []string{"Lubricants"}
 	saved, err := s.UpdateSettings(ctx, in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if saved.Version != 2 || saved.Currency != "LEI" || saved.SKUSearchPrefix != "site:ro" || saved.NumberFormat != stock.NumberDotComma ||
+	if saved.Version != before.Version+1 || saved.Currency != "LEI" || saved.SKUSearchPrefix != "site:ro" || saved.NumberFormat != stock.NumberDotComma ||
 		saved.GracePercent != 15 || !slices.Equal(saved.Categories, []string{"Lubricants"}) {
 		t.Errorf("saved = %+v", saved)
 	}
@@ -77,7 +87,7 @@ func TestUpdateSettings(t *testing.T) {
 	if _, err := s.UpdateSettings(ctx, in); !errors.As(err, new(*store.AlreadySavedError)) {
 		t.Errorf("the same form again: %v, want AlreadySavedError", err)
 	}
-	// Another form opened at version 1: stale.
+	// Another form opened before the save: stale.
 	in.FormKey = "fedcba9876543210fedcba9876543210"
 	var stale *store.StaleError
 	if _, err := s.UpdateSettings(ctx, in); !errors.As(err, &stale) || stale.Gone {
@@ -99,7 +109,11 @@ func TestSettingsSuggestionLists(t *testing.T) {
 	if !slices.Contains(cats, "Filters") || !slices.Contains(cats, "Suspension") {
 		t.Errorf("categories = %q, want the built-in ones", cats)
 	}
-	in := stock.SettingsInput{Settings: stock.DefaultSettings()}
+	set, err := s.GetSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := stock.SettingsInput{Settings: set}
 	in.Categories = []string{"Lubricants", "Fasteners"}
 	in.WorkNames = []string{"Chain Clean"}
 	if _, err := s.UpdateSettings(ctx, in); err != nil {

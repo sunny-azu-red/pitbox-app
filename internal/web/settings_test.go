@@ -48,6 +48,17 @@ func saveSettings(t *testing.T, a *testApp, edit func(*stock.Settings)) {
 	}
 }
 
+// settingsVersion is the settings row's version as the test starts: the
+// migrations bump it when they change a default the row still holds.
+func settingsVersion(t *testing.T, a *testApp) int {
+	t.Helper()
+	got, err := a.store.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got.Version
+}
+
 // Every column of the settings table is a field of the Settings page, in
 // the table's order, with its "?" and its default for the changed marker:
 // a setting added without its field (AGENTS.md, "Preferences and
@@ -104,21 +115,22 @@ func TestSettingsInTheShell(t *testing.T) {
 func TestSaveSettings(t *testing.T) {
 	keepSettings(t)
 	a := newApp(t)
+	v := settingsVersion(t, a)
 	saveSettings(t, a, func(s *stock.Settings) {
 		s.Currency, s.NumberFormat, s.DateFormat = "LEI", stock.NumberDotComma, "02.01.2006"
 		s.SKUSearchPrefix = "site:ro"
 		s.Categories = []string{"Lubricants", "Fasteners"}
 	})
-	if got := stock.Current(); got.Currency != "LEI" || got.Version != 2 {
+	if got := stock.Current(); got.Currency != "LEI" || got.Version != v+1 {
 		t.Errorf("in use: %+v", got)
 	}
 
 	rec := a.get("/settings")
 	expect(t, rec, http.StatusOK, `value="LEI"`, `title="Reset to EUR"`, `title="Reset to none"`, `title="Reset to 30 days"`,
-		`title="Reset to the 14 built-in categories"`, `title="Reset to 1`+" "+`500.50"`,
+		`title="Reset to the 15 built-in categories"`, `title="Reset to 1`+" "+`500.50"`,
 		"5 settings differ from their defaults", `data-changed-count>2 changed</span>`,
 		`<option value="dot_comma" selected>1.500,50</option>`, `<option value="space_dot">1`+" "+`500.50 (default)</option>`,
-		`<button class="btn" type="button" data-reset-all>`, `<input type="hidden" name="version" value="2">`)
+		`<button class="btn" type="button" data-reset-all>`, `<input type="hidden" name="version" value="`+itoa(int64(v+1))+`">`)
 	if n := strings.Count(rec.Body.String(), ` changed" data-setting`); n != 5 {
 		t.Errorf("%d fields marked changed, want 5", n)
 	}
@@ -138,7 +150,7 @@ func TestSaveSettings(t *testing.T) {
 	saveSettings(t, a, func(*stock.Settings) {})
 	got := stock.Current()
 	want := stock.DefaultSettings()
-	want.Version = 3
+	want.Version = v + 2
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("after Reset all: %+v", got)
 	}
@@ -150,11 +162,12 @@ func TestSaveSettings(t *testing.T) {
 func TestSettingsFormErrors(t *testing.T) {
 	keepSettings(t)
 	a := newApp(t)
+	v := settingsVersion(t, a)
 	form := settingsForm(stock.DefaultSettings())
 	form.Set("sku_search_url", "https://www.google.com/search")
 	form.Set("activity_page_size", "lots")
 	form.Set("currency", "Romanian lei")
-	rec := submit(a, "/settings", "1", form)
+	rec := submit(a, "/settings", itoa(int64(v)), form)
 	expect(t, rec, http.StatusUnprocessableEntity, "Mark where the part number goes with {q}", "Enter a whole number",
 		"At most 10 characters", `value="https://www.google.com/search"`, `value="lots"`, `value="Romanian lei"`,
 		`id="sku_search_url-err"`)
@@ -176,19 +189,19 @@ func TestSettingsFormErrors(t *testing.T) {
 	// The same form twice: saved once.
 	key := formKey(t, a, "/settings", "/settings")
 	form.Set("currency", "RON")
-	first := a.post("/settings", with(form, key, "2"))
+	first := a.post("/settings", with(form, key, itoa(int64(v+1))))
 	expect(t, first, http.StatusSeeOther)
-	again := a.post("/settings", with(form, key, "2"))
+	again := a.post("/settings", with(form, key, itoa(int64(v+1))))
 	expect(t, again, http.StatusSeeOther)
 	if f := flashOf(t, again); !strings.Contains(f.Message, "saved already") {
 		t.Errorf("a repeat: %+v, want saved already", f)
 	}
-	if v := stock.Current().Version; v != 3 {
-		t.Errorf("version %d after a repeat, want 3", v)
+	if got := stock.Current().Version; got != v+2 {
+		t.Errorf("version %d after a repeat, want %d", got, v+2)
 	}
 	// Without a key: refused.
 	form.Set("form_key", "")
-	expect(t, submit(a, "/settings", "3", form), http.StatusUnprocessableEntity)
+	expect(t, submit(a, "/settings", itoa(int64(v+2)), form), http.StatusUnprocessableEntity)
 }
 
 // The grace settings decide the warranty over HTTP: a break-in at 1 150 km
@@ -224,10 +237,11 @@ func TestSettingsFormKeys(t *testing.T) {
 	keepSettings(t)
 	a := newApp(t)
 	ctx := context.Background()
+	v := settingsVersion(t, a)
 	key := formKey(t, a, "/settings", "/settings")
 	form := settingsForm(stock.DefaultSettings())
 	form.Set("currency", "LEI")
-	form = with(form, key, "1")
+	form = with(form, key, itoa(int64(v)))
 
 	// Hold the settings row, which a save locks after claiming the key.
 	tx, err := a.pool.Begin(ctx)
@@ -265,7 +279,7 @@ func TestSettingsFormKeys(t *testing.T) {
 		t.Errorf("first flash = %+v", f)
 	}
 	expectSavedAlready(t, recs[1], "/settings")
-	if got, _ := a.store.GetSettings(ctx); got.Version != 2 || got.Currency != "LEI" {
+	if got, _ := a.store.GetSettings(ctx); got.Version != v+1 || got.Currency != "LEI" {
 		t.Errorf("row = version %d, %s; want saved once", got.Version, got.Currency)
 	}
 
@@ -273,11 +287,11 @@ func TestSettingsFormKeys(t *testing.T) {
 	key = formKey(t, a, "/settings", "/settings")
 	bad := settingsForm(stock.DefaultSettings())
 	bad.Set("dashboard_recent", "0")
-	rec := a.post("/settings", with(bad, key, "2"))
+	rec := a.post("/settings", with(bad, key, itoa(int64(v+1))))
 	expect(t, rec, http.StatusUnprocessableEntity, "Enter a number from 1 to 50", key)
 	bad.Set("dashboard_recent", "12")
-	expect(t, a.post("/settings", with(bad, key, "2")), http.StatusSeeOther)
-	if got := stock.Current(); got.DashboardRecent != 12 || got.Version != 3 {
+	expect(t, a.post("/settings", with(bad, key, itoa(int64(v+1)))), http.StatusSeeOther)
+	if got := stock.Current(); got.DashboardRecent != 12 || got.Version != v+2 {
 		t.Errorf("in use: %+v", got)
 	}
 }

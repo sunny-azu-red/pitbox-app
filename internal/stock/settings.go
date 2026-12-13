@@ -145,7 +145,7 @@ func DefaultSettings() Settings {
 		ExpiringDays: 60,
 		Categories: []string{"Oil & Fluids", "Filters", "Brakes", "Gaskets & O-Rings", "Chain & Sprockets",
 			"Electrical", "Tyres & Wheels", "Cleaning & Care", "Hardware", "Tools",
-			"Maintenance Kits", "Bearings & Seals", "Controls & Cables", "Suspension"},
+			"Maintenance Kits", "Bearings & Seals", "Controls & Cables", "Suspension", "Engine & Drivetrain"},
 		// 8 fl oz and 4 oz are a quarter of a qt and of a lb, so a stock in
 		// qt or lb still reads in it after a step.
 		StepPiece: 1, StepML: 100, StepGram: 50, StepFlOz: 8, StepOz: 4,

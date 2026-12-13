@@ -452,3 +452,70 @@ func TestWorkshopMigrationDown(t *testing.T) {
 		t.Errorf("after Up again: %s, want %s", got, want)
 	}
 }
+
+// 00005 adds "Engine & Drivetrain" to the settings' categories only where
+// they still are the old defaults, bumping the version (so a Settings form
+// opened before can't post the old list back); a list the user changed
+// keeps its own, and Down takes the category back out of the defaults.
+func TestEngineCategoryMigration(t *testing.T) {
+	pool, provider := migrationDB(t)
+	ctx := context.Background()
+	read := func() (version int, cats string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT version, array_to_string(categories, '|') FROM settings WHERE id = 1`).Scan(&version, &cats); err != nil {
+			t.Fatal(err)
+		}
+		return version, cats
+	}
+	const old = "Oil & Fluids|Filters|Brakes|Gaskets & O-Rings|Chain & Sprockets|Electrical|Tyres & Wheels|Cleaning & Care|" +
+		"Hardware|Tools|Maintenance Kits|Bearings & Seals|Controls & Cables|Suspension"
+	const added = old + "|Engine & Drivetrain"
+
+	// At the defaults: the category added, the version bumped.
+	if _, err := provider.UpTo(ctx, 4); err != nil {
+		t.Fatal(err)
+	}
+	if v, cats := read(); v != 1 || cats != old {
+		t.Fatalf("before 00005: version %d, %s", v, cats)
+	}
+	if _, err := provider.UpTo(ctx, 5); err != nil {
+		t.Fatal(err)
+	}
+	if v, cats := read(); v != 2 || cats != added {
+		t.Errorf("after 00005: version %d, %s; want 2, %s", v, cats, added)
+	}
+	// Down: back to the old defaults.
+	if _, err := provider.DownTo(ctx, 4); err != nil {
+		t.Fatal(err)
+	}
+	if v, cats := read(); v != 3 || cats != old {
+		t.Errorf("after 00005's Down: version %d, %s; want 3, %s", v, cats, old)
+	}
+
+	// A list the user changed, the category in it already or not: kept.
+	for _, mine := range []string{"Lubricants|Fasteners", "Engine & Drivetrain|" + old, old + "|Engine & Drivetrain|Tyres"} {
+		if _, err := pool.Exec(ctx, `UPDATE settings SET categories = string_to_array($1, '|'), version = 7 WHERE id = 1`, mine); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := provider.UpTo(ctx, 5); err != nil {
+			t.Fatal(err)
+		}
+		if v, cats := read(); v != 7 || cats != mine {
+			t.Errorf("%s after 00005: version %d, %s", mine, v, cats)
+		}
+		if _, err := provider.DownTo(ctx, 4); err != nil {
+			t.Fatal(err)
+		}
+		if v, cats := read(); v != 7 || cats != mine {
+			t.Errorf("%s after 00005's Down: version %d, %s", mine, v, cats)
+		}
+	}
+	var def string
+	if err := pool.QueryRow(ctx, `SELECT column_default FROM information_schema.columns
+		WHERE table_schema = current_schema() AND table_name = 'settings' AND column_name = 'categories'`).Scan(&def); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(def, "Engine") {
+		t.Errorf("the default after Down: %s", def)
+	}
+}
