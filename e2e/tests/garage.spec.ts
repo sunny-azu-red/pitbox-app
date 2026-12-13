@@ -1065,6 +1065,43 @@ test("form hints open from the question mark", async ({ page }) => {
   await expect(hint).toBeHidden();
 });
 
+test("a hint near the screen's bottom opens above its question mark", async ({ page }) => {
+  await page.goto("/settings");
+  // A "?" 20px over the bottom of what the page shows (the phone's tab bar
+  // covers the rest), as a field low on the screen has it: the first one
+  // the page scrolls far enough to put there.
+  const { edge, index } = await page.evaluate(() => {
+    const bar = document.querySelector(".tabbar");
+    const edge = bar && bar.getBoundingClientRect().height ? bar.getBoundingClientRect().top : window.innerHeight;
+    const most = document.documentElement.scrollHeight - window.innerHeight;
+    const index = [...document.querySelectorAll(".tip-btn")].findIndex((e) => {
+      const by = e.getBoundingClientRect().bottom + window.scrollY - edge + 20;
+      return by >= 0 && by <= most;
+    });
+    return { edge, index };
+  });
+  const help = page.locator(".tip-btn").nth(index);
+  await help.evaluate((e, edge) => window.scrollBy(0, e.getBoundingClientRect().bottom - edge + 20), edge);
+  let b = (await help.boundingBox())!;
+  expect(Math.round(edge - (b.y + b.height)), "the button's distance over the bottom").toBe(20);
+  await help.hover();
+  const hint = page.locator("#" + await help.getAttribute("interestfor"));
+  await expect(hint).toBeVisible();
+  b = (await help.boundingBox())!;
+  const h = (await hint.boundingBox())!, vp = page.viewportSize()!;
+  // 6px under its "?" when that fits on the screen (a phone's tab bar
+  // leaves the room), else 6px over it; never off the screen.
+  if (b.y + b.height + 6 + h.height > vp.height) {
+    expect(Math.round(b.y - (h.y + h.height)), "the hint's distance over its button").toBe(6);
+  } else {
+    expect(Math.round(h.y - (b.y + b.height)), "the hint's distance under its button").toBe(6);
+  }
+  expect(h.y, "the hint's top on the screen").toBeGreaterThanOrEqual(0);
+  expect(h.y + h.height, "the hint's bottom on the screen").toBeLessThanOrEqual(vp.height);
+  expect(h.x, "the hint's left on the screen").toBeGreaterThanOrEqual(0);
+  expect(h.x + h.width, "the hint's right on the screen").toBeLessThanOrEqual(vp.width);
+});
+
 test("a form sent back names its errors at the fields", async ({ page }) => {
   await page.goto("/vehicles/new");
   const name = field(page, "Name");
