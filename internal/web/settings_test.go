@@ -101,9 +101,10 @@ func TestSettingsComplete(t *testing.T) {
 // The gear beside Appearance leads to Settings, and the main menu doesn't.
 func TestSettingsInTheShell(t *testing.T) {
 	a := newApp(t)
-	expect(t, a.get("/"), http.StatusOK, `<a class="icon-btn appearance-btn" href="/settings" title="Settings (,)" aria-label="Settings" aria-keyshortcuts=",">`)
+	expect(t, a.get("/"), http.StatusOK, `<a class="icon-btn appearance-btn" href="/settings" interestfor="hint-`, `aria-label="Settings" aria-keyshortcuts=",">`,
+		`aria-hidden="true">Settings<span class="kbd">,</span></span>`)
 	rec := a.get("/settings")
-	expect(t, rec, http.StatusOK, `href="/settings" title="Settings (,)" aria-label="Settings" aria-keyshortcuts="," aria-current="page"`,
+	expect(t, rec, http.StatusOK, `aria-label="Settings" aria-keyshortcuts="," aria-current="page"`,
 		`popovertarget="more" class="current" aria-current="page"`)
 	expectNot(t, rec, `<nav class="nav" aria-label="Main">`+"\n"+`      <a href="/settings"`)
 }
@@ -340,14 +341,14 @@ func TestQuickStepSettings(t *testing.T) {
 	}
 
 	// The defaults: 8 fl oz (a quarter of a qt) and 100 ml.
-	expect(t, a.get("/stock"), http.StatusOK, `title="Use 8 fl oz"`, `title="Use 100 ml"`)
+	expect(t, a.get("/stock"), http.StatusOK, `aria-hidden="true">Use 8 fl oz</span>`, `aria-hidden="true">Use 100 ml</span>`)
 	expect(t, a.post(oil+"/adjust", url.Values{"dir": {"down"}}), http.StatusSeeOther)
 	if q := qty(oil); q != 152 {
 		t.Errorf("after −: %v fl oz, want 152", q)
 	}
 
 	saveSettings(t, a, func(s *stock.Settings) { s.StepFlOz = 16; s.StepML = 250 })
-	expect(t, a.get("/stock"), http.StatusOK, `title="Use 16 fl oz"`, `title="Use 250 ml"`)
+	expect(t, a.get("/stock"), http.StatusOK, `aria-hidden="true">Use 16 fl oz</span>`, `aria-hidden="true">Use 250 ml</span>`)
 	expect(t, a.post(oil+"/adjust", url.Values{"dir": {"up"}}), http.StatusSeeOther)
 	if q := qty(oil); q != 168 {
 		t.Errorf("after + of 16: %v fl oz, want 168", q)

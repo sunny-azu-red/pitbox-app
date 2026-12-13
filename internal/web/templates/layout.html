@@ -26,7 +26,7 @@
       <span class="sidebar-tools">
         {{template "appearance" .}}
         {{/* Settings: the app's, for everyone (Appearance is this device's). */}}
-        <a class="icon-btn appearance-btn" href="/settings" title="Settings (,)" aria-label="Settings" aria-keyshortcuts=","{{if eq .Nav "settings"}} aria-current="page"{{end}}>{{icon "settings"}}</a>
+        {{$h := hint "Settings" ","}}<a class="icon-btn appearance-btn" href="/settings" interestfor="{{$h.ID}}" aria-label="Settings" aria-keyshortcuts=","{{if eq .Nav "settings"}} aria-current="page"{{end}}>{{icon "settings"}}</a>{{template "hint" $h}}
       </span>
     </div>
     <nav class="nav" aria-label="Main">
@@ -106,13 +106,13 @@
      shows a change on the spot and saves it without a reload. A popover:
      Esc and a tap outside close it. */}}
 {{define "appearance"}}{{$t := or .Theme "system"}}{{$a := accentPick .Accent}}
-<button class="icon-btn appearance-btn" type="button" popovertarget="appearance" title="Appearance" aria-label="Appearance">{{icon "palette"}}</button>
+{{$h := hint "Appearance"}}<button class="icon-btn appearance-btn" type="button" popovertarget="appearance" interestfor="{{$h.ID}}" aria-label="Appearance">{{icon "palette"}}</button>{{template "hint" $h}}
 <div class="appearance" id="appearance" popover aria-labelledby="appearance-title">
   <div class="appearance-head">
     {{/* A phone's: Appearance is the More sheet there. Focus moves to it as
          Appearance opens (the palette button goes out of sight with the
          sheet), and back to the palette button as it closes (app.js). */}}
-    <button class="icon-btn appearance-btn appearance-back" type="button" popovertarget="appearance" popovertargetaction="hide" title="Back to More" aria-label="Back to More" autofocus>{{icon "arrow-left"}}</button>
+    {{$back := hint "Back to More"}}<button class="icon-btn appearance-btn appearance-back" type="button" popovertarget="appearance" popovertargetaction="hide" interestfor="{{$back.ID}}" aria-label="Back to More" autofocus>{{icon "arrow-left"}}</button>{{template "hint" $back}}
     <h2 id="appearance-title">Appearance</h2>
   </div>
   <form class="theme-pick" method="post" action="/theme">
@@ -159,7 +159,7 @@
      least used first, into the menu after it, and back when there is room.
      The menu is a list of the page's own buttons and links, Tab goes
      through it; a tap outside or Esc closes it. */}}
-{{define "head-more"}}<button class="btn more-btn" type="button" commandfor="head-more" command="toggle-popover" title="More actions" aria-label="More actions" hidden>{{icon "ellipsis"}}</button><div class="head-more" id="head-more" popover></div>{{end}}
+{{define "head-more"}}{{$h := hint "More actions"}}{{template "hint" $h}}<button class="btn more-btn" type="button" commandfor="head-more" command="toggle-popover" interestfor="{{$h.ID}}" aria-label="More actions" hidden>{{icon "ellipsis"}}</button><div class="head-more" id="head-more" popover></div>{{end}}
 
 {{/* The bar at the top of every page while a vehicle is worked on: says
      so (its name, then its warranty, plain text) or stops (All vehicles, an ×).
@@ -172,7 +172,7 @@
        drops its Vehicles card meanwhile, which says them. */}}
   <span class="working-name">{{icon .Kind.Icon}}<span>Working on <strong>{{.Name}}</strong>{{with (.Warranty $.Today).State.Label}} <span class="working-meta">· {{.}}</span>{{end}}</span></span>
   <span class="working-actions">
-    <form class="inline-form" method="post" action="/working-on"><button class="close-btn" type="submit" name="vehicle" value="" title="All vehicles">{{icon "x"}}<span class="working-btn-label">All vehicles</span></button></form>
+    <form class="inline-form" method="post" action="/working-on">{{$h := hint "All vehicles"}}<button class="close-btn" type="submit" name="vehicle" value="" interestfor="{{$h.ID}}">{{icon "x"}}<span class="working-btn-label">All vehicles</span></button>{{template "hint" $h}}</form>
   </span>
 </section>{{else}}{{template "work-on-offer" .}}{{end}}{{end}}
 

@@ -347,7 +347,7 @@ func TestItemsShownInTheirUnit(t *testing.T) {
 	expect(t, a.get(oil), http.StatusOK, `id="item-qty">5 qt<`, "4.80 EUR / qt")
 	expect(t, a.get(fluid), http.StatusOK, `id="item-qty">32 fl oz<`)
 	stockPage := a.get("/stock?view=list")
-	expect(t, stockPage, http.StatusOK, ">5 qt<", ">32 fl oz<", `title="Use 8 fl oz"`)
+	expect(t, stockPage, http.StatusOK, ">5 qt<", ">32 fl oz<", `aria-hidden="true">Use 8 fl oz</span>`)
 	expectNot(t, stockPage, "1.25 gal", ">1 qt<")
 	expect(t, a.get("/stock/export.csv"), http.StatusOK, "5 qt", "32 fl oz")
 

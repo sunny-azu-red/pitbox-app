@@ -748,7 +748,7 @@ test("restore a shopping entry from the trash", async ({ page }) => {
   await page.getByRole("button", { name: "Remove Zip ties" }).click();
 });
 
-test("a permanent delete asks in a dialog first", async ({ page }) => {
+test("a permanent delete asks in a dialog first", async ({ page }, testInfo) => {
   // The test above left Zip ties in the trash.
   await page.goto("/trash");
   const entry = page.locator(".list li").filter({ hasText: "Shopping list: Zip ties" });
@@ -773,6 +773,42 @@ test("a permanent delete asks in a dialog first", async ({ page }) => {
   await page.mouse.click(5, 5);
   await expect(dialog).toBeHidden();
   await expect(entry).toHaveCount(1);
+
+  // Its name shows in a hint, not the browser's title: not for the focus
+  // the dialog gave back, but once hovered (on a touch screen over it,
+  // clear of the finger), and on a phone on a long press.
+  const name = page.locator("#" + await ask.getAttribute("interestfor"));
+  await expect(name).toHaveText("Delete permanently");
+  await expect(ask).not.toHaveAttribute("title");
+  await expect(ask).toBeFocused();
+  await page.waitForTimeout(600);
+  await expect(name).toBeHidden();
+  await ask.hover();
+  await expect(name).toBeVisible();
+  const place = async () => {
+    const [b, h] = [(await ask.boundingBox())!, (await name.boundingBox())!];
+    const vw = page.viewportSize()!.width;
+    expect(h.height, "the hint's height").toBe(26);
+    expect(h.x >= 8 && h.x + h.width <= vw - 8, `hint ${JSON.stringify(h)} 8px inside ${vw}px`).toBe(true);
+    expect(h.x < b.x + b.width && h.x + h.width > b.x, "the hint over or under its button").toBe(true);
+    return await page.evaluate(() => matchMedia("(pointer: coarse)").matches)
+      ? Math.round(b.y - (h.y + h.height)) : Math.round(h.y - (b.y + b.height));
+  };
+  expect(await place(), "6px from its button").toBe(6);
+  await page.mouse.move(5, 5);
+  await expect(name).toBeHidden();
+  if (phone(testInfo)) {
+    await ask.evaluate((b) => (b as HTMLElement).blur());
+    const cdp = await page.context().newCDPSession(page);
+    const b = (await ask.boundingBox())!;
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] });
+    await expect(name).toBeVisible();
+    expect(await place(), "6px over its button").toBe(6);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect(name).toBeHidden();
+    if (await dialog.isVisible()) await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  }
 
   await ask.click();
   await dialog.getByRole("button", { name: "Delete permanently" }).click();
@@ -3405,7 +3441,7 @@ test("header buttons go into ⋯ only when they don't fit", async ({ page }, tes
   const head = page.locator(".page-head");
   const more = head.locator(".more-btn");
   const menu = head.locator(".head-more");
-  const row = () => head.locator(":scope > .actions > :not(.head-more, .more-btn)").allInnerTexts();
+  const row = () => head.locator(":scope > .actions > :not(.head-more, .more-btn, .name-hint)").allInnerTexts();
   const original = page.viewportSize();
   if (!phone(testInfo)) {
     // Room for them all, in their order.
@@ -3560,7 +3596,8 @@ test("an item in qt reads in qt, and its quick steps keep it there", async ({ pa
   const oil = row(page, "Motor oil 10W40");
   // 5 qt, not 1.25 gal; the steps are 8 fl oz, a quarter of a qt.
   await expect(oil.locator(".qty")).toHaveText("5 qt");
-  await expect(oil.getByRole("button", { name: /^Use / })).toHaveAttribute("title", "Use 8 fl oz");
+  const use = oil.getByRole("button", { name: /^Use / });
+  await expect(page.locator("#" + await use.getAttribute("interestfor"))).toHaveText("Use 8 fl oz");
   await oil.getByRole("button", { name: /^Use / }).click();
   await expect(oil.locator(".qty")).toHaveText("4.75 qt");
   await oil.getByRole("button", { name: /^Add / }).click();

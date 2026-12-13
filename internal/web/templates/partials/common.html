@@ -21,6 +21,15 @@
    two as the date moves, as it does the page's line. */}}
 {{define "tip"}}<span class="tip"><button class="tip-btn" type="button" aria-label="{{with .For}}More about {{.}}{{else}}Help{{end}}" aria-describedby="{{.ID}}" interestfor="{{.ID}}" popovertarget="{{.ID}}" popovertargetaction="show">{{icon "circle-question-mark"}}</button><span class="tip-text" role="tooltip" id="{{.ID}}" popover="hint">{{if .BookText}}<span data-own-line{{if .Book}} hidden{{end}}>{{.Text}}</span><span data-book-line{{if not .Book}} hidden{{end}}>{{.BookText}}</span>{{else}}{{.Text}}{{end}}</span></span>{{end}}
 
+{{/* An icon-only control's name, shown under it (on a touch screen over it)
+   while it is hovered, focused from the keyboard or long-pressed: a
+   (hint "Remove") made beside the control, which carries
+   interestfor="{{$h.ID}}" and keeps its own aria-label (the hint is only
+   seen), and this right after the control (the ⋯ button's, right before
+   it). app.css anchors it like the "?" hints. With a Key, it shows the key
+   that does the same. */}}
+{{define "hint"}}<span class="name-hint" id="{{.ID}}" popover="hint" aria-hidden="true">{{.Text}}{{with .Key}}<span class="kbd">{{.}}</span>{{end}}</span>{{end}}
+
 {{/* A message that belongs to no one field (a list's, a row's). */}}
 {{define "err"}}{{with .}}<p class="field-error">{{.}}</p>{{end}}{{end}}
 
@@ -65,13 +74,13 @@
   <video muted playsinline></video>
   <div class="scanner-aim" aria-hidden="true"></div>
   <p class="scanner-msg" role="status">Point at a barcode</p>
-  <button class="close-btn" type="button" commandfor="scanner" command="close" aria-label="Close" title="Close" autofocus>{{icon "x"}}</button>
+  {{$h := hint "Close"}}<button class="close-btn" type="button" commandfor="scanner" command="close" aria-label="Close" interestfor="{{$h.ID}}" autofocus>{{icon "x"}}</button>{{template "hint" $h}}
 </dialog>{{end}}
 
 {{/* A scan button at a field's end (.scan-btn): Lookup opens the item
      scanned (the stock search), else the code fills the field before it.
      It shows only where the device can scan (data-scan on <html>). */}}
-{{define "scan-btn"}}<button class="scan-btn" type="button" data-scan-btn="{{if .}}lookup{{else}}fill{{end}}" aria-label="Scan a barcode" title="Scan a barcode">{{icon "scan-barcode"}}</button>{{end}}
+{{define "scan-btn"}}{{$h := hint "Scan a barcode"}}<button class="scan-btn" type="button" data-scan-btn="{{if .}}lookup{{else}}fill{{end}}" aria-label="Scan a barcode" interestfor="{{$h.ID}}">{{icon "scan-barcode"}}</button>{{template "hint" $h}}{{end}}
 
 {{/* An empty list: dict "Icon" "Title" "Text" ("Sub" for an h3), its
      main action ("Href" "Action" "ActionIcon", plus by default) and
@@ -253,11 +262,11 @@
   <div class="item-actions">
     <form class="inline-form" method="post" action="/items/{{$it.ID}}/adjust" hx-post="/items/{{$it.ID}}/adjust" hx-target="#item-{{$it.ID}}" hx-swap="outerHTML">
       <input type="hidden" name="dir" value="down">{{if .HideChips}}<input type="hidden" name="hide_chips" value="1">{{end}}{{with .Here}}<input type="hidden" name="here" value="{{.}}">{{end}}
-      <button class="icon-btn" type="submit" title="Use {{step $it}}" aria-label="Use {{step $it}} of {{$it.DisplayName}}" {{if $it.IsOut}}disabled{{end}}>{{icon "minus"}}</button>
+      {{$h := hint (print "Use " (step $it))}}<button class="icon-btn" type="submit" interestfor="{{$h.ID}}" aria-label="Use {{step $it}} of {{$it.DisplayName}}" {{if $it.IsOut}}disabled{{end}}>{{icon "minus"}}</button>{{template "hint" $h}}
     </form>
     <form class="inline-form" method="post" action="/items/{{$it.ID}}/adjust" hx-post="/items/{{$it.ID}}/adjust" hx-target="#item-{{$it.ID}}" hx-swap="outerHTML">
       <input type="hidden" name="dir" value="up">{{if .HideChips}}<input type="hidden" name="hide_chips" value="1">{{end}}{{with .Here}}<input type="hidden" name="here" value="{{.}}">{{end}}
-      <button class="icon-btn" type="submit" title="Add {{step $it}} (Adjusted)" aria-label="Add {{step $it}} of {{$it.DisplayName}} (Adjusted)">{{icon "plus"}}</button>
+      {{$h := hint (print "Add " (step $it) " (Adjusted)")}}<button class="icon-btn" type="submit" interestfor="{{$h.ID}}" aria-label="Add {{step $it}} of {{$it.DisplayName}} (Adjusted)">{{icon "plus"}}</button>{{template "hint" $h}}
     </form>
   </div>
   {{end}}
@@ -313,7 +322,7 @@
       <td class="num {{if lt .Delta 0.0}}delta-neg{{else}}delta-pos{{end}}">{{.DeltaText}}</td>
       <td class="num">{{with .TotalPrice}}{{money .}}{{end}}</td>
       <td class="muted small">{{if .ServiceRecordID}}Used in this service{{else}}{{.Note}}{{end}}</td>
-      <td class="num">{{if .Editable}}<a class="icon-btn" href="/movements/{{.ID}}/edit" aria-label="Edit the {{changeName .Kind}} of {{date .OccurredOn}}" title="Edit or delete">{{icon "pencil"}}</a>{{else if and .ServiceRecordID $link}}<a class="icon-btn" href="/services/{{.ServiceRecordID}}" aria-label="View service {{.ServiceTitle}}" title="View service">{{icon "eye"}}</a>{{end}}</td>
+      <td class="num">{{if .Editable}}{{$h := hint "Edit or delete"}}<a class="icon-btn" href="/movements/{{.ID}}/edit" aria-label="Edit the {{changeName .Kind}} of {{date .OccurredOn}}" interestfor="{{$h.ID}}">{{icon "pencil"}}</a>{{template "hint" $h}}{{else if and .ServiceRecordID $link}}{{$h := hint "View service"}}<a class="icon-btn" href="/services/{{.ServiceRecordID}}" aria-label="View service {{.ServiceTitle}}" interestfor="{{$h.ID}}">{{icon "eye"}}</a>{{template "hint" $h}}{{end}}</td>
     </tr>
   {{end}}
   </tbody>

@@ -1003,6 +1003,33 @@
     transition: opacity .15s, display .15s allow-discrete, overlay .15s allow-discrete;
     &:popover-open { opacity: 1; @starting-style { opacity: 0; } }
   }
+  /* An icon-only control's name (the hint partial): the "?" hints' look,
+     26px on one line, the name's key in it. Shown after .4s of hover (a
+     passing pointer shows nothing), on keyboard focus and on a long press,
+     centred 6px under the control, kept 8px inside the screen; on a touch
+     screen over it, clear of the finger. Like the "?" hints it stays
+     between the bars. A focus that the keyboard didn't give and the pointer
+     isn't on (a dialog's autofocus, the focus back on a button after its
+     dialog) shows nothing. */
+  :is(button, a)[interestfor]:not(.tip-btn) { interest-delay: .4s .1s; }
+  .name-hint {
+    position: fixed; inset: 0 auto var(--bar-bottom); margin: 6px 8px 0;
+    position-area: bottom span-all; justify-self: anchor-center;
+    position-try-fallbacks: --tip-above-centre, --tip-over-tabs, --tip-over-bar;
+    align-items: center; gap: 6px; height: 26px; padding: 0 9px; white-space: nowrap;
+    border: 1px solid alpha(from var(--accent) / 30%); border-radius: var(--radius-sm);
+    background: color-mix(in oklab, var(--accent-soft) 75%, var(--surface));
+    color: var(--text); font-size: .82rem; font-weight: 600; --lh: 1.25; letter-spacing: 0; text-transform: none;
+    opacity: 0;
+    transition: opacity .15s, display .15s allow-discrete, overlay .15s allow-discrete;
+    &:popover-open { display: inline-flex; opacity: 1; @starting-style { opacity: 0; } }
+    & .kbd { height: 20px; min-width: 20px; padding: 0 4px; --lh: 1.6; color: inherit; border-color: alpha(from currentColor / 30%); background: transparent; }
+    @media (pointer: coarse) {
+      inset: var(--bar-top) auto 0; margin: 0 8px 6px; position-area: top span-all;
+      position-try-fallbacks: --tip-centre, --tip-over-bar, --tip-over-tabs;
+    }
+    :focus:not(:focus-visible, :hover, :active) + &, &:has(+ :focus:not(:focus-visible, :hover, :active)) { visibility: hidden; }
+  }
 
   /* Fields: 36px, a light border, the ring on any focus (design.md#14-focus-rings):
      the border and a 1px shadow make 2px solid, then a soft glow. In
@@ -1138,7 +1165,7 @@
   @position-try --combo-above { position-area: top span-right; inset: var(--bar-top) auto 0; }
   @position-try --combo-below { position-area: bottom span-right; max-height: stretch; }
   @position-try --tip-end { position-area: bottom span-left; margin: 6px -4px 0 0; }
-  @position-try --tip-centre { position-area: bottom span-all; justify-self: anchor-center; margin: 6px 8px 0; }
+  @position-try --tip-centre { position-area: bottom span-all; justify-self: anchor-center; inset: 0 auto var(--bar-bottom); margin: 6px 8px 0; }
   @position-try --tip-above { position-area: top span-right; inset: var(--bar-top) auto 0; margin: 0 0 6px -4px; }
   @position-try --tip-above-end { position-area: top span-left; inset: var(--bar-top) auto 0; margin: 0 -4px 6px 0; }
   @position-try --tip-above-centre { position-area: top span-all; justify-self: anchor-center; inset: var(--bar-top) auto 0; margin: 0 8px 6px; }

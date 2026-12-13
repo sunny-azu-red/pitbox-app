@@ -26,7 +26,7 @@
           </span>
           <span class="end qty">{{with .Quantity}}{{$entry.Qty .}}{{end}}</span>
           <a class="btn btn-sm btn-primary" href="/shopping/{{.ID}}/bought{{with $d.VehicleID}}?v={{.}}{{end}}">{{icon "package-plus"}} Bought</a>
-          <form class="inline-form" method="post" action="/shopping/{{.ID}}/delete"><input type="hidden" name="version" value="{{.Version}}">{{with $d.VehicleID}}<input type="hidden" name="v" value="{{.}}">{{end}}<button class="icon-btn" type="submit" aria-label="Remove {{.Title}}" title="Remove">{{icon "x"}}</button></form>
+          <form class="inline-form" method="post" action="/shopping/{{.ID}}/delete"><input type="hidden" name="version" value="{{.Version}}">{{with $d.VehicleID}}<input type="hidden" name="v" value="{{.}}">{{end}}{{$h := hint "Remove"}}<button class="icon-btn" type="submit" aria-label="Remove {{.Title}}" interestfor="{{$h.ID}}">{{icon "x"}}</button>{{template "hint" $h}}</form>
         </li>
         {{end}}
       </ul>
@@ -95,7 +95,7 @@
         <form class="inline-form" method="post" action="/shopping/suggestions">
           {{with $d.VehicleID}}<input type="hidden" name="v" value="{{.}}">{{end}}
           <input type="hidden" name="item_id" value="{{.Item.ID}}"><input type="hidden" name="qty" value="{{num .Quantity}}"><input type="hidden" name="note" value="{{join .Reasons "; "}}">
-          <button class="icon-btn" type="submit" aria-label="Add {{.Item.DisplayName}} to the list" title="Add to list">{{icon "plus"}}</button>
+          {{$h := hint "Add to list"}}<button class="icon-btn" type="submit" aria-label="Add {{.Item.DisplayName}} to the list" interestfor="{{$h.ID}}">{{icon "plus"}}</button>{{template "hint" $h}}
         </form>
       </li>
       {{end}}

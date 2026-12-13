@@ -14,7 +14,9 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -240,6 +242,7 @@ func (s *Server) funcs() template.FuncMap {
 		"toList": stock.ToList,
 		// step is how much quick -/+ changes an item's stock, e.g. "100 ml".
 		"step":          func(it stock.Item) string { return it.Qty(stock.QuickStep(it.Unit)) },
+		"hint":          newHint,
 		"join":          strings.Join,
 		"plural":        plural,
 		"pluralOnly":    pluralOnly,
@@ -631,4 +634,23 @@ func invalidAttrs(msg any, id string, hints ...any) template.HTMLAttr {
 		a += ` aria-describedby="` + template.HTMLEscapeString(strings.Join(ids, " ")) + `"`
 	}
 	return template.HTMLAttr(a) //nolint:gosec // fixed names, and escaped ids
+}
+
+// nameHint is an icon-only control's name, shown as a hint (the hint
+// partial): Text, and Key, the key that does the same, if any.
+type nameHint struct {
+	ID, Text, Key string
+}
+
+// hintSeq numbers the hints, so each one's id is unique on its page and in
+// what htmx swaps into it.
+var hintSeq atomic.Uint64
+
+// newHint makes a name hint: hint "Remove", or hint "Settings" ",".
+func newHint(text string, key ...string) nameHint {
+	h := nameHint{ID: "hint-" + strconv.FormatUint(hintSeq.Add(1), 36), Text: text}
+	if len(key) > 0 {
+		h.Key = key[0]
+	}
+	return h
 }
