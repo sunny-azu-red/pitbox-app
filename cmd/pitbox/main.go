@@ -26,10 +26,6 @@ import (
 // version is set at build time with -ldflags "-X main.version=v1.2.3".
 var version = ""
 
-// date pins the clock for the screenshots: -ldflags "-X main.date=2026-11-02T16:00:00+02:00"
-// (scripts/screenshots.sh). Such a build runs only on an e2e_* schema (simdate.go).
-var date = ""
-
 func main() {
 	if err := run(); err != nil {
 		slog.Error("fatal", "err", err)
@@ -65,10 +61,6 @@ func run() error {
 	if err := checkSchema(schemaName(cfg.DB), version, os.Getenv("APP_ALLOW_PUBLIC_SCHEMA") == "1"); err != nil {
 		return err
 	}
-	pinned, err := checkSimulatedDate(date, schemaName(cfg.DB))
-	if err != nil {
-		return err
-	}
 	if *reset {
 		if err := resetSchema(ctx, cfg.DB); err != nil {
 			return err
@@ -102,21 +94,9 @@ func run() error {
 		logger.Info("photos ready", "libvips", v)
 	}
 
-	var nowFunc func() time.Time
-	if !pinned.IsZero() {
-		start := time.Now()
-		nowFunc = simulatedClock(pinned, start)
-		store.AppToday = func() time.Time { return stock.DateOnly(nowFunc().In(cfg.Location)) }
-		if err := pinTimestamps(ctx, pool, schemaName(cfg.DB), pinned, start); err != nil {
-			return err
-		}
-		logger.Info("pinned date for screenshots", "date", pinned)
-	}
-
 	srv, err := web.New(st, web.Options{
 		Version: buildVersion(),
 		Logger:  logger,
-		Now:     nowFunc,
 	})
 	if err != nil {
 		return err

@@ -6,19 +6,10 @@ import * as path from "node:path";
 // (e2e_*), which is dropped and re-created on start. Database credentials
 // come from ../.env or the environment, exactly like the app.
 const goBin = path.join(os.homedir(), ".local", "go", "bin");
-// SCREENSHOT_VERSION and SCREENSHOT_DATE (from scripts/screenshots.sh) fix the
-// version and date the app shows, so retaken screenshots change only with the pages.
-const version = process.env.SCREENSHOT_VERSION ?? "";
-if (version && !/^[0-9a-f]{7,40}$/.test(version)) throw new Error(`SCREENSHOT_VERSION ${version} is not a commit hash`);
-const date = process.env.SCREENSHOT_DATE ?? "";
-const flags: string[] = [];
-if (version) flags.push(`-X main.version=${version}`);
-if (date) flags.push(`-X main.date=${date}`);
-const ldflags = flags.length ? ` -ldflags "${flags.join(" ")}"` : "";
 function server(port: number, schema: string) {
   const binary = path.join("bin", `pitbox-${schema}`);
   return {
-    command: `go build${ldflags} -o ${binary} ./cmd/pitbox && ./${binary} -reset-schema`,
+    command: `go build -o ${binary} ./cmd/pitbox && ./${binary} -reset-schema`,
     cwd: "..",
     url: `http://127.0.0.1:${port}/healthz`,
     reuseExistingServer: false,

@@ -1952,151 +1952,6 @@ test("sort the stock with Sort by and its direction", async ({ page }) => {
   await expect(page.getByLabel("Sort by")).toHaveValue("recent");
 });
 
-// Opt-in: SCREENSHOT_DIR=/tmp/shots npx playwright test (see docs/development.md)
-// Every page and form, in both themes: <dir>/<desktop|mobile>/<light|dark>/<name>.png.
-// The desktop shots come from "laptop" (1360px): a 2K page is too wide to read
-// in the README.
-test("screenshots", async ({ page }, testInfo) => {
-  const dir = process.env.SCREENSHOT_DIR;
-  test.skip(!dir, "set SCREENSHOT_DIR to capture screenshots");
-  test.skip(!["laptop", "mobile"].includes(testInfo.project.name), "the docs' screenshots are the laptop's and the phone's");
-  const device = phone(testInfo) ? "mobile" : "desktop";
-  test.setTimeout(180_000);
-  // The first link on a page that matches, for the pages of one record.
-  const link = async (url: string, selector: string) => {
-    await page.goto(url);
-    return (await page.locator(selector).first().getAttribute("href", { timeout: 5_000 })) as string;
-  };
-  const item = await link("/stock?q=Silkolene", ".item-row a.item-name");
-  const vehicle = await link("/vehicles", "a.vehicle-card");
-  const kit = await link("/services", "a.kit-row");
-  const service = await link("/services", 'a.title[href^="/services/"]');
-  const movement = await link("/activity", 'a[href^="/movements/"]');
-  // The earlier tests leave the shopping list empty: put something on it.
-  await page.goto("/shopping");
-  await field(page, "Item").fill("Chain wax");
-  await page.getByLabel("Quantity").fill("1");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.locator('a[href$="/bought"]')).toHaveCount(1);
-  const bought = await link("/shopping", 'a[href$="/bought"]');
-  // A kit with an inspection next, whose full service needs a part that
-  // isn't in stock: its row judges only the inspection, its page names the
-  // Full's missing part. Deleted after the shots, so the later tests' lists
-  // stay as they were (the kit test at the end adds its own).
-  await page.goto("/kits/new");
-  await pickVehicle(page, "KTM 390");
-  await field(page, "Name").fill("Air Filter");
-  await page.locator("#interval_distance").fill("40000");
-  await page.locator("#interval_months").fill("24");
-  await between(page, "Inspections");
-  await page.locator("#inspections-field .segmented label").filter({ hasText: exact("1") }).click();
-  await page.getByRole("button", { name: "Save kit" }).click();
-  await expect(page).toHaveURL(/\/kits\/\d+$/);
-  const inspKit = new URL(page.url()).pathname;
-  // Its full service today, before it has parts: Log service would take them.
-  await page.locator(".page-head").getByRole("link", { name: "Log service" }).click();
-  await page.locator(".segmented label").filter({ hasText: exact("Full") }).click();
-  const odometer = page.getByLabel("Odometer", { exact: true });
-  await odometer.fill(((await odometer.getAttribute("placeholder")) ?? "").replace(/\D/g, ""));
-  await page.getByRole("button", { name: "Save service" }).click();
-  await expect(page).toHaveURL(/\/services\/\d+$/);
-  const inspService = new URL(page.url()).pathname;
-  await page.goto(inspKit + "/edit");
-  await pickPart(page.locator('input[name="line_item_text"]').first(), "KTM Air Filter");
-  await page.locator('input[name="line_qty"]').first().fill("2");
-  await page.getByRole("button", { name: "Save kit" }).click();
-  await expect(page.locator(".page-head")).toContainText("Next: Inspection");
-  await expect(page.locator(".page-head")).toContainText("Full: 1 part missing");
-  const shots: [string, string][] = [
-    ["dashboard", "/"],
-    ["stock", "/stock"],
-    ["stock-list", "/stock?view=list"],
-    ["stock-low", "/stock?low=1"],
-    ["stock-archived", "/stock?archived=1"],
-    ["stock-sorted", "/stock?sort=expiry&dir=desc"],
-    ["item", item],
-    ["item-new", "/items/new"],
-    ["item-edit", item + "/edit"],
-    ["vehicles", "/vehicles"],
-    ["vehicles-archived", "/vehicles?archived=1"],
-    ["vehicle", vehicle],
-    ["vehicle-new", "/vehicles/new"],
-    ["vehicle-edit", vehicle + "/edit"],
-    ["services", "/services"],
-    ["services-archived", "/services?archived=1"],
-    ["service", service],
-    ["service-new", "/services/new"],
-    ["service-edit", service + "/edit"],
-    ["kit", kit],
-    ["kit-sorted", kit + "?sort=missing"],
-    ["kit-new", "/kits/new"],
-    ["kit-edit", kit + "/edit"],
-    ["kit-inspection", inspKit],
-    ["shopping", "/shopping"],
-    ["shopping-bought", bought],
-    ["activity", "/activity"],
-    ["activity-sorted", "/activity?sort=price"],
-    ["movement-edit", movement],
-    ["trash", "/trash"],
-    ["settings", "/settings"],
-    ["not-found", "/no-such-page"],
-  ];
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    for (const [name, url] of shots) {
-      await page.goto(url);
-      // A full-page shot keeps the fixed tab bar where the first screen ends,
-      // over the content: put it at the end of the page, as when scrolled down.
-      // The sticky sidebar is one screen high too: stretch it down the page,
-      // so its footer is at the bottom and not halfway down.
-      await fullPageStyles(page);
-      // Transitions end first: a form's first field takes the focus as it
-      // loads, and a shot mid-way through its ring's fade differed each run.
-      await fullShot(page, `${dir}/${device}/${scheme}/${name}.png`);
-    }
-  }
-  // Working on a vehicle: its dashboard and its stock, with the bar.
-  await workingCookie(page, testInfo.project.use.baseURL as string, "KTM 390");
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    for (const [name, url] of [["dashboard-working", "/"], ["stock-working", "/stock"]]) {
-      await page.goto(url);
-      await fullPageStyles(page);
-      await fullShot(page, `${dir}/${device}/${scheme}/${name}.png`);
-    }
-  }
-  // The inspection kit goes, its service first (a kit with services is
-  // archived, not deleted).
-  await page.context().clearCookies({ name: "working_on" });
-  await page.goto(inspService);
-  await (await headAction(page, "button", "Delete")).click();
-  await expect(page.locator(".flash-success")).toBeVisible();
-  await page.goto(inspKit);
-  await (await headAction(page, "button", "Delete")).click();
-  await expect(page.locator(".flash-success")).toBeVisible();
-});
-
-// fullPageStyles readies a page for a full-page shot (see above). A
-// constructed sheet, not addStyleTag: the CSP allows no <style> element.
-// The whole page, in a viewport as tall as it: a full-page screenshot
-// drops the phone's touch screen while it captures, and with it pointer:
-// coarse (the photo card's Take would be missing).
-async function fullShot(page: Page, path: string) {
-  const viewport = page.viewportSize()!;
-  const height = await page.evaluate(() => document.documentElement.scrollHeight);
-  await page.setViewportSize({ width: viewport.width, height });
-  await page.screenshot({ path, animations: "disabled" });
-  await page.setViewportSize(viewport);
-}
-
-async function fullPageStyles(page: Page) {
-  await page.evaluate(() => {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync("body { position: relative; } .tabbar { position: absolute !important; } .sidebar { position: static; height: auto; }");
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-  });
-}
-
 // Boxes that don't start and end on whole CSS pixels (docs/conventions.md):
 // the browser snaps text to whole pixels but not icons or borders, so text
 // on a fraction moves against its icon from row to row, and a border on one
@@ -3442,7 +3297,7 @@ test("duplicate a kit for another vehicle", async ({ page }, testInfo) => {
   await expect(page.locator(".page-head h1")).toHaveText(name);
   await expect(page.locator(".page-head .chip")).toHaveText("KTM 1290");
   await expect(page.locator("meter.meter")).toHaveCount(0);
-  // The copy goes again, so the pages and screenshots stay as they were.
+  // The copy goes again, so the pages stay as they were.
   await (await headAction(page, "button", "Delete")).click();
   const flash = page.locator(".flash-success");
   await expect(flash).toContainText("Deleted");
@@ -3462,8 +3317,8 @@ test("duplicate a kit for another vehicle", async ({ page }, testInfo) => {
 });
 
 test("a part row moves to the picked vehicle's item of its name", async ({ page }) => {
-  // One name, an item for each bike (last in the file: the pages and
-  // screenshots before keep their data).
+  // One name, an item for each bike (last in the file: the tests before
+  // keep their data).
   for (const v of ["KTM 390", "KTM 1290"]) await addItem(page, { brand: "KTM", name: "Spark Plug", qty: "2", vehicles: [v] });
   await page.goto("/kits/new");
   await pickVehicle(page, "KTM 390");

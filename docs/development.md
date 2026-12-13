@@ -58,7 +58,7 @@ DB_SCHEMA=e2e_playground PORT=8090 go run ./cmd/pitbox
 
 ## Never the owner's data
 
-The repository is public, so it holds none of the owner's data: tests, e2e, docs, screenshots, the kit scans and the matrix use real makes, models, products and shops (KTM 390 Adventure, Motorex, Moto24) but made-up vehicle names, readings and days, and nothing else copied from `dev` or `public` (a plate, a VIN, a SKU, a note).
+The repository is public, so it holds none of the owner's data: tests, e2e, docs, the kit scans and the matrix use real makes, models, products and shops (KTM 390 Adventure, Motorex, Moto24) but made-up vehicle names, readings and days, and nothing else copied from `dev` or `public` (a plate, a VIN, a SKU, a note).
 
 `tools/leakcheck` enforces it. It reads both schemas in a read-only transaction: every text column of every table and the trash's snapshots (a column added later is read too), the vehicles' and services' readings, and the vehicles' registration, purchase and warranty days. It leaves out the app's own words (kinds, units, colours), makes and brands, short values, round hundreds and the built-in lists, and `tools/leakcheck/generic.txt` lists the real models, products and shops and the common words that are in the data too. Then it looks for each value in the files however it could be written: any case, a reading as `23457`, `23 457`, `23\u202f457` or `23,457`, a day as `2023-05-06`, `6 May 2023` or `d(2023, 5, 6)`. It prints what it finds (file:line, the column, the text) and exits 1. One file is not checked for days: `docs/kit-matrix/data.json`, which `tools/kitscan` writes from its sample vehicles day by day over years, so it holds almost every day, the owner's too, by chance; its names, readings and codes are checked.
 
@@ -95,21 +95,9 @@ A guide's browser support notes can lag the browsers: check a feature in Chrome 
 3. **Rules** go in `internal/stock` with table-driven tests.
 4. **Queries** go in `internal/store`. Keep multi-row writes inside `inTx` (`inFormTx` for a form's save), route stock changes through `applyMovement`, and take row locks in the order AGENTS.md gives (items in id order, `FOR NO KEY UPDATE`, as `CreateService` does). Refuse archived things in the store, not just in the page.
 5. **Handler** goes in `internal/web/handlers_*.go`: parse into a form struct, validate, call the store, redirect with a flash message.
-6. **Template:** a page in `templates/pages`, plus a reusable block in `templates/partials/common.html` if needed. The page header comes from the layout: define `head-title` and, if the page has them, `head-line`, `head-actions` ([design.md](design.md#7-page-headers)). Use the existing partials (`empty`, `filter-chip`, `price-field`, `bought-fields`, `tip`, `field-err` with `invalid`, `expiry-badge`, `stock-badge`, `req`, …), native elements before JavaScript, the [words](conventions.md#words), [Design](design.md) and the whole-pixel rule for any CSS. A form follows the [Forms rules](design.md#6-layout). A new page goes in the e2e pixel, header and spacing tests' lists and the screenshots' `shots`; a new form also in the forms tests' lists ("every form follows the Forms rules", "a form's gaps are 10px or 17px as you see them", and "a form's rows keep its columns" when it has SKU or part rows).
+6. **Template:** a page in `templates/pages`, plus a reusable block in `templates/partials/common.html` if needed. The page header comes from the layout: define `head-title` and, if the page has them, `head-line`, `head-actions` ([design.md](design.md#7-page-headers)). Use the existing partials (`empty`, `filter-chip`, `price-field`, `bought-fields`, `tip`, `field-err` with `invalid`, `expiry-badge`, `stock-badge`, `req`, …), native elements before JavaScript, the [words](conventions.md#words), [Design](design.md) and the whole-pixel rule for any CSS. A form follows the [Forms rules](design.md#6-layout). A new page goes in the e2e pixel, header and spacing tests' lists; a new form also in the forms tests' lists ("every form follows the Forms rules", "a form's gaps are 10px or 17px as you see them", and "a form's rows keep its columns" when it has SKU or part rows).
 7. Test it over HTTP in the feature's test file in `internal/web` (and in `versions_test.go` and `formkeys_test.go` for a new form or button, and in `trash_matrix_test.go` for a new kind of trash entry), and in the e2e spec for anything interactive.
 8. Run the checks it needs (AGENTS.md, "Run the checks the change needs").
-
-## Screenshots
-
-```bash
-scripts/screenshots.sh
-```
-
-This retakes `docs/screenshots`: every page and form, on desktop and phone, in light and dark (`docs/screenshots/<desktop|mobile>/<light|dark>/<page>.png`). It runs the e2e suite on two of its projects, `laptop` (the desktop shots: a 2K page is too wide to read in the README) and `mobile`; the screenshot test comes late in it, so the pages have photos, history and trash to show. Then it recompresses the PNGs losslessly and lists what changed. It refuses to run with uncommitted changes (other than `docs/screenshots`), so the screenshots show committed code.
-
-- **Pinned version and date** (`6b1ea22`, shown in the sidebar, and `2026-11-02T16:00:00+02:00`), so a re-run only changes the pages that changed. The script passes them as `SCREENSHOT_VERSION` and `SCREENSHOT_DATE` to `e2e/playwright.config.ts`, which builds the app with `-ldflags "-X main.version=… -X main.date=…"`. The clock runs on from that moment, and the app makes the e2e schema's own timestamps follow it (column defaults and update triggers, `cmd/pitbox/simdate.go`); such a build refuses to start on anything but an `e2e_*` schema.
-- **Anti-aliasing noise is ignored:** Chromium's varies between runs (a level or two anywhere, up to about ten on a rounded corner or an icon's edge), so a screenshot within that of the committed one (at most 2 levels off, or fewer than 100 pixels off by at most 16) keeps the committed file. Each shot is taken with transitions ended.
-- The README shows four of them by path, so it stays up to date. A new page goes in the `shots` list of the `screenshots` test in `e2e/tests/garage.spec.ts`.
 
 ## Kit schedule scans
 
