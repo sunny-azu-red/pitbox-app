@@ -374,7 +374,7 @@
      app.js keeps on the item the text names; parseLines decides the same.
      dict "Row" lineRow "Prefix" "line"|"halfway_line"|"part" */}}
 {{define "line-row"}}{{$row := .Row}}
-<div class="row-line part-line{{if or $row.Error $row.Short}} has-error{{end}}"{{if $row.Short}} data-short{{end}}>
+<div class="row-line part-line{{if or $row.Error $row.Short}} has-error{{end}}"{{if $row.Short}} data-short{{end}}{{if not (or $row.Text $row.Qty)}} data-blank{{end}}>
   <div class="field">
     <div class="input item-box"{{if $row.ItemID}} title="{{$row.Text}}"{{end}}>
       <input name="{{.Prefix}}_item_text" value="{{$row.Text}}" placeholder="Choose an item…" aria-label="Item" list="part-items" autocomplete="off" data-item-pick="part-items">

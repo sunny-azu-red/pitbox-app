@@ -149,7 +149,7 @@
 {{end}}
 
 {{define "sku-row"}}{{$r := .Row}}
-<div class="row-line sku-line{{if and $r $r.Error}} has-error{{end}}">
+<div class="row-line sku-line{{if and $r $r.Error}} has-error{{end}}"{{if not (and $r (or $r.Code $r.Brand $r.Pack))}} data-blank{{end}}>
   <div class="field">
     <div class="input-end">
       <input class="input mono" name="sku_code" value="{{if $r}}{{$r.Code}}{{end}}" placeholder="e.g. 77038005044" aria-label="SKU code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false">

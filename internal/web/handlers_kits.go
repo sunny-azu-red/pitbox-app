@@ -116,8 +116,8 @@ func parseLines(r *http.Request, prefix string, items map[int64]stock.Item, vehi
 		it, msg := lineItem(id, row.Text, items, vehicle, had[id])
 		row.ItemID = it.ID
 		switch {
-		case id == 0 && row.Text == "" && row.Qty == "":
-			continue // empty row
+		case id == 0 && row.Text == "" && strings.TrimSpace(row.Qty) == "":
+			continue // empty row (spaces are nothing typed, as on the page)
 		case msg != "":
 			row.Error = msg
 		default:

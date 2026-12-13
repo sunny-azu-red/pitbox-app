@@ -914,6 +914,12 @@ test("typing in the last row adds the next, and emptying it takes that one away"
   const skus = page.locator("#sku-rows .sku-line:not(.row-head)");
   const code = (i: number) => skus.nth(i).locator('input[name="sku_code"]');
   await expect(skus).toHaveCount(1);
+  // Spaces are nothing typed, as when saving: no new row, and no ×.
+  await code(0).fill("  ");
+  await skus.nth(0).locator('input[name="sku_pack"]').fill(" ");
+  await expect(skus).toHaveCount(1);
+  await expect(skus.nth(0).locator("[data-remove-row]")).toBeHidden();
+  await code(0).fill("");
   await skus.nth(0).locator('input[name="sku_pack"]').fill("1");
   await skus.nth(0).locator('input[name="sku_brand"]').fill("Motorex");
   await expect(skus).toHaveCount(1);

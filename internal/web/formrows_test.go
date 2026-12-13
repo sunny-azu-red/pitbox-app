@@ -90,6 +90,45 @@ func TestRepeatingListsEndWithOneEmptyRow(t *testing.T) {
 	}
 }
 
+// A row holding only spaces is an empty row, as the page takes it (app.js
+// adds no row for it and hides its ×): dropped, not refused.
+func TestRowsOfSpacesAreEmpty(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	ctx := context.Background()
+	oil := itemID(t, a.store, "Silkolene")
+
+	rec := a.post("/items", url.Values{
+		"name": {"Spark Plug"}, "unit": {"piece"}, "quantity": {"2"},
+		"sku_code": {"A1", " "}, "sku_kind": {"oem", "oem"}, "sku_brand": {"", "  "}, "sku_pack": {"", " "}, "sku_pack_unit": {"pcs", "pcs"},
+	})
+	expect(t, rec, http.StatusSeeOther)
+	it, err := a.store.GetItem(ctx, mustID(t, rec.Header().Get("Location")))
+	if err != nil || len(it.SKUs) != 1 || it.SKUs[0].Code != "A1" {
+		t.Errorf("item = %+v, %v; want its one SKU A1", it, err)
+	}
+
+	rec = a.post("/kits", url.Values{
+		"vehicle_id": {itoa(k390)}, "name": {"Oil service"},
+		"line_item": {itoa(oil), ""}, "line_item_text": {"Silkolene 15W50 PRO 4 XP", " "}, "line_qty": {"100 ml", "  "},
+	})
+	expect(t, rec, http.StatusSeeOther)
+	kit, err := a.store.GetKit(ctx, mustID(t, rec.Header().Get("Location")))
+	if err != nil || len(kit.Lines) != 1 || kit.Lines[0].ItemID != oil {
+		t.Errorf("kit = %+v, %v; want its one line, the oil", kit, err)
+	}
+
+	rec = a.post("/services", url.Values{"odometer": {"10000"},
+		"vehicle_id": {itoa(k390)}, "title": {"Top up"}, "performed_on": {"2026-10-20"},
+		"part_item": {itoa(oil), ""}, "part_item_text": {"Silkolene 15W50 PRO 4 XP", ""}, "part_qty": {"50 ml", " "},
+	})
+	expect(t, rec, http.StatusSeeOther)
+	svc, err := a.store.GetService(ctx, mustID(t, rec.Header().Get("Location")))
+	if err != nil || len(svc.Parts) != 1 || svc.Parts[0].ItemID != oil {
+		t.Errorf("service = %+v, %v; want its one part, the oil", svc, err)
+	}
+}
+
 func TestLogServiceOffersTheVehiclesKits(t *testing.T) {
 	a := newApp(t)
 	k390, k1290 := a.seed()

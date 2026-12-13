@@ -135,11 +135,15 @@
   // SKU's code, the part's item) adds the next empty row from the
   // template; emptying it again while the row under it is that untouched
   // last row takes that row away, so this one is the empty row again. The
-  // other boxes (the amount, its unit) add and remove nothing.
+  // other boxes (the amount, its unit) add and remove nothing. A row with
+  // nothing typed (spaces are nothing, as when saving) carries data-blank,
+  // which hides the last one's × (app.css).
   document.addEventListener("input", function (e) {
     var row = e.target.closest(".row-line");
     var rows = row && row.parentElement;
-    if (!rows || !rows.matches(".rows[data-row-template]") || keyBox(row) !== e.target) return;
+    if (!rows || !rows.matches(".rows[data-row-template]")) return;
+    row.toggleAttribute("data-blank", blankRow(row));
+    if (keyBox(row) !== e.target) return;
     var shown = visibleRows(rows);
     var at = shown.indexOf(row);
     if (e.target.value.trim()) {
@@ -160,6 +164,7 @@
     // put aside for another vehicle, followVehicle, don't count.)
     if (container && visibleRows(container).length <= 1) {
       row.classList.remove("has-error");
+      row.setAttribute("data-blank", "");
       row.querySelectorAll("input").forEach(function (i) { i.value = ""; });
       row.querySelectorAll("select").forEach(function (s) { s.selectedIndex = 0; delete s.dataset.before; delete s.dataset.picked; });
       row.querySelectorAll("[data-stock-badge]").forEach(function (n) { n.textContent = ""; });

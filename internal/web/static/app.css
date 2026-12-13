@@ -1208,9 +1208,10 @@
   .part-line > :first-child { grid-column: span 3; }
   /* The empty row at the end (typing in it adds the next: app.js) has
      nothing to remove: its × is hidden but keeps its place, so the row's
-     boxes end where the ones above do. Every box of a row has a
-     placeholder, so "all of them showing it" is "nothing typed". */
-  .rows > .row-line:last-child:not(:has(input:not([type="hidden"]):not(:placeholder-shown))) .row-remove { visibility: hidden; }
+     boxes end where the ones above do. Empty is data-blank (the server's,
+     then app.js's), not :placeholder-shown: spaces are nothing typed, as
+     when saving. */
+  .rows > .row-line:last-child[data-blank] .row-remove { visibility: hidden; }
   /* Under four fields a row, the form's two columns, at its gap: a SKU is
      Code · Type and its × over Brand · Pack size; a part is its item and
      its × (the whole line) over its quantity, as wide as the item's box.
