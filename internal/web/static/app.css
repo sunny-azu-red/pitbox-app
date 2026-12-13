@@ -1009,29 +1009,39 @@
     &:hover { color: var(--accent-strong); }
   }
   .tip:has(.float:popover-open) .tip-btn { color: var(--accent-strong); }
-  /* The hint, anchored to its "?": 6px under it, starting 4px left of it;
-     ending at it when that runs past its card; else centred under it,
-     inside the card; and the same 6px over it when there is no room under
-     it between the bars (each placement's insets keep it off them and
-     inside the card, --card). On a phone it is as wide as the card's
-     fields, its sides theirs (the card's edges less --inset), wherever its
-     "?" is: in the narrow column a hint at its "?" landed somewhere new
-     each time, past the card. Washed in the accent, like its open "?",
-     with a faint accent edge: in the card's own surface it ran into the
-     fields it covers. The tint sets it apart, so it has no shadow. */
+  /* The hint, anchored to its "?", as wide as its text up to 340px, and
+     staggered over the field under it: 5px down into the box (8px under
+     the "?"), starting 10px left of the "?" so a 16 x 10px point on its
+     top edge rises to 3px under it. Where that runs past the card it ends
+     5px inside the fields' right edge (the card's edge less --inset, the
+     same 5px), the point still under the "?". With no room under it
+     between the bars it opens the same way over the "?", the point on its
+     bottom edge (an anchored query, so the point follows the placement
+     the hint got). Its edges land on none of the box's: flush, or 3px off,
+     it read as a field out of place. Washed in the accent, like its open
+     "?", with a faint accent edge; the tint sets it apart, so no shadow. */
   .card { anchor-name: --card; anchor-scope: --card; }
   .tip-text {
-    inset: 0 anchor(--card right, 8px) var(--bar-bottom) 0; margin: 6px 0 0 -4px; width: max-content; max-width: 340px;
+    --tip-bg: color-mix(in oklab, var(--accent-soft) 75%, var(--surface));
+    inset: 0 calc(anchor(--card right, var(--page)) + var(--inset) + 5px) var(--bar-bottom) 0; margin: 8px 0 0 -10px; width: max-content; max-width: 340px;
     position-area: bottom span-right;
-    position-try-fallbacks: --tip-end, --tip-mid, --tip-above, --tip-above-end, --tip-above-mid;
+    position-try-fallbacks: --tip-end, --tip-above, --tip-above-end;
+    container-type: anchored;
     padding: 10px 12px; border: 1px solid alpha(from var(--accent) / 30%); border-radius: var(--radius);
-    background: color-mix(in oklab, var(--accent-soft) 75%, var(--surface));
+    background: var(--tip-bg);
     color: var(--text); font-size: var(--text-sm); font-weight: 500; --lh: 1.5; letter-spacing: 0; text-transform: none;
-    @media (width <= 820px) {
-      position-area: none; margin: 0; width: auto; max-width: none;
-      inset: calc(anchor(bottom) + 6px) calc(anchor(--card right, var(--page)) + var(--inset)) var(--bar-bottom) calc(anchor(--card left, var(--page)) + var(--inset));
-      align-self: start;
-      position-try-fallbacks: --tip-phone-above;
+    /* The point: its edge (::before) and, 1px inside it, its fill (::after),
+       over the hint's own edge where they meet. */
+    &::before, &::after {
+      content: ""; position: fixed; position-anchor: inherit; width: 16px; height: 10px;
+      left: calc(anchor(center) - 8px); top: calc(anchor(bottom) - 1px);
+    }
+    &::before { background: alpha(from var(--accent) / 30%); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+    &::after { background: var(--tip-bg); clip-path: polygon(50% 1.6px, calc(100% - 1.3px) 100%, 1.3px 100%); }
+    @container anchored(fallback: --tip-above) or anchored(fallback: --tip-above-end) {
+      &::before, &::after { top: auto; bottom: calc(anchor(top) - 1px); }
+      &::before { clip-path: polygon(0 0, 100% 0, 50% 100%); }
+      &::after { clip-path: polygon(1.3px 0, calc(100% - 1.3px) 0, 50% calc(100% - 1.6px)); }
     }
   }
   /* Every other hint (the hint partial, and data-hint, app.js): a control's
@@ -1196,13 +1206,10 @@
   @position-try --combo-below { position-area: bottom span-right; max-height: stretch; }
   @position-try --tip-centre { position-area: bottom span-all; justify-self: anchor-center; inset: 0 auto var(--bar-bottom); margin: 6px 8px 0; }
   @position-try --tip-above-centre { position-area: top span-all; justify-self: anchor-center; inset: var(--bar-top) auto 0; margin: 0 8px 6px; }
-  /* A "?" hint's placements stop at its card's edges (.tip-text). */
-  @position-try --tip-end { position-area: bottom span-left; inset: 0 0 var(--bar-bottom) anchor(--card left, 8px); margin: 6px -4px 0 0; }
-  @position-try --tip-above { position-area: top span-right; inset: var(--bar-top) anchor(--card right, 8px) 0 0; margin: 0 0 6px -4px; }
-  @position-try --tip-above-end { position-area: top span-left; inset: var(--bar-top) 0 0 anchor(--card left, 8px); margin: 0 -4px 6px 0; }
-  @position-try --tip-mid { position-area: bottom span-all; justify-self: anchor-center; inset: 0 anchor(--card right, 8px) var(--bar-bottom) anchor(--card left, 8px); margin: 6px 0 0; }
-  @position-try --tip-above-mid { position-area: top span-all; justify-self: anchor-center; inset: var(--bar-top) anchor(--card right, 8px) 0 anchor(--card left, 8px); margin: 0 0 6px; }
-  @position-try --tip-phone-above { inset-block: var(--bar-top) calc(anchor(top) + 6px); align-self: end; }
+  /* A "?" hint's placements, 5px inside its card's fields (.tip-text). */
+  @position-try --tip-end { position-area: bottom span-all; justify-self: end; inset: 0 calc(anchor(--card right, var(--page)) + var(--inset) + 5px) var(--bar-bottom) calc(anchor(--card left, var(--page)) + var(--inset) + 5px); margin: 8px 0 0; }
+  @position-try --tip-above { position-area: top span-right; inset: var(--bar-top) calc(anchor(--card right, var(--page)) + var(--inset) + 5px) 0 0; margin: 0 0 8px -10px; }
+  @position-try --tip-above-end { position-area: top span-all; justify-self: end; inset: var(--bar-top) calc(anchor(--card right, var(--page)) + var(--inset) + 5px) 0 calc(anchor(--card left, var(--page)) + var(--inset) + 5px); margin: 0 0 8px; }
 
   .form-actions {
     display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; align-items: center;
