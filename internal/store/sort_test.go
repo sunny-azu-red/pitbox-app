@@ -161,3 +161,60 @@ func TestMovementSortOrders(t *testing.T) {
 		}
 	}
 }
+
+// On the same day, what came in is older than what went out, whichever was
+// logged first: a battery used in a service and bought for it that day
+// reads bought, then used.
+func TestSameDayInBeforeOut(t *testing.T) {
+	s, ctx := newStore(t)
+	battery := mustItem(t, s, stock.ItemInput{Name: "CR2032 battery", Unit: stock.UnitPiece, Quantity: 1})
+	var ids []int64
+	move := func(kind stock.MovementKind, delta float64, on *time.Time) {
+		t.Helper()
+		if err := s.AddMovement(ctx, stock.MovementInput{ItemID: battery, Kind: kind, Delta: delta, OccurredOn: on}); err != nil {
+			t.Fatal(err)
+		}
+		moves, err := s.ListMovements(ctx, store.MovementFilter{ItemID: battery})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var newest int64
+		for _, m := range moves {
+			newest = max(newest, m.ID)
+		}
+		ids = append(ids, newest)
+	}
+	move(stock.MoveUsed, -1, day(4, 28))   // m1: logged first
+	move(stock.MoveBought, 1, day(4, 28))  // m2: logged after, the same day
+	move(stock.MoveBought, 2, day(5, 1))   // m3
+	move(stock.MoveUsed, -1, day(5, 1))    // m4
+	move(stock.MoveAdjusted, 1, day(5, 1)) // m5: a second increase keeps the id order
+	assertLedger(t, s)
+
+	tests := []struct {
+		sort string
+		desc bool
+		want []int // m1..m5, without the starting stock
+	}{
+		{"", false, []int{4, 5, 3, 1, 2}},
+		{store.MoveSortDate, true, []int{4, 5, 3, 1, 2}},
+		{store.MoveSortDate, false, []int{2, 1, 3, 5, 4}},
+		// The tiebreak of the other sorts too.
+		{store.MoveSortItem, false, []int{4, 5, 3, 1, 2}},
+	}
+	for _, tt := range tests {
+		moves, err := s.ListMovements(ctx, store.MovementFilter{ItemID: battery, Sort: tt.sort, Desc: tt.desc})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []int
+		for _, m := range moves {
+			if i := slices.Index(ids, m.ID); i >= 0 {
+				got = append(got, i+1)
+			}
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("sort %q desc=%v: got m%v, want m%v", tt.sort, tt.desc, got, tt.want)
+		}
+	}
+}

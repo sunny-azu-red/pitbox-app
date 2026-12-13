@@ -148,7 +148,8 @@ type MovementFilter struct {
 	Limit     int
 	Offset    int // skip this many, for paging
 	// Sort is one of the MoveSort* keys (anything else sorts by date), and
-	// Desc reverses it. No Sort is newest first. See movementOrder.
+	// Desc reverses it. No Sort is newest first (on a day, what went out
+	// before what came in). See movementOrder.
 	Sort string
 	Desc bool
 }
@@ -178,13 +179,15 @@ var kindsByLabel = func() []string {
 // whitelisted: an unknown key sorts by date, and nothing from the request
 // reaches the SQL. Entries without a price come last in both directions,
 // and ties go newest first, then by id, so the order is stable (and pages
-// don't overlap).
+// don't overlap). On the same day what came in is older than what went
+// out, whichever was logged first: a part bought for a service that day
+// was there before the service used it.
 func movementOrder(args *sqlArgs, key string, desc bool) string {
 	dir := " ASC"
 	if desc {
 		dir = " DESC"
 	}
-	newest := "m.occurred_on DESC, m.id DESC"
+	newest := "m.occurred_on DESC, (m.delta < 0) DESC, m.id DESC"
 	switch key {
 	case "":
 		return newest
@@ -199,7 +202,7 @@ func movementOrder(args *sqlArgs, key string, desc bool) string {
 	case MoveSortPrice:
 		return "m.total_price" + dir + " NULLS LAST, " + newest
 	default:
-		return "m.occurred_on" + dir + ", m.id" + dir
+		return "m.occurred_on" + dir + ", (m.delta < 0)" + dir + ", m.id" + dir
 	}
 }
 

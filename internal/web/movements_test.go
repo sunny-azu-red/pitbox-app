@@ -389,3 +389,32 @@ func TestMovementEditLayout(t *testing.T) {
 		t.Errorf("kinds edited: %v", seen)
 	}
 }
+
+// A part used in a service and bought for it the same day, the purchase
+// logged after the service: on the item page and in Activity the purchase
+// is the older of the two (newest first: under the service's part; oldest
+// first: above it).
+func TestSameDayBoughtBeforeUsed(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	pads := itemID(t, a.store, "Rear Brake")
+	item := "/items/" + itoa(pads)
+	expect(t, a.post("/services", url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(k390)}, "title": {"Brake pads"},
+		"performed_on": {"2026-10-29"}, "part_item": {itoa(pads)}, "part_qty": {"1"}}), http.StatusSeeOther)
+	expect(t, a.post(item+"/movements", url.Values{"kind": {"bought"}, "amount": {"1"}, "amount_unit": {"pcs"},
+		"total_price": {"30"}, "supplier": {"Moto24"}, "occurred_on": {"2026-10-29"}}), http.StatusSeeOther)
+
+	const used, bought = "Used in this service", `Bought <span class="muted small">· Moto24</span>`
+	order := func(path string, first, second string) {
+		t.Helper()
+		rec := a.get(path)
+		expect(t, rec, http.StatusOK, first, second)
+		body := rec.Body.String()
+		if strings.Index(body, first) > strings.Index(body, second) {
+			t.Errorf("%s: %q comes after %q", path, first, second)
+		}
+	}
+	order(item, used, bought)
+	order("/activity", used, bought)
+	order("/activity?sort=date&dir=asc", bought, used)
+}
