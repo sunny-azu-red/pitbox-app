@@ -11,7 +11,7 @@ import (
 func TestMatcherFindsEverySpelling(t *testing.T) {
 	generic := genericWords()
 	var toks []token
-	toks = append(toks, textTokens([]string{"Bluebell", "AB 12 XYZ", "Oil Filter", "Air Filter", "  ", "2024-05-06", "12.50"}, "v.name", true, generic)...)
+	toks = append(toks, textTokens([]string{"Bluebell", "AB 12 XYZ", "Fuel Filter", "Air Filter", "  ", "2024-05-06", "12.50"}, "v.name", true, generic)...)
 	toks = append(toks, textTokens([]string{"Shop of Somewhere", "note"}, "m.supplier", false, generic)...)
 	toks = append(toks, numberTokens(23457, "v.odometer")...)
 	toks = append(toks, numberTokens(12000, "v.odometer")...) // round: everyone's
@@ -32,7 +32,7 @@ func TestMatcherFindsEverySpelling(t *testing.T) {
 		{"12000 and 12 000", nil},
 		{"2022-03-07, 7 Mar 2022, d(2022, 3, 7), time.Date(2022, 3, 7, 0, 0, 0, 0, time.UTC)", []string{"2022-03-07", "7 Mar 2022", "2022, 3, 7", "2022, 3, 7"}},
 		{"2022-03-17", nil},
-		{"an Oil Filter, an Air Filter, a note", nil}, // generic, a built-in kit name, too short
+		{"a Fuel Filter, an Air Filter, a note", nil}, // generic, a built-in kit name, too short
 		{"2024-05-06 and 12.50", nil},                 // a day and a number aren't names
 	} {
 		var got []string

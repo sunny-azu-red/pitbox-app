@@ -6,14 +6,7 @@
 # The stock's names, categories, SKUs and shops aren't checked at all
 # (stockColumns in tokens.go). The built-in lists (stock.DefaultSettings:
 # kit names, categories, …) count already.
-Brake Cleaner
-Engine Oil 10W-50
-Front Brake Pads
 Fuel Filter
-Oil Filter
-Oil Filter Service Kit
-Rear Brake Pads
-Spark Plug
 Tyre change
 internal
 750 ml
@@ -28,8 +21,4 @@ Oil Service (Intermediate)
 Outlander PHEV
 PRO 4 XP
 Power Synt 4T
-Coolant M3.0
-M3.0 Ready To Use
-Moto24
-CR2032
 warranty work
