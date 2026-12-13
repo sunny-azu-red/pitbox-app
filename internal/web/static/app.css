@@ -52,7 +52,7 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation-duration: .01ms !important; animation-iteration-count: 1 !important;
-      transition-duration: .01ms !important; scroll-behavior: auto !important;
+      transition-duration: .01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important;
     }
   }
 }
@@ -419,7 +419,8 @@
      way, when there's no room). Its items are the buttons themselves, as
      rows: no edge of their own, the hover grey, the red of Delete, which a
      hairline sets apart from what comes before it. Like every popover it
-     takes the --border hairline and no shadow, and fades. */
+     takes the --border hairline and no shadow, and fades. Its rows fade in
+     one after another, 20ms apart, and out together. */
   .head-more {
     position: fixed; inset: auto; margin: 0; margin-block-start: 4px;
     position-area: block-end span-inline-start; position-try-fallbacks: flip-block, flip-inline;
@@ -432,6 +433,8 @@
     & .btn:hover { background: var(--surface-2); }
     & .btn-danger:hover { background: var(--danger-soft); border-color: transparent; }
     & > :has(.btn-danger):not(:first-child) { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
+    & > * { opacity: 0; transition: opacity .15s; }
+    &:popover-open > * { opacity: 1; transition-delay: calc((sibling-index() - 1) * 20ms); @starting-style { opacity: 0; } }
   }
 
   /* ---- Panels (cards) and page layout ------------------------------ */

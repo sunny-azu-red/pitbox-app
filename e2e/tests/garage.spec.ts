@@ -3356,6 +3356,8 @@ test("header buttons go into ⋯ only when they don't fit", async ({ page }, tes
     const [b, mb] = [await more.boundingBox(), await menu.boundingBox()];
     return [Math.round((mb?.y ?? 0) - ((b?.y ?? 0) + (b?.height ?? 0))), Math.round((mb?.x ?? 0) + (mb?.width ?? 0) - ((b?.x ?? 0) + (b?.width ?? 0)))];
   }).toEqual([4, 0]);
+  // Its rows, which fade in one after another, all end shown.
+  await expect.poll(() => menu.evaluate((m) => m.children.length > 0 && [...m.children].every((c) => getComputedStyle(c).opacity === "1"))).toBe(true);
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   if (!phone(testInfo) && original) {
