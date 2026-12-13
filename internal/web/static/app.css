@@ -178,7 +178,7 @@
     background: var(--bg); color: var(--text);
     -webkit-font-smoothing: antialiased;
   }
-  ::selection { background: color-mix(in oklab, var(--accent) 25%, transparent); }
+  ::selection { background: alpha(from var(--accent) / 25%); }
   a { color: inherit; text-decoration: none; }
   h1, h2, h3 { --lh: 1.25; text-wrap: balance; }
   h1 { font-size: 1.625rem; font-weight: 650; letter-spacing: -.02em; }
@@ -210,7 +210,7 @@
   /* Links in running text say they are links; component links (buttons,
      chips, badges, rows) style themselves. */
   :is(p, .hint, .card-body, .welcome, .empty) a:not([class]) {
-    text-decoration: underline; text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+    text-decoration: underline; text-decoration-color: alpha(from currentColor / 40%);
     text-underline-offset: 3px;
     &:hover { color: var(--accent-strong); text-decoration-color: currentColor; }
   }
@@ -496,7 +496,7 @@
     --border: color-mix(in oklab, var(--danger) 18%, var(--danger-soft));
     & .card-head h2, & .card-head h2 .icon { color: var(--danger); }
     & .list .meta { display: block; }
-    & .meta a { text-decoration: underline; text-decoration-color: color-mix(in oklab, currentColor 40%, transparent); text-underline-offset: 3px; &:hover { color: var(--accent-strong); } }
+    & .meta a { text-decoration: underline; text-decoration-color: alpha(from currentColor / 40%); text-underline-offset: 3px; &:hover { color: var(--accent-strong); } }
   }
 
   .grid { display: grid; gap: var(--gap); }
@@ -565,7 +565,7 @@
   .btn-primary {
     background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong);
     &:hover { background: color-mix(in oklab, var(--accent-soft), var(--accent) 16%); }
-    & .kbd { color: inherit; border-color: color-mix(in oklab, currentColor 40%, transparent); background: transparent; }
+    & .kbd { color: inherit; border-color: alpha(from currentColor / 40%); background: transparent; }
   }
   .btn-danger {
     color: var(--danger); border-color: color-mix(in oklab, var(--danger) 50%, var(--field-border));
@@ -604,10 +604,10 @@
     border-radius: 50%; border: 0; background: transparent; color: var(--muted); cursor: pointer;
     transition: background-color .15s, color .15s;
     & .icon { width: 16px; height: 16px; }
-    &:hover { background: color-mix(in oklab, var(--danger-soft) 85%, transparent); color: var(--danger); }
+    &:hover { background: alpha(from var(--danger-soft) / 85%); color: var(--danger); }
     .working-on & { color: color-mix(in oklab, var(--chip) 70%, var(--text)); }
-    :is(.lightbox, .scanner) & { position: absolute; top: 8px; right: 8px; background: color-mix(in oklab, var(--surface) 72%, transparent); backdrop-filter: blur(8px); }
-    :is(.working-on, .lightbox, .scanner) &:hover { background: color-mix(in oklab, var(--danger-soft) 90%, transparent); color: var(--danger); }
+    :is(.lightbox, .scanner) & { position: absolute; top: 8px; right: 8px; background: alpha(from var(--surface) / 72%); backdrop-filter: blur(8px); }
+    :is(.working-on, .lightbox, .scanner) &:hover { background: alpha(from var(--danger-soft) / 90%); color: var(--danger); }
   }
   .inline-form { display: inline; margin: 0; }
 
@@ -929,7 +929,7 @@
     & > input {
       flex: 1; width: 0; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; background: none;
       outline: none; text-overflow: ellipsis; /* the ring is the box's */
-      &::placeholder { color: color-mix(in oklab, var(--muted) 80%, transparent); font-weight: 500; }
+      &::placeholder { color: alpha(from var(--muted) / 80%); font-weight: 500; }
     }
   }
   /* Its badges keep their titles on hover; a click on them is a click in
@@ -972,7 +972,7 @@
     position: fixed; inset: auto; margin: 6px 0 0 -4px; width: max-content; max-width: min(340px, calc(100vw - 16px));
     position-area: bottom span-right;
     position-try-fallbacks: --tip-end, --tip-centre, flip-block, --tip-end flip-block, --tip-centre flip-block;
-    padding: 10px 12px; border: 1px solid color-mix(in oklab, var(--accent) 30%, transparent); border-radius: var(--radius);
+    padding: 10px 12px; border: 1px solid alpha(from var(--accent) / 30%); border-radius: var(--radius);
     background: color-mix(in oklab, var(--accent-soft) 75%, var(--surface));
     color: var(--text); font-size: var(--text-sm); font-weight: 500; --lh: 1.5; letter-spacing: 0; text-transform: none;
     opacity: 0;
@@ -987,17 +987,17 @@
   .input {
     width: 100%; color: var(--text); background: var(--surface); font-weight: 500;
     border: 1px solid var(--field-border); border-radius: var(--radius-sm); padding: 7px 10px; min-height: var(--control-h);
-    --ring: var(--accent); --ring-soft: color-mix(in oklab, var(--accent) 22%, transparent);
+    --ring: var(--accent); --ring-soft: alpha(from var(--accent) / 22%);
     transition: border-color .15s, box-shadow .15s;
     &:hover { border-color: color-mix(in oklab, var(--field-border) 60%, var(--text)); }
     &:focus, &:focus-visible, &.item-box:focus-within { border-color: var(--ring); outline: 2px solid transparent; outline-offset: 0; box-shadow: 0 0 0 1px var(--ring), 0 0 0 4px var(--ring-soft); }
-    &::placeholder { color: color-mix(in oklab, var(--muted) 80%, transparent); font-weight: 500; }
+    &::placeholder { color: alpha(from var(--muted) / 80%); font-weight: 500; }
   }
   input.input, select.input { height: var(--control-h); }
   textarea.input { min-height: 80px; resize: vertical; field-sizing: content; max-height: 320px; }
   input[type="color"].input { padding: 3px; width: 60px; }
   .has-error .input, .input:user-invalid, .item-box:has(> input:user-invalid) {
-    border-color: var(--danger); --ring: var(--danger); --ring-soft: color-mix(in oklab, var(--danger) 22%, transparent);
+    border-color: var(--danger); --ring: var(--danger); --ring-soft: alpha(from var(--danger) / 22%);
   }
   /* Dates: Chromium pads the inner fields and draws its calendar icon in
      black whatever the theme: strip the padding, lighten it in dark. */
@@ -1259,9 +1259,9 @@
     --chip: var(--muted);
     display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 99px;
     font-size: var(--text-xs); --lh: 1.75; font-weight: 600; white-space: nowrap;
-    background: color-mix(in oklab, var(--chip) 13%, transparent);
+    background: alpha(from var(--chip) / 13%);
     color: color-mix(in oklab, var(--chip) 55%, var(--text));
-    border: 1px solid color-mix(in oklab, var(--chip) 35%, transparent);
+    border: 1px solid alpha(from var(--chip) / 35%);
     transition: background-color .15s, border-color .15s;
     &:is(a, button):hover { border-color: var(--chip); }
     &:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -1319,7 +1319,7 @@
   .working-on {
     position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
     margin-bottom: 18px; padding: 5px 5px 5px 14px; border-radius: var(--radius);
-    border: 1px solid color-mix(in oklab, var(--chip) 35%, transparent);
+    border: 1px solid alpha(from var(--chip) / 35%);
     background: color-mix(in oklab, var(--chip) 12%, var(--surface));
     @media (width <= 820px) {
       position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20;
@@ -1383,7 +1383,7 @@
     & .chip[aria-pressed="true"] {
       color: var(--text); font-weight: 600;
       background: color-mix(in oklab, var(--chip) 14%, var(--surface));
-      border-color: color-mix(in oklab, var(--chip) 45%, transparent);
+      border-color: alpha(from var(--chip) / 45%);
     }
   }
 
@@ -1616,7 +1616,7 @@
   .vehicle-card {
     --chip: var(--accent);
     --x: 50%; --y: 50%;
-    --glow: light-dark(color-mix(in oklab, var(--chip) 8%, transparent), color-mix(in oklab, var(--chip) 12%, transparent));
+    --glow: light-dark(alpha(from var(--chip) / 8%), alpha(from var(--chip) / 12%));
     position: relative; isolation: isolate;
     display: flex; flex-direction: column;
     &::before, &::after {
@@ -1630,7 +1630,7 @@
     /* The edge light: a 1px ring cut out of the same disc. */
     &::after {
       z-index: 2; border-radius: inherit; padding: 1px;
-      background: radial-gradient(200px circle at var(--x) var(--y), color-mix(in oklab, var(--chip) 75%, transparent), transparent 70%);
+      background: radial-gradient(200px circle at var(--x) var(--y), alpha(from var(--chip) / 75%), transparent 70%);
       mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
       mask-composite: exclude;
     }
@@ -1659,7 +1659,7 @@
       margin-top: auto; flex-wrap: nowrap; justify-content: flex-start; gap: 8px;
       border-top-color: color-mix(in oklab, var(--chip) 20%, var(--border)); transition: border-color .3s;
     }
-    &:is(:hover, .touched) .card-foot { border-top-color: color-mix(in oklab, var(--chip) 70%, transparent); }
+    &:is(:hover, .touched) .card-foot { border-top-color: alpha(from var(--chip) / 70%); }
     & .go { margin-left: auto; color: var(--chip); opacity: 0; translate: -4px 0; transition: opacity .3s, translate .3s; }
     &:is(:hover, :focus-visible, .touched)::before { opacity: 1; }
     &:is(:hover, .touched)::after { opacity: 1; }
@@ -1675,7 +1675,7 @@
     & dd { font-weight: 600; overflow-wrap: anywhere; margin-top: 1px; }
     & dd .muted { font-weight: 500; }
     & dd .lost { color: var(--danger); }
-    & a { text-decoration: underline; text-decoration-color: color-mix(in oklab, currentColor 40%, transparent); text-underline-offset: 3px; &:hover { color: var(--accent-strong); } }
+    & a { text-decoration: underline; text-decoration-color: alpha(from currentColor / 40%); text-underline-offset: 3px; &:hover { color: var(--accent-strong); } }
   }
 
   /* ---- Item page --------------------------------------------------- */

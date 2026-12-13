@@ -20,6 +20,8 @@ Calm, friendly and dense enough for a garage full of parts:
 
 All colours are tokens on `:root` in `app.css`, each written once as `light-dark(light, dark)` (but the barcode scanner's viewfinder, `--viewfinder…`, black under white in either theme, like any camera's); `color-scheme` picks one: the system's setting, unless the theme cookie sets `data-theme` on `<html>`. A component never sets a colour of its own outside the tokens (the vehicles' colours are data).
 
+A see-through colour is the token at an alpha, `alpha(from var(--accent) / 30%)` (a border over the card, a soft ring, the chip's wash); a tint of one on the surface beneath is `color-mix(in oklab, var(--chip) 12%, var(--surface))`.
+
 ### The accent
 
 The accent is worked out from two numbers, so it can change without touching a token:
