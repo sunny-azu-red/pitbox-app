@@ -1079,13 +1079,13 @@ test("form hints open from the question mark", async ({ page }) => {
   await expect(field(page, "Keep at least")).toHaveAccessibleDescription("You get a low-stock warning below this.");
   const help = page.getByRole("button", { name: "More about Keep at least" });
 
-  // Hover shows it, as a popover in the top layer (no card clips it), 8px
+  // Hover shows it, as a popover in the top layer (no card clips it), 7px
   // under its "?".
   await help.hover();
   await expect(hint).toBeVisible();
   expect(await hint.evaluate((e) => e.matches(":popover-open"))).toBe(true);
   const b = (await help.boundingBox())!, h = (await hint.locator(".float-box").boundingBox())!;
-  expect(Math.round(h.y - (b.y + b.height)), "the hint's distance under its button").toBe(8);
+  expect(Math.round(h.y - (b.y + b.height)), "the hint's distance under its button").toBe(7);
   await field(page, "Name").hover();
   await expect(hint).toBeHidden();
 
@@ -1109,7 +1109,7 @@ test("form hints open from the question mark", async ({ page }) => {
 
 test("a form's hints hang from their question mark, over the field's box and inside the card", async ({ page }) => {
   // Each project's window, then a 320px one (too narrow for a 340px hint
-  // between the 5px steps: it narrows to fit between them).
+  // between the 4px steps: it narrows to fit between them).
   const pages = ["/settings", "/items/new", "/vehicles/new", "/services/new", "/shopping"];
   for (const path of [...pages, "narrow /settings"]) {
     if (path.startsWith("narrow ")) await page.setViewportSize({ width: 320, height: 754 });
@@ -1138,27 +1138,27 @@ test("a form's hints hang from their question mark, over the field's box and ins
       const what = `${path} hint ${i + 1}`;
       const round = (x: number) => Math.round(x * 2) / 2;
       expect(m.h.width, `${what} at most 340px wide`).toBeLessThanOrEqual(340.5);
-      // Starting 10px left of its "?", or ending 5px inside the fields'
+      // Starting 10px left of its "?", or ending 4px inside the fields'
       // right edge (the card's less its inset) where that would pass it.
-      const limit = m.card.right - m.inset - 5;
-      expect(m.h.right, `${what} 5px or more inside the fields' right edge`).toBeLessThanOrEqual(limit + .5);
-      expect(m.h.left, `${what} 5px or more inside the fields' left edge`).toBeGreaterThanOrEqual(m.card.left + m.inset + 5 - .5);
+      const limit = m.card.right - m.inset - 4;
+      expect(m.h.right, `${what} 4px or more inside the fields' right edge`).toBeLessThanOrEqual(limit + .5);
+      expect(m.h.left, `${what} 4px or more inside the fields' left edge`).toBeGreaterThanOrEqual(m.card.left + m.inset + 4 - .5);
       const start = round(m.h.left) === round(m.q.left - 10), end = round(m.h.right) === round(limit);
       expect(start || end, `${what} 10px left of its "?" (${m.h.left - m.q.left}), or at the fields' edge`).toBe(true);
-      // Its point, 16 × 10px, centred under (or over) the "?", its tip 3px
+      // Its point, 16 × 10px, centred under (or over) the "?", its tip 2px
       // from the "?" and its base on the hint's edge.
       expect([m.point.width, m.point.height], `${what}'s point's size`).toEqual([16, 10]);
       expect(round(m.point.left + 8), `${what}'s point under its "?"`).toBe(round((m.q.left + m.q.right) / 2));
       const under = round(m.h.top - m.q.bottom), over = round(m.q.top - m.h.bottom);
-      if (under === 8) {
-        // Under it: 5px down into the field's box, staggered over it.
-        if (m.input) expect(round(m.h.top - m.input.top), `${what} 5px into the box`).toBe(5);
-        expect(round(m.point.top - m.icon.bottom), `${what}'s point 3px under the "?"`).toBe(3);
+      if (under === 7) {
+        // Under it: 4px down into the field's box, staggered over it.
+        if (m.input) expect(round(m.h.top - m.input.top), `${what} 4px into the box`).toBe(4);
+        expect(round(m.point.top - m.icon.bottom), `${what}'s point 2px under the "?"`).toBe(2);
         expect(round(m.point.top + m.point.height - m.h.top), `${what}'s point on its top edge`).toBe(1);
       } else {
-        expect(over, `${what} 8px under or over its "?" (${under}, ${over})`).toBe(8);
+        expect(over, `${what} 7px under or over its "?" (${under}, ${over})`).toBe(7);
         // Over it, the point turned down, its tip its bottom.
-        expect(round(m.icon.top - m.point.bottom), `${what}'s point 3px over the "?"`).toBe(3);
+        expect(round(m.icon.top - m.point.bottom), `${what}'s point 2px over the "?"`).toBe(2);
         expect(round(m.h.bottom - (m.point.bottom - m.point.height)), `${what}'s point on its bottom edge`).toBe(1);
       }
       // Off its "?", which would show it again on hover.
@@ -1227,9 +1227,9 @@ test("a hint near the screen's bottom opens above its question mark, between the
     const hint = page.locator("#" + await help.getAttribute("interestfor") + " .float-box");
     await expect(hint).toBeVisible();
     const b = (await help.boundingBox())!, h = (await hint.boundingBox())!, vp = page.viewportSize()!;
-    // 8px over its "?", as there is no room under it above the tab bar;
+    // 7px over its "?", as there is no room under it above the tab bar;
     // under the Working on bar, which stays in view on a phone.
-    expect(Math.round(b.y - (h.y + h.height)), `the hint's distance over its button${working ? " (working on)" : ""}`).toBe(8);
+    expect(Math.round(b.y - (h.y + h.height)), `the hint's distance over its button${working ? " (working on)" : ""}`).toBe(7);
     expect(h.y, "the hint's top under the top bar").toBeGreaterThanOrEqual(edges.top);
     expect(h.x, "the hint's left on the screen").toBeGreaterThanOrEqual(0);
     expect(h.x + h.width, "the hint's right on the screen").toBeLessThanOrEqual(vp.width);
