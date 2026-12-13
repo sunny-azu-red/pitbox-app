@@ -96,19 +96,21 @@ A box is anything with its text centred in a background, a border or a bar: butt
 
 ## 4. Shape and size
 
+Corners are squircles (`corner-shape: squircle`, one rule in `base`), which bend later than a circle's arc, so the radii are 1.6 times what round corners had (8, 6, 4px became 13, 10, 6px) to look as soft. Pills (chips, counts, meters) and circles (status discs, the close ×, swatches) stay round.
+
 | Thing | Size | Radius |
 |---|---|---|
-| Card (panel) | — | `--radius` 8px |
-| Field, button | `--control-h` 36px (a 20px or 16px line in its padding and border) | `--radius-sm` 6px |
-| Small button, icon button, toggle, chip you pick | `--control-sm` 30px | 6px |
-| Pick one (`.segmented`): one joined control, its options sharing their edges. On a form it is a field: it fills its field like an input, options sized to their labels, the longest cut with "…" when short; a long one spans two columns (`.span-2`: a vehicle's Type, Distance unit and Bought, Counted in, a kit's Kind and How many under Between full services, Log service's Schedule). In a bar it keeps its natural size | 36px on a form; 30px in a bar (filters, results head) | 6px on its outer corners |
+| Card (panel) | — | `--radius` 13px |
+| Field, button | `--control-h` 36px (a 20px or 16px line in its padding and border) | `--radius-sm` 10px |
+| Small button, icon button, toggle, chip you pick | `--control-sm` 30px | 10px |
+| Pick one (`.segmented`): one joined control, its options sharing their edges. On a form it is a field: it fills its field like an input, options sized to their labels, the longest cut with "…" when short; a long one spans two columns (`.span-2`: a vehicle's Type, Distance unit and Bought, Counted in, a kit's Kind and How many under Between full services, Log service's Schedule). In a bar it keeps its natural size | 36px on a form; 30px in a bar (filters, results head) | 10px on its outer corners |
 | Chip (vehicle) | 24px | pill |
-| Badge (state) | 24px | `--radius-xs` 4px |
+| Badge (state) | 24px | `--radius-xs` 6px |
 | Status disc | 28px | round |
 | Close × (`.close-btn`: the Working on bar's All vehicles, the photo viewer's and the barcode scanner's Close) | 30px | round |
 | Heading bar (card head, section head) | 45px with its rule | — |
 | Card footer | 47px with its rule | — |
-| Nav row, Work on row | 36px | 6px |
+| Nav row, Work on row | 36px | 10px |
 | Tab bar (phone) | 57px: 56px tabs and the hairline on top (and the safe area), on the bottom edge | — |
 
 Every height that something is centred against is even, so centring lands on whole pixels (§16).
@@ -287,7 +289,7 @@ Chips and badges do different jobs and look different, but both are **24px** tal
 * **Dot**: an 8px `.dot` in the vehicle's colour (`--chip`, from `chipStyle`).
 * **Size**: 24px (`--text-xs`, weight 600, an 18px line in 2px padding and the border).
 * **Hover (as a link)**: the border takes the full colour. **No underline.**
-* **Chips you pick** (`.chip-toggle`: the filter bars, the item form's Vehicles, a kit's and a service's Vehicle) are 30px, `--text-sm`, with a 6px radius like the other toggles; picked, they take the vehicle's colour. A kit or service form's Vehicle is one pick (radios, the `vehicle-pick` partial, a `fieldset` with its legend).
+* **Chips you pick** (`.chip-toggle`: the filter bars, the item form's Vehicles, a kit's and a service's Vehicle) are 30px, `--text-sm`, with a 10px radius like the other toggles; picked, they take the vehicle's colour. A kit or service form's Vehicle is one pick (radios, the `vehicle-pick` partial, a `fieldset` with its legend).
 * **In the sidebar** (and the More sheet), **Work on** and **Stock by vehicle** are a list like the nav above them: 36px rows, the vehicle's dot where the nav has its icon, the name where its labels start; the one worked on is lit in its colour.
 * **Placement in rows**: in compound rows (`.kit-row`), the chip sits on the title line (`.title-row`), leaving the meta line plain; inside a vehicle's scope (below) it is left out.
 * **Vehicle entity titles**: where the vehicle itself is the record (the `/vehicles` cards, the dashboard's Vehicles card), it is a title with its kind icon in its colour (`.vehicle-title`; on a `/vehicles` card the icon sits in a tile of its colour beside `.name`), not a chip.
@@ -318,7 +320,7 @@ Stock section headings (`stock-section`) say which vehicles the items fit, with 
 ### Status & State Badges (`.badge`, `a.badge`)
 * **Purpose**: states, statuses, quantities, kit tags and categories (`1 PART MISSING`, `PARTS READY`, `ARCHIVED`, `OVERDUE`, `ON SHOPPING LIST`, `OUT OF STOCK`, `525 ML IN STOCK`).
 * **Category badge**: item categories are `.badge.badge-muted` with the tag icon. On an item page they sit after the vehicle chips on the header's line, as a plain label; on a stock row they link to the stock filtered by that category.
-* **Shape**: 4px radius, a soft fill of the badge's status colour (`--badge-*-soft`), that colour (`--badge-*`) for its text.
+* **Shape**: 6px radius, a soft fill of the badge's status colour (`--badge-*-soft`), that colour (`--badge-*`) for its text.
 * **Typography**: capitals (`text-transform: uppercase`), `--text-xs`, weight 650, tracked out `.04em`; a 12px icon.
 * **Size**: 24px (an 18px line in 3px padding).
 * **Hover (as a link)**: the fill deepens (`.badge-muted:hover`), or turns into the accent (`.badge-accent:hover`). **Never an underline.**

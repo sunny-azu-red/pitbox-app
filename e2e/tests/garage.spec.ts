@@ -1660,7 +1660,7 @@ test("a phone's More sheet greys the page, and Appearance takes its place", asyn
   const sh = (await sheet.boundingBox())!;
   expect(sh.y + sh.height, "the sheet's bottom").toBe(tabs.y);
   expect(sh.x === 0 && sh.width === width, `sheet at ${JSON.stringify(sh)} in ${width}px`).toBe(true);
-  await expect(sheet).toHaveCSS("border-radius", "16px 16px 0px 0px");
+  await expect(sheet).toHaveCSS("border-radius", "26px 26px 0px 0px");
   // The build isn't in it: it is the logo's title (and /healthz).
   await expect(sheet.locator(".sidebar-foot")).toBeHidden();
   // The tab bar's highlight says where you are: Shop stays lit, and More
