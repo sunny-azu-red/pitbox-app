@@ -1065,41 +1065,85 @@ test("form hints open from the question mark", async ({ page }) => {
   await expect(hint).toBeHidden();
 });
 
-test("a hint near the screen's bottom opens above its question mark", async ({ page }) => {
-  await page.goto("/settings");
-  // A "?" 20px over the bottom of what the page shows (the phone's tab bar
-  // covers the rest), as a field low on the screen has it: the first one
-  // the page scrolls far enough to put there.
-  const { edge, index } = await page.evaluate(() => {
-    const bar = document.querySelector(".tabbar");
-    const edge = bar && bar.getBoundingClientRect().height ? bar.getBoundingClientRect().top : window.innerHeight;
-    const most = document.documentElement.scrollHeight - window.innerHeight;
-    const index = [...document.querySelectorAll(".tip-btn")].findIndex((e) => {
-      const by = e.getBoundingClientRect().bottom + window.scrollY - edge + 20;
-      return by >= 0 && by <= most;
-    });
-    return { edge, index };
+// The screen's edges that popups stay inside: under the Working on bar and
+// over the tab bar where they stay in view (a phone), else the window's.
+async function popupEdges(page: Page) {
+  return page.evaluate(() => {
+    const box = (sel: string) => {
+      const e = document.querySelector(sel);
+      return e && e.getClientRects().length ? e.getBoundingClientRect() : null;
+    };
+    const bar = box(".working-on:not(.working-off)"), tabs = box(".tabbar");
+    const sticky = bar && document.querySelector(".working-on") && getComputedStyle(document.querySelector(".working-on")!).position === "sticky";
+    return { top: sticky ? bar!.bottom : 0, bottom: tabs ? tabs.top : window.innerHeight };
   });
-  const help = page.locator(".tip-btn").nth(index);
-  await help.evaluate((e, edge) => window.scrollBy(0, e.getBoundingClientRect().bottom - edge + 20), edge);
-  let b = (await help.boundingBox())!;
-  expect(Math.round(edge - (b.y + b.height)), "the button's distance over the bottom").toBe(20);
-  await help.hover();
-  const hint = page.locator("#" + await help.getAttribute("interestfor"));
-  await expect(hint).toBeVisible();
-  b = (await help.boundingBox())!;
-  const h = (await hint.boundingBox())!, vp = page.viewportSize()!;
-  // 6px under its "?" when that fits on the screen (a phone's tab bar
-  // leaves the room), else 6px over it; never off the screen.
-  if (b.y + b.height + 6 + h.height > vp.height) {
-    expect(Math.round(b.y - (h.y + h.height)), "the hint's distance over its button").toBe(6);
-  } else {
-    expect(Math.round(h.y - (b.y + b.height)), "the hint's distance under its button").toBe(6);
+}
+
+// Scrolls the page so the element's bottom is `by` px over the bottom edge.
+async function scrollOver(page: Page, el: Locator, edge: number, by: number) {
+  await el.evaluate((e, [edge, by]) => window.scrollBy(0, e.getBoundingClientRect().bottom - edge + by), [edge, by]);
+  const b = (await el.boundingBox())!;
+  expect(Math.round(edge - (b.y + b.height)), "its distance over the bottom").toBe(by);
+}
+
+test("a hint near the screen's bottom opens above its question mark, between the bars", async ({ page, baseURL }) => {
+  for (const working of [false, true]) {
+    if (working) await workingCookie(page, baseURL!, "KTM 390");
+    await page.goto("/settings");
+    // A "?" 20px over the bottom of what the page shows (the phone's tab
+    // bar covers the rest), as a field low on the screen has it: the first
+    // one the page scrolls far enough to put there.
+    const edges = await popupEdges(page);
+    const index = await page.evaluate((edge) => {
+      const most = document.documentElement.scrollHeight - window.innerHeight;
+      return [...document.querySelectorAll(".tip-btn")].findIndex((e) => {
+        const by = e.getBoundingClientRect().bottom + window.scrollY - edge + 20;
+        return by >= 0 && by <= most;
+      });
+    }, edges.bottom);
+    const help = page.locator(".tip-btn").nth(index);
+    await scrollOver(page, help, edges.bottom, 20);
+    await help.hover();
+    const hint = page.locator("#" + await help.getAttribute("interestfor"));
+    await expect(hint).toBeVisible();
+    const b = (await help.boundingBox())!, h = (await hint.boundingBox())!, vp = page.viewportSize()!;
+    // 6px over its "?", as there is no room under it above the tab bar;
+    // under the Working on bar, which stays in view on a phone.
+    expect(Math.round(b.y - (h.y + h.height)), `the hint's distance over its button${working ? " (working on)" : ""}`).toBe(6);
+    expect(h.y, "the hint's top under the top bar").toBeGreaterThanOrEqual(edges.top);
+    expect(h.x, "the hint's left on the screen").toBeGreaterThanOrEqual(0);
+    expect(h.x + h.width, "the hint's right on the screen").toBeLessThanOrEqual(vp.width);
   }
-  expect(h.y, "the hint's top on the screen").toBeGreaterThanOrEqual(0);
-  expect(h.y + h.height, "the hint's bottom on the screen").toBeLessThanOrEqual(vp.height);
-  expect(h.x, "the hint's left on the screen").toBeGreaterThanOrEqual(0);
-  expect(h.x + h.width, "the hint's right on the screen").toBeLessThanOrEqual(vp.width);
+  await page.context().clearCookies({ name: "working_on" });
+});
+
+test("the ⋯ menu near the screen's bottom opens above it, between the bars", async ({ page, baseURL }, testInfo) => {
+  test.skip(!phone(testInfo), "only a phone's header puts its buttons in ⋯ on a vehicle's page");
+  await workingCookie(page, baseURL!, "KTM 390");
+  await page.goto("/vehicles");
+  await expect(page).toHaveURL(/\/vehicles\/\d+$/);
+  const head = page.locator(".page-head");
+  const more = head.locator(".more-btn"), menu = head.locator(".head-more");
+  await expect(more).toBeVisible();
+  // The header pushed down (a header can't scroll that far) to put ⋯ 20px
+  // over the tab bar, as a short window has it.
+  const edges = await popupEdges(page);
+  await more.evaluate((m, edge) => {
+    const spacer = document.createElement("div");
+    spacer.style.height = `${edge - 20 - m.getBoundingClientRect().bottom}px`;
+    document.querySelector(".working-on")!.after(spacer);
+  }, edges.bottom);
+  const at = (await more.boundingBox())!;
+  expect(Math.round(edges.bottom - (at.y + at.height)), "⋯'s distance over the tab bar").toBe(20);
+  await more.click();
+  await expect(menu).toBeVisible();
+  // Done sliding in (app.css .head-more).
+  const gap = async () => { const b = (await more.boundingBox())!, m = (await menu.boundingBox())!; return Math.round(b.y - (m.y + m.height)); };
+  await expect.poll(gap, { message: "the menu's distance over ⋯" }).toBe(4);
+  const m = (await menu.boundingBox())!;
+  expect(m.y, "the menu's top under the Working on bar").toBeGreaterThanOrEqual(edges.top);
+  await page.keyboard.press("Escape");
+  await page.context().clearCookies({ name: "working_on" });
 });
 
 test("a form sent back names its errors at the fields", async ({ page }) => {

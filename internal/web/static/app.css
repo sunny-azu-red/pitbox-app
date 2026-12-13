@@ -149,6 +149,12 @@
     --control-sm: 30px;
     --sidebar: 220px;
     --tabbar: 57px; /* the phone's tab bar: 56px tabs and the hairline on top */
+    /* What the bars that stay in view take at the screen's top and bottom
+       (the phone's Working on bar and tab bar, below): popups anchored to
+       something on the page (hints, the ⋯ menu, a picker's list) open
+       between them, never over them. */
+    --bar-top: 0px;
+    --bar-bottom: 0px;
 
     /* Spacing (design.md#5-spacing): --gap between cards, sections, tiles and
        columns; --inset inside a card, left and right, for every part of it;
@@ -163,7 +169,7 @@
   :root[data-theme="dark"] { color-scheme: dark; }
   @media (width <= 820px) {
     /* The tab bar's space at the bottom: the bar and the safe area. */
-    :root { --inset: 14px; --page: 14px; --tabbar-space: calc(var(--tabbar) + env(safe-area-inset-bottom)); }
+    :root { --inset: 14px; --page: 14px; --tabbar-space: calc(var(--tabbar) + env(safe-area-inset-bottom)); --bar-bottom: var(--tabbar-space); }
   }
 }
 
@@ -422,15 +428,19 @@
   }
   /* The menu of the header's buttons that don't fit: a popover anchored to
      ⋯, 4px under it and ending at its right edge (above it, or the other
-     way, when there's no room). Its items are the buttons themselves, as
-     rows: no edge of their own, the hover grey, the red of Delete, which a
-     hairline sets apart from what comes before it. Like every popover it
-     takes the --border hairline and no shadow, and fades. Its rows fade in
-     one after another, 20ms apart, and out together. */
+     way, when there's no room between the bars that stay in view: each
+     placement's insets keep it off them, so flip-block, which would swap
+     them, is spelled out as --more-above; in a window too short for either,
+     under it as tall as the room lets it be, scrolling). Its items are the
+     buttons themselves, as rows: no edge of their own, the hover grey, the
+     red of Delete, which a hairline sets apart from what comes before it.
+     Like every popover it takes the --border hairline and no shadow, and
+     fades. Its rows fade in one after another, 20ms apart, and out
+     together. */
   .head-more {
-    position: fixed; inset: auto; margin: 0; margin-block-start: 4px;
-    position-area: block-end span-inline-start; position-try-fallbacks: flip-block, flip-inline;
-    min-width: 180px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius);
+    position: fixed; inset: 0 auto var(--bar-bottom); margin: 0; margin-block-start: 4px;
+    position-area: block-end span-inline-start; position-try-fallbacks: --more-above, flip-inline, --more-above flip-inline, --more-fit;
+    overflow-y: auto; min-width: 180px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius);
     background: var(--surface); color: var(--text);
     opacity: 0; translate: 0 -4px;
     transition: opacity .15s, translate .15s, display .15s allow-discrete, overlay .15s allow-discrete;
@@ -976,15 +986,18 @@
      button that opens it): 6px under it, starting 4px left of it; ending at
      it when that runs off the screen; else centred under it, kept 8px
      inside the screen; and the same 6px over it when there is no room under
-     it (flip-block mirrors the margin). Washed in the accent, like its open "?", with a
+     it, between the bars that stay in view (--bar-top, --bar-bottom: each
+     placement's insets keep it off them); in a window too short for that,
+     over the tab bar, else over the Working on bar, never off the screen.
+     Washed in the accent, like its open "?", with a
      faint accent edge: in the card's own surface it ran into the fields
      it covers. The tint sets it apart, so it has no shadow. It fades in,
      and out as it closes: without its closed look it would stay as it was
      for the transition, then vanish. */
   .tip-text {
-    position: fixed; inset: auto; margin: 6px 0 0 -4px; width: max-content; max-width: min(340px, calc(100vw - 16px));
+    position: fixed; inset: 0 auto var(--bar-bottom); margin: 6px 0 0 -4px; width: max-content; max-width: min(340px, calc(100vw - 16px));
     position-area: bottom span-right;
-    position-try-fallbacks: --tip-end, --tip-centre, flip-block, --tip-end flip-block, --tip-centre flip-block;
+    position-try-fallbacks: --tip-end, --tip-centre, --tip-above, --tip-above-end, --tip-above-centre, --tip-over-tabs, --tip-over-bar;
     padding: 10px 12px; border: 1px solid alpha(from var(--accent) / 30%); border-radius: var(--radius);
     background: color-mix(in oklab, var(--accent-soft) 75%, var(--surface));
     color: var(--text); font-size: var(--text-sm); font-weight: 500; --lh: 1.5; letter-spacing: 0; text-transform: none;
@@ -1091,11 +1104,12 @@
   .combo-toggle { position: absolute; inset: 0 0 0 auto; width: 34px; border: 0; padding: 0; background: none; cursor: pointer; }
   /* Anchored to its input, or an item field's box (app.js opens it with
      that as the source): below it, as wide; above it when the whole list
-     fits there and not below; else below, as tall as the room lets it be. */
+     fits there and not below; else below, as tall as the room lets it be;
+     between the bars that stay in view. */
   .combo-list {
-    position: fixed; inset: auto; margin: 4px 0; padding: 4px; overflow-y: auto;
+    position: fixed; inset: 0 auto var(--bar-bottom); margin: 4px 0; padding: 4px; overflow-y: auto;
     position-area: bottom span-right; width: anchor-size(width); max-height: 256px;
-    position-try-fallbacks: flip-block, --combo-below;
+    position-try-fallbacks: --combo-above, --combo-below;
     color: var(--text); background: var(--surface);
     border: 1px solid var(--border); border-radius: var(--radius);
     & li { padding: 7px 10px; border-radius: var(--radius-xs); cursor: pointer; }
@@ -1119,9 +1133,19 @@
     /* Alone (nothing in stock matches), no line over it. */
     & .combo-new:first-child { border-top: 0; padding-top: 7px; }
   }
-  @position-try --combo-below { position-area: bottom span-right; max-height: calc(100% - 12px); }
+  /* Placements over the anchor stop at the top bar (--bar-top); the last
+     resorts (--tip-over-*) go over a bar rather than off the screen. */
+  @position-try --more-above { position-area: block-start span-inline-start; inset: var(--bar-top) auto 0; margin: 0; margin-block-end: 4px; }
+  @position-try --more-fit { max-height: stretch; }
+  @position-try --combo-above { position-area: top span-right; inset: var(--bar-top) auto 0; }
+  @position-try --combo-below { position-area: bottom span-right; max-height: stretch; }
   @position-try --tip-end { position-area: bottom span-left; margin: 6px -4px 0 0; }
   @position-try --tip-centre { position-area: bottom span-all; justify-self: anchor-center; margin: 6px 8px 0; }
+  @position-try --tip-above { position-area: top span-right; inset: var(--bar-top) auto 0; margin: 0 0 6px -4px; }
+  @position-try --tip-above-end { position-area: top span-left; inset: var(--bar-top) auto 0; margin: 0 -4px 6px 0; }
+  @position-try --tip-above-centre { position-area: top span-all; justify-self: anchor-center; inset: var(--bar-top) auto 0; margin: 0 8px 6px; }
+  @position-try --tip-over-tabs { position-area: bottom span-all; justify-self: anchor-center; inset: 0 auto; margin: 6px 8px 0; }
+  @position-try --tip-over-bar { position-area: top span-all; justify-self: anchor-center; inset: 0 auto; margin: 0 8px 6px; }
 
   .form-actions {
     display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; align-items: center;
@@ -1376,7 +1400,8 @@
   /* On a phone the bar stays in view: what scrolls into view (a field
      taking the focus) stops under it. */
   @media (width <= 820px) {
-    html:has(.working-on:not(.working-off)) { scroll-padding-top: 56px; }
+    /* The bar: 30px buttons in 5px padding and its 1px border. */
+    html:has(.working-on:not(.working-off)) { scroll-padding-top: 56px; --bar-top: calc(env(safe-area-inset-top, 0px) + var(--control-sm) + 11px); }
   }
   /* In the sidebar (and the More sheet), Work on and Stock by vehicle are a
      list like the nav above them: 36px rows (a 20px line in 7px padding and
