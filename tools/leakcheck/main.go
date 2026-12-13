@@ -1,8 +1,9 @@
 // Command leakcheck refuses the owner's data in the repository: anything
-// the dev or public schema holds about the owner's vehicles and stock
-// (their names, plates, VINs, readings and days, SKUs, notes). The
-// repository is public, so its tests, samples, docs and the kit matrix make
-// those up; real makes, models, products and shops are fine (AGENTS.md,
+// the dev or public schema holds about the owner's vehicles (their names,
+// plates, VINs, readings and days, services, kits) and every note and
+// location. The repository is public, so its tests, samples, docs and the
+// kit matrix make those up; real makes, models, products and shops, and
+// the stock's names, categories, SKUs and shops, are fine (AGENTS.md,
 // Never the owner's data).
 //
 // It reads both schemas in a read-only transaction, never writes, and

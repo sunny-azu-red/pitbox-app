@@ -50,6 +50,20 @@ var skipColumns = map[string]bool{
 	"color": true, "content_type": true, "make": true, "brand": true, "id": true, "version": true,
 }
 
+// stockColumns are the stock's names, which anyone could have (the owner,
+// 2026-12-13): an item's name and category, its SKUs, the shops and a
+// shopping list line's text. Its location and every note stay checked:
+// those are personal.
+var stockColumns = map[string]bool{
+	"items.name": true, "items.category": true, "item_skus.code": true,
+	"stock_movements.supplier": true, "shopping_entries.free_text": true,
+}
+
+// stockTrash keeps the trash entries whose label names only stock (an
+// item, an amount, a day), not checked like stockColumns; a vehicle's,
+// service's or kit's label is.
+const stockTrash = "kind IN ('item', 'movement', 'shopping', 'bought', 'photo')"
+
 // Tables with nothing of the owner's to tell: migrations, form keys, the
 // settings (preferences, whose defaults are in the code) and photos.
 var skipTables = map[string]bool{
@@ -136,7 +150,11 @@ func schemaTokens(ctx context.Context, tx pgx.Tx, schema string) ([]token, error
 		if !wanted(c.table, c.name) {
 			continue
 		}
-		vals, err := strs(ctx, tx, "SELECT DISTINCT "+ref+"::text FROM "+tbl+" WHERE "+ref+" IS NOT NULL")
+		q := "SELECT DISTINCT " + ref + "::text FROM " + tbl + " WHERE " + ref + " IS NOT NULL"
+		if c.table == "trash" && c.name == "label" {
+			q += " AND NOT " + stockTrash
+		}
+		vals, err := strs(ctx, tx, q)
 		if err != nil {
 			return nil, err
 		}
@@ -151,7 +169,10 @@ func schemaTokens(ctx context.Context, tx pgx.Tx, schema string) ([]token, error
 
 // wanted reports whether a column is read at all.
 func wanted(table, col string) bool {
-	return !skipColumns[col] && !strings.HasSuffix(col, "_id") && !strings.HasSuffix(col, "_at") || col == "warranty_ends_at"
+	if col == "warranty_ends_at" {
+		return true
+	}
+	return !skipColumns[col] && !stockColumns[table+"."+col] && !strings.HasSuffix(col, "_id") && !strings.HasSuffix(col, "_at")
 }
 
 // snapshotValues reads a trash payload column, {"table": [{row}, …], …},
@@ -199,33 +220,8 @@ func valueTokens(table, col, label string, vals []string, generic map[string]boo
 		}
 	default:
 		toks = textTokens(vals, label, table == "vehicles", generic)
-		if col == "code" { // a SKU: the app ignores its spaces and dashes, so files may have any
-			for _, t := range toks {
-				toks = append(toks, codeTokens(t.text, label)...)
-			}
-		}
 	}
 	return toks, nil
-}
-
-// codeTokens writes a part number as labels do: together, or split where
-// letters meet digits with a dash or a space (XQ123, XQ-123, XQ 123).
-func codeTokens(code, label string) []token {
-	bare := strings.NewReplacer(" ", "", "-", "", ".", "").Replace(code)
-	var parts []string
-	start := 0
-	for i := 1; i < len(bare); i++ {
-		if unicode.IsDigit(rune(bare[i])) != unicode.IsDigit(rune(bare[i-1])) {
-			parts = append(parts, bare[start:i])
-			start = i
-		}
-	}
-	parts = append(parts, bare[start:])
-	toks := []token{{text: bare, label: label}}
-	if len(parts) > 1 {
-		toks = append(toks, token{text: strings.Join(parts, "-"), label: label}, token{text: strings.Join(parts, " "), label: label})
-	}
-	return toks
 }
 
 func strs(ctx context.Context, tx pgx.Tx, q string) ([]string, error) {

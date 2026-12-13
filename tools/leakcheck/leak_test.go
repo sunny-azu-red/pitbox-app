@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -42,12 +43,6 @@ func TestMatcherFindsEverySpelling(t *testing.T) {
 			t.Errorf("find(%q) = %q, want %q", tt.text, got, tt.want)
 		}
 	}
-	codes := newMatcher(codeTokens("XQ-123", "s.code"))
-	for _, s := range []string{"XQ123", "xq-123", "XQ 123"} {
-		if len(codes.find([]byte(s))) != 1 {
-			t.Errorf("code %q not found", s)
-		}
-	}
 	if hs := m.find([]byte("one\ntwo Bluebell\n")); len(hs) != 1 || hs[0].line != 2 || hs[0].label != "v.name" {
 		t.Errorf("line and label: %+v", hs)
 	}
@@ -66,5 +61,24 @@ func TestMatcherFindsEverySpelling(t *testing.T) {
 	}
 	if want := []string{"Bluebell", "23457"}; !slices.Equal(got, want) {
 		t.Errorf("without days found %q, want %q", got, want)
+	}
+}
+
+// The stock's names, SKUs and shops are anyone's; its locations, every
+// note and everything of a vehicle's, service's or kit's are the owner's.
+func TestWantedColumns(t *testing.T) {
+	for _, c := range []string{"items.name", "items.category", "items.brand", "item_skus.code", "stock_movements.supplier",
+		"shopping_entries.free_text", "items.unit", "vehicles.make", "items.created_at", "stock_movements.item_id"} {
+		if table, col, _ := strings.Cut(c, "."); wanted(table, col) {
+			t.Errorf("%s is checked", c)
+		}
+	}
+	for _, c := range []string{"items.location", "items.notes", "stock_movements.note", "shopping_entries.note",
+		"vehicles.name", "vehicles.model", "vehicles.plate", "vehicles.vin", "vehicles.notes", "vehicles.odometer",
+		"vehicles.warranty_ends_at", "vehicles.purchased_on", "service_records.title", "service_records.notes",
+		"service_records.odometer", "service_kits.name", "service_kits.notes", "trash.label"} {
+		if table, col, _ := strings.Cut(c, "."); !wanted(table, col) {
+			t.Errorf("%s is not checked", c)
+		}
 	}
 }
