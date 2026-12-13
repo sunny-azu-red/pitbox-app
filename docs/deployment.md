@@ -3,6 +3,8 @@
 The app is a single static binary. Templates, CSS, JavaScript and migrations are embedded. It needs a reachable Postgres database, a `.env` file or environment variables, and, for photos, the libvips command line tools (`vips`, `vipsheader`) on `PATH`. The Docker image includes them; nothing to install there.
 
 > There is no authentication. Only expose the app on a trusted home network, never directly to the internet. For remote access, use a VPN (WireGuard, Tailscale) or a reverse proxy that adds authentication.
+>
+> The owner's own deployment stays behind a VPN by choice: a login isn't planned. Exposing it beyond one would also need Secure cookies and HSTS, the port bound to the proxy only instead of every interface, and a limit on slow photo uploads, which can hold up the photo queue.
 
 ## Updates and versions
 

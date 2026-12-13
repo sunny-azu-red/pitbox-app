@@ -98,5 +98,5 @@ settings (one row: the Settings page; no foreign keys)
 | Purchase suggestions | `stock.SuggestPurchases`: below minimum or short for any kit, and not already on the list |
 | Stock value | quantity × last purchase price per unit, for items that aren't archived (`store.GetVehicleStats`) |
 | Purchase count (item page) | `store.CountPurchases` |
-| Visit (a vehicle's services on one day at one workshop) | `stock.GroupVisits`; `store.ListVisits` pages by visits |
+| Visit (a vehicle's services on one day at one workshop) | `stock.GroupVisits`; `store.ListVisits` pages by visits: newest day first, then the highest reading, then the visit logged last (on Services, across vehicles too). Display only: no schedule or verdict reads it. |
 | Spent this year | priced purchases dated from 1 January of the app's year up to and including the app's date (`store.GetVehicleStats`); a purchase dated tomorrow counts from tomorrow, and the figure starts again from zero each 1 January |
