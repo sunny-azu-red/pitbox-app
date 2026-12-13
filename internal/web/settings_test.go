@@ -102,7 +102,7 @@ func TestSettingsComplete(t *testing.T) {
 func TestSettingsInTheShell(t *testing.T) {
 	a := newApp(t)
 	expect(t, a.get("/"), http.StatusOK, `<a class="icon-btn appearance-btn" href="/settings" interestfor="hint-`, `aria-label="Settings" aria-keyshortcuts=",">`,
-		`aria-hidden="true">Settings<span class="kbd">,</span></span>`)
+		`">Settings<span class="kbd">,</span></span>`)
 	rec := a.get("/settings")
 	expect(t, rec, http.StatusOK, `aria-label="Settings" aria-keyshortcuts="," aria-current="page"`,
 		`popovertarget="more" class="current" aria-current="page"`)
@@ -127,8 +127,8 @@ func TestSaveSettings(t *testing.T) {
 	}
 
 	rec := a.get("/settings")
-	expect(t, rec, http.StatusOK, `value="LEI"`, `title="Reset to EUR"`, `title="Reset to none"`, `title="Reset to 30 days"`,
-		`title="Reset to the 15 built-in categories"`, `title="Reset to 1`+" "+`500.50"`,
+	expect(t, rec, http.StatusOK, `value="LEI"`, `">Reset to EUR</span>`, `">Reset to none</span>`, `">Reset to 30 days</span>`,
+		`">Reset to the 15 built-in categories</span>`, `">Reset to 1`+" "+`500.50</span>`,
 		"5 settings differ from their defaults", `data-changed-count>2 changed</span>`,
 		`<option value="dot_comma" selected>1.500,50</option>`, `<option value="space_dot">1`+" "+`500.50 (default)</option>`,
 		`<button class="btn" type="button" data-reset-all>`, `<input type="hidden" name="version" value="`+itoa(int64(v+1))+`">`)
@@ -341,14 +341,14 @@ func TestQuickStepSettings(t *testing.T) {
 	}
 
 	// The defaults: 8 fl oz (a quarter of a qt) and 100 ml.
-	expect(t, a.get("/stock"), http.StatusOK, `aria-hidden="true">Use 8 fl oz</span>`, `aria-hidden="true">Use 100 ml</span>`)
+	expect(t, a.get("/stock"), http.StatusOK, `">Use 8 fl oz</span>`, `">Use 100 ml</span>`)
 	expect(t, a.post(oil+"/adjust", url.Values{"dir": {"down"}}), http.StatusSeeOther)
 	if q := qty(oil); q != 152 {
 		t.Errorf("after −: %v fl oz, want 152", q)
 	}
 
 	saveSettings(t, a, func(s *stock.Settings) { s.StepFlOz = 16; s.StepML = 250 })
-	expect(t, a.get("/stock"), http.StatusOK, `aria-hidden="true">Use 16 fl oz</span>`, `aria-hidden="true">Use 250 ml</span>`)
+	expect(t, a.get("/stock"), http.StatusOK, `">Use 16 fl oz</span>`, `">Use 250 ml</span>`)
 	expect(t, a.post(oil+"/adjust", url.Values{"dir": {"up"}}), http.StatusSeeOther)
 	if q := qty(oil); q != 168 {
 		t.Errorf("after + of 16: %v fl oz, want 168", q)

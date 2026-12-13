@@ -244,7 +244,7 @@ test("an item's units keep to one system", async ({ page }) => {
   await expect(shown).toHaveValue("");
   await expect(shown.locator("option:not([hidden])")).toHaveText(["Auto", "ml", "L"]);
   // Its "?" gives a volume's examples, a weight's under Weight.
-  const tipText = async () => page.locator("#shown-tip").evaluate((e) =>
+  const tipText = async () => page.locator("#shown-tip .float-box").evaluate((e) =>
     [...e.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE || getComputedStyle(n as Element).display !== "none").map((n) => n.textContent).join(""));
   expect(await tipText()).toBe("Auto reads an amount in the largest unit that fits it: 640 ml, then 1.64 L. A unit picked here is kept, as on a US label: 32 fl oz stays 32 fl oz, not 1 qt.");
   await page.locator("label", { hasText: exact("Weight") }).click();
@@ -556,15 +556,15 @@ test("Shopping's Item suggests your stock, and the units and the badge follow it
   const itemID = form.locator('input[name="item_id"]');
   const unit = form.locator('select[name="quantity_unit"]');
   // What the text is, at the end of the box: the item's stock badge, New,
-  // or "2 matches" (a sentence for screen readers, and in the title).
+  // or "2 matches" (a sentence for screen readers, and in its hint).
   const status = page.locator("[data-item-status]");
   const isNew = async () => {
     const badge = status.locator("[data-new-status]");
     await expect(badge).toBeVisible();
     await expect(badge.locator('[aria-hidden="true"]')).toHaveText("New");
     await expect(badge.locator(".sr-only")).toHaveText("Not in stock: added as something new");
-    await expect(badge).toHaveAttribute("title", "Not in stock: added as something new");
-    // Hovered, it shows that title: nothing over it takes the pointer.
+    await expect(badge).toHaveAttribute("data-hint", "Not in stock: added as something new");
+    // Hovered, it shows that hint: nothing over it takes the pointer.
     const r = (await badge.boundingBox())!;
     expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("[data-new-status]") !== null, [r.x + r.width / 2, r.y + r.height / 2])).toBe(true);
     await expect(badge).not.toHaveCSS("pointer-events", "none");
@@ -590,13 +590,18 @@ test("Shopping's Item suggests your stock, and the units and the badge follow it
   await expect(status.locator("[data-stock-level]")).toContainText("in stock");
   await expect(status.locator("[data-new-status], [data-many-status]")).toHaveCount(2);
   await expect(status.locator("[data-new-status]")).toBeHidden();
-  // Its whole name on hover, on the box (the field's own title would be
-  // read twice by a screen reader).
-  await expect(item.locator("xpath=..")).toHaveAttribute("title", "Silkolene 15W50 PRO 4 XP");
-  await expect(item).not.toHaveAttribute("title", /./);
-  // Its list and chevron don't show that name over every entry.
-  await expect(item.locator("xpath=..").locator(".combo-list")).toHaveAttribute("title", "");
-  await expect(item.locator("xpath=..").locator(".combo-toggle")).toHaveAttribute("title", "");
+  // Its whole name on hover, in the box's hint (the field's own would be
+  // read twice by a screen reader), not while its list is open.
+  const itemBox = item.locator("xpath=..");
+  await expect(itemBox).toHaveAttribute("data-hint", "Silkolene 15W50 PRO 4 XP");
+  await expect(item).not.toHaveAttribute("data-hint");
+  const pageHint = page.locator("#page-hint .float-box");
+  await page.locator("main h1").hover();
+  await itemBox.hover();
+  await expect(pageHint).toBeVisible();
+  await expect(pageHint).toHaveText("Silkolene 15W50 PRO 4 XP");
+  await page.locator("main h1").hover();
+  await expect(pageHint).toBeHidden();
 
   // Changed: something new again, and the unit the item chose goes back.
   await item.pressSequentially(" synthetic");
@@ -629,7 +634,7 @@ test("Shopping's Item suggests your stock, and the units and the badge follow it
   await expect(status.locator("[data-new-status]")).toBeHidden();
   await expect(many.locator('[aria-hidden="true"]')).toHaveText("2 matches");
   await expect(many.locator(".sr-only")).toHaveText("2 items have this name: pick one, or it's added as something new");
-  await expect(many).toHaveAttribute("title", "2 items have this name: pick one, or it's added as something new");
+  await expect(many).toHaveAttribute("data-hint", "2 items have this name: pick one, or it's added as something new");
   // The whole list's items in the stock page's sections, so the two tell
   // apart by their vehicle.
   await item.fill("oil filter");
@@ -780,13 +785,14 @@ test("a permanent delete asks in a dialog first", async ({ page }, testInfo) => 
   const name = page.locator("#" + await ask.getAttribute("interestfor"));
   await expect(name).toHaveText("Delete permanently");
   await expect(ask).not.toHaveAttribute("title");
+  await expect(ask).toHaveAccessibleName(/^Delete .*Zip ties permanently$/);
   await expect(ask).toBeFocused();
   await page.waitForTimeout(600);
   await expect(name).toBeHidden();
   await ask.hover();
   await expect(name).toBeVisible();
   const place = async () => {
-    const [b, h] = [(await ask.boundingBox())!, (await name.boundingBox())!];
+    const [b, h] = [(await ask.boundingBox())!, (await name.locator(".float-box").boundingBox())!];
     const vw = page.viewportSize()!.width;
     expect(h.height, "the hint's height").toBe(26);
     expect(h.x >= 8 && h.x + h.width <= vw - 8, `hint ${JSON.stringify(h)} 8px inside ${vw}px`).toBe(true);
@@ -923,8 +929,8 @@ test("part rows show the item's stock badge, red when the rows ask for more", as
   await expect(badge(0)).toHaveAttribute("data-stock-level", /^(ok|low)$/);
   await first.locator('select[name="part_unit"]').selectOption("l");
   await expect(badge(0)).toHaveAttribute("data-stock-level", "short");
-  await expect(badge(0)).toHaveAttribute("title", /^Need \d/);
-  // Its title shows on hover: the badge takes the pointer.
+  await expect(badge(0)).toHaveAttribute("data-hint", /^Need \d/);
+  // Its hint shows on hover: the badge takes the pointer.
   await expect(badge(0)).not.toHaveCSS("pointer-events", "none");
   await first.locator('select[name="part_unit"]').selectOption("ml");
   await expect(badge(0)).toHaveAttribute("data-stock-level", /^(ok|low)$/);
@@ -1078,7 +1084,7 @@ test("form hints open from the question mark", async ({ page }) => {
   await help.hover();
   await expect(hint).toBeVisible();
   expect(await hint.evaluate((e) => e.matches(":popover-open"))).toBe(true);
-  const b = (await help.boundingBox())!, h = (await hint.boundingBox())!;
+  const b = (await help.boundingBox())!, h = (await hint.locator(".float-box").boundingBox())!;
   expect(Math.round(h.y - (b.y + b.height)), "the hint's distance under its button").toBe(6);
   await field(page, "Name").hover();
   await expect(hint).toBeHidden();
@@ -1122,6 +1128,22 @@ async function scrollOver(page: Page, el: Locator, edge: number, by: number) {
   expect(Math.round(edge - (b.y + b.height)), "its distance over the bottom").toBe(by);
 }
 
+// Scrolls a popup's box 10px into the Working on bar, which stays in view
+// on a phone, and checks it goes under the bar, as if the bar were above it.
+async function underTheBar(page: Page, box: Locator, barBottom: number, what: string) {
+  await box.evaluate((b, edge) => window.scrollBy(0, b.getBoundingClientRect().top - edge + 10), barBottom);
+  // An anchored box follows the scroll a frame later: until then its box and
+  // what is under a point are where it was.
+  await expect.poll(async () => Math.round(barBottom - (await box.boundingBox())!.y), `${what} 10px into the bar's row`).toBe(10);
+  const r = (await box.boundingBox())!;
+  const at = (y: number) => page.evaluate(([x, y]) => {
+    const e = document.elementFromPoint(x, y);
+    return e?.closest(".working-on") ? "bar" : e?.closest(".float-box") ? "popup" : e?.tagName;
+  }, [r.x + 10, y]);
+  expect(await at(barBottom - 5), `the bar over ${what}`).toBe("bar");
+  expect(await at(barBottom + 5), `${what} under the bar`).toBe("popup");
+}
+
 test("a hint near the screen's bottom opens above its question mark, between the bars", async ({ page, baseURL }) => {
   for (const working of [false, true]) {
     if (working) await workingCookie(page, baseURL!, "KTM 390");
@@ -1140,7 +1162,7 @@ test("a hint near the screen's bottom opens above its question mark, between the
     const help = page.locator(".tip-btn").nth(index);
     await scrollOver(page, help, edges.bottom, 20);
     await help.hover();
-    const hint = page.locator("#" + await help.getAttribute("interestfor"));
+    const hint = page.locator("#" + await help.getAttribute("interestfor") + " .float-box");
     await expect(hint).toBeVisible();
     const b = (await help.boundingBox())!, h = (await hint.boundingBox())!, vp = page.viewportSize()!;
     // 6px over its "?", as there is no room under it above the tab bar;
@@ -1149,6 +1171,12 @@ test("a hint near the screen's bottom opens above its question mark, between the
     expect(h.y, "the hint's top under the top bar").toBeGreaterThanOrEqual(edges.top);
     expect(h.x, "the hint's left on the screen").toBeGreaterThanOrEqual(0);
     expect(h.x + h.width, "the hint's right on the screen").toBeLessThanOrEqual(vp.width);
+    // Kept open and scrolled along with its "?", it goes under the bar.
+    if (edges.top > 0) {
+      await help.click();
+      await underTheBar(page, hint, edges.top, "the hint");
+      await page.keyboard.press("Escape");
+    }
   }
   await page.context().clearCookies({ name: "working_on" });
 });
@@ -1178,6 +1206,10 @@ test("the ⋯ menu near the screen's bottom opens above it, between the bars", a
   await expect.poll(gap, { message: "the menu's distance over ⋯" }).toBe(4);
   const m = (await menu.boundingBox())!;
   expect(m.y, "the menu's top under the Working on bar").toBeGreaterThanOrEqual(edges.top);
+  // Scrolled along with ⋯, it goes under the bar (room under the page to
+  // scroll that far).
+  await page.evaluate(() => { document.querySelector("main")!.style.paddingBottom = "100vh"; });
+  await underTheBar(page, menu, edges.top, "the menu");
   await page.keyboard.press("Escape");
   await page.context().clearCookies({ name: "working_on" });
 });
@@ -2095,7 +2127,9 @@ test("sort the activity by clicking its headers", async ({ page }) => {
   await expect(page).toHaveURL(/\/activity\?dir=desc&sort=item$/);
   await expect(th("Item")).toHaveAttribute("aria-sort", "descending");
   expect(await columnRuns(page, 2)).toEqual([...az].reverse());
-  await expect(th("Item").getByRole("link")).toHaveAttribute("title", "Sort by Item, ascending");
+  const sortItem = th("Item").getByRole("link");
+  await expect(page.locator("#" + await sortItem.getAttribute("interestfor"))).toHaveText("Sort by Item, ascending");
+  await expect(sortItem).toHaveAccessibleDescription("Sort by Item, ascending");
 
   // A kind chip keeps the sort.
   await page.locator(".chips").getByRole("link", { name: "Bought" }).click();
@@ -2666,8 +2700,8 @@ test("every page header has the same spacing", async ({ page }, testInfo) => {
         // under its own padding, and ⋯ only with something in its menu,
         // which holds only buttons marked to go there.
         ...(() => {
-          const row = actions ? [...actions.children].filter((el) => !el.matches(".head-more, dialog") && el.getClientRects().length) : [];
-          const menu = actions?.querySelector(":scope > .head-more");
+          const row = actions ? [...actions.children].filter((el) => !el.matches(".float, dialog") && el.getClientRects().length) : [];
+          const menu = actions?.querySelector(":scope > #head-more > .head-more");
           const more = actions?.querySelector(":scope > .more-btn") as HTMLElement | null;
           const squeezed = row.flatMap((el) => {
             const b = el.matches(".btn") ? el : el.querySelector(".btn");
@@ -3441,7 +3475,7 @@ test("header buttons go into ⋯ only when they don't fit", async ({ page }, tes
   const head = page.locator(".page-head");
   const more = head.locator(".more-btn");
   const menu = head.locator(".head-more");
-  const row = () => head.locator(":scope > .actions > :not(.head-more, .more-btn, .name-hint)").allInnerTexts();
+  const row = () => head.locator(":scope > .actions > :not(.float, .more-btn)").allInnerTexts();
   const original = page.viewportSize();
   if (!phone(testInfo)) {
     // Room for them all, in their order.
@@ -3454,7 +3488,14 @@ test("header buttons go into ⋯ only when they don't fit", async ({ page }, tes
   await expect(more).toBeVisible();
   expect((await row()).map((t) => t.trim())).toEqual(["Log service", "Add item"]);
   await expect(menu.getByRole("link", { name: "Edit", includeHidden: true })).toHaveCount(1);
-  await more.click();
+  // Pressed, ⋯ keeps its size (other buttons shrink a little): the menu,
+  // anchored to it, opened 1px off and slid back as it grew again.
+  const mb = (await more.boundingBox())!;
+  await page.mouse.move(mb.x + mb.width / 2, mb.y + mb.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(150);
+  await expect(more).toHaveCSS("scale", "none");
+  await page.mouse.up();
   await expect(menu).toBeVisible();
   await expect(menu.getByRole("button", { name: /^(Archive|Delete)$/ })).toBeVisible();
   // Under ⋯, 4px down, ending at its right edge, once it has slid in.
@@ -3462,9 +3503,8 @@ test("header buttons go into ⋯ only when they don't fit", async ({ page }, tes
     const [b, mb] = [await more.boundingBox(), await menu.boundingBox()];
     return [Math.round((mb?.y ?? 0) - ((b?.y ?? 0) + (b?.height ?? 0))), Math.round((mb?.x ?? 0) + (mb?.width ?? 0) - ((b?.x ?? 0) + (b?.width ?? 0)))];
   }).toEqual([4, 0]);
-  // Its rows fade with the menu, never on their own: a row's own fade
-  // changed its text's antialiasing as it ended, a shimmer.
-  expect(await menu.evaluate((m) => m.children.length > 0 && [...m.children].every((c) => getComputedStyle(c).opacity === "1" && getComputedStyle(c).transitionDelay.split(", ").every((d) => d === "0s")))).toBe(true);
+  // Its rows, which fade in one after another, all end shown.
+  await expect.poll(() => menu.evaluate((m) => m.children.length > 0 && [...m.children].every((c) => getComputedStyle(c).opacity === "1"))).toBe(true);
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   if (!phone(testInfo) && original) {
@@ -3627,7 +3667,7 @@ test("settings mark what differs from the default, and ↺ puts it back", async 
   await expect(field).toHaveClass(/\bchanged\b/);
   await expect(reset).toBeVisible();
   await expect(reset).toHaveText("10%");
-  await expect(reset).toHaveAttribute("title", "Reset to 10%");
+  await expect(page.locator("#" + await reset.getAttribute("interestfor"))).toHaveText("Reset to 10%");
   await expect(count).toHaveText("1 changed");
   await expect(note).toHaveText("1 setting differs from its default");
   // The box is tinted: not the plain field's background.

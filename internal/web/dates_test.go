@@ -56,7 +56,7 @@ func TestTheAppsDayIsItsZones(t *testing.T) {
 			t.Fatal(err)
 		}
 		// The date typed is the day kept, and it was logged today.
-		expect(t, a.get(svc), http.StatusOK, "25 Oct 2026", `<dd title="today">1 Nov 2026</dd>`) // not 31 Oct, the UTC day
+		expect(t, a.get(svc), http.StatusOK, "25 Oct 2026", `<dd data-hint="today">1 Nov 2026</dd>`) // not 31 Oct, the UTC day
 	})
 
 	t.Run("expiring counts from the local day", func(t *testing.T) {
@@ -69,8 +69,8 @@ func TestTheAppsDayIsItsZones(t *testing.T) {
 		// from 31 October; and yesterday.
 		last := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, stock.Current().ExpiringDays)
 		soon, gone := expiring("Motul", last.Format(time.DateOnly)), expiring("Liqui Moly", "2026-10-31")
-		soonBadge := []string{`<span class="badge badge-warn" title="Best before">`, "Expires " + last.Format("2 Jan 2006") + "</span>"}
-		goneBadge := []string{`<span class="badge badge-danger" title="Best before">`, "Expired 31 Oct 2026</span>"}
+		soonBadge := []string{`<span class="badge badge-warn" data-hint="Best before" aria-description="Best before">`, "Expires " + last.Format("2 Jan 2006") + "</span>"}
+		goneBadge := []string{`<span class="badge badge-danger" data-hint="Best before" aria-description="Best before">`, "Expired 31 Oct 2026</span>"}
 		expect(t, a.get(itemPath(soon)), http.StatusOK, soonBadge...)
 		expect(t, a.get(itemPath(gone)), http.StatusOK, goneBadge...)
 		link := func(id int64) string { return `class="item-name" href="` + itemPath(id) + `"` }

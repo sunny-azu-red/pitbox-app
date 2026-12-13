@@ -88,13 +88,13 @@
       <fieldset class="field span-2">
         <legend>Kind {{template "tip" (dict "For" "Kind" "ID" "between-tip" "Text" "Halfway comes at half the distance (an even one) at the full time, or, with a time only, at half the time (an even number of months). Inspections come at each equal step of the distance and the time: 2 on 60 000 / 36 months are at 20 000 and 12 months, then 40 000 and 24 months. An inspection never counts for the warranty.")}}</legend>
         <span class="segmented">
-          {{range $d.Betweens}}<label title="{{.Label}}"><input type="radio" name="between" value="{{.Value}}" autocomplete="off"{{if eq .Value $f.Between}} checked{{end}}><span class="seg-text">{{.Label}}</span></label>{{end}}
+          {{range $d.Betweens}}<label data-hint="{{.Label}}"><input type="radio" name="between" value="{{.Value}}" autocomplete="off"{{if eq .Value $f.Between}} checked{{end}}><span class="seg-text">{{.Label}}</span></label>{{end}}
         </span>
       </fieldset>
       <fieldset class="field span-2{{if index $e "inspections"}} has-error{{end}}" id="inspections-field"{{with index $e "inspections"}} aria-describedby="inspections-err"{{end}}>
         <legend>How many</legend>
         <span class="segmented">
-          {{range $d.InspectionCounts}}<label title="{{.}}"><input type="radio" name="inspections" value="{{.}}" autocomplete="off"{{if eq (print .) $f.Inspections}} checked{{end}}><span class="seg-text">{{.}}</span></label>{{end}}
+          {{range $d.InspectionCounts}}<label data-hint="{{.}}"><input type="radio" name="inspections" value="{{.}}" autocomplete="off"{{if eq (print .) $f.Inspections}} checked{{end}}><span class="seg-text">{{.}}</span></label>{{end}}
         </span>
         {{template "field-err" (fieldErr (index $e "inspections") "inspections")}}
       </fieldset>

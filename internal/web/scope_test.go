@@ -15,7 +15,7 @@ import (
 // plainChip is the markup of a vehicle's chip as a plain label (kit rows,
 // service rows, section headings); linkChip, a stock row's chip.
 func plainChip(name string) string { return `<span class="dot"></span>` + name + `</span>` }
-func linkChip(name string) string  { return `title="Show ` + name + ` stock"` }
+func linkChip(name string) string  { return `">Show ` + name + ` stock</span>` }
 
 // rowChips reports which of the vehicles' link chips the stock row of item
 // id shows, in the page body.

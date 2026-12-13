@@ -55,7 +55,7 @@
     <div class="field" id="kit-starts"{{if not $any}} hidden{{end}}>
       <div class="label-row"><span class="label" id="kit-starts-label">Start from a kit</span>{{template "tip" (dict "For" "Start from a kit" "ID" "kit-starts-tip" "Text" "A kit fills in its parts and counts the service towards its schedule.")}}</div>
       <div class="flex" role="group" aria-labelledby="kit-starts-label" aria-describedby="kit-starts-tip">
-        {{range $d.Kits}}<span class="flex" data-kit-vehicle="{{.Kit.VehicleID}}"{{if ne .Kit.VehicleID $f.VehicleID}} hidden{{end}}><a class="btn btn-sm kit-start"{{with .Due.Summary}} title="{{.}}"{{end}} href="/services/new?kit={{.Kit.ID}}" data-kit-start>{{icon "list-checks"}} {{.Kit.Name}}{{template "due-badge" .Due}}</a></span>{{end}}
+        {{range $d.Kits}}<span class="flex" data-kit-vehicle="{{.Kit.VehicleID}}"{{if ne .Kit.VehicleID $f.VehicleID}} hidden{{end}}>{{$h := 0}}{{with .Due.Summary}}{{$h = about .}}{{end}}<a class="btn btn-sm kit-start"{{if $h}} {{$h.Attrs}}{{end}} href="/services/new?kit={{.Kit.ID}}" data-kit-start>{{icon "list-checks"}} {{.Kit.Name}}{{template "due-badge" .Due}}</a>{{if $h}}{{template "hint" $h}}{{end}}</span>{{end}}
       </div>
     </div>
     {{end}}
@@ -67,7 +67,7 @@
       <fieldset class="field span-2{{if index $e "kit_tier"}} has-error{{end}}"{{with index $e "kit_tier"}} aria-describedby="kit_tier-err"{{end}}>
         <legend>Schedule</legend>
         <span class="segmented">
-          {{range $d.KitTiers}}<label title="{{.Label}}"{{if .Book}} data-book-tier{{if not $d.Book}} hidden{{end}}{{end}}><input type="radio" name="kit_tier" value="{{.Tier}}" autocomplete="off" data-kit-tier="{{.Parts}}" data-kit-title="{{.Title}}"{{if .Checked}} checked{{end}}><span class="seg-text">{{.Label}}</span></label>{{end}}
+          {{range $d.KitTiers}}<label data-hint="{{.Label}}"{{if .Book}} data-book-tier{{if not $d.Book}} hidden{{end}}{{end}}><input type="radio" name="kit_tier" value="{{.Tier}}" autocomplete="off" data-kit-tier="{{.Parts}}" data-kit-title="{{.Title}}"{{if .Checked}} checked{{end}}><span class="seg-text">{{.Label}}</span></label>{{end}}
         </span>
         {{template "field-err" (fieldErr (index $e "kit_tier") "kit_tier")}}
       </fieldset>
@@ -111,7 +111,7 @@
       {{/* Not for a previous owner's service: its parts are bought on the
            invoice's day, not put on the shopping list. */}}
       {{if and $f.ShortParts (not $d.Book)}}
-      <button class="btn btn-sm" type="submit" form="service-short-form" title="Put the missing parts on the shopping list">{{icon "shopping-cart"}} Add missing</button>
+      {{$h := about "Put the missing parts on the shopping list"}}<button class="btn btn-sm" type="submit" form="service-short-form" {{$h.Attrs}}>{{icon "shopping-cart"}} Add missing</button>{{template "hint" $h}}
       {{end}}
     </div>
     {{/* An inspection's note while Inspection is picked (CSS): its kit gives

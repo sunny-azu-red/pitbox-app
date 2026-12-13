@@ -5,11 +5,11 @@
   <tbody>
   {{range .Lines}}
   <tr>
-    <td class="status-col">{{if .Archived}}<span class="status-icon status-muted" role="img" title="Archived item" aria-label="Archived item">{{icon "archive"}}</span>{{else if .Listed $.Listed}}{{$t := print (.Qty .Short) " missing, on the shopping list"}}<span class="status-icon status-listed" role="img" title="{{$t}}" aria-label="{{$t}}">{{icon "shopping-cart"}}</span>{{else if .Short}}{{$t := print (.Qty .Short) " missing"}}<span class="status-icon status-short" role="img" title="{{$t}}" aria-label="{{$t}}">{{icon "x"}}</span>{{else}}<span class="status-icon status-ok" role="img" title="Enough in stock" aria-label="Enough in stock">{{icon "check"}}</span>{{end}}</td>
+    <td class="status-col">{{if .Archived}}<span class="status-icon status-muted" role="img" data-hint="Archived item" aria-label="Archived item">{{icon "archive"}}</span>{{else if .Listed $.Listed}}{{$t := print (.Qty .Short) " missing, on the shopping list"}}<span class="status-icon status-listed" role="img" data-hint="{{$t}}" aria-label="{{$t}}">{{icon "shopping-cart"}}</span>{{else if .Short}}{{$t := print (.Qty .Short) " missing"}}<span class="status-icon status-short" role="img" data-hint="{{$t}}" aria-label="{{$t}}">{{icon "x"}}</span>{{else}}<span class="status-icon status-ok" role="img" data-hint="Enough in stock" aria-label="Enough in stock">{{icon "check"}}</span>{{end}}</td>
     <td>
       <div class="title-row">
         <a href="/items/{{.ItemID}}">{{.ItemName}}</a>
-        {{if .Archived}}<span class="badge badge-muted" title="Archived {{date .ArchivedAt}}. Edit the kit to replace or remove it.">{{icon "archive"}} Archived</span>{{end}}
+        {{if .Archived}}<span class="badge badge-muted" data-hint="Archived {{date .ArchivedAt}}. Edit the kit to replace or remove it." aria-description="Archived {{date .ArchivedAt}}. Edit the kit to replace or remove it.">{{icon "archive"}} Archived</span>{{end}}
       </div>
       {{/* What is in stock against what the kit needs; the row says it in words. */}}<meter class="meter{{if .Short}} short{{end}}" min="0" max="{{if gt .Need 0.0}}{{num .Need}}{{else}}1{{end}}" value="{{if gt .Need 0.0}}{{num .Have}}{{else}}1{{end}}" aria-hidden="true"></meter>
     </td>
@@ -27,7 +27,7 @@
   {{$shop := and .CanShop .Readiness.ShortLines}}
   <div class="card-head">
     <h2>{{icon "package"}} {{.Title}}</h2>
-    <span class="meta">{{if .Sort.Custom}}<a class="more sort-reset" href="{{.Sort.ResetHref}}" title="Show the parts in the order of the kit">{{icon "x"}} Reset order</a><span>·</span>{{end}}<span>{{plural .Readiness.Lines "part"}}{{if .Readiness.Ready}} · all in stock{{else if and .Readiness.ShortLines (not $shop)}} · {{.Readiness.ShortLines}} missing{{end}}</span></span>
+    <span class="meta">{{if .Sort.Custom}}{{$h := about "Show the parts in the order of the kit"}}<a class="more sort-reset" href="{{.Sort.ResetHref}}" {{$h.Attrs}}>{{icon "x"}} Reset order</a>{{template "hint" $h}}<span>·</span>{{end}}<span>{{plural .Readiness.Lines "part"}}{{if .Readiness.Ready}} · all in stock{{else if and .Readiness.ShortLines (not $shop)}} · {{.Readiness.ShortLines}} missing{{end}}</span></span>
   </div>
   {{if .Lines}}
   {{template "kit-parts-table" (dict "Lines" .Lines "Sort" .Sort "Listed" .Listed)}}
@@ -40,9 +40,9 @@
     {{with toList .Lines .Listed}}
     <form class="inline-form" method="post" action="/kits/{{$.KitID}}/shortfall">
       <input type="hidden" name="halfway" value="{{$.Halfway}}">
-      <button class="btn btn-sm" type="submit" title="Put the missing parts on the shopping list">{{icon "shopping-cart"}} Add {{.}} missing</button>
+      {{$h := about "Put the missing parts on the shopping list"}}<button class="btn btn-sm" type="submit" {{$h.Attrs}}>{{icon "shopping-cart"}} Add {{.}} missing</button>{{template "hint" $h}}
     </form>
-    {{else}}<a class="badge badge-accent" href="/shopping" title="Everything missing is on the shopping list">{{icon "shopping-cart"}} On shopping list</a>
+    {{else}}{{$h := about "Everything missing is on the shopping list"}}<a class="badge badge-accent" href="/shopping" {{$h.Attrs}}>{{icon "shopping-cart"}} On shopping list</a>{{template "hint" $h}}
     {{end}}
   </div>
   {{end}}
@@ -55,7 +55,7 @@
 {{end}}
 {{define "head-actions"}}{{$d := .Data}}{{$k := $d.View.Kit}}
 <a class="btn" href="/kits/{{$k.ID}}/edit" data-more="3">{{icon "pencil"}} Edit</a>
-<a class="btn" href="/kits/new?from={{$k.ID}}" title="Start a similar kit, for this vehicle or another" data-more="2">{{icon "copy"}} Duplicate</a>
+{{$h := about "Start a similar kit, for this vehicle or another"}}<a class="btn" href="/kits/new?from={{$k.ID}}" {{$h.Attrs}} data-more="2">{{icon "copy"}} Duplicate</a>{{template "hint" $h}}
 {{if $k.Archived}}
 <form class="inline-form" method="post" action="/kits/{{$k.ID}}/restore"><input type="hidden" name="version" value="{{$k.Version}}"><button class="btn btn-primary" type="submit">{{icon "archive-restore"}} Restore</button></form>
 {{else if $d.Vehicle.Archived}}
@@ -64,9 +64,9 @@
 <a class="btn btn-primary" href="/services/new?kit={{$k.ID}}">{{icon "wrench"}} Log service</a>
 {{end}}
 {{if $k.Archived}}{{else if $d.ServiceCount}}
-<form class="inline-form" method="post" action="/kits/{{$k.ID}}/archive" data-more="1"><input type="hidden" name="version" value="{{$k.Version}}"><button class="btn" type="submit" title="Its {{plural $d.ServiceCount "logged service"}} keep it, so it is archived, not deleted: it leaves the lists and reminders, and you can restore it">{{icon "archive"}} Archive</button></form>
+<form class="inline-form" method="post" action="/kits/{{$k.ID}}/archive" data-more="1"><input type="hidden" name="version" value="{{$k.Version}}">{{$h := about (print "Its " (plural $d.ServiceCount "logged service") " keep it, so it is archived, not deleted: it leaves the lists and reminders, and you can restore it")}}<button class="btn" type="submit" {{$h.Attrs}}>{{icon "archive"}} Archive</button>{{template "hint" $h}}</form>
 {{else}}
-<form class="inline-form" method="post" action="/kits/{{$k.ID}}/delete" data-more="1"><input type="hidden" name="version" value="{{$k.Version}}"><button class="btn btn-danger" type="submit" title="You can undo it">{{icon "trash-2"}} Delete</button></form>
+<form class="inline-form" method="post" action="/kits/{{$k.ID}}/delete" data-more="1"><input type="hidden" name="version" value="{{$k.Version}}">{{$h := about "You can undo it"}}<button class="btn btn-danger" type="submit" {{$h.Attrs}}>{{icon "trash-2"}} Delete</button>{{template "hint" $h}}</form>
 {{end}}
 {{end}}
 {{define "content"}}{{$d := .Data}}{{$k := $d.View.Kit}}{{$r := $d.View.Readiness}}{{$due := $d.View.Due}}{{$fr := $d.View.FullReadiness}}{{$ir := $d.View.HalfwayReadiness}}

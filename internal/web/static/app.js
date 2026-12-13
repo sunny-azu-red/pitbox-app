@@ -788,7 +788,10 @@
     };
     var last = badge.lastChild;
     if (last && last.nodeType === 3) last.nodeValue = fill(last.nodeValue);
-    if (badge.title) badge.title = fill(badge.title);
+    if (badge.dataset.hint) {
+      badge.dataset.hint = fill(badge.dataset.hint);
+      badge.setAttribute("aria-description", badge.dataset.hint);
+    }
     return badge;
   }
   function updateStockBadges(el) {
@@ -941,15 +944,18 @@
     toggle.className = "combo-toggle";
     toggle.tabIndex = -1;
     toggle.setAttribute("aria-hidden", "true");
+    // The list, in its layer (the popover, app.css .float), anchored to the
+    // field or the item box.
     var box = document.createElement("ul");
     box.id = input.id + "-suggestions";
-    box.className = "combo-list";
+    box.className = "float-box combo-list";
     box.setAttribute("role", "listbox");
-    box.setAttribute("popover", "manual");
-    // An item box's title (the picked item's whole name) would show over
-    // every entry of its list and over the chevron: an empty one stops it.
-    if (wrap.matches(".item-box")) { box.title = ""; toggle.title = ""; }
-    wrap.append(toggle, box);
+    box.dataset.anchor = anchor.dataset.anchor = "--" + box.id;
+    var layer = document.createElement("div");
+    layer.className = "float";
+    layer.setAttribute("popover", "manual");
+    layer.appendChild(box);
+    wrap.append(toggle, layer);
     input.removeAttribute("list");
     input.setAttribute("autocomplete", "off");
     input.setAttribute("role", "combobox");
@@ -958,7 +964,7 @@
     input.setAttribute("aria-expanded", "false");
 
     var active = -1;
-    function isOpen() { return box.matches(":popover-open"); }
+    function isOpen() { return layer.matches(":popover-open"); }
     function options() { return box.querySelectorAll('[role="option"]'); }
     function show(filter) {
       var q = filter.trim().toLowerCase();
@@ -1017,12 +1023,12 @@
         box.appendChild(li);
       }
       if (!options().length) return hide();
-      if (!isOpen()) box.showPopover({ source: anchor }); // app.css anchors it there
+      if (!isOpen()) layer.showPopover();
       input.setAttribute("aria-expanded", "true");
       setActive(-1);
     }
     function hide() {
-      if (isOpen()) box.hidePopover();
+      if (isOpen()) layer.hidePopover();
       input.setAttribute("aria-expanded", "false");
       input.removeAttribute("aria-activedescendant");
     }
@@ -1093,7 +1099,7 @@
   // Item, a part row's item): the one picked from its list while the text
   // still names it, else the one item the text names, as the server
   // decides (shoppingItem, lineItem). Its id goes in the [data-item-id]
-  // beside it, in its .field, and its name in its box's title (the box
+  // beside it, in its .field, and its name in its box's hint (data-hint; the box
   // may cut it short; on the box, not the field, so a screen reader
   // doesn't read the name twice). A part row's units and stock badge follow
   // (updatePartNote); Shopping's units and the end of its box
@@ -1124,7 +1130,7 @@
     var opt = p.opt;
     field.querySelector("[data-item-id]").value = opt ? opt.getAttribute("data-id") : "";
     var itemBox = input.closest(".item-box");
-    if (itemBox) itemBox.title = opt ? input.value : "";
+    if (itemBox) itemBox.dataset.hint = opt ? input.value : "";
     if (input.closest(".row-line")) return updatePartNote(input);
     followItemUnits(opt, input.form);
     var status = field.querySelector("[data-item-status]");
@@ -1135,10 +1141,10 @@
     var many = status.querySelector("[data-many-status]");
     var several = !opt && p.named > 1;
     if (many) {
-      // {n} in its title and both its texts (the short one shown, the
+      // {n} in its hint and both its texts (the short one shown, the
       // sentence for screen readers).
-      if (many.dataset.title === undefined) many.dataset.title = many.title;
-      many.title = many.dataset.title.replace("{n}", p.named);
+      if (many.dataset.hintWas === undefined) many.dataset.hintWas = many.dataset.hint;
+      many.dataset.hint = many.dataset.hintWas.replace("{n}", p.named);
       many.querySelectorAll("span").forEach(function (s) {
         if (s.dataset.text === undefined) s.dataset.text = s.textContent;
         s.textContent = s.dataset.text.replace("{n}", p.named);
@@ -1418,7 +1424,7 @@
   // and the header's ⋯ menu close on the way out, so a page that Back brings
   // from the page cache doesn't come with one open.
   window.addEventListener("pagehide", function () {
-    document.querySelectorAll("#more:popover-open, .head-more:popover-open").forEach(function (p) { p.hidePopover(); });
+    document.querySelectorAll("#more:popover-open, #head-more:popover-open").forEach(function (p) { p.hidePopover(); });
   });
   // While Appearance is in the More sheet's place, the tab bar's More goes
   // back to More, as ← does. A tap there is outside Appearance, which closes
@@ -1596,15 +1602,16 @@
     var actions = head.querySelector(":scope > .actions");
     var more = actions && actions.querySelector(":scope > .more-btn");
     if (!more) return;
-    var menu = more.nextElementSibling;
+    // The menu's layer (the popover, app.css .float) and the menu in it.
+    var layer = more.nextElementSibling, menu = layer.firstElementChild;
     var order = function (a, b) { return a.dataset.i - b.dataset.i; };
     var before = menu.children.length;
     // The first time, number the buttons in their order, to put them back in it.
     Array.prototype.forEach.call(actions.children, function (el, i) {
-      if (el !== more && el !== menu && !el.dataset.i) el.dataset.i = i;
+      if (el !== more && el !== layer && !el.dataset.i) el.dataset.i = i;
     });
     // Everything back in the row, in order, before ⋯.
-    var all = Array.prototype.filter.call(actions.children, function (el) { return el !== more && el !== menu; })
+    var all = Array.prototype.filter.call(actions.children, function (el) { return el !== more && el !== layer; })
       .concat(Array.prototype.slice.call(menu.children)).sort(order);
     all.forEach(function (el) { actions.insertBefore(el, more); });
     more.hidden = true;
@@ -1618,7 +1625,7 @@
       menu.insertBefore(el, after || null);
       more.hidden = false;
     }
-    if (more.hidden && menu.matches(":popover-open")) menu.hidePopover();
+    if (more.hidden && layer.matches(":popover-open")) layer.hidePopover();
     var state = headWidths.get(head);
     if (state && menu.children.length !== before) state.moved = performance.now();
   }
@@ -1643,11 +1650,83 @@
   }, true);
   document.addEventListener("toggle", function (e) {
     var menu = e.target;
-    if (!menu.classList || !menu.classList.contains("head-more") || e.newState !== "open") return;
+    if (menu.id !== "head-more" || e.newState !== "open") return;
     if (menu.previousElementSibling.dataset.keyboard !== "1") return;
     var first = menu.querySelector("a, button");
     if (first) first.focus();
   }, true);
+
+  // ---- Hints of what can't open one (data-hint) ---------------------------
+  // A button or link shows its hint itself (interestfor, the hint partial).
+  // A badge, a date, a disc or a label says what it means in data-hint, and
+  // the page's one hint (#page-hint, app.css .float) shows it the same way:
+  // after .4s of hover, going .1s after the pointer leaves (not while it is
+  // on the hint), and on a touch screen while it is pressed for .5s and
+  // held, instead of the text selection and its menu. Not over a picker's
+  // list or chevron, nor while an item box's list is open.
+  var pageHint = document.getElementById("page-hint");
+  if (pageHint) {
+    var hintText = pageHint.firstElementChild;
+    var hintFor = null, hintNext = null, showWait = 0, hideWait = 0;
+    var hintOf = function (node, touch) {
+      var el = node && node.closest ? node.closest("[data-hint]") : null;
+      if (!el || !el.dataset.hint) return null;
+      if (node.closest(".combo-toggle, .float") || el.querySelector(".float:popover-open")) return null;
+      if (touch && node.closest("input, textarea, select")) return null;
+      return el;
+    };
+    var showHint = function (el) {
+      clearTimeout(hideWait);
+      hintNext = null;
+      if (hintFor && hintFor !== el) hintFor.style.anchorName = "";
+      hintFor = el;
+      hintText.textContent = el.dataset.hint;
+      el.style.anchorName = "";
+      var own = getComputedStyle(el).anchorName;
+      el.style.anchorName = (own && own !== "none" ? own + ", " : "") + "--page-hint";
+      if (!pageHint.matches(":popover-open")) pageHint.showPopover();
+    };
+    var hideHint = function () {
+      clearTimeout(showWait);
+      hintNext = null;
+      hintFor = null;
+      if (pageHint.matches(":popover-open")) pageHint.hidePopover();
+    };
+    document.addEventListener("pointerover", function (e) {
+      if (e.pointerType === "touch") return;
+      if (pageHint.contains(e.target)) { clearTimeout(hideWait); return; }
+      var el = hintOf(e.target, false);
+      if (el && el === hintFor) { clearTimeout(hideWait); clearTimeout(showWait); hintNext = null; return; }
+      if (hintFor) { clearTimeout(hideWait); hideWait = setTimeout(hideHint, 100); }
+      if (el === hintNext) return;
+      clearTimeout(showWait);
+      hintNext = el;
+      if (el) showWait = setTimeout(function () { showHint(el); }, 400);
+    });
+    document.addEventListener("pointerout", function (e) {
+      if (e.pointerType === "touch" || e.relatedTarget) return;
+      clearTimeout(showWait);
+      hintNext = null;
+      if (hintFor) { clearTimeout(hideWait); hideWait = setTimeout(hideHint, 100); }
+    });
+    document.addEventListener("pointerdown", function (e) {
+      if (e.pointerType !== "touch") return;
+      var el = hintOf(e.target, true);
+      clearTimeout(showWait);
+      if (el) showWait = setTimeout(function () { showHint(el); }, 500);
+    });
+    ["pointerup", "pointercancel"].forEach(function (type) {
+      document.addEventListener(type, function (e) {
+        if (e.pointerType !== "touch") return;
+        clearTimeout(showWait);
+        if (hintFor) hideHint();
+      });
+    });
+    document.addEventListener("contextmenu", function (e) {
+      if (e.pointerType === "touch" && hintOf(e.target, true)) e.preventDefault();
+    });
+    document.addEventListener("htmx:beforeSwap", hideHint);
+  }
 
   // ---- Vehicle cards ------------------------------------------------------
   // The glow under the cursor (app.css .vehicle-card): where the pointer is

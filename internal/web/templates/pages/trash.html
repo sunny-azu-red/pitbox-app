@@ -19,7 +19,7 @@
         <span class="meta">Deleted {{ago .DeletedAt}}</span>
       </span>
       <form class="inline-form" method="post" action="/trash/{{.ID}}/restore"><button class="btn btn-sm btn-primary" type="submit">{{icon "undo-2"}} Restore</button></form>
-      {{$h := hint "Delete permanently"}}<button class="icon-btn" type="button" commandfor="confirm-{{.ID}}" command="show-modal" aria-label="Delete {{.Label}} permanently" interestfor="{{$h.ID}}">{{icon "x"}}</button>{{template "hint" $h}}
+      {{$h := hint "Delete permanently"}}<button class="icon-btn" type="button" commandfor="confirm-{{.ID}}" command="show-modal" aria-label="Delete {{.Label}} permanently" {{$h.Attrs}}>{{icon "x"}}</button>{{template "hint" $h}}
       {{$also := ""}}{{if eq .Kind "item"}}{{$also = " Deleted stock changes, services, photos and list entries that used it go too."}}{{else if eq .Kind "vehicle"}}{{$also = " Its deleted services and kits go too."}}{{end}}
       {{template "confirm-dialog" (dict "ID" (print "confirm-" .ID) "Title" (print "Delete " .Label " permanently?") "Text" (print "It can't be restored after that." $also) "Action" (print "/trash/" .ID "/purge") "Button" "Delete permanently")}}
     </li>

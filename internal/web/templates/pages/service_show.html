@@ -8,7 +8,7 @@
 <a class="btn" href="/services/{{$s.ID}}/edit" data-more="3">{{icon "pencil"}} Edit</a>
 <form class="inline-form" method="post" action="/services/{{$s.ID}}/delete" data-more="1">
   <input type="hidden" name="version" value="{{$s.Version}}">
-  <button class="btn btn-danger" type="submit" title="{{if $s.Parts}}Its parts go back in stock. {{end}}You can undo it.">{{icon "trash-2"}} Delete</button>
+  {{$h := about "You can undo it."}}{{if $s.Parts}}{{$h = about "Its parts go back in stock. You can undo it."}}{{end}}<button class="btn btn-danger" type="submit" {{$h.Attrs}}>{{icon "trash-2"}} Delete</button>{{template "hint" $h}}
 </form>
 {{end}}
 {{define "content"}}{{$s := .Data}}
@@ -28,7 +28,7 @@
       <div><dt>Odometer</dt><dd>{{distance $s.Odometer $s.VehicleDistanceUnit}}</dd></div>
       {{with $s.Workshop}}<div><dt>Workshop</dt><dd>{{.}}</dd></div>{{end}}
       <div><dt>Labour</dt><dd>{{money $s.LaborCost}}</dd></div>
-      <div><dt>Logged</dt><dd title="{{ago $s.CreatedAt}}">{{date $s.CreatedAt}}</dd></div>
+      <div><dt>Logged</dt><dd data-hint="{{ago $s.CreatedAt}}">{{date $s.CreatedAt}}</dd></div>
     </dl>
     {{with $s.Notes}}<hr><p class="notes">{{.}}</p>{{end}}
   </section>

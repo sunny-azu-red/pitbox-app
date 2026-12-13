@@ -9,7 +9,7 @@
 
 {{define "chip-link"}}<a class="chip" href="/vehicles/{{.ID}}" style="{{chipStyle .Color}}"><span class="dot"></span>{{.Name}}</a>{{end}}
 {{/* dict "IDs" []int64 "Vehicles" map[int64]Vehicle, and "Link" true on a stock row: each chip then shows that vehicle's stock */}}
-{{define "vehicle-chips"}}{{$vs := .Vehicles}}{{$link := .Link}}<span class="chips">{{range .IDs}}{{with index $vs .}}{{if $link}}<a class="chip" href="/stock?v={{.ID}}" style="{{chipStyle .Color}}" title="Show {{.Name}} stock"><span class="dot"></span>{{.Name}}</a>{{else}}{{template "chip" .}}{{end}}{{end}}{{else}}{{if $link}}<a class="chip" href="/stock?general=1" title="Show General stock">General</a>{{else}}<span class="chip">General</span>{{end}}{{end}}</span>{{end}}
+{{define "vehicle-chips"}}{{$vs := .Vehicles}}{{$link := .Link}}<span class="chips">{{range .IDs}}{{with index $vs .}}{{if $link}}{{$h := about (print "Show " .Name " stock")}}<a class="chip" href="/stock?v={{.ID}}" style="{{chipStyle .Color}}" {{$h.Attrs}}><span class="dot"></span>{{.Name}}</a>{{template "hint" $h}}{{else}}{{template "chip" .}}{{end}}{{end}}{{else}}{{if $link}}{{$h := about "Show General stock"}}<a class="chip" href="/stock?general=1" {{$h.Attrs}}>General</a>{{template "hint" $h}}{{else}}<span class="chip">General</span>{{end}}{{end}}</span>{{end}}
 
 {{/* A "?" after a field label that shows a hint: dict "ID" string "Text" string, and "For" the
    field's name, which names the button ("More about Keep at least"). The hint is a popover="hint"
@@ -19,16 +19,18 @@
    label, and point the input's aria-describedby at the ID. With "BookText" it says that instead on
    a service dated before its vehicle was bought ("Book": the form's date is), and app.js swaps the
    two as the date moves, as it does the page's line. */}}
-{{define "tip"}}<span class="tip"><button class="tip-btn" type="button" aria-label="{{with .For}}More about {{.}}{{else}}Help{{end}}" aria-describedby="{{.ID}}" interestfor="{{.ID}}" popovertarget="{{.ID}}" popovertargetaction="show">{{icon "circle-question-mark"}}</button><span class="tip-text" role="tooltip" id="{{.ID}}" popover="hint">{{if .BookText}}<span data-own-line{{if .Book}} hidden{{end}}>{{.Text}}</span><span data-book-line{{if not .Book}} hidden{{end}}>{{.BookText}}</span>{{else}}{{.Text}}{{end}}</span></span>{{end}}
+{{define "tip"}}<span class="tip"><button class="tip-btn" type="button" aria-label="{{with .For}}More about {{.}}{{else}}Help{{end}}" aria-describedby="{{.ID}}" interestfor="{{.ID}}" popovertarget="{{.ID}}" popovertargetaction="show" data-anchor="--{{.ID}}">{{icon "circle-question-mark"}}</button><span class="float" role="tooltip" id="{{.ID}}" popover="hint"><span class="float-box tip-text" data-anchor="--{{.ID}}">{{if .BookText}}<span data-own-line{{if .Book}} hidden{{end}}>{{.Text}}</span><span data-book-line{{if not .Book}} hidden{{end}}>{{.BookText}}</span>{{else}}{{.Text}}{{end}}</span></span></span>{{end}}
 
-{{/* An icon-only control's name, shown under it (on a touch screen over it)
-   while it is hovered, focused from the keyboard or long-pressed: a
-   (hint "Remove") made beside the control, which carries
-   interestfor="{{$h.ID}}" and keeps its own aria-label (the hint is only
-   seen), and this right after the control (the ⋯ button's, right before
-   it). app.css anchors it like the "?" hints. With a Key, it shows the key
-   that does the same. */}}
-{{define "hint"}}<span class="name-hint" id="{{.ID}}" popover="hint" aria-hidden="true">{{.Text}}{{with .Key}}<span class="kbd">{{.}}</span>{{end}}</span>{{end}}
+{{/* A button's or link's hint, never a title: shown under it (on a touch
+   screen over it) while it is hovered, focused from the keyboard or
+   long-pressed. Make it beside the control: (hint "Remove"), an icon-only
+   control's name, the control keeping its aria-label; (hint "Settings" ",")
+   with the key that does the same; or (about "Start a similar item"), what
+   a control with its own text does, read as its description. The control
+   carries {{$h.Attrs}}, and this goes right after it (the ⋯ button's,
+   right before it). Anything else (a badge, a date, a label) says it with
+   data-hint="…", which app.js shows the same way. */}}
+{{define "hint"}}<span class="float" id="{{.ID}}" popover="hint" aria-hidden="true"><span class="float-box hint-text{{if .About}} about{{end}}" data-anchor="--{{.ID}}">{{.Text}}{{with .Key}}<span class="kbd">{{.}}</span>{{end}}</span></span>{{end}}
 
 {{/* A message that belongs to no one field (a list's, a row's). */}}
 {{define "err"}}{{with .}}<p class="field-error">{{.}}</p>{{end}}{{end}}
@@ -74,13 +76,13 @@
   <video muted playsinline></video>
   <div class="scanner-aim" aria-hidden="true"></div>
   <p class="scanner-msg" role="status">Point at a barcode</p>
-  {{$h := hint "Close"}}<button class="close-btn" type="button" commandfor="scanner" command="close" aria-label="Close" interestfor="{{$h.ID}}" autofocus>{{icon "x"}}</button>{{template "hint" $h}}
+  {{$h := hint "Close"}}<button class="close-btn" type="button" commandfor="scanner" command="close" aria-label="Close" {{$h.Attrs}} autofocus>{{icon "x"}}</button>{{template "hint" $h}}
 </dialog>{{end}}
 
 {{/* A scan button at a field's end (.scan-btn): Lookup opens the item
      scanned (the stock search), else the code fills the field before it.
      It shows only where the device can scan (data-scan on <html>). */}}
-{{define "scan-btn"}}{{$h := hint "Scan a barcode"}}<button class="scan-btn" type="button" data-scan-btn="{{if .}}lookup{{else}}fill{{end}}" aria-label="Scan a barcode" interestfor="{{$h.ID}}">{{icon "scan-barcode"}}</button>{{template "hint" $h}}{{end}}
+{{define "scan-btn"}}{{$h := hint "Scan a barcode"}}<button class="scan-btn" type="button" data-scan-btn="{{if .}}lookup{{else}}fill{{end}}" aria-label="Scan a barcode" {{$h.Attrs}}>{{icon "scan-barcode"}}</button>{{template "hint" $h}}{{end}}
 
 {{/* An empty list: dict "Icon" "Title" "Text" ("Sub" for an h3), its
      main action ("Href" "Action" "ActionIcon", plus by default) and
@@ -108,7 +110,7 @@
      vehicle is one line of a list (the /vehicles cards' stats). */}}
 {{define "warranty-text"}}{{if eq .State "active"}}<span>{{icon "shield-check"}} {{.State.Label}}</span>{{else if eq .State "soon"}}<span>{{icon "shield-alert"}} {{.State.Label}}</span>{{else if eq .State "lost"}}<span>{{icon "shield-x"}} {{.State.Label}}</span>{{else if eq .State "ended"}}<span>{{icon "shield"}} {{.State.Label}}</span>{{end}}{{end}}
 
-{{define "archived-badge"}}<span class="badge badge-muted"{{with .}} title="Archived {{date .}}"{{end}}>{{icon "archive"}} Archived</span>{{end}}
+{{define "archived-badge"}}<span class="badge badge-muted"{{with .}} data-hint="Archived {{date .}}" aria-description="Archived {{date .}}"{{end}}>{{icon "archive"}} Archived</span>{{end}}
 
 {{define "archived-date-badge"}}<span class="badge badge-muted">{{icon "archive"}} Archived {{date .}}</span>{{end}}
 
@@ -226,7 +228,7 @@
 {{/* An item's stock badge: out of stock, short (a service row asks for
      more), low, or what is in stock. Data: stockBadge, from
      (stockBadge item withQty) or a part row's .Badge. See docs/design.md. */}}
-{{define "stock-badge"}}{{if .Text}}<span class="badge {{.Class}}" data-stock-level="{{.Level}}"{{with .Title}} title="{{.}}"{{end}}>{{with .Icon}}{{icon .}} {{end}}{{.Text}}</span>{{end}}{{end}}
+{{define "stock-badge"}}{{if .Text}}<span class="badge {{.Class}}" data-stock-level="{{.Level}}"{{with .Title}} data-hint="{{.}}" aria-description="{{.}}"{{end}}>{{with .Icon}}{{icon .}} {{end}}{{.Text}}</span>{{end}}{{end}}
 
 {{/* The stock badges app.js copies into part rows, once per page: their
      text has {have}, {need} and {min} for it to fill in. */}}
@@ -238,7 +240,7 @@
 
 {{/* The best-before date, coloured and worded by how soon it is (nothing
      left in stock can expire). Data: stock.Item. */}}
-{{define "expiry-badge"}}{{with .ExpiresOn}}{{$st := expiryState $}}<span class="badge {{if eq $st "expired"}}badge-danger{{else if eq $st "soon"}}badge-warn{{else}}badge-info{{end}}" title="Best before">{{icon "hourglass"}} {{if eq $st "expired"}}Expired {{else if eq $st "soon"}}Expires {{end}}{{date .}}</span>{{end}}{{end}}
+{{define "expiry-badge"}}{{with .ExpiresOn}}{{$st := expiryState $}}<span class="badge {{if eq $st "expired"}}badge-danger{{else if eq $st "soon"}}badge-warn{{else}}badge-info{{end}}" data-hint="Best before" aria-description="Best before">{{icon "hourglass"}} {{if eq $st "expired"}}Expired {{else if eq $st "soon"}}Expires {{end}}{{date .}}</span>{{end}}{{end}}
 
 {{/* rowData: one stock row with quick -/+ */}}
 {{define "item-row"}}{{$it := .Item}}
@@ -250,8 +252,8 @@
       {{if $it.Archived}}{{template "archived-badge" $it.ArchivedAt}}{{end}}
       {{template "stock-badge" (stockBadge $it false)}}
       {{template "expiry-badge" $it}}
-      {{with $it.Category}}<a class="badge badge-muted" href="/stock?cat={{.}}" title="Show all {{.}} in stock">{{icon "tag"}} {{.}}</a>{{end}}
-      {{$skus := $it.DisplaySKUs}}{{range $i, $s := $skus}}<a class="sku sku-link" href="{{skuSearch $s.Code $s.Brand}}" target="_blank" rel="noopener noreferrer" title="{{$s.Kind.Label}}{{with $s.Brand}} · {{.}}{{end}} — {{skuSearchTitle}}"{{if ge $i 2}} hidden{{end}}>{{$s.Code}}</a>{{end}}{{if gt (len $skus) 2}}<a class="sku-more" href="/items/{{$it.ID}}" data-reveal-skus aria-label="Show {{add (len $skus) -2}} more {{pluralOnly (add (len $skus) -2) "SKU"}}">+{{add (len $skus) -2}} more</a>{{end}}
+      {{with $it.Category}}{{$h := about (print "Show all " . " in stock")}}<a class="badge badge-muted" href="/stock?cat={{.}}" {{$h.Attrs}}>{{icon "tag"}} {{.}}</a>{{template "hint" $h}}{{end}}
+      {{$skus := $it.DisplaySKUs}}{{range $i, $s := $skus}}{{$t := print $s.Kind.Label}}{{with $s.Brand}}{{$t = print $t " · " .}}{{end}}{{$h := about (print $t " — " skuSearchTitle)}}<a class="sku sku-link" href="{{skuSearch $s.Code $s.Brand}}" target="_blank" rel="noopener noreferrer" {{$h.Attrs}}{{if ge $i 2}} hidden{{end}}>{{$s.Code}}</a>{{template "hint" $h}}{{end}}{{if gt (len $skus) 2}}<a class="sku-more" href="/items/{{$it.ID}}" data-reveal-skus aria-label="Show {{add (len $skus) -2}} more {{pluralOnly (add (len $skus) -2) "SKU"}}">+{{add (len $skus) -2}} more</a>{{end}}
       {{with $it.Location}}<span>{{icon "map-pin"}} {{.}}</span>{{end}}
       {{/* While a vehicle is worked on, the chips are labels: a list of
            another vehicle would show the worked-on one's (see working.go). */}}
@@ -262,11 +264,11 @@
   <div class="item-actions">
     <form class="inline-form" method="post" action="/items/{{$it.ID}}/adjust" hx-post="/items/{{$it.ID}}/adjust" hx-target="#item-{{$it.ID}}" hx-swap="outerHTML">
       <input type="hidden" name="dir" value="down">{{if .HideChips}}<input type="hidden" name="hide_chips" value="1">{{end}}{{with .Here}}<input type="hidden" name="here" value="{{.}}">{{end}}
-      {{$h := hint (print "Use " (step $it))}}<button class="icon-btn" type="submit" interestfor="{{$h.ID}}" aria-label="Use {{step $it}} of {{$it.DisplayName}}" {{if $it.IsOut}}disabled{{end}}>{{icon "minus"}}</button>{{template "hint" $h}}
+      {{$h := hint (print "Use " (step $it))}}<button class="icon-btn" type="submit" {{$h.Attrs}} aria-label="Use {{step $it}} of {{$it.DisplayName}}" {{if $it.IsOut}}disabled{{end}}>{{icon "minus"}}</button>{{template "hint" $h}}
     </form>
     <form class="inline-form" method="post" action="/items/{{$it.ID}}/adjust" hx-post="/items/{{$it.ID}}/adjust" hx-target="#item-{{$it.ID}}" hx-swap="outerHTML">
       <input type="hidden" name="dir" value="up">{{if .HideChips}}<input type="hidden" name="hide_chips" value="1">{{end}}{{with .Here}}<input type="hidden" name="here" value="{{.}}">{{end}}
-      {{$h := hint (print "Add " (step $it) " (Adjusted)")}}<button class="icon-btn" type="submit" interestfor="{{$h.ID}}" aria-label="Add {{step $it}} of {{$it.DisplayName}} (Adjusted)">{{icon "plus"}}</button>{{template "hint" $h}}
+      {{$h := hint (print "Add " (step $it) " (Adjusted)")}}<button class="icon-btn" type="submit" {{$h.Attrs}} aria-label="Add {{step $it}} of {{$it.DisplayName}} (Adjusted)">{{icon "plus"}}</button>{{template "hint" $h}}
     </form>
   </div>
   {{end}}
@@ -302,7 +304,7 @@
 {{/* A column header that sorts the table when clicked: sortCol (from
      sortHeads.Col). A plain link, so it works without JavaScript. Only the
      column sorted by says aria-sort. */}}
-{{define "sort-th"}}<th{{if .Num}} class="num"{{end}}{{if ne .Sort "none"}} aria-sort="{{.Sort}}"{{end}}>{{if .Href}}<a class="sort-link{{if ne .Sort "none"}} sorted{{end}}" href="{{.Href}}" title="{{.Title}}">{{.Label}}{{if eq .Sort "ascending"}}{{icon "arrow-up"}}{{else if eq .Sort "descending"}}{{icon "arrow-down"}}{{else}}{{icon "arrow-up-down"}}{{end}}</a>{{else}}{{.Label}}{{end}}</th>{{end}}
+{{define "sort-th"}}<th{{if .Num}} class="num"{{end}}{{if ne .Sort "none"}} aria-sort="{{.Sort}}"{{end}}>{{if .Href}}{{$h := about (print .Title)}}<a class="sort-link{{if ne .Sort "none"}} sorted{{end}}" href="{{.Href}}" {{$h.Attrs}}>{{.Label}}{{if eq .Sort "ascending"}}{{icon "arrow-up"}}{{else if eq .Sort "descending"}}{{icon "arrow-down"}}{{else}}{{icon "arrow-up-down"}}{{end}}</a>{{template "hint" $h}}{{else}}{{.Label}}{{end}}</th>{{end}}
 
 {{/* Movement history table: dict "Movements" []Movement "ShowItem" bool
      "Sort" sortHeads "Working" (the vehicle worked on's id, or nil): while
@@ -322,7 +324,7 @@
       <td class="num {{if lt .Delta 0.0}}delta-neg{{else}}delta-pos{{end}}">{{.DeltaText}}</td>
       <td class="num">{{with .TotalPrice}}{{money .}}{{end}}</td>
       <td class="muted small">{{if .ServiceRecordID}}Used in this service{{else}}{{.Note}}{{end}}</td>
-      <td class="num">{{if .Editable}}{{$h := hint "Edit or delete"}}<a class="icon-btn" href="/movements/{{.ID}}/edit" aria-label="Edit the {{changeName .Kind}} of {{date .OccurredOn}}" interestfor="{{$h.ID}}">{{icon "pencil"}}</a>{{template "hint" $h}}{{else if and .ServiceRecordID $link}}{{$h := hint "View service"}}<a class="icon-btn" href="/services/{{.ServiceRecordID}}" aria-label="View service {{.ServiceTitle}}" interestfor="{{$h.ID}}">{{icon "eye"}}</a>{{template "hint" $h}}{{end}}</td>
+      <td class="num">{{if .Editable}}{{$h := hint "Edit or delete"}}<a class="icon-btn" href="/movements/{{.ID}}/edit" aria-label="Edit the {{changeName .Kind}} of {{date .OccurredOn}}" {{$h.Attrs}}>{{icon "pencil"}}</a>{{template "hint" $h}}{{else if and .ServiceRecordID $link}}{{$h := hint "View service"}}<a class="icon-btn" href="/services/{{.ServiceRecordID}}" aria-label="View service {{.ServiceTitle}}" {{$h.Attrs}}>{{icon "eye"}}</a>{{template "hint" $h}}{{end}}</td>
     </tr>
   {{end}}
   </tbody>
@@ -385,7 +387,7 @@
 {{define "line-row"}}{{$row := .Row}}
 <div class="row-line part-line{{if or $row.Error $row.Short}} has-error{{end}}"{{if $row.Short}} data-short{{end}}{{if not (or $row.Text $row.Qty)}} data-blank{{end}}>
   <div class="field">
-    <div class="input item-box"{{if $row.ItemID}} title="{{$row.Text}}"{{end}}>
+    <div class="input item-box"{{if $row.ItemID}} data-hint="{{$row.Text}}"{{end}}>
       <input name="{{.Prefix}}_item_text" value="{{$row.Text}}" placeholder="Choose an item…" aria-label="Item" list="part-items" autocomplete="off" data-item-pick="part-items">
       <span class="item-status" data-stock-badge>{{template "stock-badge" $row.Badge}}</span>
     </div>

@@ -180,9 +180,9 @@ func TestLogServiceOffersTheVehiclesKits(t *testing.T) {
 	brakes := logKit("Brake fluid", "12", "2025-10-01") // due 2026-10-01, 28 days ago
 	page := a.get("/services/new?vehicle=" + itoa(k390))
 	expect(t, page, http.StatusOK,
-		`title="28 days overdue" href="/services/new?kit=`+brakes+`" data-kit-start>`,
+		`">28 days overdue</span>`, `" href="/services/new?kit=`+brakes+`" data-kit-start>`,
 		`Brake fluid<span class="badge badge-danger">`,
-		`title="in 703 days" href="/services/new?kit=`+coolant+`" data-kit-start>`, // due 2028-10-01
+		`">in 703 days</span>`, `" href="/services/new?kit=`+coolant+`" data-kit-start>`, // due 2028-10-01
 		`Coolant<span class="badge badge-ok">On track</span></a>`)
 	body := page.Body.String()
 	if strings.Index(body, "Brake fluid<span") > strings.Index(body, "Oil service<span") {

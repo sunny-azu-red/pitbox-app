@@ -50,7 +50,7 @@
       <fieldset class="field span-2{{if index $e "unit"}} has-error{{end}}"{{with index $e "unit"}} aria-describedby="unit-err"{{end}}>
         <legend>Counted in</legend>
         <span class="segmented">
-          {{range $d.Units}}<label title="{{.Label}}"><input type="radio" name="unit" value="{{.}}" {{if eq (print .) $f.UnitKind}}checked{{end}}><span class="seg-text">{{.Label}}</span></label>{{end}}
+          {{range $d.Units}}<label data-hint="{{.Label}}"><input type="radio" name="unit" value="{{.}}" {{if eq (print .) $f.UnitKind}}checked{{end}}><span class="seg-text">{{.Label}}</span></label>{{end}}
         </span>
         {{template "field-err" (fieldErr (index $e "unit") "unit")}}
       </fieldset>

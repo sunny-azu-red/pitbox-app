@@ -27,7 +27,7 @@ func (a *testApp) newItem(in stock.ItemInput) int64 {
 // shortBadge is a part row's badge when it asks for need and only have is
 // in stock.
 func shortBadge(have, need string) string {
-	return `<span class="badge badge-danger" data-stock-level="short" title="Need ` + need +
+	return `<span class="badge badge-danger" data-stock-level="short" data-hint="Need ` + need + `" aria-description="Need ` + need +
 		`"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg> ` + have + ` in stock</span>`
 }
 
@@ -39,7 +39,7 @@ func haveBadge(have string) string {
 
 // lowBadge is the badge of an item below its minimum, with the quantity.
 func lowBadge(have, min string) string {
-	return `<span class="badge badge-warn" data-stock-level="low" title="Below the minimum of ` + min +
+	return `<span class="badge badge-warn" data-stock-level="low" data-hint="Below the minimum of ` + min + `" aria-description="Below the minimum of ` + min +
 		`"><svg class="icon" aria-hidden="true"><use href="#i-triangle-alert"></use></svg> ` + have + ` in stock</span>`
 }
 
@@ -52,7 +52,7 @@ func noShortRow(t *testing.T, rec *httptest.ResponseRecorder) {
 	}
 }
 
-var shortRowRe = regexp.MustCompile(`data-stock-level="short" title="Need [^{][^"]*"`)
+var shortRowRe = regexp.MustCompile(`data-stock-level="short" data-hint="Need [^{][^"]*"`)
 
 const outBadge = `<span class="badge badge-danger" data-stock-level="out">Out of stock</span>`
 

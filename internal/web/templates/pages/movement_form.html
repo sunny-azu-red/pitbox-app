@@ -6,7 +6,7 @@
 {{if not $d.Gone}}<span>Saving adjusts the stock by the difference.</span>{{end}}
 {{end}}
 {{define "head-actions"}}{{$d := .Data}}{{$m := $d.Movement}}
-{{if not $d.Gone}}<form class="inline-form" method="post" action="/movements/{{$m.ID}}/delete"><input type="hidden" name="back" value="{{$d.Back}}"><input type="hidden" name="version" value="{{$m.Version}}"><button class="btn btn-danger" type="submit" title="The stock changes by {{$d.Undo}}; you can undo it">{{icon "trash-2"}} Delete</button></form>{{end}}
+{{if not $d.Gone}}<form class="inline-form" method="post" action="/movements/{{$m.ID}}/delete"><input type="hidden" name="back" value="{{$d.Back}}"><input type="hidden" name="version" value="{{$m.Version}}">{{$h := about (print "The stock changes by " $d.Undo "; you can undo it")}}<button class="btn btn-danger" type="submit" {{$h.Attrs}}>{{icon "trash-2"}} Delete</button>{{template "hint" $h}}</form>{{end}}
 {{end}}
 {{define "content"}}{{$d := .Data}}{{$m := $d.Movement}}{{$f := $d.Form}}{{$e := $f.Errors}}
 <form class="card page-form form card-body" method="post" action="/movements/{{$m.ID}}" novalidate>
@@ -21,8 +21,8 @@
     <fieldset class="field">
       <legend>Adjustment</legend>
       <span class="segmented">
-        <label title="Added"><input type="radio" name="direction" value="added" {{if not $f.Removed}}checked{{end}}><span class="seg-text">Added</span></label>
-        <label title="Took away"><input type="radio" name="direction" value="removed" {{if $f.Removed}}checked{{end}}><span class="seg-text">Took away</span></label>
+        <label data-hint="Added"><input type="radio" name="direction" value="added" {{if not $f.Removed}}checked{{end}}><span class="seg-text">Added</span></label>
+        <label data-hint="Took away"><input type="radio" name="direction" value="removed" {{if $f.Removed}}checked{{end}}><span class="seg-text">Took away</span></label>
       </span>
     </fieldset>
     {{end}}

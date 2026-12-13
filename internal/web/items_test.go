@@ -69,8 +69,8 @@ func TestItemFormFlow(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	loc := rec.Header().Get("Location")
 	expect(t, a.get(loc), http.StatusOK, "Motul 7100 10W50", "4 L", "104100", "keep at least 1 L",
-		`href="https://duckduckgo.com/?q=Motul&#43;104100&#43;site%3Ade" target="_blank"`, `title="Search on duckduckgo.com (site:de)"`)
-	expect(t, a.get("/stock"), http.StatusOK, `— Search on duckduckgo.com (site:de)"`)
+		`href="https://duckduckgo.com/?q=Motul&#43;104100&#43;site%3Ade" target="_blank"`, `">Search on duckduckgo.com (site:de)</span>`)
+	expect(t, a.get("/stock"), http.StatusOK, `— Search on duckduckgo.com (site:de)</span>`)
 
 	it, err := a.store.GetItem(context.Background(), itemID(t, a.store, "104098"))
 	if err != nil {
@@ -397,7 +397,7 @@ func TestArchiveItemFlow(t *testing.T) {
 	expect(t, a.get(path), http.StatusOK, "Archived", `action="`+path+`/restore"`)
 	stockPage := a.get("/stock")
 	expectNot(t, stockPage, "15W50 PRO 4 XP")
-	expect(t, a.get("/stock?archived=1"), http.StatusOK, "15W50 PRO 4 XP", `<span class="badge badge-muted" title="Archived `, `<svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> Archived</span>`)
+	expect(t, a.get("/stock?archived=1"), http.StatusOK, "15W50 PRO 4 XP", `<span class="badge badge-muted" data-hint="Archived `, `<svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> Archived</span>`)
 	expect(t, a.get(kit), http.StatusOK, "15W50 PRO 4 XP", `Edit the kit to replace or remove it."><svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> Archived</span>`)
 
 	// Saving the kit keeps the archived line.
@@ -674,7 +674,7 @@ func TestStockRowCategoryAndSKUThreshold(t *testing.T) {
 	stockPage := a.get("/stock")
 	expect(t, stockPage, http.StatusOK,
 		`href="/stock?cat=Filters"`,
-		`title="Show all Filters in stock"`,
+		`">Show all Filters in stock</span>`,
 		`Filters</a>`,
 		`>TA-001</a>`,
 		`>TA-002</a>`,

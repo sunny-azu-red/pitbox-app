@@ -34,7 +34,7 @@
     <label class="chip chip-toggle"><input type="checkbox" name="general" value="1" {{if $f.General}}checked{{end}}><span class="dot"></span>General</label>
     {{/* Always present, so htmx can swap it in when a second vehicle is ticked. */}}
     <span id="match-toggle">{{if gt (len $f.VehicleIDs) 1}}
-    <span class="segmented" title="How to combine the selected vehicles">
+    <span class="segmented" data-hint="How to combine the selected vehicles">
       <label><input type="radio" id="match-any" name="match" value="any" {{if not $f.MatchAll}}checked{{end}}>Fits any</label>
       <label><input type="radio" id="match-all" name="match" value="all" {{if $f.MatchAll}}checked{{end}}>Fits all</label>
     </span>
@@ -74,8 +74,8 @@
         <a href="{{withQuery "/stock" ($f.WithView "")}}"{{if ne $f.View "list"}} aria-current="page"{{end}}>{{icon "layers"}}Grouped</a>
         <a href="{{withQuery "/stock" ($f.WithView "list")}}"{{if eq $f.View "list"}} aria-current="page"{{end}}>{{icon "list"}}List</a>
       </span>
-      <a class="btn btn-sm" href="{{withQuery "/stock/export.txt" $f.Encode}}" data-copy-url="{{withQuery "/stock/export.txt" $f.Encode}}" title="Copy this view as plain text">{{icon "copy"}} Copy as text</a>
-      <a class="btn btn-sm" href="{{withQuery "/stock/export.csv" $f.Encode}}" title="Download as CSV">{{icon "download"}} CSV</a>
+      {{$h := about "Copy this view as plain text"}}<a class="btn btn-sm" href="{{withQuery "/stock/export.txt" $f.Encode}}" data-copy-url="{{withQuery "/stock/export.txt" $f.Encode}}" {{$h.Attrs}}>{{icon "copy"}} Copy as text</a>{{template "hint" $h}}
+      {{$h := about "Download as CSV"}}<a class="btn btn-sm" href="{{withQuery "/stock/export.csv" $f.Encode}}" {{$h.Attrs}}>{{icon "download"}} CSV</a>{{template "hint" $h}}
     </div>
   </div>
 

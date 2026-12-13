@@ -15,7 +15,7 @@
       <fieldset class="field span-2{{if index $e "kind"}} has-error{{end}}"{{with index $e "kind"}} aria-describedby="kind-err"{{end}}>
         <legend>Type {{template "req"}}</legend>
         <span class="segmented">
-          {{range $d.Kinds}}<label title="{{.Label}}"><input type="radio" name="kind" value="{{.}}" {{if eq (print .) $f.Kind}}checked{{end}}>{{icon .Icon}}<span class="seg-text">{{.Label}}</span></label>{{end}}
+          {{range $d.Kinds}}<label data-hint="{{.Label}}"><input type="radio" name="kind" value="{{.}}" {{if eq (print .) $f.Kind}}checked{{end}}>{{icon .Icon}}<span class="seg-text">{{.Label}}</span></label>{{end}}
         </span>
         {{template "field-err" (fieldErr (index $e "kind") "kind")}}
       </fieldset>
@@ -61,7 +61,7 @@
       <fieldset class="field span-2{{if index $e "distance_unit"}} has-error{{end}}"{{with index $e "distance_unit"}} aria-describedby="distance_unit-err"{{end}}>
         <legend>Distance unit {{template "req"}}{{template "tip" (dict "For" "Distance unit" "ID" "distance-unit-tip" "Text" "What its odometer, services, kits and warranty are in. Changing it converts nothing.")}}</legend>
         <span class="segmented">
-          {{range $d.Units}}<label title="{{.}}"><input type="radio" name="distance_unit" value="{{.}}"{{if eq (print .) $f.DistanceUnit}} checked{{end}}><span class="seg-text">{{.}}</span></label>{{end}}
+          {{range $d.Units}}<label data-hint="{{.}}"><input type="radio" name="distance_unit" value="{{.}}"{{if eq (print .) $f.DistanceUnit}} checked{{end}}><span class="seg-text">{{.}}</span></label>{{end}}
         </span>
         {{template "field-err" (fieldErr (index $e "distance_unit") "distance_unit")}}
       </fieldset>
@@ -81,7 +81,7 @@
       <fieldset class="field span-2{{if index $e "bought"}} has-error{{end}}"{{with index $e "bought"}} aria-describedby="bought-err"{{end}}>
         <legend>Bought {{template "req"}}{{template "tip" (dict "For" "Bought" "ID" "bought-tip" "Text" "Used or demo: also a demo or pre-registered bike, whose first registration started the manual's clock.")}}</legend>
         <span class="segmented">
-          <label title="New"><input type="radio" id="bought-new" name="bought" value="new"{{if eq $f.Bought "new"}} checked{{end}}><span class="seg-text">New</span></label><label title="Used or demo"><input type="radio" id="bought-used" name="bought" value="used"{{if eq $f.Bought "used"}} checked{{end}}><span class="seg-text">Used or demo</span></label>
+          <label data-hint="New"><input type="radio" id="bought-new" name="bought" value="new"{{if eq $f.Bought "new"}} checked{{end}}><span class="seg-text">New</span></label><label data-hint="Used or demo"><input type="radio" id="bought-used" name="bought" value="used"{{if eq $f.Bought "used"}} checked{{end}}><span class="seg-text">Used or demo</span></label>
         </span>
         {{template "field-err" (fieldErr (index $e "bought") "bought")}}
       </fieldset>

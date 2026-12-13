@@ -100,10 +100,10 @@ func TestEditAndDeleteMovement(t *testing.T) {
 	services, _ := a.store.ListMovements(ctx, store.MovementFilter{ItemID: oil, Kind: stock.MoveService})
 	page := a.get(item)
 	svcLink := `href="/services/` + itoa(*services[0].ServiceRecordID) + `"`
-	expect(t, page, http.StatusOK, `href="`+edit+`/edit"`, svcLink, "Used in this service", `aria-hidden="true">View service</span>`, `Bought <span class="muted small">· Moto shop</span>`)
+	expect(t, page, http.StatusOK, `href="`+edit+`/edit"`, svcLink, "Used in this service", `">View service</span>`, `Bought <span class="muted small">· Moto shop</span>`)
 	expectNot(t, page, `href="/movements/`+itoa(services[0].ID)+`/edit"`)
 	expect(t, a.get("/movements/"+itoa(services[0].ID)+"/edit"), http.StatusNotFound)
-	expect(t, a.get("/activity"), http.StatusOK, `href="`+edit+`/edit"`, svcLink, "Used in this service", `aria-hidden="true">View service</span>`, `Bought <span class="muted small">· Moto shop</span>`)
+	expect(t, a.get("/activity"), http.StatusOK, `href="`+edit+`/edit"`, svcLink, "Used in this service", `">View service</span>`, `Bought <span class="muted small">· Moto shop</span>`)
 
 	expect(t, a.get(edit+"/edit"), http.StatusOK, "Edit purchase", `value="199.00"`, `value="Moto shop"`, `name="amount" value="1"`)
 	expect(t, a.postV(edit, url.Values{"amount": {"1"}, "amount_unit": {"l"}, "total_price": {"19.90"}, "occurred_on": {"2027-01-01"}}),
@@ -224,7 +224,7 @@ func TestActivityYearFilter(t *testing.T) {
 		`<input type="hidden" name="kind" value="bought">`,
 		// The kind chips, the CSV and the column headers keep the year.
 		`href="/activity?kind=used&amp;year=2026"`, `href="/activity?year=2026">All types</a>`,
-		`href="/activity/export.csv?kind=bought&amp;year=2026"`, `&amp;year=2026" title="`)
+		`href="/activity/export.csv?kind=bought&amp;year=2026"`, `&amp;year=2026" interestfor="hint-`)
 	expectNot(t, page, "New Year&#39;s Eve", `name="year" value=`)
 	csv := a.get("/activity/export.csv?kind=bought&year=2026").Body.String()
 	if !strings.Contains(csv, "New Year's Day") || strings.Contains(csv, "New Year's Eve") {

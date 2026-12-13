@@ -1,5 +1,5 @@
 {{/* The page header (layout.html writes it from these). */}}
-{{define "head-lead"}}{{$v := .Data.Vehicle}}<span class="avatar" style="{{chipStyle $v.Color}}" role="img" aria-label="{{$v.Kind.Label}}" title="{{$v.Kind.Label}}">{{icon $v.Kind.Icon}}</span>{{end}}
+{{define "head-lead"}}{{$v := .Data.Vehicle}}<span class="avatar" style="{{chipStyle $v.Color}}" role="img" aria-label="{{$v.Kind.Label}}" data-hint="{{$v.Kind.Label}}">{{icon $v.Kind.Icon}}</span>{{end}}
 {{define "head-title"}}{{.Data.Vehicle.Name}}{{end}}
 {{define "head-line"}}{{$v := .Data.Vehicle}}
 {{if $v.Archived}}{{template "archived-date-badge" $v.ArchivedAt}}{{else}}{{template "warranty-badge" ($v.Warranty .Today)}}{{end}}
@@ -17,9 +17,9 @@
 {{if $v.Archived}}
 <form class="inline-form" method="post" action="/vehicles/{{$v.ID}}/restore"><input type="hidden" name="version" value="{{$v.Version}}"><button class="btn btn-primary" type="submit">{{icon "archive-restore"}} Restore</button></form>
 {{else if or $d.ServiceCount $d.KitCount}}
-<form class="inline-form" method="post" action="/vehicles/{{$v.ID}}/archive" data-more="1"><input type="hidden" name="version" value="{{$v.Version}}"><button class="btn" type="submit" title="It has {{plural $d.ServiceCount "service"}} and {{plural $d.KitCount "kit"}}, so it is archived, not deleted: it leaves the vehicle lists and reminders, keeps its services and kits, and you can restore it">{{icon "archive"}} Archive</button></form>
+<form class="inline-form" method="post" action="/vehicles/{{$v.ID}}/archive" data-more="1"><input type="hidden" name="version" value="{{$v.Version}}">{{$h := about (print "It has " (plural $d.ServiceCount "service") " and " (plural $d.KitCount "kit") ", so it is archived, not deleted: it leaves the vehicle lists and reminders, keeps its services and kits, and you can restore it")}}<button class="btn" type="submit" {{$h.Attrs}}>{{icon "archive"}} Archive</button>{{template "hint" $h}}</form>
 {{else}}
-<form class="inline-form" method="post" action="/vehicles/{{$v.ID}}/delete" data-more="1"><input type="hidden" name="version" value="{{$v.Version}}"><button class="btn btn-danger" type="submit" title="Its items stay in stock; you can undo it">{{icon "trash-2"}} Delete</button></form>
+<form class="inline-form" method="post" action="/vehicles/{{$v.ID}}/delete" data-more="1"><input type="hidden" name="version" value="{{$v.Version}}">{{$h := about "Its items stay in stock; you can undo it"}}<button class="btn btn-danger" type="submit" {{$h.Attrs}}>{{icon "trash-2"}} Delete</button>{{template "hint" $h}}</form>
 {{end}}
 {{end}}
 {{define "content"}}{{$d := .Data}}{{$v := $d.Vehicle}}

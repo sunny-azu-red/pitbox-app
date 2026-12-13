@@ -372,7 +372,7 @@ func TestErrorsAndInfrastructure(t *testing.T) {
 	expect(t, a.get("/healthz"), http.StatusOK, `"status":"ok"`, `"version":"test"`)
 	// The build is a hover on the logo, not a line under the sidebar.
 	rec := a.get("/")
-	expect(t, rec, http.StatusOK, `<a class="app-brand" href="/" title="Pitbox test">`)
+	expect(t, rec, http.StatusOK, `<a class="app-brand" href="/" interestfor="hint-`, `">Pitbox test</span>`)
 	expectNot(t, rec, "sidebar-version")
 	// Each keyboard shortcut shows on what it does; there is no list.
 	expect(t, rec, http.StatusOK, `href="/stock" class="tab-dup" aria-keyshortcuts="/"`, `<span class="kbd" aria-hidden="true">/</span></a>`,
@@ -880,7 +880,7 @@ func TestAccessibilityDetails(t *testing.T) {
 	// A "?" is named after its field, and its hint is a popover it shows on
 	// hover or focus (interestfor) and opens on a click.
 	expect(t, a.get("/items/new"), http.StatusOK, `aria-label="More about Keep at least" aria-describedby="min-tip" interestfor="min-tip" popovertarget="min-tip" popovertargetaction="show"`,
-		`<span class="tip-text" role="tooltip" id="min-tip" popover="hint">`)
+		`<span class="float" role="tooltip" id="min-tip" popover="hint"><span class="float-box tip-text" data-anchor="--min-tip">`)
 	// The keyboard can skip the sidebar; the stock's filters are a search.
 	stockPage := a.get("/stock")
 	expect(t, stockPage, http.StatusOK, `<a class="skip-link" href="#main">Skip to content</a>`, `<main class="main" id="main" tabindex="-1">`,

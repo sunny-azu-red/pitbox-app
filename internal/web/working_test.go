@@ -227,14 +227,14 @@ func TestWorkingOnPages(t *testing.T) {
 		// Stock rows' vehicle chips are labels, also after a quick +/-.
 		list := a.getWorking("/stock?general=1&v="+w+"&view=list", w)
 		expect(t, list, http.StatusOK, `<span class="dot"></span>KTM 1290</span>`)
-		expectNot(t, list, `title="Show KTM 1290 stock"`, `title="Show KTM 390 stock"`)
+		expectNot(t, list, `">Show KTM 1290 stock</span>`, `">Show KTM 390 stock</span>`)
 		req := httptest.NewRequest(http.MethodPost, "/items/"+itoa(ring)+"/adjust", strings.NewReader("dir=up&here="+w))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		req.Header.Set("HX-Request", "true")
 		req.AddCookie(&http.Cookie{Name: workingCookie, Value: w})
 		rec := a.do(req)
 		expect(t, rec, http.StatusOK, `<span class="dot"></span>KTM 1290</span>`)
-		expectNot(t, rec, `title="Show KTM 1290 stock"`)
+		expectNot(t, rec, `">Show KTM 1290 stock</span>`)
 	})
 	t.Run("records and global pages are not filtered", func(t *testing.T) {
 		for _, path := range []string{"/trash", "/items/" + itoa(itemID(t, a.store, "Hiflofiltro")), "/vehicles/" + w} {

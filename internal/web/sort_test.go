@@ -139,7 +139,7 @@ func TestActivitySortHeaders(t *testing.T) {
 
 	rec := a.get("/activity")
 	expect(t, rec, http.StatusOK,
-		`<th aria-sort="descending"><a class="sort-link sorted" href="/activity?dir=asc" title="Sort by Date, ascending">Date`,
+		`<th aria-sort="descending"><a class="sort-link sorted" href="/activity?dir=asc" interestfor="hint-`, `">Sort by Date, ascending</span>`,
 		`<th><a class="sort-link" href="/activity?sort=item"`,
 		`<th><a class="sort-link" href="/activity?sort=kind"`,
 		`<th class="num"><a class="sort-link" href="/activity?sort=change"`,
@@ -154,11 +154,11 @@ func TestActivitySortHeaders(t *testing.T) {
 	rec = a.get("/activity?sort=price&kind=bought")
 	expect(t, rec, http.StatusOK,
 		`<th class="num" aria-sort="descending"><a class="sort-link sorted" href="/activity?dir=asc&amp;kind=bought&amp;sort=price"`,
-		`<th><a class="sort-link" href="/activity?kind=bought" title="Sort by Date, descending">`,
+		`<th><a class="sort-link" href="/activity?kind=bought" interestfor="hint-`, `">Sort by Date, descending</span>`,
 		`href="/activity?sort=price">All types</a>`,
 		`href="/activity?kind=used&amp;sort=price">Used</a>`,
 		`href="/activity/export.csv?kind=bought&amp;sort=price"`,
-		`href="/activity?kind=bought" title="Show the newest changes first">Reset order`,
+		`href="/activity?kind=bought" interestfor="hint-`, `">Show the newest changes first</span>`,
 		`class="icon"`,
 		"Every change to your stock, by price, highest first",
 		"·")
@@ -220,14 +220,14 @@ func TestItemHistorySort(t *testing.T) {
 	rec = a.get(path + "?sort=price")
 	expect(t, rec, http.StatusOK,
 		`<th class="num" aria-sort="descending"><a class="sort-link sorted" href="`+path+`?dir=asc&amp;sort=price#history"`,
-		`href="`+path+`#history" title="Show the newest changes first">`,
+		`href="`+path+`#history" interestfor="hint-`, `">Show the newest changes first</span>`,
 		"Reset order")
 	inOrder(t, table(rec.Body.String()), "Dear shop", "Cheap shop")
 	rec = a.get(path + "?sort=price&dir=asc")
 	inOrder(t, table(rec.Body.String()), "Cheap shop", "Dear shop")
 	// Custom direction on the default key also offers Reset order.
 	expect(t, a.get(path+"?dir=asc"), http.StatusOK,
-		`href="`+path+`#history" title="Show the newest changes first">`,
+		`href="`+path+`#history" interestfor="hint-`, `">Show the newest changes first</span>`,
 		"Reset order")
 	// There is no item column to sort by here: the default instead, with no Reset order.
 	rec = a.get(path + "?sort=item")
@@ -271,7 +271,7 @@ func TestKitPartsSort(t *testing.T) {
 	rec = a.get(path + "?sort=missing")
 	expect(t, rec, http.StatusOK,
 		`<th class="num" aria-sort="descending"><a class="sort-link sorted" href="`+path+`?dir=asc&amp;sort=missing"`,
-		`href="`+path+`" title="Show the parts in the order of the kit">`,
+		`href="`+path+`" interestfor="hint-`, `">Show the parts in the order of the kit</span>`,
 		"Reset order")
 	// Short lines by kind (pieces before volumes) and amount, then the
 	// covered one.

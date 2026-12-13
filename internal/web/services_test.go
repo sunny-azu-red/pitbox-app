@@ -382,7 +382,7 @@ func TestKitStatusIcons(t *testing.T) {
 		`<span class="badge badge-danger"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg> 1 part missing</span>`,
 	)
 	expect(t, a.get(shortPath), http.StatusOK,
-		`<td class="status-col"><span class="status-icon status-short" role="img" title="`,
+		`<td class="status-col"><span class="status-icon status-short" role="img" data-hint="`,
 	)
 
 	// 3. Kit with ready parts.
@@ -402,7 +402,7 @@ func TestKitStatusIcons(t *testing.T) {
 		`<span class="badge badge-ok"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg> Parts ready</span>`,
 	)
 	expect(t, a.get(readyPath), http.StatusOK,
-		`<td class="status-col"><span class="status-icon status-ok" role="img" title="Enough in stock" aria-label="Enough in stock"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span></td>`,
+		`<td class="status-col"><span class="status-icon status-ok" role="img" data-hint="Enough in stock" aria-label="Enough in stock"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span></td>`,
 		`<h2><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg> Parts</h2>`,
 	)
 
@@ -410,7 +410,7 @@ func TestKitStatusIcons(t *testing.T) {
 	// Archive the item used in the ready kit.
 	expect(t, a.postV(fmt.Sprintf("/items/%d/archive", oil), nil), http.StatusSeeOther)
 	expect(t, a.get(readyPath), http.StatusOK,
-		`<td class="status-col"><span class="status-icon status-muted" role="img" title="Archived item" aria-label="Archived item"><svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg></span></td>`,
+		`<td class="status-col"><span class="status-icon status-muted" role="img" data-hint="Archived item" aria-label="Archived item"><svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg></span></td>`,
 	)
 
 	// 5. Item detail page: "Service kits" shows archived badge inline.
@@ -426,7 +426,7 @@ func TestKitStatusIcons(t *testing.T) {
 	)
 	expect(t, a.postV(readyPath+"/archive", nil), http.StatusSeeOther)
 	expect(t, a.get(fmt.Sprintf("/items/%d", oil)), http.StatusOK,
-		`<span class="title-row"><a class="title" href="`+readyPath+`">Oil service</a><span class="badge badge-muted" title="Archived `,
+		`<span class="title-row"><a class="title" href="`+readyPath+`">Oil service</a><span class="badge badge-muted" data-hint="Archived `,
 		`<svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> Archived</span></span>`,
 	)
 	_ = valvesPath
@@ -699,7 +699,7 @@ func TestKitAddMissingInPartsCard(t *testing.T) {
 
 	page := a.get(kitURL)
 	expect(t, page, http.StatusOK, `<input type="hidden" name="halfway" value="0">`, "Add 2 missing</button>",
-		"title=\"1\u202f175 ml missing\"", `title="2 pcs missing"`, `aria-label="2 pcs missing"`)
+		"data-hint=\"1\u202f175 ml missing\"", `data-hint="2 pcs missing"`, `aria-label="2 pcs missing"`)
 	if !strings.Contains(pageHead(t, page), "2 parts missing") {
 		t.Errorf("the header doesn't say 2 parts missing:\n%s", pageHead(t, page))
 	}
@@ -1207,7 +1207,7 @@ func TestServiceButtonsSayWhatHappensToParts(t *testing.T) {
 		t.Errorf("flash = %+v", f)
 	}
 	expect(t, a.get(rec.Header().Get("Location")), http.StatusOK,
-		`title="Its parts go back in stock. You can undo it."><svg class="icon" aria-hidden="true"><use href="#i-trash-2"></use></svg> Delete</button>`)
+		`">Its parts go back in stock. You can undo it.</span>`, `"><svg class="icon" aria-hidden="true"><use href="#i-trash-2"></use></svg> Delete</button>`)
 
 	rec = a.post("/services", url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(k390)}, "title": {"Chain check"}, "performed_on": {"2026-10-29"},
 		"part_item": {""}, "part_qty": {""}})
@@ -1215,7 +1215,7 @@ func TestServiceButtonsSayWhatHappensToParts(t *testing.T) {
 	if f := flashOf(t, rec); f.Message != "Logged Chain check" {
 		t.Errorf("flash = %+v", f)
 	}
-	expect(t, a.get(rec.Header().Get("Location")), http.StatusOK, `title="You can undo it."><svg`)
+	expect(t, a.get(rec.Header().Get("Location")), http.StatusOK, `">You can undo it.</span>`)
 }
 
 func TestZeroLabourIsNoLabour(t *testing.T) {

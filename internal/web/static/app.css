@@ -424,27 +424,28 @@
      its menu is open. */
   .page-head .more-btn {
     padding: 9px;
-    &:has(+ .head-more:popover-open) { background: var(--surface-2); }
+    &:has(+ .float:popover-open) { background: var(--surface-2); }
   }
-  /* The menu of the header's buttons that don't fit: a popover anchored to
-     ⋯, 4px under it and ending at its right edge (above it, or the other
-     way, when there's no room between the bars that stay in view: each
-     placement's insets keep it off them, so flip-block, which would swap
-     them, is spelled out as --more-above; in a window too short for either,
-     under it as tall as the room lets it be, scrolling). Its items are the
-     buttons themselves, as rows: no edge of their own, the hover grey, the
-     red of Delete, which a hairline sets apart from what comes before it.
-     Like every popover it takes the --border hairline and no shadow, and
-     fades, as one: rows fading on their own (one after another) left their
-     text's antialiasing to change as each ended, which read as a shimmer. */
+  /* The menu of the header's buttons that don't fit: a popup (.float)
+     anchored to ⋯, 4px under it and ending at its right edge (above it, or
+     the other way, when there's no room between the bars that stay in
+     view: each placement's insets keep it off them, so flip-block, which
+     would swap them, is spelled out as --more-above; in a window too short
+     for either, under it as tall as the room lets it be, scrolling). Its
+     items are the buttons themselves, as rows: no edge of their own, the
+     hover grey, the red of Delete, which a hairline sets apart from what
+     comes before it. Like every popover it takes the --border hairline and
+     no shadow; it slides 4px down as it fades, and its rows fade in one
+     after another, 20ms apart, and out together. */
   .head-more {
-    position: fixed; inset: 0 auto var(--bar-bottom); margin: 0; margin-block-start: 4px;
+    inset: 0 auto var(--bar-bottom); margin: 0; margin-block-start: 4px;
     position-area: block-end span-inline-start; position-try-fallbacks: --more-above, flip-inline, --more-above flip-inline, --more-fit;
-    overflow-y: auto; min-width: 180px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius);
+    display: grid; overflow-y: auto; min-width: 180px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius);
     background: var(--surface); color: var(--text);
-    opacity: 0; translate: 0 -4px;
-    transition: opacity .15s, translate .15s, display .15s allow-discrete, overlay .15s allow-discrete;
-    &:popover-open { display: grid; opacity: 1; translate: 0; @starting-style { opacity: 0; translate: 0 -4px; } }
+    translate: 0 -4px; transition: translate .15s;
+    :popover-open > & { translate: 0; @starting-style { translate: 0 -4px; } }
+    & > * { opacity: 0; transition: opacity .15s; }
+    :popover-open > & > * { opacity: 1; transition-delay: calc((sibling-index() - 1) * 20ms); @starting-style { opacity: 0; } }
     & .btn { width: 100%; justify-content: flex-start; border-color: transparent; background: transparent; }
     & .btn:hover { background: var(--surface-2); }
     & .btn-danger:hover { background: var(--danger-soft); border-color: transparent; }
@@ -571,7 +572,9 @@
     width: calc-size(fit-content, round(up, size, 1px));
     transition: background-color .15s, border-color .15s, color .15s, scale .1s;
     &:hover { background: var(--surface-2); }
-    &:active:not([disabled]) { scale: .98; }
+    /* Pressed, it shrinks a little; not one that a popup is anchored to
+       (data-anchor: ⋯, a button with a hint), which would move with it. */
+    &:active:not([disabled], [data-anchor]) { scale: .98; }
     &:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
     &[disabled] { opacity: .5; cursor: not-allowed; }
     & .icon { width: 16px; height: 16px; }
@@ -968,6 +971,33 @@
   form:not(:has(input[name="unit"][value="ml"]:checked)) .volume-only { display: none; }
   form:not(:has(input[name="unit"][value="g"]:checked)) .weight-only { display: none; }
 
+  /* Popups anchored to something on the page (the hints, the ⋯ menu, a
+     picker's list) are a .float: the popover, a clear layer over the whole
+     screen that takes no pointer, and in it the popup itself (.float-box),
+     anchored to its control. The browser draws every popover over the page,
+     bars included; the layer clips what is in it to the space between the
+     bars that stay in view (--bar-top, --bar-bottom), so a popup scrolled
+     along with its control goes under them, as if they were above it. A
+     dialog hides the bars, so in one nothing is clipped. The control and
+     its popup name their anchor in data-anchor (a dashed name, unique on
+     the page). A hint's or the menu's layer fades in, and out as it
+     closes: without its closed look it would stay as it was for the
+     transition, then vanish (a picker's list shows and goes at once). */
+  dialog { --bar-top: 0px; --bar-bottom: 0px; }
+  .float {
+    position: fixed; inset: 0; width: auto; height: auto; max-width: none; max-height: none;
+    margin: 0; padding: 0; border: 0; background: none; overflow: visible; pointer-events: none;
+    clip-path: inset(var(--bar-top) 0 var(--bar-bottom));
+    &:not(:has(> .combo-list)) {
+      opacity: 0;
+      transition: opacity .15s, display .15s allow-discrete, overlay .15s allow-discrete;
+      &:popover-open { opacity: 1; @starting-style { opacity: 0; } }
+    }
+  }
+  .float-box { position: fixed; pointer-events: auto; }
+  :not(.float-box)[data-anchor] { anchor-name: attr(data-anchor type(<custom-ident>)); }
+  .float-box[data-anchor] { position-anchor: attr(data-anchor type(<custom-ident>)); }
+
   /* "?" hints (the tip partial): shown while the "?" is hovered or focused
      (interestfor, after a short wait so a passing pointer doesn't flash
      one), kept open by a click or tap (popovertarget). */
@@ -978,58 +1008,49 @@
     & .icon { width: 16px; height: 16px; }
     &:hover { color: var(--accent-strong); }
   }
-  .tip:has(.tip-text:popover-open) .tip-btn { color: var(--accent-strong); }
-  /* The hint: a popover in the top layer (no card clips it); the browser
-     hides it while closed, so no display here. Anchored to its "?" (the
-     button that opens it): 6px under it, starting 4px left of it; ending at
-     it when that runs off the screen; else centred under it, kept 8px
-     inside the screen; and the same 6px over it when there is no room under
-     it, between the bars that stay in view (--bar-top, --bar-bottom: each
-     placement's insets keep it off them); in a window too short for that,
-     over the tab bar, else over the Working on bar, never off the screen.
-     Washed in the accent, like its open "?", with a
-     faint accent edge: in the card's own surface it ran into the fields
-     it covers. The tint sets it apart, so it has no shadow. It fades in,
-     and out as it closes: without its closed look it would stay as it was
-     for the transition, then vanish. */
+  .tip:has(.float:popover-open) .tip-btn { color: var(--accent-strong); }
+  /* The hint, anchored to its "?": 6px under it, starting 4px left of it;
+     ending at it when that runs off the screen; else centred under it,
+     kept 8px inside the screen; and the same 6px over it when there is no
+     room under it between the bars (each placement's insets keep it off
+     them). Washed in the accent, like its open "?", with a faint accent
+     edge: in the card's own surface it ran into the fields it covers. The
+     tint sets it apart, so it has no shadow. */
   .tip-text {
-    position: fixed; inset: 0 auto var(--bar-bottom); margin: 6px 0 0 -4px; width: max-content; max-width: min(340px, calc(100vw - 16px));
+    inset: 0 auto var(--bar-bottom); margin: 6px 0 0 -4px; width: max-content; max-width: min(340px, calc(100vw - 16px));
     position-area: bottom span-right;
-    position-try-fallbacks: --tip-end, --tip-centre, --tip-above, --tip-above-end, --tip-above-centre, --tip-over-tabs, --tip-over-bar;
+    position-try-fallbacks: --tip-end, --tip-centre, --tip-above, --tip-above-end, --tip-above-centre;
     padding: 10px 12px; border: 1px solid alpha(from var(--accent) / 30%); border-radius: var(--radius);
     background: color-mix(in oklab, var(--accent-soft) 75%, var(--surface));
     color: var(--text); font-size: var(--text-sm); font-weight: 500; --lh: 1.5; letter-spacing: 0; text-transform: none;
-    opacity: 0;
-    transition: opacity .15s, display .15s allow-discrete, overlay .15s allow-discrete;
-    &:popover-open { opacity: 1; @starting-style { opacity: 0; } }
   }
-  /* An icon-only control's name (the hint partial): the "?" hints' look,
-     26px on one line, the name's key in it. Shown after .4s of hover (a
-     passing pointer shows nothing), on keyboard focus and on a long press,
-     centred 6px under the control, kept 8px inside the screen; on a touch
-     screen over it, clear of the finger. Like the "?" hints it stays
-     between the bars. A focus that the keyboard didn't give and the pointer
-     isn't on (a dialog's autofocus, the focus back on a button after its
-     dialog) shows nothing. */
+  /* Every other hint (the hint partial, and data-hint, app.js): a control's
+     name, or what a button, link, badge or date means. The "?" hints' look,
+     compact: a name on one 26px line, with the key that does the same; a
+     description (.about) at the text's weight, wrapping at 340px. Shown
+     after .4s of hover (a passing pointer shows nothing), on keyboard focus
+     and on a long press, centred 6px under what it is about, kept 8px
+     inside the screen; on a touch screen over it, clear of the finger; and
+     the other way when there is no room between the bars. A focus that the
+     keyboard didn't give and the pointer isn't on (a dialog's autofocus,
+     the focus back on a button after its dialog) shows nothing. */
   :is(button, a)[interestfor]:not(.tip-btn) { interest-delay: .4s .1s; }
-  .name-hint {
-    position: fixed; inset: 0 auto var(--bar-bottom); margin: 6px 8px 0;
+  .hint-text {
+    inset: 0 auto var(--bar-bottom); margin: 6px 8px 0;
     position-area: bottom span-all; justify-self: anchor-center;
-    position-try-fallbacks: --tip-above-centre, --tip-over-tabs, --tip-over-bar;
-    align-items: center; gap: 6px; height: 26px; padding: 0 9px; white-space: nowrap;
-    border: 1px solid alpha(from var(--accent) / 30%); border-radius: var(--radius-sm);
+    position-try-fallbacks: --tip-above-centre;
+    display: inline-flex; align-items: center; gap: 6px; width: max-content; max-width: min(340px, calc(100vw - 16px));
+    padding: 4px 9px; border: 1px solid alpha(from var(--accent) / 30%); border-radius: var(--radius-sm);
     background: color-mix(in oklab, var(--accent-soft) 75%, var(--surface));
     color: var(--text); font-size: .82rem; font-weight: 600; --lh: 1.25; letter-spacing: 0; text-transform: none;
-    opacity: 0;
-    transition: opacity .15s, display .15s allow-discrete, overlay .15s allow-discrete;
-    &:popover-open { display: inline-flex; opacity: 1; @starting-style { opacity: 0; } }
+    &.about { padding: 6px 10px; font-weight: 500; --lh: 1.5; }
     & .kbd { height: 20px; min-width: 20px; padding: 0 4px; --lh: 1.6; color: inherit; border-color: alpha(from currentColor / 30%); background: transparent; }
     @media (pointer: coarse) {
       inset: var(--bar-top) auto 0; margin: 0 8px 6px; position-area: top span-all;
-      position-try-fallbacks: --tip-centre, --tip-over-bar, --tip-over-tabs;
+      position-try-fallbacks: --tip-centre;
     }
-    :focus:not(:focus-visible, :hover, :active) + &, &:has(+ :focus:not(:focus-visible, :hover, :active)) { visibility: hidden; }
   }
+  :focus:not(:focus-visible, :hover, :active) + .float:has(> .hint-text), .float:has(> .hint-text):has(+ :focus:not(:focus-visible, :hover, :active)) { visibility: hidden; }
 
   /* Fields: 36px, a light border, the ring on any focus (design.md#14-focus-rings):
      the border and a 1px shadow make 2px solid, then a soft glow. In
@@ -1132,7 +1153,7 @@
      fits there and not below; else below, as tall as the room lets it be;
      between the bars that stay in view. */
   .combo-list {
-    position: fixed; inset: 0 auto var(--bar-bottom); margin: 4px 0; padding: 4px; overflow-y: auto;
+    inset: 0 auto var(--bar-bottom); margin: 4px 0; padding: 4px; overflow-y: auto;
     position-area: bottom span-right; width: anchor-size(width); max-height: 256px;
     position-try-fallbacks: --combo-above, --combo-below;
     color: var(--text); background: var(--surface);
@@ -1158,8 +1179,7 @@
     /* Alone (nothing in stock matches), no line over it. */
     & .combo-new:first-child { border-top: 0; padding-top: 7px; }
   }
-  /* Placements over the anchor stop at the top bar (--bar-top); the last
-     resorts (--tip-over-*) go over a bar rather than off the screen. */
+  /* Placements over the anchor stop at the top bar (--bar-top). */
   @position-try --more-above { position-area: block-start span-inline-start; inset: var(--bar-top) auto 0; margin: 0; margin-block-end: 4px; }
   @position-try --more-fit { max-height: stretch; }
   @position-try --combo-above { position-area: top span-right; inset: var(--bar-top) auto 0; }
@@ -1169,8 +1189,6 @@
   @position-try --tip-above { position-area: top span-right; inset: var(--bar-top) auto 0; margin: 0 0 6px -4px; }
   @position-try --tip-above-end { position-area: top span-left; inset: var(--bar-top) auto 0; margin: 0 -4px 6px 0; }
   @position-try --tip-above-centre { position-area: top span-all; justify-self: anchor-center; inset: var(--bar-top) auto 0; margin: 0 8px 6px; }
-  @position-try --tip-over-tabs { position-area: bottom span-all; justify-self: anchor-center; inset: 0 auto; margin: 6px 8px 0; }
-  @position-try --tip-over-bar { position-area: top span-all; justify-self: anchor-center; inset: 0 auto; margin: 0 8px 6px; }
 
   .form-actions {
     display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; align-items: center;

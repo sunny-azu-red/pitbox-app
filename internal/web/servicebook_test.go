@@ -41,12 +41,12 @@ func TestServiceBookOverHTTP(t *testing.T) {
 	// hidden; parts and labour show.
 	form := a.get("/services/new?kit=" + kitID)
 	expect(t, form, http.StatusOK, `data-bought="2024-07-09"`, `<div class="form-grid" data-kit-tiers>`,
-		`<label title="Break-in" data-book-tier hidden>`, `<span data-book-line hidden>`, `name="labor_cost"`, "Parts used",
+		`<label data-hint="Break-in" data-book-tier hidden>`, `<span data-book-line hidden>`, `name="labor_cost"`, "Parts used",
 		`<span data-own-line>Who did the work, such as the dealer. Leave it empty for work you did yourself.</span><span data-book-line hidden>Who did the work, such as the dealer. Leave it empty if you don&#39;t know.</span>`)
 	// Dated before the purchase: the book. Its line says so and to buy the
 	// parts first; Break-in shows; parts and labour as on the user's own.
 	form = a.get("/services/new?kit=" + kitID + "&performed_on=2022-03-02")
-	expect(t, form, http.StatusOK, `<div class="form-grid" data-kit-tiers>`, `<label title="Break-in" data-book-tier>`,
+	expect(t, form, http.StatusOK, `<div class="form-grid" data-kit-tiers>`, `<label data-hint="Break-in" data-book-tier>`,
 		`<span data-own-line hidden>`, "Its parts are taken from stock too, so add them as Bought on the invoice's day first.",
 		`name="labor_cost"`, "Parts used",
 		// An empty Workshop isn't your own work there: unknown.
@@ -201,7 +201,7 @@ func TestBreakInEditKeepsItsKind(t *testing.T) {
 		"title": {"Oil Service (Break-in)"}, "performed_on": {"2026-02-20"}, "odometer": {"1050"}})
 	expect(t, rec, http.StatusSeeOther)
 	svc := rec.Header().Get("Location")
-	shown := `<label title="Break-in"><input type="radio" name="kit_tier" value="break_in" autocomplete="off" data-kit-tier="full" data-kit-title="Oil Service (Break-in)" checked>`
+	shown := `<label data-hint="Break-in"><input type="radio" name="kit_tier" value="break_in" autocomplete="off" data-kit-tier="full" data-kit-title="Oil Service (Break-in)" checked>`
 
 	// The purchase reading raised past Break-in at: still the break-in.
 	edit := url.Values{"name": {"Duke"}, "kind": {"motorcycle"}, "color": {"#d65151"}, "purchased_on": {"2026-01-10"},

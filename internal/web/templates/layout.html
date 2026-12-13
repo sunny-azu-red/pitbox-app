@@ -22,11 +22,11 @@
   <div class="sidebar" id="more" popover>
     <div class="sidebar-head">
       {{/* The build, for a hover (and /healthz, from any device). */}}
-      <a class="app-brand" href="/" title="Pitbox {{.Version}}"><span class="app-brand-mark">{{icon "package"}}</span> Pitbox</a>
+      {{$h := about (print "Pitbox " .Version)}}<a class="app-brand" href="/" {{$h.Attrs}}><span class="app-brand-mark">{{icon "package"}}</span> Pitbox</a>{{template "hint" $h}}
       <span class="sidebar-tools">
         {{template "appearance" .}}
         {{/* Settings: the app's, for everyone (Appearance is this device's). */}}
-        {{$h := hint "Settings" ","}}<a class="icon-btn appearance-btn" href="/settings" interestfor="{{$h.ID}}" aria-label="Settings" aria-keyshortcuts=","{{if eq .Nav "settings"}} aria-current="page"{{end}}>{{icon "settings"}}</a>{{template "hint" $h}}
+        {{$h := hint "Settings" ","}}<a class="icon-btn appearance-btn" href="/settings" {{$h.Attrs}} aria-label="Settings" aria-keyshortcuts=","{{if eq .Nav "settings"}} aria-current="page"{{end}}>{{icon "settings"}}</a>{{template "hint" $h}}
       </span>
     </div>
     <nav class="nav" aria-label="Main">
@@ -92,6 +92,8 @@
 {{/* One polite live region for every toast. */}}
 <div id="toasts" class="toasts" role="status"></div>
 {{template "scan-dialog"}}
+{{/* The hint of whatever says what it means in data-hint (app.js). */}}
+<div class="float" id="page-hint" popover="hint" aria-hidden="true"><span class="float-box hint-text about" data-anchor="--page-hint"></span></div>
 </body>
 </html>{{end}}
 
@@ -106,13 +108,13 @@
      shows a change on the spot and saves it without a reload. A popover:
      Esc and a tap outside close it. */}}
 {{define "appearance"}}{{$t := or .Theme "system"}}{{$a := accentPick .Accent}}
-{{$h := hint "Appearance"}}<button class="icon-btn appearance-btn" type="button" popovertarget="appearance" interestfor="{{$h.ID}}" aria-label="Appearance">{{icon "palette"}}</button>{{template "hint" $h}}
+{{$h := hint "Appearance"}}<button class="icon-btn appearance-btn" type="button" popovertarget="appearance" {{$h.Attrs}} aria-label="Appearance">{{icon "palette"}}</button>{{template "hint" $h}}
 <div class="appearance" id="appearance" popover aria-labelledby="appearance-title">
   <div class="appearance-head">
     {{/* A phone's: Appearance is the More sheet there. Focus moves to it as
          Appearance opens (the palette button goes out of sight with the
          sheet), and back to the palette button as it closes (app.js). */}}
-    {{$back := hint "Back to More"}}<button class="icon-btn appearance-btn appearance-back" type="button" popovertarget="appearance" popovertargetaction="hide" interestfor="{{$back.ID}}" aria-label="Back to More" autofocus>{{icon "arrow-left"}}</button>{{template "hint" $back}}
+    {{$back := hint "Back to More"}}<button class="icon-btn appearance-btn appearance-back" type="button" popovertarget="appearance" popovertargetaction="hide" {{$back.Attrs}} aria-label="Back to More" autofocus>{{icon "arrow-left"}}</button>{{template "hint" $back}}
     <h2 id="appearance-title">Appearance</h2>
   </div>
   <form class="theme-pick" method="post" action="/theme">
@@ -131,7 +133,7 @@
         <span class="accent-title"><span id="accent-title">Accent</span> <span class="accent-name">{{if $a.Custom}}Custom{{else}}{{$a.Name}}{{if $a.Default}} <span class="accent-default">· default</span>{{end}}{{end}}</span></span>
         <button class="reset-link" type="submit" name="reset" value="1"{{if $a.Default}} hidden{{end}}>{{icon "rotate-ccw"}}Reset to default</button>
       </div>
-      <div class="swatches">{{range accentPresets}}<button class="swatch" type="submit" name="accent" value="{{.Accent}}" style="--swatch-h: {{.Hue}}; --swatch-i: {{.Intensity}}" title="{{.Name}}" aria-label="{{.Name}}" data-name="{{.Name}}" aria-pressed="{{and (not $a.Custom) (eq .Accent $a.Accent)}}"></button>{{end}}<span class="swatch-sep"></span><input class="swatch-custom" type="checkbox" title="Custom colour" aria-label="Custom colour"{{if $a.Custom}} checked{{end}}></div>
+      <div class="swatches">{{range accentPresets}}{{$h := hint (print .Name)}}<button class="swatch" type="submit" name="accent" value="{{.Accent}}" style="--swatch-h: {{.Hue}}; --swatch-i: {{.Intensity}}" {{$h.Attrs}} aria-label="{{.Name}}" data-name="{{.Name}}" aria-pressed="{{and (not $a.Custom) (eq .Accent $a.Accent)}}"></button>{{template "hint" $h}}{{end}}<span class="swatch-sep"></span><input class="swatch-custom" type="checkbox" data-hint="Custom colour" aria-label="Custom colour"{{if $a.Custom}} checked{{end}}></div>
       {{/* Open while Custom is checked (CSS). */}}
       <div class="custom-sliders"><div class="custom-sliders-inner">
         <label class="slider">Colour<input class="hue-range" type="range" name="hue" min="0" max="359" value="{{$a.Hue}}"></label>
@@ -159,7 +161,7 @@
      least used first, into the menu after it, and back when there is room.
      The menu is a list of the page's own buttons and links, Tab goes
      through it; a tap outside or Esc closes it. */}}
-{{define "head-more"}}{{$h := hint "More actions"}}{{template "hint" $h}}<button class="btn more-btn" type="button" commandfor="head-more" command="toggle-popover" interestfor="{{$h.ID}}" aria-label="More actions" hidden>{{icon "ellipsis"}}</button><div class="head-more" id="head-more" popover></div>{{end}}
+{{define "head-more"}}{{$h := hint "More actions"}}{{template "hint" $h}}<button class="btn more-btn" type="button" commandfor="head-more" command="toggle-popover" {{$h.Attrs}} aria-label="More actions" hidden>{{icon "ellipsis"}}</button><div class="float" id="head-more" popover><div class="float-box head-more" data-anchor="--{{$h.ID}}"></div></div>{{end}}
 
 {{/* The bar at the top of every page while a vehicle is worked on: says
      so (its name, then its warranty, plain text) or stops (All vehicles, an ×).
@@ -172,7 +174,7 @@
        drops its Vehicles card meanwhile, which says them. */}}
   <span class="working-name">{{icon .Kind.Icon}}<span>Working on <strong>{{.Name}}</strong>{{with (.Warranty $.Today).State.Label}} <span class="working-meta">· {{.}}</span>{{end}}</span></span>
   <span class="working-actions">
-    <form class="inline-form" method="post" action="/working-on">{{$h := hint "All vehicles"}}<button class="close-btn" type="submit" name="vehicle" value="" interestfor="{{$h.ID}}">{{icon "x"}}<span class="working-btn-label">All vehicles</span></button>{{template "hint" $h}}</form>
+    <form class="inline-form" method="post" action="/working-on">{{$h := hint "All vehicles"}}<button class="close-btn" type="submit" name="vehicle" value="" {{$h.Attrs}}>{{icon "x"}}<span class="working-btn-label">All vehicles</span></button>{{template "hint" $h}}</form>
   </span>
 </section>{{else}}{{template "work-on-offer" .}}{{end}}{{end}}
 
@@ -181,6 +183,6 @@
      (working.go brings you back to this page). Only where the sidebar's
      Work on list is: 2 or more active vehicles (NavVehicles holds only
      those, so an archived vehicle's page has none). */}}
-{{define "work-on-offer"}}{{if gt (len .NavVehicles) 1}}{{range .NavVehicles}}{{if eq $.Path (print "/vehicles/" .ID)}}<form class="work-on-offer" method="post" action="/working-on"><button class="working-on working-off" type="submit" name="vehicle" value="{{.ID}}" style="{{chipStyle .Color}}" title="The dashboard, Stock, Services, Activity and Shopping show only {{.Name}}"><span class="working-name">{{icon .Kind.Icon}}<span>Work on {{.Name}}</span></span></button></form>{{end}}{{end}}{{end}}{{end}}
+{{define "work-on-offer"}}{{if gt (len .NavVehicles) 1}}{{range .NavVehicles}}{{if eq $.Path (print "/vehicles/" .ID)}}<form class="work-on-offer" method="post" action="/working-on">{{$h := about (print "The dashboard, Stock, Services, Activity and Shopping show only " .Name)}}<button class="working-on working-off" type="submit" name="vehicle" value="{{.ID}}" style="{{chipStyle .Color}}" {{$h.Attrs}}><span class="working-name">{{icon .Kind.Icon}}<span>Work on {{.Name}}</span></span></button>{{template "hint" $h}}</form>{{end}}{{end}}{{end}}{{end}}
 
 {{define "flash"}}{{with .}}<div class="flash flash-{{.Kind}}" role="{{if eq .Kind "error"}}alert{{else}}status{{end}}">{{if eq .Kind "error"}}{{icon "triangle-alert"}}{{else}}{{icon "circle-check"}}{{end}}<span>{{.Message}}</span>{{with .Undo}}<form class="inline-form flash-undo" method="post" action="/trash/{{.}}/restore"><button class="btn btn-sm" type="submit">{{icon "undo-2"}} Undo</button></form>{{end}}</div>{{end}}{{end}}

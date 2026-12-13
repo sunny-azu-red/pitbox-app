@@ -127,7 +127,7 @@ func TestNotEnoughStockNeverReadsTheSameAmountTwice(t *testing.T) {
 	rec = a.post("/services", url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(k390)}, "title": {"Chain"}, "performed_on": {"2026-10-20"},
 		"part_item": {itoa(grease)}, "part_qty": {"0.24"}, "part_unit": {"g"}})
 	expect(t, rec, http.StatusUnprocessableEntity,
-		`<span class="badge badge-danger" data-stock-level="short" title="Need 0.24 g"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg> 0.23 g in stock</span>`)
+		`<span class="badge badge-danger" data-stock-level="short" data-hint="Need 0.24 g" aria-description="Need 0.24 g"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg> 0.23 g in stock</span>`)
 	if got := a.quantity(t, grease); got != 0.23 {
 		t.Errorf("grease = %v, want 0.23", got)
 	}
@@ -347,7 +347,7 @@ func TestItemsShownInTheirUnit(t *testing.T) {
 	expect(t, a.get(oil), http.StatusOK, `id="item-qty">5 qt<`, "4.80 EUR / qt")
 	expect(t, a.get(fluid), http.StatusOK, `id="item-qty">32 fl oz<`)
 	stockPage := a.get("/stock?view=list")
-	expect(t, stockPage, http.StatusOK, ">5 qt<", ">32 fl oz<", `aria-hidden="true">Use 8 fl oz</span>`)
+	expect(t, stockPage, http.StatusOK, ">5 qt<", ">32 fl oz<", `">Use 8 fl oz</span>`)
 	expectNot(t, stockPage, "1.25 gal", ">1 qt<")
 	expect(t, a.get("/stock/export.csv"), http.StatusOK, "5 qt", "32 fl oz")
 
