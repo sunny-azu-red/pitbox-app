@@ -747,7 +747,7 @@ func bookScanOf(R *results, sh []shape, rs []rider) {
 					s2 := s.withReq(req)
 					// A book the profile can't give here (the late
 					// previous owner's first service fell after the
-					// purchase) is no book: N1–N3 cover it.
+					// purchase) is no book: N1 and N3 cover it.
 					// A book of inspections only is no book for the
 					// Full (I0, as stamps, H7): a milestone on the
 					// purchase day is taken as kept, as without one,
