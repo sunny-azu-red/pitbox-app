@@ -4062,3 +4062,54 @@ test("a list's rows fit their card, light under the pointer and open from anywhe
   await row.click(spot);
   await expect(page).toHaveURL(vehicle);
 });
+
+test("htmx's answers: a toast, never an error page, the focus kept and Back", async ({ page }) => {
+  await page.goto("/stock?view=list");
+  const oil = () => row(page, "15W50 PRO 4 XP");
+  const qty = await oil().locator(".qty").innerText();
+  const toast = page.locator(".toast").last();
+
+  // A quick + swaps the row in, and its toast (HX-Trigger) still shows,
+  // though the form that asked is gone with the old row.
+  await oil().getByRole("button", { name: /^Add 100 ml of/ }).click();
+  await expect(toast).toContainText("Adjusted Silkolene 15W50 PRO 4 XP");
+  const added = await oil().locator(".qty").innerText();
+  expect(added).not.toBe(qty);
+
+  // An error page (a 5xx) is never swapped into the row: the row stays as
+  // it was, and a toast says so.
+  await page.route("**/items/*/adjust", (r) => r.fulfill({ status: 500, contentType: "text/html", body: '<div id="boom">Broken</div>' }));
+  await oil().getByRole("button", { name: /^Use 100 ml of/ }).click();
+  await expect(toast).toHaveText("Pitbox hit an error. Try again.");
+  await expect(page.locator("#boom")).toHaveCount(0);
+  await expect(oil().locator(".qty")).toHaveText(added);
+  // No answer at all: the server can't be reached.
+  await page.unroute("**/items/*/adjust");
+  await page.route("**/items/*/adjust", (r) => r.abort());
+  await oil().getByRole("button", { name: /^Use 100 ml of/ }).click();
+  await expect(toast).toHaveText("Can't reach the server.");
+  await page.unroute("**/items/*/adjust");
+  await oil().getByRole("button", { name: /^Use 100 ml of/ }).click();
+  await expect(oil().locator(".qty")).toHaveText(qty);
+
+  // The direction changed from the keyboard keeps the focus: its control
+  // is swapped in after the results, as an out-of-band part.
+  await page.locator("#dir-asc").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page).toHaveURL(/\/stock\?dir=desc&view=list$/);
+  await expect(page.locator("#dir-desc")).toBeChecked();
+  await expect(page.locator("#dir-desc")).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page).toHaveURL(/\/stock\?view=list$/);
+  await expect(page.locator("#dir-asc")).toBeFocused();
+
+  // A search pushes its address; Back brings the whole list again.
+  const all = await page.locator("#results .item-row").count();
+  await page.locator("#q").fill("15W50");
+  await expect(page).toHaveURL(/q=15W50/);
+  await expect(page.locator("#results .item-row")).toHaveCount(1);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/stock\?view=list$/);
+  await expect(page.locator("#results .item-row")).toHaveCount(all);
+  await expect(page.locator("#q")).toHaveValue("");
+});

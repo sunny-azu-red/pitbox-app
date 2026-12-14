@@ -96,6 +96,10 @@ Run it inside the repository: it reads the committed `.mwgrc` (found by walking 
 
 A guide's browser support notes can be wrong (one gives anchor positioning as Chrome 157): check a feature in Chrome itself, `CSS.supports("…")` in the e2e's Chromium and the release it shipped in on chromestatus.com, against the three Chromes Pitbox supports ([AGENTS.md](../AGENTS.md#browser-support-and-the-web-platform)), and check the result with the e2e tests. Its fallbacks, `@supports` gates and polyfills don't apply here. Where a guide and a hard rule in AGENTS.md disagree, the rule wins. `legacy-scan` is for a broad modernisation sweep only, not for a change to one feature, and is not part of `check.sh` or CI, since `@latest` over the network would make them change on their own.
 
+## htmx
+
+`static/vendor/htmx.min.js` is htmx 4, copied from the npm package's `dist/htmx.min.js` with its `LICENSE` as `htmx.LICENSE`. The package also ships skills for coding agents (`dist/skills/`); two of them are in `.claude/skills/` as `SKILL.md`, verbatim: `htmx-guidance` and `htmx-debugging`. To update htmx, fetch the package (`npm pack htmx.org@<version>` in a scratch folder), copy the file, the licence and the two skills, read what the release notes and the new skills change, and run `go test ./internal/web/` and the e2e tests. What the pages ask of htmx is in [internal/web/AGENTS.md](../internal/web/AGENTS.md).
+
 ## Adding a feature (checklist)
 
 1. **Schema change?** Add a new migration file. Don't edit old ones.

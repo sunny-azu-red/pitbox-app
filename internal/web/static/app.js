@@ -25,16 +25,19 @@
     var d = e.detail || {};
     toast(d.message, d.kind);
   });
-  document.addEventListener("htmx:responseError", function () {
+  document.addEventListener("htmx:response:error", function () {
     toast("Pitbox hit an error. Try again.", "error");
   });
-  document.addEventListener("htmx:sendError", function () {
+  // htmx:error is any failed request (no answer, or a timeout), and also a
+  // bug in a swap: only a request's says the server can't be reached.
+  document.addEventListener("htmx:error", function (e) {
+    if (!e.detail || !e.detail.ctx || e.detail.ctx.response) return;
     toast("Can't reach the server.", "error");
   });
 
   // Preserve keyboard focus across htmx out-of-band swap of sort direction.
   var focusedSortDir = null;
-  document.addEventListener("htmx:beforeRequest", function () {
+  document.addEventListener("htmx:before:request", function () {
     var active = document.activeElement;
     if (active && (active.id === "dir-asc" || active.id === "dir-desc")) {
       focusedSortDir = active.id;
@@ -42,7 +45,9 @@
       focusedSortDir = null;
     }
   });
-  document.addEventListener("htmx:afterSettle", function () {
+  // After the whole swap: htmx 4 swaps the out-of-band parts (the sort
+  // direction among them) after the results, each settling on its own.
+  document.addEventListener("htmx:after:swap", function () {
     if (focusedSortDir) {
       var el = document.getElementById(focusedSortDir);
       if (el) el.focus();
@@ -1725,7 +1730,7 @@
     document.addEventListener("contextmenu", function (e) {
       if (e.pointerType === "touch" && hintOf(e.target, true)) e.preventDefault();
     });
-    document.addEventListener("htmx:beforeSwap", hideHint);
+    document.addEventListener("htmx:before:swap", hideHint);
   }
 
   // ---- Vehicle cards ------------------------------------------------------
@@ -1867,5 +1872,5 @@
       history.replaceState(null, "", window.location.pathname + window.location.search);
     }
   });
-  document.addEventListener("htmx:load", function (e) { init(e.target); });
+  document.addEventListener("htmx:after:process", function (e) { init(e.target); });
 })();

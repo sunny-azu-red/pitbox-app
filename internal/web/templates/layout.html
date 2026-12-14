@@ -5,7 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="{{or .Theme "light dark"}}">
   <meta name="theme-color" content="#6e5f99">
-  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "historyCacheSize": 0, "scrollIntoViewOnBoost": false, "allowEval": false, "allowScriptTags": false, "selfRequestsOnly": true}'>
+  {{/* htmx 4: our own indicator styles; an error page (4xx, 5xx) is never
+       swapped into the page (app.js says it in a toast); requests only to
+       this site. The CSP (script-src 'self') keeps htmx from evaluating
+       code and from running scripts in what it swaps in. */}}
+  <meta name="htmx-config" content='{"includeIndicatorCSS": false, "noSwap": [204, 304, "4xx", "5xx"], "mode": "same-origin"}'>
   <title>{{.Title}} · Pitbox</title>
   <link rel="icon" href="{{asset "favicon.svg"}}" type="image/svg+xml">
   <link rel="stylesheet" href="{{asset "app.css"}}">

@@ -384,8 +384,10 @@ func TestErrorsAndInfrastructure(t *testing.T) {
 	if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") {
 		t.Errorf("Cache-Control = %q", cc)
 	}
-	// The security headers: scripts only from our own files, inline styles
-	// only as style="" attributes, and htmx never evaluates text as script.
+	// The security headers: scripts only from our own files (so htmx never
+	// evaluates text as script nor runs one it swaps in), inline styles only
+	// as style="" attributes; htmx asks only this site and never swaps an
+	// error page in.
 	rec = a.get("/")
 	for name, want := range map[string]string{
 		"Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self'; style-src-attr 'unsafe-inline'; " +
@@ -401,7 +403,7 @@ func TestErrorsAndInfrastructure(t *testing.T) {
 			t.Errorf("%s = %q, want %q", name, got, want)
 		}
 	}
-	expect(t, rec, http.StatusOK, `"allowEval": false, "allowScriptTags": false, "selfRequestsOnly": true`)
+	expect(t, rec, http.StatusOK, `"noSwap": [204, 304, "4xx", "5xx"], "mode": "same-origin"`)
 	expectNot(t, rec, "<style")
 
 	// Cross-site form posts are rejected.
