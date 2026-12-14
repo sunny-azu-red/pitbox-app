@@ -4139,4 +4139,29 @@ test("htmx's answers: a toast, never an error page, the focus kept and Back", as
   await expect(page).toHaveURL(/\/stock\?view=list$/);
   await expect(page.locator("#results .item-row")).toHaveCount(all);
   await expect(page.locator("#q")).toHaveValue("");
+
+  // The service form's Add missing (a post with no swap) takes one tap at
+  // a time too: a second while the first is on its way isn't sent.
+  await page.goto("/services/new");
+  await pickVehicle(page, "KTM 390");
+  await page.getByLabel("Work performed").fill("Oil top-up");
+  const odometer = page.getByRole("textbox", { name: "Odometer (km)", exact: true });
+  await odometer.fill(((await odometer.getAttribute("placeholder")) ?? "").replace(/\D/g, ""));
+  await pickPart(page.locator('input[name="part_item_text"]').first(), "Silkolene 15W50 PRO 4 XP");
+  await page.locator('input[name="part_qty"]').first().fill("100");
+  await page.getByRole("button", { name: "Save service" }).click();
+  const missing = page.getByRole("button", { name: "Add missing" });
+  await expect(missing).toBeVisible();
+  let posts = 0;
+  await page.route("**/shopping/suggestions", async (r) => {
+    posts++;
+    await new Promise((f) => setTimeout(f, 400));
+    await r.continue();
+  });
+  await missing.click();
+  await missing.click();
+  await expect(page.locator(".toast").last()).toContainText("shopping list");
+  await page.waitForTimeout(800); // what a second post would have done by now
+  expect(posts).toBe(1);
+  await page.unroute("**/shopping/suggestions");
 });
