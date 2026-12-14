@@ -23,6 +23,12 @@ const exact = (s: string) => new RegExp(`^\\s*${s.replace(/[.*+?^${}()|[\]\\]/g,
 // More sheet; desktop and laptop the sidebar.
 const phone = (t: TestInfo) => !!t.project.use.isMobile;
 
+// The widths a sweep of every form checks, besides the project's own: the
+// two columns a form has between a laptop window and a phone, at 1100px
+// and 900px. The same Chrome at the same size measures the same, so the
+// 2K screen checks one and the laptop the other, instead of both each.
+const widths = (t: TestInfo) => (phone(t) ? [0] : t.project.name === "desktop" ? [0, 1100] : [0, 900]);
+
 // The phone reads barcodes, as the Pixel does: a stand-in BarcodeDetector
 // (it reads window.scanCode, once set) and a camera that films a canvas
 // (each stream it gives is kept in window.streams).
@@ -3036,7 +3042,7 @@ test("a form's gaps are 10px or 17px as you see them", async ({ page }, testInfo
     }],
   ];
   const problems: string[] = [];
-  for (const width of phone(testInfo) ? [0] : [0, 1100, 900]) {
+  for (const width of widths(testInfo)) {
     if (width) await page.setViewportSize({ width, height: 900 });
     for (const [url, name, before] of pages) {
       await page.goto(url);
@@ -3161,7 +3167,7 @@ test("a form's rows keep its columns", async ({ page }, testInfo) => {
   const service = await link("/services", 'a.title[href^="/services/"]');
   const paths = ["/items/new", item + "/edit", "/kits/new", kit + "/edit", "/services/new", service + "/edit"];
   const problems: string[] = [];
-  for (const width of phone(testInfo) ? [0] : [0, 1100, 900]) {
+  for (const width of widths(testInfo)) {
     if (width) await page.setViewportSize({ width, height: 900 });
     for (const p of paths) {
       await page.goto(p);
@@ -3461,7 +3467,7 @@ test("every form follows the Forms rules", async ({ page }, testInfo) => {
   const pages: [string, string?][] = [["/items/new"], [item + "/edit"], ["/vehicles/new"], [vehicle + "/edit"], ["/kits/new"], [kit + "/edit"],
     ["/services/new"], [service + "/edit"], [fromKit], [fromBook], ["/shopping"], [item], [item, "Used"], [item, "Adjust"], ["/settings"], ...movements.map((m): [string] => [m])];
   const problems: string[] = [];
-  for (const width of phone(testInfo) ? [0] : [0, 1100, 900]) {
+  for (const width of widths(testInfo)) {
     if (width) await page.setViewportSize({ width, height: 900 });
     for (const [p, tab] of pages) {
       await page.goto(p);

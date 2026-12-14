@@ -33,6 +33,11 @@ export default defineConfig({
   // No retries: the tests run in order against one schema, so a retry of a
   // later test would start from a state the earlier ones already changed.
   retries: 0,
+  // A test's time limit. CI's runner runs the suite two to three times
+  // slower than a development machine, and a sweep of every page measures
+  // a lot, so there a test gets 60 s; locally 30 s, so a test that grows
+  // towards CI's limit fails here first.
+  timeout: process.env.CI ? 60_000 : 30_000,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     trace: "retain-on-failure",
