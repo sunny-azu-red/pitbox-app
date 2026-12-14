@@ -155,7 +155,7 @@ jobs:
           tests=$(grep -oE '^func Test[A-Za-z0-9_]+' internal/store/locks_test.go | cut -d' ' -f2 | paste -sd'|')
           go test -race -count=5 -run "^(${tests})\$" ./internal/store/
       - name: Known vulnerabilities
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       # .golangci.yml; check.sh ran staticcheck already (golangci-lint isn't
       # on PATH there), this adds the rest.
       - name: golangci-lint
