@@ -24,7 +24,7 @@ import (
 )
 
 var (
-	mode      = flag.String("mode", "scan", "diff | scan | insp | sims | samples | icases | real | rules | page")
+	mode      = flag.String("mode", "scan", "diff | scan | insp | sims | samples | icases | rules | page")
 	out       = flag.String("out", "", "output file")
 	years     = flag.Int("years", 4, "years followed after the purchase")
 	inDir     = flag.String("in", ".kitscan", "the runs' outputs (-mode page)")
