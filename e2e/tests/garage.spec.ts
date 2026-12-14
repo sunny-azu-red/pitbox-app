@@ -3886,8 +3886,8 @@ test("a kit's inspections come between its full ones", async ({ page }) => {
 });
 
 test("a visit's services are one row that opens to them", async ({ page }) => {
-  // Two services today at one workshop are one visit (the last test, so
-  // no other sees them): a row saying what was done, the day, the reading,
+  // Two services today at one workshop are one visit (late, so no earlier
+  // test sees them): a row saying what was done, the day, the reading,
   // the workshop, the labour and how many, closed at first.
   for (const [title, labour] of [["Coolant change", "90"], ["Valve clearance check", "60"]]) {
     await page.goto("/services/new");
@@ -3941,4 +3941,115 @@ test("a visit's services are one row that opens to them", async ({ page }) => {
     await page.emulateMedia({ media: "screen" });
     await expect(rows.first()).toBeHidden();
   }
+});
+
+test("a list's rows fit their card, light under the pointer and open from anywhere on them", async ({ page }) => {
+  // A third service today at Moto24 joins the visit the test before made,
+  // and its long title makes the visit's wider than the vehicle page's
+  // column (its rows ran off the card: the list's column grew to it).
+  // One without a workshop (your own work) is a visit of its own: a
+  // single service's row.
+  const valves = "Shim replacement on both cylinders after the valve clearance check";
+  for (const [title, workshop] of [[valves, "Moto24"], ["Chain clean", ""]]) {
+    await page.goto("/services/new");
+    await pickVehicle(page, "KTM 1290");
+    await field(page, "Work performed").fill(title);
+    await page.locator("#workshop").fill(workshop);
+    const odometer = page.getByRole("textbox", { name: "Odometer (km)", exact: true });
+    await expect(odometer).toHaveAttribute("placeholder", /Last reading/);
+    await odometer.fill(((await odometer.getAttribute("placeholder")) ?? "").replace(/\D/g, ""));
+    await page.getByRole("button", { name: "Save service" }).click();
+    await expect(page.locator(".flash-success")).toBeVisible();
+  }
+  await page.goto("/vehicles");
+  await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 1290") }) }).click();
+  const vehicle = page.url();
+  const history = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "Service history" }) });
+  for (const where of [vehicle, "/services"]) {
+    await page.goto(where);
+    // Every row ends inside the card: the visit's title ends in …, its
+    // meta wraps and its count shows.
+    const visit = history.locator("li.visit").filter({ hasText: valves });
+    await expect(visit.locator(".visit-count")).toContainText("3 services");
+    const card = (await history.boundingBox())!;
+    const rights = await history.locator(".list > li, .list > li .meta").evaluateAll((es) => es.map((e) => e.getBoundingClientRect().right));
+    expect(rights.filter((r) => r > card.x + card.width + 0.5)).toEqual([]);
+    const count = (await visit.locator(".visit-count").boundingBox())!;
+    expect(count.x + count.width).toBeLessThanOrEqual(card.x + card.width);
+    if (where === vehicle || phone(test.info())) { // a narrow column
+      expect(await visit.locator("summary .title").evaluate((t) => t.scrollWidth > t.clientWidth)).toBe(true);
+    }
+    expect([...(await offGrid(page)), ...(await misaligned(page))]).toEqual([]);
+  }
+
+  // The colour a title turns: --accent-strong, as the browser works it out.
+  const accent = await page.goto("/").then(() => page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--accent-strong)";
+    document.body.append(probe);
+    const c = getComputedStyle(probe).color;
+    probe.remove();
+    return c;
+  }));
+  const color = (l: Locator) => l.evaluate((e) => getComputedStyle(e).color);
+  // A spot in a row's padding, away from its title: the title's link
+  // covers the row there (Playwright's hover would refuse the meta itself).
+  const spot = { position: { x: 8, y: 8 } };
+  const background = (l: Locator) => l.evaluate((e) => getComputedStyle(e).backgroundColor);
+  // A single service: the row lights, its title turns purple with the
+  // pointer away from it, and a click there opens the service.
+  await page.goto(vehicle);
+  const single = history.locator(".list > li.service").filter({ hasText: "Chain clean" });
+  const title = single.locator("a.title");
+  const href = await title.getAttribute("href");
+  const rest = await background(single);
+  await single.hover(spot);
+  await expect.poll(() => background(single)).not.toBe(rest);
+  await expect.poll(() => color(title)).toBe(accent);
+  await single.click(spot);
+  await expect(page).toHaveURL(new RegExp(`${href}$`));
+
+  // A visit: its summary lights (as before) and its title turns purple.
+  await page.goto(vehicle);
+  const visit = history.locator("li.visit").first();
+  await visit.locator("summary .meta").hover();
+  await expect.poll(() => color(visit.locator("summary .title"))).toBe(accent);
+  // Open, each of its services opens from anywhere on its line.
+  await visit.locator("summary").click();
+  const line = visit.locator("details > .list > li").first();
+  const lineHref = await line.locator("a.title").getAttribute("href");
+  await line.hover(spot);
+  await expect.poll(() => color(line.locator("a.title"))).toBe(accent);
+  await line.click(spot);
+  await expect(page).toHaveURL(new RegExp(`${lineHref}$`));
+
+  // A kit row, wholly a link already: its title turns purple too.
+  await page.goto("/services");
+  const kit = page.locator("a.kit-row").first();
+  await kit.locator(".meta").hover();
+  await expect.poll(() => color(kit.locator(".title"))).toBe(accent);
+
+  // A row with a button of its own: the dashboard's vehicle. The row opens
+  // the vehicle (its title in the vehicle's colour, as its icon), and its
+  // Stock → stays its own link.
+  await page.goto("/");
+  const row = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "Vehicles" }) }).locator(".list > li").filter({ hasText: "KTM 1290" });
+  const name = row.locator("a.title");
+  const chip = await name.evaluate((e) => getComputedStyle(e).getPropertyValue("--chip"));
+  const restName = await color(name);
+  await row.hover(spot);
+  await expect.poll(() => color(name)).not.toBe(restName);
+  expect(await name.evaluate((e, c) => {
+    const probe = document.createElement("span");
+    probe.style.color = c;
+    document.body.append(probe);
+    const same = getComputedStyle(probe).color === getComputedStyle(e).color;
+    probe.remove();
+    return same;
+  }, chip)).toBe(true);
+  await row.getByRole("link", { name: "Stock →" }).click();
+  await expect(page).toHaveURL(/\/stock\?v=\d+$/);
+  await page.goto("/");
+  await row.click(spot);
+  await expect(page).toHaveURL(vehicle);
 });

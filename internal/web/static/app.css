@@ -514,6 +514,8 @@
     --border: color-mix(in oklab, var(--danger) 18%, var(--danger-soft));
     & .card-head h2, & .card-head h2 .icon { color: var(--danger); }
     & .list .meta { display: block; }
+    /* Its rows light in its red, not the grey of a plain card's. */
+    &.card > .list > li:not(.visit):hover { background: color-mix(in oklab, var(--danger) 5%, var(--danger-soft)); }
     & .meta a { text-decoration: underline; text-decoration-color: alpha(from currentColor / 40%); text-underline-offset: 3px; &:hover { color: var(--accent-strong); } }
   }
 
@@ -1625,10 +1627,34 @@
   .delta-neg { color: var(--danger); font-weight: 650; }
 
   /* ---- Lists (dashboard and detail pages) ------------------------- */
+  /* Its one column is the card's width (minmax(0, 1fr)): an auto track
+     grew to a title that can't wrap, and its rows ran off the card. */
   .list {
-    display: grid; row-gap: 1px; row-rule: 1px solid var(--border); margin: 0;
+    display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 1px; row-rule: 1px solid var(--border); margin: 0;
     & > li { display: flex; align-items: center; gap: 12px; padding: 10px var(--inset); }
+    /* A row lights under the pointer, as stock and table rows do, in a
+       list that runs edge to edge in its card (a visit lights its
+       summary, below). */
+    .card > & > li:not(.visit) {
+      transition: background-color .15s;
+      &:hover { background: color-mix(in oklab, var(--surface-2) 50%, var(--surface)); }
+    }
+    /* A row with one destination is wholly its link, as a kit row is: its
+       title's link stretches over the row (still one link, so the keyboard,
+       middle-click and a new tab work), and turns purple anywhere on it.
+       What else in it can be clicked or shows a hint (Bought, ×, Stock →,
+       a badge, Warranty lost's "Done at") sits above it. */
+    & > li:not(.visit):has(a.title) {
+      position: relative;
+      & a.title::after { content: ""; position: absolute; inset: 0; }
+      & :is(a:not(.title), button, form, label, input, select, [data-hint]) { position: relative; z-index: 1; }
+      &:hover a.title { color: var(--accent-strong); }
+      &:hover a.title.vehicle-title { color: var(--chip, var(--accent)); }
+    }
     & .title { font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; }
+    /* A service's title stays on one line, cut with …, as a visit's does;
+       its meta wraps, so all of it shows in a narrow column. */
+    & > li.service .title { white-space: nowrap; }
     & a.title:hover { color: var(--accent-strong); }
     & .title.vehicle-title {
       display: flex; align-items: center; gap: 8px;
@@ -1650,6 +1676,7 @@
         list-style: none; cursor: pointer; transition: background-color .15s;
         &::-webkit-details-marker { display: none; }
         &:hover { background: color-mix(in oklab, var(--surface-2) 50%, var(--surface)); }
+        &:hover .title { color: var(--accent-strong); }
         &:focus-visible { outline-offset: -2px; }
         & .title { white-space: nowrap; }
       }
@@ -1684,6 +1711,7 @@
     &:is(a):hover { background: color-mix(in oklab, var(--surface-2) 50%, var(--surface)); }
     & .grow { flex: 1; min-width: 0; }
     & .title { font-weight: 600; }
+    &:is(a):hover .title { color: var(--accent-strong); }
     /* Its parts are spans with their own " · ": the gap is a space wide. */
     & .meta { color: var(--muted); font-size: .75rem; display: flex; gap: 2px .3em; flex-wrap: wrap; align-items: center; }
     & .badges { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }

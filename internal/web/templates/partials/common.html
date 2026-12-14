@@ -415,7 +415,7 @@
 
 {{/* One service in a list: dict "S" ServiceRecord "Here" (service-list) */}}
 {{define "service-row"}}{{$s := .S}}
-  <li>
+  <li class="service">
     <span class="grow">
       <a class="title" href="/services/{{$s.ID}}">{{$s.Title}}</a>
       <span class="meta">{{date $s.PerformedOn}} · {{distance $s.Odometer $s.VehicleDistanceUnit}}{{with $s.Workshop}} · {{.}}{{end}}{{if $s.PartCount}} · {{plural $s.PartCount "part"}}{{end}}{{with $s.LaborCost}} · {{money .}} labour{{end}}</span>
