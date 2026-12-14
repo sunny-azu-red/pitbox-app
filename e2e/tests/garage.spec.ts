@@ -1108,6 +1108,10 @@ test("form hints open from the question mark", async ({ page }) => {
 });
 
 test("a form's hints hang from their question mark, over the field's box and inside the card", async ({ page }) => {
+  // Every hint on five pages, opened and closed: without their fades (as a
+  // device set to reduce motion has them) it stays well inside the time
+  // limit on CI's slower runners. Where a hint lands doesn't change.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   // Each project's window, then a 320px one (too narrow for a 340px hint
   // between the 4px steps: it narrows to fit between them).
   const pages = ["/settings", "/items/new", "/vehicles/new", "/services/new", "/shopping"];
