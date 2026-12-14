@@ -979,7 +979,11 @@
      anchored to its control. The browser draws every popover over the page,
      bars included; the layer clips what is in it to the space between the
      bars that stay in view (--bar-top, --bar-bottom), so a popup scrolled
-     along with its control goes under them, as if they were above it. A
+     along with its control never shows over them: Chrome checks its
+     placement again as the page scrolls, and moves it to the other side of
+     its control when it no longer fits between them (each placement's
+     insets keep it off the bars) while there is room there; else it goes
+     under them, as if they were above it. A
      dialog hides the bars, so in one nothing is clipped. The control and
      its popup name their anchor in data-anchor (a dashed name, unique on
      the page). A hint's or the menu's layer fades in, and out as it

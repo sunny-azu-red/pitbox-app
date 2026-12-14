@@ -1190,20 +1190,24 @@ async function scrollOver(page: Page, el: Locator, edge: number, by: number) {
   expect(Math.round(edge - (b.y + b.height)), "its distance over the bottom").toBe(by);
 }
 
-// Scrolls a popup's box 10px into the Working on bar, which stays in view
-// on a phone, and checks it goes under the bar, as if the bar were above it.
-async function underTheBar(page: Page, box: Locator, barBottom: number, what: string) {
+// Scrolls a popup that opened over its control 10px into the Working on
+// bar, which stays in view on a phone: it no longer fits between the bars
+// there, so the browser moves it under its control, `gap` px down, where
+// there is room (Chrome checks an anchored box's placement again as the
+// page scrolls), clear of the bar, which stays on top.
+async function flipsAtTheBar(page: Page, box: Locator, anchor: Locator, barBottom: number, gap: number, what: string) {
   await box.evaluate((b, edge) => window.scrollBy(0, b.getBoundingClientRect().top - edge + 10), barBottom);
-  // An anchored box follows the scroll a frame later: until then its box and
-  // what is under a point are where it was.
-  await expect.poll(async () => Math.round(barBottom - (await box.boundingBox())!.y), `${what} 10px into the bar's row`).toBe(10);
+  // An anchored box follows the scroll a frame later.
+  const under = async () => { const a = (await anchor.boundingBox())!, b = (await box.boundingBox())!; return Math.round(b.y - (a.y + a.height)); };
+  await expect.poll(under, { message: `${what}'s distance under its control, scrolled into the bar` }).toBe(gap);
   const r = (await box.boundingBox())!;
+  expect(r.y, `${what}'s top under the bar`).toBeGreaterThanOrEqual(barBottom);
   const at = (y: number) => page.evaluate(([x, y]) => {
     const e = document.elementFromPoint(x, y);
     return e?.closest(".working-on") ? "bar" : e?.closest(".float-box") ? "popup" : e?.tagName;
   }, [r.x + 10, y]);
-  expect(await at(barBottom - 5), `the bar over ${what}`).toBe("bar");
-  expect(await at(barBottom + 5), `${what} under the bar`).toBe("popup");
+  expect(await at(barBottom - 5), "the bar over the page").toBe("bar");
+  expect(await at(r.y + 5), `${what} under the bar`).toBe("popup");
 }
 
 test("a hint near the screen's bottom opens above its question mark, between the bars", async ({ page, baseURL }) => {
@@ -1233,10 +1237,11 @@ test("a hint near the screen's bottom opens above its question mark, between the
     expect(h.y, "the hint's top under the top bar").toBeGreaterThanOrEqual(edges.top);
     expect(h.x, "the hint's left on the screen").toBeGreaterThanOrEqual(0);
     expect(h.x + h.width, "the hint's right on the screen").toBeLessThanOrEqual(vp.width);
-    // Kept open and scrolled along with its "?", it goes under the bar.
+    // Kept open and scrolled along with its "?" into the Working on bar,
+    // it moves under its "?".
     if (edges.top > 0) {
       await help.click();
-      await underTheBar(page, hint, edges.top, "the hint");
+      await flipsAtTheBar(page, hint, help, edges.top, 7, "the hint");
       await page.keyboard.press("Escape");
     }
   }
@@ -1268,10 +1273,10 @@ test("the ⋯ menu near the screen's bottom opens above it, between the bars", a
   await expect.poll(gap, { message: "the menu's distance over ⋯" }).toBe(4);
   const m = (await menu.boundingBox())!;
   expect(m.y, "the menu's top under the Working on bar").toBeGreaterThanOrEqual(edges.top);
-  // Scrolled along with ⋯, it goes under the bar (room under the page to
-  // scroll that far).
+  // Scrolled along with ⋯ into the Working on bar, it moves under ⋯ (room
+  // under the page to scroll that far).
   await page.evaluate(() => { document.querySelector("main")!.style.paddingBottom = "100vh"; });
-  await underTheBar(page, menu, edges.top, "the menu");
+  await flipsAtTheBar(page, menu, more, edges.top, 4, "the menu");
   await page.keyboard.press("Escape");
   await page.context().clearCookies({ name: "working_on" });
 });
