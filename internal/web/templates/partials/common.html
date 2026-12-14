@@ -261,12 +261,15 @@
     </div>
   </div>
   {{if not $it.Archived}}
+  {{/* One change of a row at a time: a tap while one is on its way is
+       dropped, as its answer couldn't be shown (the row it would replace
+       is gone by then), so the row always shows what is in stock. */}}
   <div class="item-actions">
-    <form class="inline-form" method="post" action="/items/{{$it.ID}}/adjust" hx-post="/items/{{$it.ID}}/adjust" hx-target="#item-{{$it.ID}}" hx-swap="outerHTML">
+    <form class="inline-form" method="post" action="/items/{{$it.ID}}/adjust" hx-post="/items/{{$it.ID}}/adjust" hx-target="#item-{{$it.ID}}" hx-swap="outerHTML" hx-sync="closest .item-actions:drop">
       <input type="hidden" name="dir" value="down">{{if .HideChips}}<input type="hidden" name="hide_chips" value="1">{{end}}{{with .Here}}<input type="hidden" name="here" value="{{.}}">{{end}}
       {{$h := hint (print "Use " (step $it))}}<button class="icon-btn" type="submit" {{$h.Attrs}} aria-label="Use {{step $it}} of {{$it.DisplayName}}" {{if $it.IsOut}}disabled{{end}}>{{icon "minus"}}</button>{{template "hint" $h}}
     </form>
-    <form class="inline-form" method="post" action="/items/{{$it.ID}}/adjust" hx-post="/items/{{$it.ID}}/adjust" hx-target="#item-{{$it.ID}}" hx-swap="outerHTML">
+    <form class="inline-form" method="post" action="/items/{{$it.ID}}/adjust" hx-post="/items/{{$it.ID}}/adjust" hx-target="#item-{{$it.ID}}" hx-swap="outerHTML" hx-sync="closest .item-actions:drop">
       <input type="hidden" name="dir" value="up">{{if .HideChips}}<input type="hidden" name="hide_chips" value="1">{{end}}{{with .Here}}<input type="hidden" name="here" value="{{.}}">{{end}}
       {{$h := hint (print "Add " (step $it) " (Adjusted)")}}<button class="icon-btn" type="submit" {{$h.Attrs}} aria-label="Add {{step $it}} of {{$it.DisplayName}} (Adjusted)">{{icon "plus"}}</button>{{template "hint" $h}}
     </form>

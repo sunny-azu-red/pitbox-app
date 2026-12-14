@@ -4092,6 +4092,33 @@ test("htmx's answers: a toast, never an error page, the focus kept and Back", as
   await oil().getByRole("button", { name: /^Use 100 ml of/ }).click();
   await expect(oil().locator(".qty")).toHaveText(qty);
 
+  // Two taps on a row, the second while the first is on its way (on the
+  // same button or the other one): the second is dropped, and the row
+  // shows what is in stock.
+  await page.route("**/items/*/adjust", async (r) => {
+    await new Promise((f) => setTimeout(f, 400));
+    await r.continue();
+  });
+  for (const second of [/^Add 100 ml of/, /^Use 100 ml of/]) {
+    const answer = page.waitForResponse((r) => r.url().includes("/adjust"));
+    await oil().getByRole("button", { name: /^Add 100 ml of/ }).click();
+    await oil().getByRole("button", { name: second }).click();
+    await answer;
+    await expect(oil().locator(".qty")).not.toHaveText(qty);
+    const shown = await oil().locator(".qty").innerText();
+    await page.waitForTimeout(800); // what a second request would have done by now
+    await page.reload();
+    await expect(oil().locator(".qty")).toHaveText(shown);
+    await page.unroute("**/items/*/adjust");
+    await oil().getByRole("button", { name: /^Use 100 ml of/ }).click();
+    await expect(oil().locator(".qty")).toHaveText(qty);
+    await page.route("**/items/*/adjust", async (r) => {
+      await new Promise((f) => setTimeout(f, 400));
+      await r.continue();
+    });
+  }
+  await page.unroute("**/items/*/adjust");
+
   // The direction changed from the keyboard keeps the focus: its control
   // is swapped in after the results, as an out-of-band part.
   await page.locator("#dir-asc").focus();
