@@ -8,7 +8,8 @@ vehicles ─┬─< item_vehicles >─┬─ items ─┬─< item_skus
           │                   │         ├─< stock_movements >── service_records
           ├─< service_kits ─< service_kit_lines >─┘                   │
           └─< service_records ────────────────────────────────────────┘
-items ─< shopping_entries (or free text)
+service_kits ─< service_records (kit_id: the kit a service followed, if any)
+items ── shopping_entries (at most one per item, or free text)
 trash (JSON snapshots of deleted rows; no foreign keys)
 form_submissions (one-time form keys; no foreign keys)
 settings (one row: the Settings page; no foreign keys)
@@ -16,7 +17,7 @@ settings (one row: the Settings page; no foreign keys)
 
 ## Tables
 
-**Column order**: every table has `id` first, then `version`, then its own columns, then `created_at`, `updated_at`, `archived_at`, `deleted_at` (whichever it has). A migration that adds a column puts it in its place with `reorder_columns`; see [conventions](conventions.md#database).
+**Column order**: whichever of these a table has, in this order: `id`, `version`, its own columns, then `created_at`, `updated_at`, `archived_at`, `deleted_at` (`item_vehicles`, `item_photos` and `form_submissions` have no `id`, their key being what they join or hold). A migration that adds a column puts it in its place with `reorder_columns`; see [conventions](conventions.md#database).
 
 **vehicles:** name (unique, case-insensitive), kind (`motorcycle`/`car`/`other`), make, model, year, plate, VIN (empty, or 17 letters and digits without I, O or Q, `vehicles_vin_check`, and no other vehicle's, archived ones too: the partial unique index `vehicles_vin_key`), `distance_unit` (`km` or `mi`), chip colour, `odometer`, `purchased_on` (date) and `odometer_at_purchase` (the reading it was bought at), all three `NOT NULL` as the schedules need them, `first_registered_on` (the delivery certificate's Registration date, `CHECK (first_registered_on <= purchased_on)`), empty exactly when the vehicle was bought new, at 0 (`CHECK (first_registered_on IS NOT NULL OR odometer_at_purchase = 0)`; `stock.Vehicle.BoughtNew`; the vehicle form's Bought, New or Used or demo, writes both for New), optional `warranty_ends_on` (the warranty's last day) and `warranty_ends_at` (the reading it ends past; `> 0`), notes, `archived_at`. Distances (`odometer`, `odometer_at_purchase`, `warranty_ends_at`, its services' `odometer`, its kits' `interval_distance` and `break_in_at`) are in the vehicle's `distance_unit`; it is only a label, nothing is converted, and changing it relabels them.
 - When a service kit has an interval but has never had a service performed (`LastService` is nil), reminders count from the manual's milestones (`stock.Start`, `dueFrom` in `stock/kits.go`): from 0 and `first_registered_on` (`purchased_on` for a vehicle bought new), the interval's last milestone at or before the purchase (`odometer_at_purchase`, `purchased_on`), so the first due is the next one after it, as if the first owner had kept to the manual. A vehicle bought new counts from its purchase, at 0. Logging a service supersedes the milestones for that kit. When the kit's first service is from before the purchase (the service book), it takes the purchase's place in Start (`Start.from`), so that service is never judged; the store loads it (`Kit.FirstService`, `WarrantyKit.First`).

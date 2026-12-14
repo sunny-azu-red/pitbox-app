@@ -68,7 +68,7 @@ The environment (or a `.env` file; real environment variables win) holds only wh
 ## Development
 
 ```bash
-scripts/check.sh      # gofmt, go mod tidy, vet, lint, unit + integration tests with coverage
+scripts/check.sh      # gofmt, go mod tidy/verify, vet, lint, the real-data check (needs the git hooks on and the database), unit + integration tests with coverage
 cd e2e && npm ci && npx playwright install chromium && npx playwright test   # end-to-end in Chrome: 2K screen, laptop window, phone
 ```
 

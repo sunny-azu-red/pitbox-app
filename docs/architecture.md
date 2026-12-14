@@ -1,6 +1,6 @@
 # Architecture
 
-Pitbox is a classic server-rendered web application. The browser asks for HTML pages and submits forms. There is no separate JSON API and no single-page app. A small amount of [htmx](https://htmx.org) makes a few interactions feel instant: live filtering and quick −/+ in stock rows.
+Pitbox is a classic server-rendered web application. The browser asks for HTML pages and submits forms. There is no separate JSON API and no single-page app. A small amount of [htmx](https://htmx.org) makes a few interactions feel instant: live filtering and quick −/+ in stock rows, and adding the service form's short parts to the shopping list without leaving it.
 
 ```
 browser ──HTTP──▶ internal/web ──▶ internal/store ──SQL──▶ PostgreSQL
@@ -23,10 +23,10 @@ browser ──HTTP──▶ internal/web ──▶ internal/store ──SQL─�
 ## Request flow
 
 1. `http.ServeMux` routes using Go 1.22+ patterns (`POST /items/{id}/adjust`).
-2. Middleware (outermost first): request logging (`log/slog`) → security headers (a CSP allowing only our own scripts and stylesheets, inline styles only as `style=""` attributes; `nosniff`, frame denial, same-origin opener and resource policies) → panic recovery (inside those two, so the 500 page of a panic is logged with its status and has the headers) → `http.CrossOriginProtection` (CSRF protection based on `Sec-Fetch-Site` / `Origin`).
-3. Handlers are `func(w, r) error`. `Server.wrap` turns `store.ErrNotFound` into a 404 page, a form over the size limit into a 413 page, a `store.ConflictError` or `store.StaleError` on a POST into an error message back where the user was, a `store.AlreadySavedError` into "This was saved already" there, a cancelled request into no response, and other errors into a logged 500.
+2. Middleware (outermost first): request logging (`log/slog`) → security headers (a CSP allowing only our own scripts and stylesheets, inline styles only as `style=""` attributes; `nosniff`, frame denial, a same-origin referrer policy, a permissions policy allowing only the camera, same-origin opener and resource policies) → panic recovery (inside those two, so the 500 page of a panic is logged with its status and has the headers) → `http.CrossOriginProtection` (CSRF protection based on `Sec-Fetch-Site` / `Origin`).
+3. Handlers are `func(w, r) error`. `Server.wrap` turns `store.ErrNotFound` or a bad id into a 404 page, an unreadable form into a 400 page, a form over the size limit into a 413 page, a `store.ConflictError` or `store.StaleError` on a POST into an error message back where the user was, a `store.AlreadySavedError` into "This was saved already" there, a cancelled request into no response, and other errors into a logged 500.
 4. Forms are parsed into small `*Form` structs (raw strings, to re-render exactly what was typed) and converted into `stock.*Input` values. Validation lives in `stock` (`Normalize` + `Validate`). Errors re-render the page with status 422. Versions and form keys: [below](#key-design-decisions).
-5. Success means **POST → 303 redirect → GET**, with a one-time flash message in a cookie. htmx requests get `HX-Redirect`, or a partial plus an `HX-Trigger` toast.
+5. Success means **POST → 303 redirect → GET**, with a one-time flash message in a cookie. htmx requests get `HX-Redirect`, a partial plus an `HX-Trigger` toast, or a 204 with only the toast (the short parts); the stock filter's answer also sends `HX-Push-Url`. A 204 or an error page is never swapped in (`noSwap` in `layout.html`).
 
 ## Templates
 
@@ -42,7 +42,7 @@ browser ──HTTP──▶ internal/web ──▶ internal/store ──SQL─�
 `internal/web/static` is embedded. URLs carry a content hash (`/static/app.css?v=…`) and are served with `Cache-Control: immutable`. htmx and the Manrope font are vendored in `static/vendor` (`app.css` asks for the fonts with a fixed `?v=`, so they are cached the same way), and the Lucide icons are an inline sprite in `templates/partials/icons.html`, so the app needs no internet access.
 
 - **`app.css`** is one file in cascade layers (`reset, tokens, base, shell, components, pages, utilities`), one nested block per component. Colours are `light-dark()` tokens; the accent comes from a hue and an intensity the device picks in Appearance (the `accent` cookie, `theme.go`, rendered as custom properties on `<html>`). Components respond to their own width with container queries; only the phone's shell (tab bar, sheets, the sticky Working on bar) follows the window. The rules are in [design.md](design.md).
-- **`app.js`** is what HTML and CSS can't do on their own: repeating form rows, unit pickers and stock badges, suggestion lists (an item list offering and heading the items for the vehicle in scope, and part rows following a form's Vehicle), photo shrinking, barcode scanning (the camera and `BarcodeDetector`), the clipboard, toasts, tabs, the Appearance panel without a reload (and its swatches kept to one row), the double-submit guard, the header's ⋯ overflow (`fitHead`) and keyboard shortcuts. The server never relies on it.
+- **`app.js`** is what HTML and CSS can't do on their own: repeating form rows, unit pickers and stock badges, suggestion lists (an item list offering and heading the items for the vehicle in scope, and part rows following a form's Vehicle), photo shrinking, barcode scanning (the camera and `BarcodeDetector`), the clipboard, toasts, tabs, the Appearance panel without a reload (and its swatches kept to one row), the double-submit guard, the header's ⋯ overflow (`fitHead`), the vehicle cards' glow under the pointer and keyboard shortcuts. The server never relies on it.
 
 ## Key design decisions
 

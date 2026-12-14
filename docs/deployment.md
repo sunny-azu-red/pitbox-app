@@ -8,7 +8,7 @@ The app is a single static binary. Templates, CSS, JavaScript and migrations are
 
 ## Updates and versions
 
-Push to `master`. CI tests the commit (unit, integration and browser tests, lint, the Docker image, and that no committed migration changed) and only if all of that passes builds the image `ghcr.io/sunny-azu-red/pitbox`, scans it for known vulnerabilities, and only then tags it `latest` and `sha-<commit>`. Then re-pull in Portainer (see [Portainer](#portainer)). A red run publishes nothing, so `latest` stays on the last good commit.
+Push to `master`. CI tests the commit (unit, integration and browser tests, the lock tests five times, lint, govulncheck, the Docker image, and that no committed migration changed) and only if all of that passes builds the image `ghcr.io/sunny-azu-red/pitbox`, scans it for known vulnerabilities, and only then tags it `latest` and `sha-<commit>`. Then re-pull in Portainer (see [Portainer](#portainer)). A red run publishes nothing, so `latest` stays on the last good commit.
 
 To stay on a version, set `PITBOX_TAG=sha-<commit>`. Going back to an older one is only safe if no migration came in between; otherwise restore a [backup](#backups).
 
@@ -129,7 +129,7 @@ Docker's `--env-file` keeps quotes as part of the value, so write `DB_PASSWORD=s
 
 ## Upgrades
 
-New migrations are applied automatically on start, and the log names each one (`migration applied file=00004_service_workshop.sql`) and the version the schema is at (`database ready … migration=4`); to apply them separately, run `pitbox -migrate-only`. With systemd, stop the service, replace the binary and start it again. With Docker, see [Portainer](#portainer).
+New migrations are applied automatically on start, and the log names each one (`migration applied file=00005_engine_category.sql`) and the version the schema is at (`database ready … migration=5`); to apply them separately, run `pitbox -migrate-only`. With systemd, stop the service, replace the binary and start it again. With Docker, see [Portainer](#portainer).
 
 **v0.1.0 (the squash).** The 19 migrations before v0.1.0 are one `00001_init.sql`, which builds the same schema. Image `0.1.0` moved every schema over when it started (it took 2–19 out of `goose_db_version`, without touching a row); images after it no longer do, and those with migration 00002 refuse a schema still at 0–19 (goose finds 00002 below its 19).
 
