@@ -91,7 +91,7 @@
     <h2>Between full services</h2>
     <p class="hint">Something done between full services, if the manual or you ask for it: a halfway service, a lighter job with its own, smaller set of parts (like an oil &amp; filter change), or inspections, checks with no parts at equal steps of the interval (a manual's I, I, R; a coolant checked every 2 years and replaced every 20).</p>
     <div class="form-grid">
-      <fieldset class="field span-all">
+      <fieldset class="field span-2">
         <legend>Kind {{template "tip" (dict "For" "Kind" "ID" "between-tip" "Text" "Halfway comes at half the distance (an even one) at the full time, or, with a time only, at half the time (an even number of months). Inspections come at each equal step of the distance and the time: 2 on 60 000 / 36 months are at 20 000 and 12 months, then 40 000 and 24 months. An inspection never counts for the warranty.")}}</legend>
         <span class="segmented">
           {{range $d.Betweens}}<label data-hint="{{.Label}}"><input type="radio" name="between" value="{{.Value}}" autocomplete="off"{{if eq .Value $f.Between}} checked{{end}}><span class="seg-text">{{.Label}}</span></label>{{end}}
