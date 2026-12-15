@@ -3052,7 +3052,7 @@ test("a form's gaps are 10px or 17px as you see them", async ({ page }, testInfo
         const shown = (el: Element) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; };
         const cv = document.createElement("canvas").getContext("2d")!;
         const TEXT = "h2, h3, p, label, legend, .label-row, .row-head, .field-error";
-        const BOX = ".input, .item-box, .combo, .chips, .toggle, .segmented, .btn, select, textarea, .qty-input";
+        const BOX = ".input, .item-box, .combo, .chips, .step-chips, .toggle, .segmented, .btn, select, textarea, .qty-input";
         // Where a line's capitals start and its letters stand, from the top
         // of its box (Manrope's metrics, the element's own line height).
         const lines = (el: Element) => {
@@ -3352,7 +3352,9 @@ test("Enter in the new item form saves the item", async ({ page }) => {
 test("a kit's break-in shows with a distance, its halfway service with a distance or time, and while they hold something", async ({ page }) => {
   await page.goto("/kits/new");
   const breakIn = page.locator("#break-in-field"), betweenSection = page.locator("#between-section");
+  const breakInBy = page.locator("#break-in-by-field");
   await expect(breakIn).toBeHidden();
+  await expect(breakInBy).toBeHidden();
   await expect(betweenSection).toBeHidden();
   // A time alone: the halfway service (halfway through the time),
   // not the break-in (a reading, before the distance).
@@ -3362,11 +3364,21 @@ test("a kit's break-in shows with a distance, its halfway service with a distanc
   await page.locator("#interval_months").fill("");
   await expect(betweenSection).toBeHidden();
   await page.locator("#interval_distance").fill("8000");
+  // Break-in at and by follow Distance and Time in the Interval row: four
+  // across or two by two, they share a row whenever those two do (one a
+  // row on a phone).
+  await expect(breakInBy).toBeVisible();
+  const [distance, time, at, by] = await page.locator(".field:has(#interval_distance), .field:has(#interval_months), #break-in-field, #break-in-by-field")
+    .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+  if (distance === time) expect(at).toBe(by);
+  else expect([time > distance, at > time, by > at]).toEqual([true, true, true]);
   await page.locator("#break_in_at").fill("1000");
+  await page.locator("#break_in_months").fill("6");
   await between(page, "Halfway");
-  // The distance cleared: both stay, so they can be cleared too.
+  // The distance cleared: they stay, so they can be cleared too.
   await page.locator("#interval_distance").fill("");
   await expect(breakIn).toBeVisible();
+  await expect(breakInBy).toBeVisible();
   await expect(betweenSection).toBeVisible();
   // Inspections ask how many, and take no parts of their own.
   const howMany = page.locator("#inspections-field"), halfwayLines = page.locator("#halfway-lines");
@@ -3379,8 +3391,50 @@ test("a kit's break-in shows with a distance, its halfway service with a distanc
   await expect(howMany).toBeHidden();
   await page.locator("#break_in_at").fill("");
   await between(page, "None");
+  // Break-in by still holds 6: both stay until it is cleared too.
+  await expect(breakIn).toBeVisible();
+  await page.locator("#break_in_months").fill("");
   await expect(breakIn).toBeHidden();
+  await expect(breakInBy).toBeHidden();
   await expect(betweenSection).toBeHidden();
+});
+
+// Inspection every: a chip per step the interval divides into, rebuilt
+// as it is typed, the same steps the server offers on the form it sends
+// back; a step picked stays picked while it is offered.
+test("a kit's Inspection every offers the steps its interval divides into", async ({ page }) => {
+  await page.goto("/kits/new");
+  await pickVehicle(page, "KTM 390");
+  const chips = page.locator("#inspections-field .step-chips label");
+  const read = () => chips.evaluateAll((ls) => ls.map((l) => `${(l.querySelector("input") as HTMLInputElement).value}: ${l.textContent}`));
+  const intervals: [string, string, number][] = [["", "240", 11], ["120000", "72", 6], ["40000", "", 7]];
+  for (const [distance, months, n] of intervals) {
+    await page.locator("#interval_distance").fill(distance);
+    await page.locator("#interval_months").fill(months);
+    await between(page, "Inspections");
+    await expect(chips).toHaveCount(n);
+    const typed = await read();
+    // No name: refused, and sent back with the server's chips.
+    await page.getByRole("button", { name: "Save kit" }).click();
+    await expect(page.locator("#name-err")).toBeVisible();
+    expect(await read()).toEqual(typed);
+  }
+  // 240 months, every 2 years (9): picked, counted, and kept while the
+  // interval still divides into 10 steps of 6 months or more.
+  await page.locator("#interval_distance").fill("");
+  await page.locator("#interval_months").fill("240");
+  const legend = page.locator("#inspections-field legend");
+  await chips.filter({ hasText: exact("2 years") }).click();
+  await expect(legend).toHaveText("Inspection every · 9 between full services");
+  await page.locator("#interval_months").fill("60");
+  await expect(page.locator('#inspections-field input[value="9"]')).toBeChecked();
+  await expect(chips.filter({ has: page.locator(":checked") })).toHaveText("6 months");
+  await page.locator("#interval_months").fill("50");
+  await expect(page.locator("#inspections-field input:checked")).toHaveCount(0);
+  await expect(legend).toHaveText("Inspection every");
+  await page.locator("#interval_months").fill("5");
+  await expect(chips).toHaveCount(0);
+  await expect(page.locator("[data-steps-none]")).toBeVisible();
 });
 
 test("a kit's halfway service comes between its full ones", async ({ page }) => {
@@ -3749,7 +3803,7 @@ test("settings mark what differs from the default, and ↺ puts it back", async 
   await expect(note).toHaveText("1 setting differs from its default");
   // The box is tinted: not the plain field's background.
   const bg = (sel: string) => page.locator(sel).evaluate((el) => getComputedStyle(el).backgroundColor);
-  expect(await bg("#warranty_grace_percent")).not.toBe(await bg("#warranty_grace_days"));
+  expect(await bg("#warranty_grace_percent")).not.toBe(await bg("#warranty_grace_cap_days"));
 
   // A list counts by its lines: a blank line and spaces change nothing.
   const cats = page.locator("#categories");
@@ -3769,12 +3823,12 @@ test("settings mark what differs from the default, and ↺ puts it back", async 
   const resetAll = page.getByRole("button", { name: "Reset all" });
   await expect(resetAll).toBeHidden();
   await page.locator("#currency").fill("LEI");
-  await page.locator("#warranty_grace_days").fill("45");
+  await page.locator("#warranty_grace_cap_days").fill("45");
   await expect(resetAll).toBeVisible();
   await expect(note).toHaveText("2 settings differ from their defaults");
   await resetAll.click();
   await expect(page.locator("#currency")).toHaveValue("EUR");
-  await expect(page.locator("#warranty_grace_days")).toHaveValue("30");
+  await expect(page.locator("#warranty_grace_cap_days")).toHaveValue("30");
   await expect(note).toHaveText("Every setting is at its default");
   await expect(resetAll).toBeHidden();
   await expect(page.getByRole("button", { name: "Save settings" })).toBeFocused();
@@ -3865,11 +3919,11 @@ test("a kit's inspections come between its full ones", async ({ page }) => {
   await page.locator("#interval_distance").fill("60000");
   await page.locator("#interval_months").fill("36");
   await between(page, "Inspections");
-  await page.locator("#inspections-field .segmented label").filter({ hasText: exact("2") }).click();
+  await page.locator("#inspections-field .step-chips label").filter({ has: page.locator('input[value="2"]') }).click();
   await page.getByRole("button", { name: "Save kit" }).click();
   await expect(page).toHaveURL(/\/kits\/\d+$/);
   const kit = new URL(page.url()).pathname;
-  await expect(page.locator('dt:text-is("Inspection every") + dd')).toHaveText("20\u202f000 km or 12 months (2 between full services)");
+  await expect(page.locator('dt:text-is("Inspection every") + dd')).toHaveText("20\u202f000 km or 1 year (2 between full services)");
 
   // Log its first full service today.
   await page.locator(".page-head").getByRole("link", { name: "Log service" }).click();
@@ -4170,4 +4224,37 @@ test("htmx's answers: a toast, never an error page, the focus kept and Back", as
   await page.waitForTimeout(800); // what a second post would have done by now
   expect(posts).toBe(1);
   await page.unroute("**/shopping/suggestions");
+});
+
+// A break-in past its time (Break-in by) and its grace was missed: the kit
+// page says the Full is next in its place, and Log service starts on Full
+// saying so, a note that goes while Break-in is picked (a backfill). The
+// kit is deleted after, so the kits' order stays as the tests above left it.
+test("a missed break-in is said on the kit page and in Log service", async ({ page }) => {
+  // KTM 390: registered and bought used on 1 Mar 2024 at 11 200, so the
+  // break-in was due by 1 Sep 2024. (Not the KTM 1290: the service book
+  // test registers it in 2022, so it was bought past its break-in's time
+  // and has none.)
+  await page.goto("/kits/new");
+  await pickVehicle(page, "KTM 390");
+  await field(page, "Name").fill("Gearbox oil");
+  await page.locator("#interval_distance").fill("50000");
+  await page.locator("#interval_months").fill("48");
+  await page.locator("#break_in_at").fill("30000");
+  await page.locator("#break_in_months").fill("6");
+  await page.getByRole("button", { name: "Save kit" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Gearbox oil" })).toBeVisible();
+  await expect(page.locator("dd", { hasText: /^30\s000 km or 6 months$/ })).toBeVisible();
+  await expect(page.locator("dd", { hasText: "Full · the break-in was missed" })).toBeVisible();
+
+  await (await headAction(page, "link", "Log service")).click();
+  const note = page.getByText("In place of the break-in, missed on 1 Sep 2024.");
+  await expect(note).toBeVisible();
+  await expect(page.locator('input[name="kit_tier"][value="full"]')).toBeChecked();
+  await page.locator("label", { hasText: exact("Break-in") }).click();
+  await expect(note).toBeHidden();
+
+  await page.goBack();
+  await (await headAction(page, "button", "Delete")).click();
+  await expect(page.locator(".flash-success")).toContainText("Deleted Gearbox oil");
 });

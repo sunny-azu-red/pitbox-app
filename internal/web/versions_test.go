@@ -107,13 +107,17 @@ func records() []record {
 		{
 			name: "kit",
 			make: func(t *testing.T, a *testApp) (string, string) {
-				rec := a.post("/kits", url.Values{"vehicle_id": {itoa(a.vehicle(t, "KTM 390"))}, "name": {"Oil service"}})
+				// With a break-in and its own time, which the trash keeps
+				// (trash_matrix_test.go).
+				rec := a.post("/kits", url.Values{"vehicle_id": {itoa(a.vehicle(t, "KTM 390"))}, "name": {"Oil service"},
+					"interval_distance": {"10000"}, "interval_months": {"12"}, "break_in_at": {"1000"}, "break_in_months": {"6"}})
 				expect(t, rec, http.StatusSeeOther)
 				p := rec.Header().Get("Location")
 				return p, p
 			},
 			fields: func(a *testApp, note string) url.Values {
-				return url.Values{"vehicle_id": {itoa(a.vehicle(a.t, "KTM 390"))}, "name": {"Oil service"}, "notes": {note}}
+				return url.Values{"vehicle_id": {itoa(a.vehicle(a.t, "KTM 390"))}, "name": {"Oil service"}, "interval_distance": {"10000"},
+					"interval_months": {"12"}, "break_in_at": {"1000"}, "break_in_months": {"6"}, "notes": {note}}
 			},
 			note: func(a *testApp, action string) string {
 				k, _ := a.store.GetKit(ctx, mustID(a.t, action))

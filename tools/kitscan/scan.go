@@ -72,9 +72,10 @@ var ruleText = [][2]string{
 	{"R7", "A rider who logs what the app asks, on time, never loses the warranty by a service of their own."},
 	{"R8", "A rider late inside the grace never loses it by a service of their own."},
 	{"R9", "Under warranty, a rider who follows the app keeps the full parts in no longer than the kit's distance and months."},
-	{"R10", "The next kind changes without a service only from Halfway or Inspection to Full (the Full came close), from Break-in to Full (missed), when the warranty changes, or, on a kit whose inspection comes first by only one measure, from Full to Inspection when the vehicle's pace becomes known or changes (counted)."},
+	{"R10", "The next kind changes without a service only from Halfway or Inspection to Full (the Full came close), from Break-in to Full (missed), when the warranty changes, while the break-in is waited for from Break-in to Inspection when the pace becomes known or changes and back when an overdue inspection gives way (counted), or, on a kit whose inspection comes first by only one measure, from Full to Inspection when the vehicle's pace becomes known or changes (counted)."},
 	{"R11", "A kit not ticked schedules the same as the ticked one until the ticked one's warranty is lost."},
 	{"R12", "While the break-in is waited for, the Full is due by the manual's next time milestone, with a warranty or without."},
+	{"R13", "A new vehicle's break-in is due by its reading or its time (Break-in by, or the kit's months, from new), whichever comes first; past either and its grace it was missed and the Full is next, overdue. A vehicle bought on or after its day has none."},
 	{"N1", "Without a book, what is due first (next, Full, Halfway, break-in) falls after the purchase, in reading and date."},
 	{"N3", "Without a book, no warranty miss has a limit at or before the purchase."},
 	{"H0", "Every entry of a book saves through the store's checks, entered as decided (a first Full inside the break-in window as a stamp, F1; a break-in past it as a Full, F3)."},
@@ -86,7 +87,7 @@ var ruleText = [][2]string{
 	{"H8", "A book kept from new schedules every day after the purchase exactly as the same services on the bike bought new, while the warranty runs alike in both, except which of the Full and an inspection first by only one measure is next: the pace decides it, each bike's from its own purchase (counted)."},
 	{"I0", "An inspection is a service with no kit for every other rule: the same history with each inspection a kit-less service, on the kit without inspections, gives the same Full, break-in, warranty and misses, the same next kind and due unless an inspection is next (then the Full), and the same kinds offered but Inspection."},
 	{"I1", "Without a book, the first inspection due falls after the purchase, in reading and date."},
-	{"I2", "No inspection is next while the break-in is waited for."},
+	{"I2", "While the break-in is waited for, an inspection is next only when it comes before the break-in (by reading and by date until the vehicle's pace is known, then in days at the rider's pace), and an overdue one gives way to the break-in within half a step of it."},
 	{"I3", "An inspection is next only when it comes before the Full (by reading or by date), and never when the Full is overdue or within half a step of it: by distance or by days when the inspection comes first by both, in days at the rider's pace when it comes first by only one (a used vehicle whose reading and months are at different steps: then it must also come first in days)."},
 	{"I4", "A rider who logs what the app asks, on time, logs exactly as many inspections between two Fulls as the kit has."},
 	{"I5", "The inspection is due a step after the later of the last inspection and the service the Full counts from, keeping that service's day of the month when a short month cut the last inspection short of it (31 Aug: 30 Nov, 28 Feb, 31 May), or at the step's first milestone after the purchase before either."},
@@ -357,9 +358,9 @@ func (s *scen) check(st *state, d int, today time.Time, odo int, a ans, k stock.
 			s.fail("R6", today, "lost: required %v, runs %v", sh.Req, base.Runs())
 		}
 		for _, m := range a.W.Misses {
-			gOdo := 0
+			gOdo, months := 0, sh.Months
 			if m.Tier == stock.TierBreakIn {
-				gOdo = grace(*sh.BI)
+				gOdo, months = grace(*sh.BI), sh.biTime()
 			} else if sh.Dist != nil {
 				gOdo = grace(*sh.Dist)
 			}
@@ -368,7 +369,7 @@ func (s *scen) check(st *state, d int, today time.Time, odo int, a ans, k stock.
 				atOdo, on = m.Done.Odometer, m.Done.PerformedOn
 			}
 			byOdo := m.DueOdometer != nil && atOdo > *m.DueOdometer+gOdo
-			byDate := m.DueDate != nil && on.After(m.DueDate.AddDate(0, 0, stock.Current().GraceDays))
+			byDate := m.DueDate != nil && months != nil && on.After(m.DueDate.AddDate(0, 0, graceDays(*m.DueDate, *months)))
 			if !byOdo && !byDate {
 				s.fail("R6", today, "miss %s not past its limit", missKey(m))
 			}
@@ -411,6 +412,10 @@ func (s *scen) check(st *state, d int, today time.Time, odo int, a ans, k stock.
 			why = "the break-in was missed"
 		case p.Next == stock.TierFull && a.Next == tierInspection && s.paceTurned(st, d, odo, a):
 			why = eventPaceKnown
+		case p.Next == stock.TierBreakIn && a.Next == tierInspection && s.paceChanged(st, d, odo):
+			why = eventBreakInPace
+		case p.Next == tierInspection && a.Next == stock.TierBreakIn && (a.Insp.State == stock.DueOverdue || s.paceChanged(st, d, odo)):
+			why = eventBreakInClose
 		}
 		if why == "" {
 			s.fail("R10", today, "%s → %s with no service", p.Next, a.Next)
@@ -422,11 +427,43 @@ func (s *scen) check(st *state, d int, today time.Time, odo int, a ans, k stock.
 		}
 	}
 	// R12: waiting for the break-in, the Full by the next time milestone.
-	if sh.Months != nil && len(kit) == 0 && k.HasBreakIn() && (sh.Dist == nil || odo < *sh.Dist) && a.Full.DueDate != nil {
+	// Once missed, the Full is due since the break-in's limit instead (R13).
+	if sh.Months != nil && len(kit) == 0 && k.HasBreakIn() && (sh.Dist == nil || odo < *sh.Dist) && a.Full.DueDate != nil &&
+		(!breakInByTime || inBIWindow(sh, v, svc{Date: today, Odo: odo})) {
 		s.checked["R12"] = true
 		_, _, nxt := milestone(sh, regOf(v), v.Purchased, v.Podo)
 		if !a.Full.DueDate.Equal(nxt) {
 			s.fail("R12", today, "Full due %s, the milestone %s", ds(*a.Full.DueDate), ds(nxt))
+		}
+	}
+	// R13: a new vehicle's break-in is due by its reading or its time
+	// (Break-in by, or the kit's months, from new), whichever comes first;
+	// past either and its grace it was missed, and the Full is next in its
+	// place, overdue. A vehicle bought on or after its day has none.
+	if breakInByTime && sh.BI != nil && v.Podo < *sh.BI && len(kit) == 0 && (s.book == "" || s.book == "none") {
+		s.checked["R13"] = true
+		day := biDay(sh, v)
+		waiting := sh.Dist == nil || odo < *sh.Dist
+		switch {
+		case day != nil && !v.Purchased.Before(*day):
+			if a.Next == stock.TierBreakIn || a.BI.State != stock.DueNone {
+				s.fail("R13", today, "a break-in on a vehicle bought on or after its day (%s)", ds(*day))
+			}
+		case waiting && inBIWindow(sh, v, svc{Date: today, Odo: odo}):
+			if a.Next != stock.TierBreakIn && a.Next != tierInspection {
+				s.fail("R13", today, "waiting for the break-in: %s next", a.Next)
+			}
+			if a.Next == stock.TierBreakIn && (a.BI.DueOdometer == nil || *a.BI.DueOdometer != *sh.BI ||
+				(day == nil) != (a.BI.DueDate == nil) || day != nil && !a.BI.DueDate.Equal(*day)) {
+				s.fail("R13", today, "break-in due %s, want %d km or %v", dueKey(a.BI), *sh.BI, day)
+			}
+		case waiting:
+			if a.Next == stock.TierBreakIn || a.BI.State != stock.DueNone {
+				s.fail("R13", today, "the break-in missed (%d km, %v) but still due", odo, day)
+			}
+			if a.Full.State != stock.DueOverdue {
+				s.fail("R13", today, "the break-in missed, the Full %s", dueKey(a.Full))
+			}
 		}
 	}
 	// N1, N3 without a book.
@@ -541,6 +578,30 @@ func svcKey(all []svc) string {
 
 const eventPaceKnown = "R10: the pace became known or changed: Full → Inspection (an inspection first by only one measure)"
 
+// eventBreakInPace and eventBreakInClose count R10's turns while the
+// break-in is waited for: an inspection the pace brings first, the day the
+// pace becomes known or changes (or a vehicle not ridden is kept paceDays),
+// and an overdue one giving way to the break-in within half a step of it.
+const (
+	eventBreakInPace  = "R10: waiting for the break-in, the pace became known or changed: Break-in → Inspection"
+	eventBreakInClose = "R10: waiting for the break-in, an overdue inspection gave way (or the pace changed): Inspection → Break-in"
+)
+
+// paceChanged reports whether the vehicle's pace, as the kit reads it while
+// the break-in is waited for (known after paceDays, 0 if not ridden), became
+// known or changed today.
+func (s *scen) paceChanged(st *state, d, odo int) bool {
+	pace := func(d, odo int) (float64, bool) {
+		if d < paceDays {
+			return 0, false
+		}
+		return float64(max(odo-s.v.Podo, 0)) / float64(d), true
+	}
+	now, known := pace(d, odo)
+	was, knew := pace(st.prevD, st.prevOdo)
+	return known && (!knew || now != was)
+}
+
 // r9 measures how long the full parts stayed in, for an on-time rider,
 // while the warranty ran: from the last Full (or a break-in that is the
 // first Full by time, its distance from 0; or the manual's milestone before
@@ -643,9 +704,10 @@ func runOne(R *results, sh shape, v veh, r rider, bname string, b []svc, days in
 func runScan() {
 	R := newResults()
 	R.Commit = build
-	sh, vs, rs := shapes(), vehicles(), riders()
+	sh, vs, rs := filterShapes(shapes()), filterVehicles(vehicles()), filterRiders(riders())
 	days := 365**years + 1
 	n := len(sh) * len(vs) * len(rs)
+	fmt.Fprintf(os.Stderr, "scan: %d shapes × %d vehicles × %d riders = %d\n", len(sh), len(vs), len(rs), n)
 	if *booksOnly {
 		n = 0
 	}
@@ -655,7 +717,7 @@ func runScan() {
 	})
 	fmt.Fprintf(os.Stderr, "scan: %d scenarios, %d days\n", R.Scenarios, R.Days)
 	if !*noBooks {
-		bookScan(R)
+		bookScanOf(R, sh, bookRiders())
 	}
 	writeJSON(R)
 }
@@ -690,8 +752,6 @@ func bookRiders() []rider {
 	}
 	return out
 }
-
-func bookScan(R *results) { bookScanOf(R, shapes(), bookRiders()) }
 
 func bookScanOf(R *results, sh []shape, rs []rider) {
 	vs := bookVehicles()

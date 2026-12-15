@@ -539,6 +539,7 @@ type kitView struct {
 	NextHalfway      bool
 	NextInsp         bool // stock.Kit.NextIsInspection
 	NextBreakIn      bool // stock.Kit.NextIsBreakIn
+	BreakInMissed    bool // stock.Kit.BreakInMissed: the Full is next in its place
 	VehicleArchived  bool
 	// Warranty is the kit's vehicle's (stock.Kit.Warranty).
 	Warranty stock.Warranty
@@ -606,6 +607,7 @@ func (s *Server) kitViews(kits []stock.Kit, vehicles []stock.Vehicle) []kitView 
 			NextHalfway:      k.NextIsHalfway(odo, today),
 			NextInsp:         insp,
 			NextBreakIn:      k.NextIsBreakIn(odo, today),
+			BreakInMissed:    k.BreakInMissed(odo, today),
 			VehicleArchived:  v.Archived(),
 			Warranty:         k.Warranty(odo, today),
 		}

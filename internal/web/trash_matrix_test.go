@@ -76,7 +76,16 @@ func trashKinds() []struct {
 			r.shown = func() bool { return page() && list() }
 			return r
 		}},
-		{store.TrashKit, fromRecord(rs[2])},
+		{store.TrashKit, func(t *testing.T, a *testApp) trashRecord {
+			// Restored with its Break-in by (a column added later).
+			r := fromRecord(rs[2])(t, a)
+			edit := r.staleForm
+			r.shown = func() bool {
+				rec := a.get(edit)
+				return rec.Code == http.StatusOK && strings.Contains(rec.Body.String(), `name="break_in_months" value="6"`)
+			}
+			return r
+		}},
 		{store.TrashService, fromRecord(rs[3])},
 		{store.TrashMovement, fromRecord(rs[4])},
 		{store.TrashShopping, func(t *testing.T, a *testApp) trashRecord {

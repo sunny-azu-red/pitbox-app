@@ -242,23 +242,59 @@ func (r ServiceRef) before(s Start) bool {
 	return DateOnly(r.PerformedOn).Before(DateOnly(s.Purchased))
 }
 
-// breakInOn reports whether a kit with the reading at for its break-in has
-// one on its vehicle (bought at the reading s.Odo): bought below it, or its
-// first service (first) was before the purchase, by at and its grace (the
-// break-in window: that service is the break-in), or is a break-in logged.
-// A break-in logged stays one when the kit's Break-in at or the purchase
-// reading changes past it since: it is judged by the numbers as they are
-// now (WarrantyKit.misses), as on a vehicle bought new, and its edit form
-// keeps it. A service being saved isn't one yet (store.checkKitTier passes
-// it with no tier).
-func breakInOn(at *int, s Start, first *ServiceRef) bool {
+// breakInOn reports whether a kit with the reading at and the time months
+// (breakInTime, nil for none) for its break-in has one on its vehicle
+// (bought at the reading s.Odo on s.Purchased): bought below it and before
+// its day (breakInDate), or its first service (first) was before the
+// purchase, inside the break-in window (breakInWindow: that service is the
+// break-in), or is a break-in logged. A break-in logged stays one when the
+// kit's Break-in at or Break-in by, or the purchase, changes past it since:
+// it is judged by the numbers as they are now (WarrantyKit.misses), as on a
+// vehicle bought new, and its edit form keeps it. A service being saved
+// isn't one yet (store.checkKitTier passes it with no tier).
+func breakInOn(at, months *int, s Start, first *ServiceRef) bool {
 	if at == nil {
 		return false
 	}
-	if s.Odo < *at {
+	day := breakInDate(months, s)
+	if s.Odo < *at && (day == nil || DateOnly(s.Purchased).Before(*day)) {
 		return true
 	}
-	return first != nil && (first.Tier == TierBreakIn || first.before(s) && first.Odometer <= *at+WarrantyGrace(*at))
+	return first != nil && (first.Tier == TierBreakIn || first.before(s) && breakInWindow(*at, months, s, *first))
+}
+
+// breakInTime is a break-in's time: Break-in by (by), or the kit's months
+// without it; nil when the kit has neither.
+func breakInTime(by, months *int) *int {
+	if by != nil {
+		return by
+	}
+	return months
+}
+
+// breakInDate is the day a break-in with the time months is due by: months
+// from the vehicle's first registration (its purchase day, bought new), as
+// a manual counts from new. Nil without months.
+func breakInDate(months *int, s Start) *time.Time {
+	if months == nil {
+		return nil
+	}
+	day := addMonths(DateOnly(s.Registered), *months)
+	return &day
+}
+
+// breakInWindow reports whether a service (r) is inside the break-in window
+// of a kit with the reading at and the time months (breakInTime) on the
+// vehicle bought as s: read by at and its grace (WarrantyGrace), and done
+// by the break-in's day (breakInDate) and its grace (WarrantyGraceDays).
+// The kit's first service there is its break-in; past either, a full one
+// in the missed break-in's place (store.checkKitTier).
+func breakInWindow(at int, months *int, s Start, r ServiceRef) bool {
+	if r.Odometer > at+WarrantyGrace(at) {
+		return false
+	}
+	day := breakInDate(months, s)
+	return day == nil || !DateOnly(r.PerformedOn).After(day.AddDate(0, 0, WarrantyGraceDays(*day, *months)))
 }
 
 // dueFrom works out when a service is due: intervalDistance and
@@ -417,7 +453,7 @@ func (k Kit) FullDue(currentOdo int, today time.Time) Due {
 	if (k.IntervalDistance == nil && k.IntervalMonths == nil) || k.Archived() {
 		return Due{State: DueNone}
 	}
-	if k.breakInMissed(currentOdo) {
+	if k.breakInMissed(currentOdo, today) {
 		// A break-in this overdue is a full service: due since the
 		// break-in's reading, or the break-in's year.
 		return k.breakInDue(currentOdo, today)
@@ -464,8 +500,10 @@ func ptrTo(n int) *int { return &n }
 // Past Break-in at and its grace (WarrantyGrace) the break-in is missed
 // (breakInMissed): it can no longer be logged at the reading, so the full
 // service is next, due since the break-in's reading (FullDue).
+//
+// An inspection that comes first goes before it (NextIsInspection).
 func (k Kit) NextIsBreakIn(currentOdo int, today time.Time) bool {
-	return k.breakInPending(currentOdo) && !k.breakInMissed(currentOdo)
+	return k.breakInPending(currentOdo) && !k.breakInMissed(currentOdo, today) && !k.NextIsInspection(currentOdo, today)
 }
 
 // breakInPending reports whether the kit still waits for the vehicle's
@@ -480,46 +518,71 @@ func (k Kit) breakInPending(currentOdo int) bool {
 	return k.IntervalDistance == nil || currentOdo < from+*k.IntervalDistance
 }
 
-// breakInMissed reports whether the break-in is still waited for but the
-// vehicle is past Break-in at and its grace: then the full service is
-// next, due at the break-in's reading or the kit's months (FullDue).
-func (k Kit) breakInMissed(currentOdo int) bool {
-	return k.breakInPending(currentOdo) && currentOdo > *k.BreakInAt+WarrantyGrace(*k.BreakInAt)
+// BreakInMissed reports whether the break-in is still waited for but the
+// vehicle is past its window, the reading or the day (breakInWindow): it
+// can no longer be logged then, so the full service is next in its place,
+// due since the break-in's reading or day (FullDue), and the pages say the
+// break-in was missed.
+func (k Kit) BreakInMissed(currentOdo int, today time.Time) bool {
+	return k.breakInMissed(currentOdo, today)
 }
 
+func (k Kit) breakInMissed(currentOdo int, today time.Time) bool {
+	return k.breakInPending(currentOdo) && !breakInWindow(*k.BreakInAt, k.BreakInTime(), k.bought(), ServiceRef{PerformedOn: today, Odometer: currentOdo})
+}
+
+// InBreakInWindow reports whether a service (r) is inside the kit's
+// break-in window on its vehicle (breakInWindow): read by Break-in at and
+// its grace, and done by the break-in's day and its grace. False for a kit
+// without Break-in at.
+func (k Kit) InBreakInWindow(r ServiceRef) bool {
+	return k.BreakInAt != nil && breakInWindow(*k.BreakInAt, k.BreakInTime(), k.bought(), r)
+}
+
+// BreakInTime is the kit's break-in's time (breakInTime): Break-in by, or
+// its own months.
+func (k Kit) BreakInTime() *int { return breakInTime(k.BreakInMonths, k.IntervalMonths) }
+
+// BreakInDate is the day the kit's break-in was due by (breakInDate), nil
+// without a time: what the pages name when it was missed.
+func (k Kit) BreakInDate() *time.Time { return breakInDate(k.BreakInTime(), k.bought()) }
+
 // HasBreakIn reports whether the kit has a break-in on its vehicle: it says
-// at what reading (BreakInAt), and the vehicle was bought below it (new),
-// or the kit's first service is from before the purchase and read by it and
-// the grace, or is the break-in logged (breakInOn). Only then can a service
-// with it be one (store.checkKitTier).
+// at what reading (BreakInAt), and the vehicle was bought below it and
+// before its day (new), or the kit's first service is from before the
+// purchase and inside the break-in window, or is the break-in logged
+// (breakInOn). Only then can a service with it be one (store.checkKitTier).
 func (k Kit) HasBreakIn() bool {
-	return breakInOn(k.BreakInAt, k.bought(), k.FirstService)
+	return breakInOn(k.BreakInAt, k.BreakInTime(), k.bought(), k.FirstService)
 }
 
 // BreakInDue computes when the break-in is due (NextIsBreakIn): at the
-// reading BreakInAt, or the kit's months from new (Start), whichever comes
-// first. A light rider reaches the year before Break-in at: then the
+// reading BreakInAt, or its time (Break-in by, or the kit's months) from
+// new (Start), whichever comes first. A light rider reaches the year before Break-in at: then the
 // break-in is the yearly service too (BreakInIsFull), and its date must
-// not pass unseen.
+// not pass unseen. While it is waited for, also when an inspection that
+// comes first is next (NextIsInspection).
 func (k Kit) BreakInDue(currentOdo int, today time.Time) Due {
-	if !k.NextIsBreakIn(currentOdo, today) {
+	if !k.breakInPending(currentOdo) || k.breakInMissed(currentOdo, today) {
 		return Due{State: DueNone}
 	}
 	return k.breakInDue(currentOdo, today)
 }
 
-// breakInDue is when the break-in's reading or year comes: BreakInAt, or the
-// kit's months from its last milestone before the purchase (Start.base).
+// breakInDue is when the break-in's reading or time comes: BreakInAt, or its
+// time (breakInTime) from its last milestone before the purchase
+// (Start.base: the registration, as the vehicle has a break-in).
 // The reading counts from the purchase reading, so it is "due soon" within
 // half of what is left to ride from there (as on a vehicle bought at 0),
 // not of the whole Break-in at.
 func (k Kit) breakInDue(currentOdo int, today time.Time) Due {
 	from := &ServiceRef{Odometer: k.VehicleOdometerAtPurchase}
 	byReading := dueFrom(from, k.start(), ptrTo(*k.BreakInAt-from.Odometer), nil, currentOdo, today)
-	if k.IntervalMonths == nil {
+	months := k.BreakInTime()
+	if months == nil {
 		return byReading
 	}
-	return byReading.or(dueFrom(nil, k.start(), nil, k.IntervalMonths, currentOdo, today))
+	return byReading.or(dueFrom(nil, k.start(), nil, months, currentOdo, today))
 }
 
 // or puts together a Due by a reading only (d) and one by a date only (o),
@@ -666,15 +729,17 @@ func (r ServiceRef) earlier(o ServiceRef) bool {
 	return r.Odometer < o.Odometer
 }
 
-// NextIsInspection reports whether an inspection is next: not while the
-// break-in is waited for, nor once the kit has had its Inspections since
-// the service the full one counts from (like a service indicator counting
-// visits: one done early by distance and the next by time would otherwise
-// fit one more in), nor when the full service is overdue; otherwise when it
-// falls due strictly before the full service, by reading or by date, and
-// the full service isn't close (inspectionFirst).
+// NextIsInspection reports whether an inspection is next: not once the kit
+// has had its Inspections since the service the full one counts from (like
+// a service indicator counting visits: one done early by distance and the
+// next by time would otherwise fit one more in), nor when the full service
+// is overdue; otherwise when it falls due strictly before the full service,
+// by reading or by date, and the full service isn't close
+// (inspectionFirst). While the break-in is waited for, also only when it
+// comes before the break-in (inspectionBeforeBreakIn): a light rider's
+// checks come by time, as they would after it.
 func (k Kit) NextIsInspection(currentOdo int, today time.Time) bool {
-	if k.Inspections == 0 || k.Archived() || k.breakInPending(currentOdo) {
+	if k.Inspections == 0 || k.Archived() {
 		return false
 	}
 	if len(k.inspectionsSince(k.fullFrom(currentOdo, today))) >= k.Inspections {
@@ -684,7 +749,62 @@ func (k Kit) NextIsInspection(currentOdo int, today time.Time) bool {
 	if full.State == DueOverdue {
 		return false
 	}
-	return k.inspectionFirst(k.InspectionDue(currentOdo, today), full, currentOdo, today)
+	insp := k.InspectionDue(currentOdo, today)
+	if k.breakInPending(currentOdo) && (k.breakInMissed(currentOdo, today) || !k.inspectionBeforeBreakIn(insp, currentOdo, today)) {
+		return false
+	}
+	return k.inspectionFirst(insp, full, currentOdo, today)
+}
+
+// inspectionBeforeBreakIn reports whether the inspection (insp) comes before
+// the break-in it waits beside (breakInDue): by its reading and its date, or,
+// once the vehicle's pace is known, in days at that pace (a vehicle kept
+// PaceDays and not ridden counts by the dates alone). The form keeps the
+// break-in before the first step's distance, so it is the date that brings
+// an inspection first: a light rider's, or a vehicle left standing. One
+// overdue gives way to the break-in within half a step's days of it: the
+// warranty reads the break-in, never an inspection.
+func (k Kit) inspectionBeforeBreakIn(insp Due, currentOdo int, today time.Time) bool {
+	bi := k.breakInDue(currentOdo, today)
+	byReading := insp.DueOdometer != nil && (bi.DueOdometer == nil || *insp.DueOdometer < *bi.DueOdometer)
+	byDate := insp.DueDate != nil && (bi.DueDate == nil || insp.DueDate.Before(*bi.DueDate))
+	perDay, known := k.pace(currentOdo, today)
+	if !known && DateOnly(today).Sub(DateOnly(k.VehiclePurchasedOn)).Hours()/24 >= PaceDays {
+		perDay, known = 0, true
+	}
+	if !known {
+		return byReading && byDate
+	}
+	left := daysLeft(bi, perDay)
+	if daysLeft(insp, perDay) >= left {
+		return false
+	}
+	return insp.State != DueOverdue || left > k.halfStepDays(today, perDay)
+}
+
+// daysLeft is how many days until d comes at perDay a day: the sooner of
+// its date and its reading (none at a pace of 0).
+func daysLeft(d Due, perDay float64) float64 {
+	left := math.Inf(1)
+	if d.DaysLeft != nil {
+		left = float64(*d.DaysLeft)
+	}
+	if d.DistanceLeft != nil && perDay > 0 {
+		left = math.Min(left, float64(*d.DistanceLeft)/perDay)
+	}
+	return left
+}
+
+// halfStepDays is half an inspection's step in days: its months from today,
+// or, on a kit with a distance only, its distance at perDay a day.
+func (k Kit) halfStepDays(today time.Time, perDay float64) float64 {
+	if m := k.InspectionMonths(); m != nil {
+		return addMonths(today, *m).Sub(today).Hours() / 24 / 2
+	}
+	if step := k.InspectionStep(); step != nil && perDay > 0 {
+		return float64(*step) / perDay / 2
+	}
+	return 0
 }
 
 // inspectionFirst reports whether the inspection (insp) comes before the
@@ -710,18 +830,8 @@ func (k Kit) inspectionFirst(insp, full Due, currentOdo int, today time.Time) bo
 		closeByReading, closeByDate := k.inspectionClose(full)
 		return !closeByReading && !closeByDate
 	}
-	days := func(d Due) float64 {
-		left := math.Inf(1)
-		if d.DaysLeft != nil {
-			left = float64(*d.DaysLeft)
-		}
-		if d.DistanceLeft != nil {
-			left = math.Min(left, float64(*d.DistanceLeft)/perDay)
-		}
-		return left
-	}
 	half := float64(addMonths(today, *k.InspectionMonths()).Sub(today).Hours()/24) / 2
-	return days(insp) < days(full) && days(full) > half
+	return daysLeft(insp, perDay) < daysLeft(full, perDay) && daysLeft(full, perDay) > half
 }
 
 // pace is how far the kit's vehicle is ridden a day, from the purchase to
@@ -834,9 +944,26 @@ func FormatDistance(n int, u DistanceUnit) string {
 	return FormatInt(n) + " " + string(u)
 }
 
+// FormatStepMonths renders an inspection step's months in years when they
+// are whole ("1 year", "2 years"), else in months ("18 months", "6 months"):
+// how a manual writes a check's interval. The kit form's chips (app.js
+// writes the same) and its page.
+func FormatStepMonths(m int) string {
+	switch {
+	case m == 12:
+		return "1 year"
+	case m > 0 && m%12 == 0:
+		return strconv.Itoa(m/12) + " years"
+	}
+	return plural(m, "month")
+}
+
 // FormatInt renders an integer with the thousands separator in use
 // (Settings.NumberFormat).
 func FormatInt(n int) string { return grouped(strconv.Itoa(n), Current().NumberFormat) }
+
+// FormatDays renders a number of days: "1 day", "40 days".
+func FormatDays(n int) string { return plural(n, "day") }
 
 func plural(n int, word string) string {
 	if n == 1 {

@@ -2,7 +2,9 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,7 +39,7 @@ func (s *scen) checkInsp(st *state, d int, today time.Time, odo int, a ans, k st
 		s.fail("I0", today, "break-in %s, as kit-less %s", dueKey(a.BI), dueKey(b.BI))
 	case a.W.State != b.W.State || missesText(a.W) != missesText(b.W):
 		s.fail("I0", today, "warranty %s [%s], as kit-less %s [%s]", a.W.State, missesText(a.W), b.W.State, missesText(b.W))
-	case a.Next == tierInspection && b.Next != stock.TierFull:
+	case a.Next == tierInspection && b.Next != stock.TierFull && b.Next != stock.TierBreakIn:
 		s.fail("I0", today, "inspection next, as kit-less %s", b.Next)
 	case a.Next != tierInspection && (a.Next != b.Next || dueKey(a.Due) != dueKey(b.Due)):
 		s.fail("I0", today, "%s %s, as kit-less %s %s", a.Next, dueKey(a.Due), b.Next, dueKey(b.Due))
@@ -53,14 +55,44 @@ func (s *scen) checkInsp(st *state, d int, today time.Time, odo int, a ans, k st
 		}
 	}
 
-	// I2: never while the break-in is waited for.
+	// I2: while the break-in is waited for, only when it comes before the
+	// break-in: by reading and date until the pace is known, then in days at
+	// the rider's pace (a day's slack: the code estimates it from the
+	// readings); an overdue one gives way within half a step of it.
 	if noBook && k.HasBreakIn() && len(kit) == 0 {
 		mo, _, _ := milestone(sh, regOf(v), v.Purchased, v.Podo)
-		if sh.Dist == nil || odo < mo+*sh.Dist {
+		waiting := sh.Dist == nil || odo < mo+*sh.Dist
+		if waiting && a.BI.State != stock.DueNone {
 			s.checked["I2"] = true
 		}
-		if a.Next == tierInspection && (sh.Dist == nil || odo < mo+*sh.Dist) {
-			s.fail("I2", today, "inspection next while the break-in is waited for, at %d", odo)
+		if waiting && a.Next == tierInspection && a.BI.State != stock.DueNone {
+			in, bi := a.Insp, a.BI
+			days := func(x stock.Due) float64 {
+				left := 1e18
+				if x.DueDate != nil {
+					left = x.DueDate.Sub(today).Hours() / 24
+				}
+				if x.DueOdometer != nil {
+					left = min(left, float64(*x.DueOdometer-odo)/s.r.Rate)
+				}
+				return left
+			}
+			byOdo := in.DueOdometer != nil && (bi.DueOdometer == nil || *in.DueOdometer < *bi.DueOdometer)
+			byDate := in.DueDate != nil && (bi.DueDate == nil || in.DueDate.Before(*bi.DueDate))
+			var half float64
+			if stepM != nil {
+				half = addMonths(today, *stepM).Sub(today).Hours() / 24 / 2
+			} else if stepD != nil {
+				half = float64(*stepD) / s.r.Rate / 2
+			}
+			switch {
+			case d < paceDays && (!byOdo || !byDate):
+				s.fail("I2", today, "inspection next before the pace is known, due %s, the break-in %s", dueKey(in), dueKey(bi))
+			case d >= paceDays && days(in) > days(bi)+1:
+				s.fail("I2", today, "inspection next in %.0f days, the break-in in %.0f at %g km a day", days(in), days(bi), s.r.Rate)
+			case in.State == stock.DueOverdue && days(bi) < half-1:
+				s.fail("I2", today, "overdue inspection next, the break-in %.0f days away (half a step %.0f days)", days(bi), half)
+			}
 		}
 	}
 
@@ -360,16 +392,8 @@ func runInsp() {
 	R.Commit = build
 	sh, refusedBoth := inspShapes()
 	R.Events[fmt.Sprintf("I7: Halfway refused with inspections on all %d shapes", refusedBoth)]++
-	if f := os.Getenv("SCAN_SHAPE"); f != "" {
-		var o []shape
-		for _, s := range sh {
-			if strings.Contains(s.name(), f) {
-				o = append(o, s)
-			}
-		}
-		sh = o
-	}
-	vs, rs := vehicles(), inspRiders()
+	sh = filterShapes(sh)
+	vs, rs := filterVehicles(vehicles()), filterRiders(inspRiders())
 	days := 365**years + 1
 	n := len(sh) * len(vs) * len(rs)
 	fmt.Fprintf(os.Stderr, "insp: %d shapes × %d vehicles × %d riders = %d\n", len(sh), len(vs), len(rs), n)
@@ -383,7 +407,7 @@ func runInsp() {
 	fmt.Fprintf(os.Stderr, "insp scan: %d scenarios, %d days\n", R.Scenarios, R.Days)
 	if !*noBooks {
 		var br []rider
-		for _, r := range inspRiders() {
+		for _, r := range filterRiders(inspRiders()) {
 			if r.Rate == 10 || r.Rate == 60 {
 				br = append(br, r)
 			}
@@ -391,4 +415,127 @@ func runInsp() {
 		bookScanOf(R, sh, br)
 	}
 	writeJSON(R)
+}
+
+// filterShapes keeps the shapes whose name holds SCAN_SHAPE ("break-in"),
+// and that SCAN_INSP ("4-19": counts from 4 to 19) and SCAN_MONTHS ("72-":
+// 72 months and more, or a distance only with "0-") ask for, all of them
+// without any.
+func filterShapes(sh []shape) []shape {
+	lo, hi, ok := scanRange("SCAN_INSP")
+	mlo, mhi, mok := scanRange("SCAN_MONTHS")
+	name := os.Getenv("SCAN_SHAPE")
+	var out []shape
+	for _, s := range sh {
+		if !strings.Contains(s.name(), name) {
+			continue
+		}
+		if ok && (s.Insp < lo || s.Insp > hi) {
+			continue
+		}
+		m := 0
+		if s.Months != nil {
+			m = *s.Months
+		}
+		if mok && (m < mlo || m > mhi) {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// filterRiders keeps the riders whose km a day SCAN_RATES ("10,60") lists,
+// all of them without it.
+func filterRiders(rs []rider) []rider {
+	f := os.Getenv("SCAN_RATES")
+	if f == "" {
+		return rs
+	}
+	keep := map[string]bool{}
+	for _, r := range strings.Split(f, ",") {
+		keep[strings.TrimSpace(r)] = true
+	}
+	var out []rider
+	for _, r := range rs {
+		if keep[fmt.Sprintf("%g", r.Rate)] {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// scanRange reads "lo-hi", "lo-" or "n" from the environment variable.
+func scanRange(name string) (lo, hi int, ok bool) {
+	v := os.Getenv(name)
+	if v == "" {
+		return 0, 0, false
+	}
+	a, b, dash := strings.Cut(v, "-")
+	lo, err := strconv.Atoi(a)
+	if err != nil {
+		panic(name + ": " + v)
+	}
+	hi = lo
+	if dash {
+		hi = math.MaxInt
+		if b != "" {
+			if hi, err = strconv.Atoi(b); err != nil {
+				panic(name + ": " + v)
+			}
+		}
+	}
+	return lo, hi, true
+}
+
+// filterVehicles adds the old used vehicles with SCAN_OLD set (a long kit's
+// Start counts from a registration years before the purchase) and keeps
+// the vehicles bought below SCAN_BELOW (a break-in only waits on those)
+// whose name holds SCAN_VEH, all of them without either.
+func filterVehicles(vs []veh) []veh {
+	if os.Getenv("SCAN_OLD") != "" {
+		vs = append(vs, oldVehicles()...)
+	}
+	if b := os.Getenv("SCAN_BELOW"); b != "" {
+		below, err := strconv.Atoi(b)
+		if err != nil {
+			panic("SCAN_BELOW: " + b)
+		}
+		var out []veh
+		for _, v := range vs {
+			if v.Podo < below {
+				out = append(out, v)
+			}
+		}
+		vs = out
+	}
+	f := os.Getenv("SCAN_VEH")
+	if f == "" {
+		return vs
+	}
+	var out []veh
+	for _, v := range vs {
+		if strings.Contains(v.Name, f) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// oldVehicles are used vehicles registered 6 to 15 years before the
+// purchase, at readings past a long kit's first milestones, with no
+// warranty (SCAN_OLD).
+func oldVehicles() []veh {
+	bought := day("2025-01-01")
+	var out []veh
+	for _, o := range []struct {
+		odo int
+		reg string
+	}{
+		{60000, "2018-08-31"}, {114600, "2015-06-10"}, {114600, "2014-02-28"},
+		{150000, "2012-02-29"}, {200000, "2010-01-01"}, {35000, "2016-07-15"},
+	} {
+		out = append(out, veh{Name: fmt.Sprintf("old %d km · reg %s · no warranty", o.odo, o.reg), Group: "Old", Reg: dp(o.reg), Purchased: bought, Podo: o.odo, Warranty: "no warranty"})
+	}
+	return out
 }

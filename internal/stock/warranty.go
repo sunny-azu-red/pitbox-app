@@ -42,8 +42,9 @@ type WarrantyKit struct {
 	IntervalMonths   *int
 	// Halfway is Kit.Halfway: with a break-in on the vehicle, it
 	// says the kit has more than one kind of service (WarrantyMiss.Kinds).
-	Halfway   bool
-	BreakInAt *int
+	Halfway       bool
+	BreakInAt     *int
+	BreakInMonths *int // Kit.BreakInMonths
 	// First is the kit's earliest service on the vehicle, of any kind, nil
 	// with none: one before the purchase is where its Start moves
 	// (Start.from).
@@ -56,7 +57,7 @@ type WarrantyKit struct {
 }
 
 // WarrantyMiss is a service the warranty asked for that was done past its
-// limit and the grace (WarrantyGrace, Settings.GraceDays), or is past them
+// limit and the grace (WarrantyGrace, WarrantyGraceDays), or is past them
 // and not done. The grace is applied, never shown: a dealer may not allow
 // it, so the page names the limit itself (DueOdometer, DueDate), the one to
 // aim at, and what the grace decides is unexported, out of the templates'
@@ -96,9 +97,20 @@ type WarrantyMiss struct {
 // WarrantyGrace is how far past its reading a service the warranty asks
 // for may still be done: Settings.GracePercent of its distance (10% by
 // default, as dealers allow: 100 km on a break-in at 1 000, 1 500 on a
-// 15 000 interval). How many days past its date is Settings.GraceDays
-// (30, about a month, whatever the interval).
+// 15 000 interval). How many days past its date is WarrantyGraceDays.
 func WarrantyGrace(distance int) int { return distance * Current().GracePercent / 100 }
+
+// WarrantyGraceDays is how many days past its date due a service the
+// warranty asks for may still be done, for a time of months: the same
+// Settings.GracePercent of the months' days (counted back from due), at
+// most Settings.GraceCapDays. By default 9 days on a 3-month break-in, 18
+// on 6 months, and 30 on a year or more: a dealer forgives about a month
+// on a yearly service, never 5 months on a 4-year one.
+func WarrantyGraceDays(due time.Time, months int) int {
+	due = DateOnly(due)
+	days := int(due.Sub(addMonths(due, -months)).Hours() / 24)
+	return min(days*Current().GracePercent/100, Current().GraceCapDays)
+}
 
 // WarrantyOf works out a warranty that ends on endsOn (the last day it
 // covers) or past the reading endsAt, whichever comes first, given the
@@ -159,8 +171,9 @@ func warrantyWithKits(endsOn *time.Time, endsAt *int, start Start, kits []Warran
 // done past their limit and the grace, or are past them now (the odometer
 // odo, the day today) and not done, oldest first.
 //   - The break-in, when the kit has one on the vehicle (breakInOn): by its
-//     reading only, done as the kit's first break-in or full service (one
-//     logged as Full on time counts; a halfway one doesn't).
+//     reading and its time (breakInTime: Break-in by, or the kit's months),
+//     done as the kit's first break-in or full service (one logged as Full
+//     on time counts; a halfway one doesn't).
 //   - Each full service: its distance and months after the last full one,
 //     overdue or not, or, before the first, after the interval's last
 //     milestone before the purchase (Start.base: the first owner's part is
@@ -174,7 +187,8 @@ func warrantyWithKits(endsOn *time.Time, endsAt *int, start Start, kits []Warran
 // user's own, so a miss may fall before the purchase.
 func (k WarrantyKit) misses(bought Start, odo int, today time.Time) []WarrantyMiss {
 	var out []WarrantyMiss
-	breakIn := breakInOn(k.BreakInAt, bought, k.First)
+	months := breakInTime(k.BreakInMonths, k.IntervalMonths)
+	breakIn := breakInOn(k.BreakInAt, months, bought, k.First)
 	start := bought.from(k.First)
 	kinds := k.Halfway || breakIn
 	var full []ServiceRef
@@ -197,14 +211,38 @@ func (k WarrantyKit) misses(bought Start, odo int, today time.Time) []WarrantyMi
 	if breakIn {
 		limit := *k.BreakInAt + WarrantyGrace(*k.BreakInAt)
 		miss := WarrantyMiss{KitID: k.KitID, Kit: k.Name, Tier: TierBreakIn, Kinds: kinds, DueOdometer: ptrTo(*k.BreakInAt), latestOdometer: &limit}
-		switch {
-		case len(full) > 0 && full[0].Odometer > limit:
+		if day := breakInDate(months, bought); day != nil {
+			latest := day.AddDate(0, 0, WarrantyGraceDays(*day, *months))
+			miss.DueDate, miss.latestDate = day, &latest
+		}
+		// The first break-in or full service, or today's reading with none.
+		atOdo, on := odo, today
+		if len(full) > 0 {
 			done := full[0]
 			miss.Done = &done
-			miss.lostOn = passed(limit, done.PerformedOn)
-			out = append(out, miss)
-		case len(full) == 0 && odo > limit:
-			miss.lostOn = passed(limit, today)
+			atOdo, on = done.Odometer, done.PerformedOn
+		}
+		byOdo := atOdo > limit
+		byDate := miss.latestDate != nil && DateOnly(on).After(*miss.latestDate)
+		switch {
+		case byOdo:
+			miss.lostOn = passed(limit, on)
+			if byDate {
+				if lost := miss.latestDate.AddDate(0, 0, 1); lost.Before(miss.lostOn) {
+					miss.lostOn = lost
+				}
+			}
+		case byDate:
+			miss.lostOn = miss.latestDate.AddDate(0, 0, 1)
+		}
+		if byOdo || byDate {
+			// Only the limits it missed, as a full service's.
+			if !byOdo {
+				miss.DueOdometer = nil
+			}
+			if !byDate {
+				miss.DueDate = nil
+			}
 			out = append(out, miss)
 		}
 	}
@@ -231,7 +269,7 @@ func (k WarrantyKit) misses(bought Start, odo int, today time.Time) []WarrantyMi
 			if !counted {
 				_, due = start.dates(*k.IntervalMonths)
 			}
-			latest := due.AddDate(0, 0, Current().GraceDays)
+			latest := due.AddDate(0, 0, WarrantyGraceDays(due, *k.IntervalMonths))
 			m.DueDate, m.latestDate = &due, &latest
 			byDate = DateOnly(on).After(latest)
 		}

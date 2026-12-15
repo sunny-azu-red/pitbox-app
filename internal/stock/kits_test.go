@@ -444,8 +444,9 @@ func TestBreakInWaitOwnInterval(t *testing.T) {
 		t.Error("610 km, past the year: want the break-in, overdue")
 	}
 	// Ticked, under warranty, nothing done a month past the year: lost. The
-	// break-in stays next, overdue, until its grace (1 100); past it, the
-	// full service in its place.
+	// break-in stays next, overdue, through its grace (10% of its time, at
+	// most 30 days: to 31 Jan 2026, by date; to 1 100 km by reading); past
+	// either, it was missed, and the full service is due in its place.
 	lost := kit()
 	lost.VehicleWarrantyEndsOn = ptr(d(2029, 12, 31))
 	lost.VehicleWarrantyKits = []WarrantyKit{{KitID: 1, Name: "Oil", IntervalDistance: lost.IntervalDistance, IntervalMonths: lost.IntervalMonths, BreakInAt: lost.BreakInAt}}
@@ -453,17 +454,18 @@ func TestBreakInWaitOwnInterval(t *testing.T) {
 		t.Fatalf("state = %s, want lost", got)
 	}
 	for _, at := range []struct {
-		odo int
-		day time.Time
-	}{{651, d(2026, 2, 1)}, {1000, d(2026, 9, 1)}, {1100, d(2026, 10, 2)}} {
-		if !lost.NextIsBreakIn(at.odo, at.day) {
-			t.Errorf("%d km on %s: want the break-in", at.odo, at.day.Format(time.DateOnly))
+		odo     int
+		day     time.Time
+		breakIn bool
+	}{{651, d(2026, 1, 31), true}, {651, d(2026, 2, 1), false}, {1100, d(2025, 12, 1), true}, {1101, d(2025, 12, 1), false}} {
+		if got := lost.NextIsBreakIn(at.odo, at.day); got != at.breakIn {
+			t.Errorf("%d km on %s: break-in %v, want %v", at.odo, at.day.Format(time.DateOnly), got, at.breakIn)
 		}
-		checkNext(t, lost, at.odo, at.day, "full", DueOverdue, ptr(1000), "2026-01-01")
+		if got := lost.BreakInMissed(at.odo, at.day); got == at.breakIn {
+			t.Errorf("%d km on %s: missed %v, want %v", at.odo, at.day.Format(time.DateOnly), got, !at.breakIn)
+		}
 	}
-	if lost.NextIsBreakIn(1101, d(2026, 11, 2)) {
-		t.Error("1 101 km: want the full service in the break-in's place")
-	}
+	checkNext(t, lost, 651, d(2026, 2, 1), "full", DueOverdue, ptr(1000), "2026-01-01")
 	checkNext(t, lost, 1101, d(2026, 11, 2), "full", DueOverdue, ptr(1000), "2026-01-01")
 	// The very light rider's break-in on the year's date, at 600: it is the
 	// yearly service too, so the time counts from it (the distance from the

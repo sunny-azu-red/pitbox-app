@@ -7,12 +7,14 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"hash/fnv"
 	"os"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -24,10 +26,10 @@ import (
 )
 
 var (
-	mode      = flag.String("mode", "scan", "diff | scan | insp | sims | samples | icases | rules | page")
+	mode      = flag.String("mode", "scan", "diff | difflist | scan | insp | sims | samples | icases | rules | page")
 	out       = flag.String("out", "", "output file")
 	years     = flag.Int("years", 4, "years followed after the purchase")
-	inDir     = flag.String("in", ".kitscan", "the runs' outputs (-mode page)")
+	inDir     = flag.String("in", ".kitscan", "the runs' outputs (-mode page, difflist)")
 	note      = flag.String("note", "", "the subsets run instead of a whole run, for the page (-mode page)")
 	booksOnly = flag.Bool("books-only", false, "scan only the vehicles with a service book")
 	noBooks   = flag.Bool("no-books", false, "scan only the vehicles without a service book")
@@ -55,7 +57,39 @@ type shape struct {
 	Inter        bool
 	Insp         int // inspections between full services
 	BI           *int
+	BIMonths     *int // Break-in by (stock.Kit.BreakInMonths), only with BI
 	Req          bool
+}
+
+// biTime is the break-in's time: Break-in by, or the kit's months.
+func (s shape) biTime() *int {
+	if s.BIMonths != nil {
+		return s.BIMonths
+	}
+	return s.Months
+}
+
+// biDay is the day the break-in is due by: its time from the registration
+// (the purchase, bought new), as a manual counts from new. Nil without one,
+// or in a build that judged it by its reading only.
+func biDay(sh shape, v veh) *time.Time {
+	m := sh.biTime()
+	if m == nil || !breakInByTime {
+		return nil
+	}
+	d := addMonths(regOf(v), *m)
+	return &d
+}
+
+// inBIWindow reports whether a service n is inside the break-in window: read
+// by Break-in at + the grace, and done by the break-in's day + its grace
+// (10% of the time, at most Grace cap days).
+func inBIWindow(sh shape, v veh, n svc) bool {
+	if n.Odo > *sh.BI+grace(*sh.BI) {
+		return false
+	}
+	d := biDay(sh, v)
+	return d == nil || !n.Date.After(d.AddDate(0, 0, graceDays(*d, *sh.biTime())))
 }
 
 // step is the inspections' step (distance, months), nil without.
@@ -92,6 +126,9 @@ func (s shape) name() string {
 	}
 	if s.BI != nil {
 		n += fmt.Sprintf(" · break-in %dk", *s.BI/1000)
+		if s.BIMonths != nil {
+			n += fmt.Sprintf(" or %dmo", *s.BIMonths)
+		}
 	}
 	return n
 }
@@ -101,6 +138,7 @@ func (s shape) withReq(r bool) shape { s.Req = r; return s }
 // valid is KitInput.Validate on the shape.
 func (s shape) valid() bool {
 	in := stock.KitInput{VehicleID: 1, Unit: stock.UnitKm, Name: "Kit", IntervalDistance: s.Dist, IntervalMonths: s.Months, BreakInAt: s.BI}
+	inputBIMonths(&in, s.BIMonths)
 	inputHalfway(&in, s.Inter)
 	inputInsp(&in, s.Insp)
 	return len(in.Validate()) == 0
@@ -108,29 +146,36 @@ func (s shape) valid() bool {
 
 // inspShapes are every kit with inspections the kit form accepts, over
 // distances and months that divide into 2, 3 or 4 (and some that don't,
-// which it refuses), the manual's 20 000 / 12 grid among them. I7: none
-// with Halfway is accepted.
+// which it refuses), the manual's 20 000 / 12 grid among them, and long
+// ones that divide many ways (a coolant checked every 2 years and replaced
+// every 20: 240 months, 9 inspections), up to stock.MaxInspections (maxInsp). I7:
+// none with Halfway is accepted.
 func inspShapes() ([]shape, int) {
 	var out []shape
 	refusedBoth := 0
-	dists := []*int{nil, ip(8000), ip(10000), ip(12000), ip(15000), ip(20000), ip(40000), ip(60000)}
-	months := []*int{nil, ip(6), ip(12), ip(24), ip(36)}
+	dists := []*int{nil, ip(8000), ip(10000), ip(12000), ip(15000), ip(20000), ip(40000), ip(60000), ip(100000), ip(120000)}
+	months := []*int{nil, ip(6), ip(12), ip(24), ip(36), ip(48), ip(60), ip(72), ip(120), ip(144), ip(240)}
 	bis := []*int{nil, ip(1000), ip(3000)}
 	for _, d := range dists {
 		for _, m := range months {
-			for n := 1; n <= 3; n++ {
+			for n := 1; n <= maxInsp; n++ {
 				for _, bi := range bis {
-					sh := shape{Dist: d, Months: m, Insp: n, BI: bi}
-					if !sh.valid() {
-						continue
+					for _, by := range biMonthsChoices() {
+						if by != nil && bi == nil {
+							continue
+						}
+						sh := shape{Dist: d, Months: m, Insp: n, BI: bi, BIMonths: by}
+						if !sh.valid() {
+							continue
+						}
+						both := sh
+						both.Inter = true
+						if both.valid() {
+							panic("I7: Halfway and inspections accepted together: " + both.name())
+						}
+						refusedBoth++
+						out = append(out, sh)
 					}
-					both := sh
-					both.Inter = true
-					if both.valid() {
-						panic("I7: Halfway and inspections accepted together: " + both.name())
-					}
-					refusedBoth++
-					out = append(out, sh)
 				}
 			}
 		}
@@ -149,11 +194,16 @@ func shapes() []shape {
 		for _, m := range months {
 			for _, in := range []bool{false, true} {
 				for _, bi := range bis {
-					sh := shape{Dist: d, Months: m, Inter: in, BI: bi}
-					if !sh.valid() {
-						continue
+					for _, by := range biMonthsChoices() {
+						if by != nil && bi == nil {
+							continue
+						}
+						sh := shape{Dist: d, Months: m, Inter: in, BI: bi, BIMonths: by}
+						if !sh.valid() {
+							continue
+						}
+						out = append(out, sh)
 					}
-					out = append(out, sh)
 				}
 			}
 		}
@@ -287,6 +337,7 @@ func buildKit(sh shape, v veh, all []svc, odo int) stock.Kit {
 		VehicleFirstRegisteredOn: v.Reg, VehiclePurchasedOn: v.Purchased, VehicleOdometerAtPurchase: v.Podo,
 		VehicleWarrantyEndsOn: v.WOn, VehicleWarrantyEndsAt: v.WAt,
 		Name: "Kit", IntervalDistance: sh.Dist, IntervalMonths: sh.Months, BreakInAt: sh.BI, WarrantyRequired: sh.Req}
+	setBIMonths(&k, sh.BIMonths)
 	setHalfway(&k, sh.Inter)
 	var kit []svc
 	var since []stock.ServiceRef // the store loads them apart from the rest
@@ -328,6 +379,7 @@ func buildKit(sh shape, v veh, all []svc, odo int) stock.Kit {
 	}
 	if sh.Req {
 		wk := stock.WarrantyKit{KitID: 1, Name: "Kit", IntervalDistance: sh.Dist, IntervalMonths: sh.Months, BreakInAt: sh.BI}
+		setWBIMonths(&wk, sh.BIMonths)
 		setWHalfway(&wk, sh.Inter)
 		for _, s := range kit {
 			if s.Tier == stock.TierFull || s.Tier == stock.TierBreakIn {
@@ -416,8 +468,16 @@ func canSave(sh shape, v veh, all []svc, n svc) string {
 	if !earlier {
 		ft = ""
 	}
-	breakIn := at != nil && (v.Podo < *at || ft == stock.TierBreakIn || (f.Date.Before(v.Purchased) && f.Odo <= *at+grace(*at)))
-	bookOverdue := at != nil && !earlier && n.Date.Before(v.Purchased) && n.Odo > *at+grace(*at)
+	// A break-in on the vehicle: bought below Break-in at and before its
+	// day, or its first service from the book inside the window, or logged.
+	var day *time.Time
+	if at != nil {
+		day = biDay(sh, v)
+	}
+	breakIn := at != nil && ((v.Podo < *at && (day == nil || v.Purchased.Before(*day))) || ft == stock.TierBreakIn ||
+		(f.Date.Before(v.Purchased) && inBIWindow(sh, v, f)))
+	inWindow := at != nil && inBIWindow(sh, v, n)
+	bookOverdue := at != nil && !earlier && n.Date.Before(v.Purchased) && !inWindow
 	switch {
 	case n.Tier == tierHalfway && !sh.Inter:
 		return "no halfway service"
@@ -433,9 +493,9 @@ func canSave(sh shape, v veh, all []svc, n svc) string {
 		return "a break-in already"
 	case n.Tier == tierHalfway && breakIn && !earlier:
 		return "first service is its break-in: log it as Break-in or Full"
-	case n.Tier == stock.TierFull && breakIn && !earlier && !otherBI && n.Odo <= *at+grace(*at):
+	case n.Tier == stock.TierFull && breakIn && !earlier && !otherBI && inWindow:
 		return "window: log it as Break-in"
-	case n.Tier == stock.TierBreakIn && breakIn && n.Odo > *at+grace(*at):
+	case n.Tier == stock.TierBreakIn && breakIn && !inWindow:
 		return "break-in overdue: log it as Full"
 	}
 	return ""
@@ -546,11 +606,21 @@ func (a ans) key() string {
 // ---------- a rider ----------
 
 // lateBy is how far past the mark a rider logs the kind due: on time 0,
-// inside the grace 5% and 15 days, past it 15% and 45 days; early 10% and
-// 30 days before.
+// inside the grace 5% and 15 days (half the time's grace when that is
+// shorter: a 3-month break-in has 9 days), past it 15% and 45 days; early
+// 10% and 30 days before.
 func lateBy(r rider, sh shape, kind stock.KitTier) (int, int) {
 	base := 0
 	stepD, _ := sh.step()
+	inside := 15
+	months := sh.Months
+	if kind == stock.TierBreakIn {
+		months = sh.biTime()
+	}
+	if months != nil && kind != tierInspection {
+		// Its grace in the shortest months (from February).
+		inside = min(inside, graceDays(addMonths(day("2025-02-01"), *months), *months)/2)
+	}
 	switch {
 	case kind == stock.TierBreakIn && sh.BI != nil:
 		base = *sh.BI
@@ -561,7 +631,7 @@ func lateBy(r rider, sh shape, kind stock.KitTier) (int, int) {
 	}
 	switch r.Late {
 	case 1:
-		return base * 5 / 100, 15
+		return base * 5 / 100, inside
 	case 2:
 		return base * 15 / 100, 45
 	case -1:
@@ -858,18 +928,124 @@ func progress(n int, done *atomic.Int64) (stop func()) {
 	}
 }
 
-// runDiff writes one digest per scenario without a book: every day's
-// answer, hashed. scripts/kitscan.sh diff runs it on the baseline and on
-// the working tree and compares the two files.
-func runDiff() {
-	sh, vs, rs := shapes(), vehicles(), riders()
+// diffScenarios are the differential's shapes (each unticked and, when it
+// can be, ticked), vehicles and riders, in its order.
+func diffScenarios() ([]shape, []veh, []rider) {
 	var all []shape
-	for _, s := range sh {
+	for _, s := range shapes() {
+		if s.BIMonths != nil {
+			continue // the baseline has no Break-in by: the empty field only
+		}
 		all = append(all, s.withReq(false))
 		if s.canReq() {
 			all = append(all, s.withReq(true))
 		}
 	}
+	return all, vehicles(), riders()
+}
+
+// readDigests reads a file runDiff wrote.
+func readDigests(path string) []uint64 {
+	b, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		panic(err)
+	}
+	var n uint64
+	r := bytes.NewReader(b)
+	if err := binary.Read(r, binary.LittleEndian, &n); err != nil {
+		panic(err)
+	}
+	dig := make([]uint64, n)
+	if err := binary.Read(r, binary.LittleEndian, dig); err != nil {
+		panic(err)
+	}
+	return dig
+}
+
+// runDiffList names the scenarios whose digests differ between the
+// baseline's and the working tree's diff files (in -in), each with what
+// explains it, the changes since the baseline that may change a kit
+// without inspections:
+//   - "by time": its break-in, with the kit's months as its time, was
+//     waited for past that time + its grace while still below Break-in at
+//   - its grace (now missed, and the Full next in its place);
+//   - "short grace": a kit of under 10 months, whose time grace is now 10%
+//     of it, under the 30 days it had;
+//   - "bought past its day": a used vehicle bought on or after the
+//     break-in's day below Break-in at (now no break-in).
+//
+// One with none of them is "UNEXPLAINED", and the run exits 1.
+func runDiffList() {
+	base, now := readDigests(*inDir+"/diff-base.bin"), readDigests(*inDir+"/diff-now.bin")
+	all, vs, rs := diffScenarios()
+	if len(base) != len(now) || len(now) != len(all)*len(vs)*len(rs) {
+		fmt.Fprintf(os.Stderr, "difflist: %d and %d digests, %d scenarios: run the diff again\n", len(base), len(now), len(all)*len(vs)*len(rs))
+		os.Exit(2)
+	}
+	days := 365**years + 1
+	counts := map[string]int{}
+	var lines []string
+	for i := range now {
+		if base[i] == now[i] {
+			continue
+		}
+		s, v, r := all[i/(len(vs)*len(rs))], vs[i/len(rs)%len(vs)], rs[i%len(rs)]
+		var why []string
+		if s.BI != nil {
+			if d := biDay(s, v); d != nil && v.Podo < *s.BI && !v.Purchased.Before(*d) {
+				why = append(why, "bought past its day")
+			}
+		}
+		if s.Months != nil && *s.Months < 10 {
+			why = append(why, "short grace")
+		}
+		if s.BI != nil && v.Podo < *s.BI {
+			late := false
+			sim(s, v, r, nil, v.Purchased, v.Podo, days, func(_ int, today time.Time, odo int, _ ans, _ stock.Kit, done []svc) {
+				if late || len(kitServices(done)) > 0 || odo > *s.BI+grace(*s.BI) {
+					return
+				}
+				late = !inBIWindow(s, v, svc{Date: today, Odo: odo})
+			})
+			if late {
+				why = append(why, "by time")
+			}
+		}
+		if len(why) == 0 {
+			why = []string{"UNEXPLAINED"}
+		}
+		for _, w := range why {
+			counts[w]++
+		}
+		req := ""
+		if s.Req {
+			req = " · required"
+		}
+		lines = append(lines, fmt.Sprintf("%s%s | %s | %s: %s", s.name(), req, v.Name, r.Name, strings.Join(why, ", ")))
+	}
+	for _, l := range lines {
+		fmt.Println(l)
+	}
+	keys := make([]string, 0, len(counts))
+	for k := range counts {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	fmt.Fprintf(os.Stderr, "difflist: %d of %d scenarios differ", len(lines), len(now))
+	for _, k := range keys {
+		fmt.Fprintf(os.Stderr, "; %s %d", k, counts[k])
+	}
+	fmt.Fprintln(os.Stderr)
+	if counts["UNEXPLAINED"] > 0 {
+		os.Exit(1)
+	}
+}
+
+// runDiff writes one digest per scenario without a book: every day's
+// answer, hashed. scripts/kitscan.sh diff runs it on the baseline and on
+// the working tree and compares the two files.
+func runDiff() {
+	all, vs, rs := diffScenarios()
 	n := len(all) * len(vs) * len(rs)
 	dig := make([]uint64, n)
 	days := 365**years + 1
@@ -907,6 +1083,8 @@ func main() {
 	switch *mode {
 	case "diff":
 		runDiff()
+	case "difflist":
+		runDiffList() // after a diff: the scenarios that differ, and why
 	case "scan":
 		runScan()
 	case "sims":

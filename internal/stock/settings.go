@@ -75,10 +75,11 @@ type Settings struct {
 	WarrantySoonMi   int
 	WarrantySoonDays int
 	// A service the warranty asks for may be done up to GracePercent of
-	// its distance and GraceDays past its limits and still keep it
-	// (WarrantyGrace); GracePercent also sets the break-in window.
+	// its distance and of its time, the time's at most GraceCapDays, past
+	// its limits and still keep it (WarrantyGrace, WarrantyGraceDays);
+	// they also set the break-in window.
 	GracePercent int
-	GraceDays    int
+	GraceCapDays int
 }
 
 // NumberFormat is how the pages write numbers: its thousands separator and
@@ -154,7 +155,7 @@ func DefaultSettings() Settings {
 			"Brake Fluid", "Cabin Filter", "Clutch Fluid", "Coolant",
 			"Spark Plugs", "Valve Check"},
 		WarrantySoonKm: 1000, WarrantySoonMi: 600, WarrantySoonDays: 30,
-		GracePercent: 10, GraceDays: 30,
+		GracePercent: 10, GraceCapDays: 30,
 	}
 }
 
@@ -291,7 +292,7 @@ func (in *SettingsInput) Validate() Errors {
 	between("warranty_soon_mi", in.WarrantySoonMi, 0, 100000)
 	between("warranty_soon_days", in.WarrantySoonDays, 0, 365)
 	between("warranty_grace_percent", in.GracePercent, 0, 50)
-	between("warranty_grace_days", in.GraceDays, 0, 365)
+	between("warranty_grace_cap_days", in.GraceCapDays, 0, 365)
 	return errs
 }
 

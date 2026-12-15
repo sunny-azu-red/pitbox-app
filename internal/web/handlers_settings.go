@@ -74,7 +74,7 @@ var settingSections = []settingSection{
 		Names: []string{"due_soon_days", "due_soon_percent", "due_soon_min_km", "due_soon_min_mi", "work_names"}},
 	{Title: "Warranty", Note: "When a warranty shows Ends soon, and how overdue a service it asks for may be before it's lost. " +
 		"Changing these checks every vehicle again at once. The grace is applied, never shown: pages aim at the limit itself, since a dealer may not give it.",
-		Names: []string{"warranty_soon_km", "warranty_soon_mi", "warranty_soon_days", "warranty_grace_percent", "warranty_grace_days"}},
+		Names: []string{"warranty_soon_km", "warranty_soon_mi", "warranty_soon_days", "warranty_grace_percent", "warranty_grace_cap_days"}},
 }
 
 // textSetting is a setting typed as text.
@@ -265,11 +265,11 @@ var settingDefs = []settingDef{
 		"The warranty shows Ends soon this many days before its end date.",
 		"span-2", func(s *stock.Settings) *int { return &s.WarrantySoonDays }),
 	numberSetting("warranty_grace_percent", "Grace", "%",
-		"How far past its reading a service the warranty asks for still keeps it, and how far past Break-in at a service still counts as the break-in: 10% is 100 km on a break-in at 1 000 km, or 60 mi at 600 mi. Dealers allow about 10%; some terms state none, so 0 is the strict choice.",
+		"How far past its reading or its time a service the warranty asks for still keeps it, and how far past the break-in's a service still counts as the break-in: 10% is 100 km on a break-in at 1 000 km, or 60 mi at 600 mi, and 18 days on 6 months. Dealers allow about 10%; some terms state none, so 0 is the strict choice.",
 		"span-2", func(s *stock.Settings) *int { return &s.GracePercent }),
-	numberSetting("warranty_grace_days", "Grace", "days",
-		"How many days past its date a service the warranty asks for still keeps it: about a month, whatever the interval.",
-		"span-2", func(s *stock.Settings) *int { return &s.GraceDays }),
+	numberSetting("warranty_grace_cap_days", "Grace cap", "days",
+		"The most days past a time limit the warranty forgives: Grace's % of the time, at most this many. 30 keeps a month on a yearly service or longer, while a 3-month break-in gets 9 days.",
+		"span-2", func(s *stock.Settings) *int { return &s.GraceCapDays }),
 }
 
 // settingByName returns the field named name.

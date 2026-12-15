@@ -204,8 +204,14 @@ func TestSchemaInvariants(t *testing.T) {
 			"vehicles_vin_key"},
 		{"a halfway service without an interval", `INSERT INTO service_kits (vehicle_id, name, halfway) VALUES (1, 'Wash', true)`,
 			"service_kits_halfway_needs_interval"},
-		{"four inspections", `INSERT INTO service_kits (vehicle_id, name, interval_distance, inspections) VALUES (1, 'Filter', 50000, 4)`,
+		{"twenty inspections", `INSERT INTO service_kits (vehicle_id, name, interval_distance, inspections) VALUES (1, 'Filter', 210000, 20)`,
 			"service_kits_inspections_check"},
+		{"Break-in by without Break-in at", `INSERT INTO service_kits (vehicle_id, name, interval_distance, break_in_months) VALUES (1, 'Oil', 10000, 6)`,
+			"service_kits_break_in_months_need_reading"},
+		{"Break-in by at the kit's months", `INSERT INTO service_kits (vehicle_id, name, interval_distance, interval_months, break_in_at, break_in_months) VALUES (1, 'Oil', 10000, 12, 1000, 12)`,
+			"service_kits_break_in_months_before_interval"},
+		{"Break-in by of 0 months", `INSERT INTO service_kits (vehicle_id, name, interval_distance, break_in_at, break_in_months) VALUES (1, 'Oil', 10000, 1000, 0)`,
+			"service_kits_break_in_months_check"},
 		{"inspections and a halfway service", `INSERT INTO service_kits (vehicle_id, name, interval_distance, halfway, inspections) VALUES (1, 'Filter', 40000, true, 1)`,
 			"service_kits_inspections_not_halfway"},
 		{"inspections without an interval", `INSERT INTO service_kits (vehicle_id, name, inspections) VALUES (1, 'Filter', 1)`,
@@ -226,13 +232,16 @@ func TestSchemaInvariants(t *testing.T) {
 	}
 	// What the rules allow: two vehicles without a VIN, a used one with its
 	// registration, a kit with a time only and a halfway service
-	// (halfway through the time), kits with inspections in whole steps and a
-	// service logged as one, and US units shown in their larger ones.
+	// (halfway through the time), kits with inspections in whole steps (19
+	// of them, every year of 20) and a service logged as one, a break-in
+	// with its own time, and US units shown in their larger ones.
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO vehicles (name, odometer, first_registered_on, purchased_on, odometer_at_purchase, distance_unit) VALUES
 			('Golf', 9000, '2019-05-01', '2020-01-01', 8000, 'mi');
 		INSERT INTO service_kits (vehicle_id, name, interval_months, halfway) VALUES (1, 'Coolant', 48, true);
-		INSERT INTO service_kits (vehicle_id, name, interval_distance, interval_months, inspections) VALUES (1, 'Air filter', 60000, 36, 2), (1, 'Cabin filter', NULL, 12, 3);
+		INSERT INTO service_kits (vehicle_id, name, interval_distance, interval_months, inspections) VALUES (1, 'Air filter', 60000, 36, 2), (1, 'Cabin filter', NULL, 12, 3),
+			(1, 'Rear coolant', NULL, 240, 19);
+		INSERT INTO service_kits (vehicle_id, name, interval_distance, interval_months, break_in_at, break_in_months) VALUES (1, 'Oil', 10000, 12, 1000, 6);
 		INSERT INTO service_records (vehicle_id, kit_id, kit_tier, performed_on, odometer, title) SELECT 1, id, 'inspection', '2026-05-04', 200, 'Air filter (Inspection)' FROM service_kits WHERE name = 'Air filter';
 		INSERT INTO items (name, unit, shown_in) VALUES ('5W40', 'fl_oz', 'qt'), ('Grease', 'oz', 'lb'), ('Coolant', 'ml', 'l');
 		INSERT INTO item_skus (item_id, code, pack_size, pack_unit) VALUES (2, 'M1', 160, 'qt');
@@ -517,5 +526,67 @@ func TestEngineCategoryMigration(t *testing.T) {
 	}
 	if strings.Contains(def, "Engine") {
 		t.Errorf("the default after Down: %s", def)
+	}
+}
+
+// 00006–00008: up to 19 inspections, Break-in by and the Grace cap. Each
+// keeps what is saved, and each Down refuses what it would lose rather than
+// change it.
+func TestMigrationsBreakInBy(t *testing.T) {
+	pool, provider := migrationDB(t)
+	ctx := context.Background()
+	if _, err := provider.UpTo(ctx, 5); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO vehicles (name, odometer, purchased_on, odometer_at_purchase) VALUES ('Duke', 500, '2026-03-01', 0);
+		INSERT INTO service_kits (vehicle_id, name, interval_distance, interval_months, break_in_at) VALUES (1, 'Oil', 10000, 12, 1000);
+		UPDATE settings SET warranty_grace_days = 21, version = 4 WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(ctx, 8); err != nil {
+		t.Fatal(err)
+	}
+	var days, version int
+	var by *int
+	if err := pool.QueryRow(ctx, `SELECT warranty_grace_cap_days, version FROM settings WHERE id = 1`).Scan(&days, &version); err != nil {
+		t.Fatal(err)
+	}
+	if days != 21 || version != 5 {
+		t.Errorf("after 00008: Grace cap %d, version %d; want 21, 5 (an open Settings form is stale)", days, version)
+	}
+	if err := pool.QueryRow(ctx, `SELECT break_in_months FROM service_kits WHERE name = 'Oil'`).Scan(&by); err != nil || by != nil {
+		t.Errorf("after 00007: Break-in by %v (%v), want empty: the kit's months, as before", by, err)
+	}
+	if _, err := pool.Exec(ctx, `
+		UPDATE service_kits SET break_in_months = 6 WHERE name = 'Oil';
+		INSERT INTO service_kits (vehicle_id, name, interval_months, inspections) VALUES (1, 'Coolant', 240, 19)`); err != nil {
+		t.Fatal(err)
+	}
+
+	// The Downs refuse while a kit uses what they take away.
+	if _, err := provider.DownTo(ctx, 7); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT warranty_grace_days FROM settings WHERE id = 1`).Scan(&days); err != nil || days != 21 {
+		t.Errorf("after 00008's Down: Grace %d (%v), want 21", days, err)
+	}
+	if _, err := provider.DownTo(ctx, 6); err == nil || !strings.Contains(err.Error(), "Break-in by") {
+		t.Errorf("00007's Down with a Break-in by: %v, want it refused", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE service_kits SET break_in_months = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.DownTo(ctx, 6); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.DownTo(ctx, 5); err == nil || !strings.Contains(err.Error(), "more than 3 inspections") {
+		t.Errorf("00006's Down with 19 inspections: %v, want it refused", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE service_kits SET interval_months = 48, inspections = 3 WHERE name = 'Coolant'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.DownTo(ctx, 5); err != nil {
+		t.Fatal(err)
 	}
 }

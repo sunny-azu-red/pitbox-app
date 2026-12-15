@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 	"github.com/sunny-azu-red/pitbox-app/internal/store"
@@ -136,6 +137,16 @@ func kitTiers(k stock.Kit, f serviceForm) []tierOption {
 	return out
 }
 
+// breakInMissedWhen says when kit k's break-in, missed (stock.Kit.BreakInMissed),
+// was due: "on" its day once past it and its grace, else "at" its reading.
+// The limit, never the grace, as the store's messages.
+func breakInMissedWhen(k stock.Kit, now time.Time) string {
+	if day := k.BreakInDate(); day != nil && !k.InBreakInWindow(stock.ServiceRef{PerformedOn: now, Odometer: 0}) {
+		return "on " + stock.FormatDate(*day)
+	}
+	return "at " + stock.FormatDistance(*k.BreakInAt, k.VehicleDistanceUnit)
+}
+
 type serviceFormPage struct {
 	Form          serviceForm
 	Vehicles      []stock.Vehicle
@@ -146,9 +157,14 @@ type serviceFormPage struct {
 	// KitTiers: the tiers of its kit the service can be, when there is a
 	// choice (more than Full). TiersHidden: the choice is hidden, as only
 	// one of them is offered for the form's date (tierOption.Book).
-	KitTiers        []tierOption
-	TiersHidden     bool
-	Book            bool // the form's date is before its vehicle was bought (the service book): its line says so (app.js)
+	KitTiers    []tierOption
+	TiersHidden bool
+	Book        bool // the form's date is before its vehicle was bought (the service book): its line says so (app.js)
+	// BreakInMissed: a new service's kit missed its break-in
+	// (stock.Kit.BreakInMissed), when ("on 1 Jul 2025", past its day, or
+	// "at 1 000 km"): a Full now takes its place, and the header says so
+	// while Full is picked (app.css).
+	BreakInMissed   string
 	KitFullParts    []lineRow
 	KitHalfwayParts []lineRow
 	// Kits: for a new service without a kit, the active kits to start
@@ -221,6 +237,9 @@ func (s *Server) renderServiceForm(w http.ResponseWriter, r *http.Request, statu
 			f.KitName = k.Name
 			if tiers := kitTiers(k, f); len(tiers) > 1 {
 				p.KitTiers = tiers
+			}
+			if f.ID == 0 && k.BreakInMissed(k.VehicleOdometer, s.now()) {
+				p.BreakInMissed = breakInMissedWhen(k, s.now())
 			}
 			if f.ID == 0 {
 				// The rows of each choice, for app.js to swap in: of the

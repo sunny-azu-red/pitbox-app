@@ -210,7 +210,8 @@ type kitForm struct {
 	// how many: "1" to stock.MaxInspections, kept while another is picked).
 	Between, Inspections string
 	BreakInAt            string
-	WarrantyRequired     bool // see stock.Kit.WarrantyRequired
+	BreakInMonths        string // Break-in by: see stock.Kit.BreakInMonths
+	WarrantyRequired     bool   // see stock.Kit.WarrantyRequired
 	Notes                string
 	Lines                []lineRow
 	HalfwayLines         []lineRow
@@ -231,10 +232,53 @@ type kitFormPage struct {
 	Picker   itemPicker // the part rows' items
 	KitNames []string
 	// Betweens are the choices of what comes between full services, and
-	// InspectionCounts how many inspections a kit can have.
-	Betweens         []betweenOption
-	InspectionCounts []int
-	MaxInspections   int
+	// InspectionSteps the inspections the form's interval can have, each a
+	// chip of Inspection every (app.js rebuilds them as the interval is
+	// typed, from Steps' rules).
+	Betweens        []betweenOption
+	InspectionSteps []inspectionStep
+	Steps           stepRules
+}
+
+// inspectionStep is a chip of the kit form's Inspection every: Count
+// inspections between full services, each Top over Bottom apart (the
+// distance over the time, or the one the kit has, Bottom empty).
+type inspectionStep struct {
+	Count       int
+	Top, Bottom string
+}
+
+// stepRules are stock.InspectionChoices' rules, for app.js to offer the
+// same steps as the interval is typed: at most Max inspections, steps of
+// at least MinKm (MinMi) and MinMonths, whole. The model's shape, not
+// settings (stock.MaxInspections).
+type stepRules struct{ Max, MinKm, MinMi, MinMonths int }
+
+// inspectionSteps are the chips for an interval as the form holds it (text
+// that doesn't read as a number is no interval), in unit (km without a
+// vehicle, as app.js), the fewest inspections first.
+func inspectionSteps(distance, months string, unit stock.DistanceUnit) []inspectionStep {
+	d, _ := parseOptInt(distance)
+	m, _ := parseOptInt(months)
+	if !unit.Valid() {
+		unit = stock.UnitKm
+	}
+	var out []inspectionStep
+	for _, c := range stock.InspectionChoices(d, m, unit) {
+		var lines []string
+		if c.Distance != nil {
+			lines = append(lines, stock.FormatDistance(*c.Distance, unit))
+		}
+		if c.Months != nil {
+			lines = append(lines, stock.FormatStepMonths(*c.Months))
+		}
+		step := inspectionStep{Count: c.Count, Top: lines[0]}
+		if len(lines) > 1 {
+			step.Bottom = lines[1]
+		}
+		out = append(out, step)
+	}
+	return out
 }
 
 // betweenOption is a choice of what comes between a kit's full services
@@ -271,10 +315,13 @@ func (s *Server) renderKitForm(w http.ResponseWriter, r *http.Request, status in
 		title = "Edit " + f.Stored
 	}
 	p := kitFormPage{Form: f, IsNew: isNew, Vehicles: activeVehicles(vehicles, f.VehicleID), Picker: newItemPicker("part-items", items, vehicles, nil, true),
-		KitNames: names, Betweens: betweens, MaxInspections: stock.MaxInspections}
-	for n := 1; n <= stock.MaxInspections; n++ {
-		p.InspectionCounts = append(p.InspectionCounts, n)
+		KitNames: names, Betweens: betweens,
+		Steps: stepRules{Max: stock.MaxInspections, MinKm: stock.MinInspectionKm, MinMi: stock.MinInspectionMi, MinMonths: stock.MinInspectionMonths}}
+	unit := stock.UnitKm
+	if v := findVehicle(vehicles, f.VehicleID); v != nil {
+		unit = v.DistanceUnit
 	}
+	p.InspectionSteps = inspectionSteps(f.IntervalDistance, f.IntervalMonths, unit)
 	if p.Form.Inspections == "" {
 		p.Form.Inspections = "1" // picked while Inspections isn't, ready for it
 	}
@@ -293,8 +340,8 @@ func (s *Server) parseKitForm(r *http.Request) (kitForm, stock.KitInput, error) 
 	f := kitForm{
 		Name: formText(r, "name"), IntervalDistance: formText(r, "interval_distance"), IntervalMonths: formText(r, "interval_months"),
 		Between: formText(r, "between"), Inspections: formText(r, "inspections"), BreakInAt: formText(r, "break_in_at"),
-		WarrantyRequired: formText(r, "warranty_required") == "1",
-		Notes:            formText(r, "notes"), Version: parseVersion(r), FormKey: parseFormKey(r), Errors: stock.Errors{},
+		BreakInMonths: formText(r, "break_in_months"), WarrantyRequired: formText(r, "warranty_required") == "1",
+		Notes: formText(r, "notes"), Version: parseVersion(r), FormKey: parseFormKey(r), Errors: stock.Errors{},
 	}
 	checkFormKey(f.Errors, f.FormKey)
 	if id := parseOptID(formText(r, "vehicle_id")); id != nil {
@@ -304,11 +351,11 @@ func (s *Server) parseKitForm(r *http.Request) (kitForm, stock.KitInput, error) 
 	in := stock.KitInput{VehicleID: f.VehicleID, Name: f.Name, Halfway: f.Halfway, WarrantyRequired: f.WarrantyRequired,
 		Notes: f.Notes, Version: f.Version, FormKey: f.FormKey}
 	if f.Between == betweenInspections {
-		// How many only with Inspections picked; otherwise it is kept for
+		// Inspection every only with Inspections picked; otherwise it is kept for
 		// the form, not saved.
 		n, err := strconv.Atoi(f.Inspections)
 		if err != nil || n < 1 {
-			f.Errors.Add("inspections", "Choose how many inspections")
+			f.Errors.Add("inspections", "Choose how often")
 		}
 		in.Inspections = n
 	}
@@ -320,6 +367,9 @@ func (s *Server) parseKitForm(r *http.Request) (kitForm, stock.KitInput, error) 
 	}
 	if in.BreakInAt, err = parseOptInt(f.BreakInAt); err != nil {
 		f.Errors.Add("break_in_at", err.Error())
+	}
+	if in.BreakInMonths, err = parseOptInt(f.BreakInMonths); err != nil {
+		f.Errors.Add("break_in_months", err.Error())
 	}
 	vehicles, err := s.store.ListVehicles(r.Context())
 	if err != nil {
@@ -364,7 +414,7 @@ func kitFormFrom(k stock.Kit) kitForm {
 	f := kitForm{
 		ID: k.ID, VehicleID: k.VehicleID, Name: k.Name, Stored: k.Name, IntervalDistance: optIntString(k.IntervalDistance),
 		IntervalMonths: optIntString(k.IntervalMonths), Halfway: k.Halfway, BreakInAt: optIntString(k.BreakInAt),
-		Between: kitBetween(k), Inspections: strconv.Itoa(max(k.Inspections, 1)),
+		BreakInMonths: optIntString(k.BreakInMonths), Between: kitBetween(k), Inspections: strconv.Itoa(max(k.Inspections, 1)),
 		WarrantyRequired: k.WarrantyRequired, Notes: k.Notes, Version: k.Version,
 	}
 	for _, l := range k.Lines {

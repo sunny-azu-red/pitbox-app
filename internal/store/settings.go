@@ -21,7 +21,7 @@ var SettingsColumns = []string{
 	"sku_search_url", "sku_search_prefix", "expiring_days", "categories",
 	"quick_step_piece", "quick_step_ml", "quick_step_g", "quick_step_fl_oz", "quick_step_oz",
 	"due_soon_days", "due_soon_percent", "due_soon_min_km", "due_soon_min_mi", "work_names",
-	"warranty_soon_km", "warranty_soon_mi", "warranty_soon_days", "warranty_grace_percent", "warranty_grace_days",
+	"warranty_soon_km", "warranty_soon_mi", "warranty_soon_days", "warranty_grace_percent", "warranty_grace_cap_days",
 }
 
 const settingsSelect = `version, currency, number_format, date_format, days_ago, dashboard_recent,
@@ -29,7 +29,7 @@ const settingsSelect = `version, currency, number_format, date_format, days_ago,
 	sku_search_url, sku_search_prefix, expiring_days, categories,
 	quick_step_piece, quick_step_ml, quick_step_g, quick_step_fl_oz, quick_step_oz,
 	due_soon_days, due_soon_percent, due_soon_min_km, due_soon_min_mi, work_names,
-	warranty_soon_km, warranty_soon_mi, warranty_soon_days, warranty_grace_percent, warranty_grace_days`
+	warranty_soon_km, warranty_soon_mi, warranty_soon_days, warranty_grace_percent, warranty_grace_cap_days`
 
 func scanSettings(row pgx.Row) (stock.Settings, error) {
 	var s stock.Settings
@@ -38,7 +38,7 @@ func scanSettings(row pgx.Row) (stock.Settings, error) {
 		&s.SKUSearchURL, &s.SKUSearchPrefix, &s.ExpiringDays, &s.Categories,
 		&s.StepPiece, &s.StepML, &s.StepGram, &s.StepFlOz, &s.StepOz,
 		&s.DueSoonDays, &s.DueSoonPercent, &s.DueSoonMinKm, &s.DueSoonMinMi, &s.WorkNames,
-		&s.WarrantySoonKm, &s.WarrantySoonMi, &s.WarrantySoonDays, &s.GracePercent, &s.GraceDays)
+		&s.WarrantySoonKm, &s.WarrantySoonMi, &s.WarrantySoonDays, &s.GracePercent, &s.GraceCapDays)
 	return s, err
 }
 
@@ -82,7 +82,7 @@ func writeSettings(ctx context.Context, tx pgx.Tx, set stock.Settings) (stock.Se
 		       quick_step_piece = $14, quick_step_ml = $15, quick_step_g = $16, quick_step_fl_oz = $17, quick_step_oz = $18,
 		       due_soon_days = $19, due_soon_percent = $20, due_soon_min_km = $21, due_soon_min_mi = $22, work_names = $23,
 		       warranty_soon_km = $24, warranty_soon_mi = $25, warranty_soon_days = $26, warranty_grace_percent = $27,
-		       warranty_grace_days = $28,
+		       warranty_grace_cap_days = $28,
 		       updated_at = now()
 		 WHERE id = 1
 		 RETURNING `+settingsSelect,
@@ -91,7 +91,7 @@ func writeSettings(ctx context.Context, tx pgx.Tx, set stock.Settings) (stock.Se
 		set.SKUSearchURL, set.SKUSearchPrefix, set.ExpiringDays, nonNil(set.Categories),
 		set.StepPiece, set.StepML, set.StepGram, set.StepFlOz, set.StepOz,
 		set.DueSoonDays, set.DueSoonPercent, set.DueSoonMinKm, set.DueSoonMinMi, nonNil(set.WorkNames),
-		set.WarrantySoonKm, set.WarrantySoonMi, set.WarrantySoonDays, set.GracePercent, set.GraceDays))
+		set.WarrantySoonKm, set.WarrantySoonMi, set.WarrantySoonDays, set.GracePercent, set.GraceCapDays))
 }
 
 // nonNil is an empty list for nil: the list columns are NOT NULL.

@@ -776,8 +776,9 @@ func TestServiceTierChecks(t *testing.T) {
 func TestServiceBeforeItsBreakIn(t *testing.T) {
 	s, pool, ctx := newStorePool(t)
 	v := mustVehicle(t, s, "KTM 390")
-	// Break-in at 5 000, so the break-in can move to 4 500.
-	kitIn := stock.KitInput{VehicleID: v, Name: "Oil", IntervalDistance: ptr(8000), IntervalMonths: ptr(6), BreakInAt: ptr(5000)}
+	// Break-in at 5 000, so the break-in can move to 4 500, and no time,
+	// so the dates below are all inside its window.
+	kitIn := stock.KitInput{VehicleID: v, Name: "Oil", IntervalDistance: ptr(8000), BreakInAt: ptr(5000)}
 	kitIn.Normalize()
 	kit, err := s.CreateKit(ctx, kitIn)
 	if err != nil {
@@ -913,5 +914,77 @@ func TestBreakInAtBelowThePurchase(t *testing.T) {
 	bike.Normalize()
 	if err := s.UpdateVehicle(ctx, newBike, anchored(vehicleV(t, s, newBike, bike))); err != nil {
 		t.Errorf("purchase reading at the kit's break-in: %v, want it saved", err)
+	}
+}
+
+// A break-in is judged by its time too (Break-in by, or the kit's months):
+// one dated past its day + the time grace is refused as overdue, naming the
+// day; a Full then saves in its place, and a break-in done on time can still
+// be logged before it (a backfill). Inside both windows a Full is refused,
+// as by the reading.
+func TestBreakInByTime(t *testing.T) {
+	s, ctx := newStore(t)
+	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
+	vin := stock.VehicleInput{Name: "Kestrel", PurchasedOn: ptr(day(2025, 1, 1))}
+	vin.Normalize()
+	v, err := s.CreateVehicle(ctx, anchored(vin))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kitWith := func(name string, by *int) int64 {
+		in := stock.KitInput{VehicleID: v, Name: name, IntervalDistance: ptr(10000), IntervalMonths: ptr(12), BreakInAt: ptr(1000), BreakInMonths: by}
+		in.Normalize()
+		if errs := in.Validate(); errs.Any() {
+			t.Fatal(errs)
+		}
+		id, err := s.CreateKit(ctx, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	oil, gear := kitWith("Oil", ptr(6)), kitWith("Gear oil", nil)
+	svc := func(kit int64, tier stock.KitTier, on time.Time, odo int) stock.ServiceInput {
+		in := stock.ServiceInput{VehicleID: v, KitID: &kit, KitTier: tier, Title: "Oil", PerformedOn: on, Odometer: ptr(odo)}
+		in.Normalize()
+		return in
+	}
+	var conflict *store.ConflictError
+
+	// Due by 1 Jul 2025; 18 days of grace (10% of 6 months) to 19 Jul.
+	if _, err := s.CreateService(ctx, svc(oil, stock.TierBreakIn, day(2025, 8, 10), 600)); !errors.As(err, &conflict) || conflict.Field != "performed_on" ||
+		conflict.Message != "The break-in was due by 1 Jul 2025, and this one is 40 days overdue: log it as Full" {
+		t.Errorf("a break-in at 600 km on 10 Aug: %v, want it refused as overdue", err)
+	}
+	if _, err := s.CreateService(ctx, svc(oil, stock.TierFull, day(2025, 7, 19), 600)); !errors.As(err, &conflict) || conflict.Field != "kit_tier" {
+		t.Errorf("a Full on 19 Jul, inside the window: %v, want it refused", err)
+	}
+	full, err := s.CreateService(ctx, svc(oil, stock.TierFull, day(2025, 8, 10), 600))
+	if err != nil {
+		t.Fatalf("a Full on 10 Aug, past the window: %v, want it saved", err)
+	}
+	breakIn, err := s.CreateService(ctx, svc(oil, stock.TierBreakIn, day(2025, 7, 19), 450))
+	if err != nil {
+		t.Fatalf("a break-in on 19 Jul, logged after the Full: %v, want it saved", err)
+	}
+	k, err := s.GetKit(ctx, oil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k.BreakIn == nil || k.BreakIn.ID != breakIn || k.BreakInMissed(600, day(2025, 9, 1)) {
+		t.Errorf("after the backfill: break-in %+v, missed %v; want %d, not missed", k.BreakIn, k.BreakInMissed(600, day(2025, 9, 1)), breakIn)
+	}
+	// Its edit, moved past the window: refused.
+	if err := s.UpdateService(ctx, breakIn, serviceV(t, s, breakIn, svc(oil, stock.TierBreakIn, day(2025, 7, 20), 450))); !errors.As(err, &conflict) ||
+		conflict.Message != "The break-in was due by 1 Jul 2025, and this one is 19 days overdue: log it as Full" {
+		t.Errorf("the break-in moved to 20 Jul: %v, want it refused as overdue", err)
+	}
+	if _, err := s.DeleteService(ctx, full, cur(t, s, store.WhatService, full)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Without Break-in by, the kit's 12 months: 10 Aug is on time.
+	if _, err := s.CreateService(ctx, svc(gear, stock.TierBreakIn, day(2025, 8, 10), 600)); err != nil {
+		t.Errorf("a break-in on 10 Aug on a 12-month kit: %v, want it saved", err)
 	}
 }

@@ -55,7 +55,7 @@ func TestEveryRuleIsCountedAndListed(t *testing.T) {
 	days := 365*3 + 1
 	vs := vehs("new · warranty to 2029", "used 7900 km · reg 4 months before · warranty to 2029",
 		"used 31000 km · reg 3 years before · no warranty")
-	for _, s := range pick(shapes(), "10k / 12mo · halfway · break-in 1k", "no km / 12mo", "10k / no mo · break-in 1k") {
+	for _, s := range pick(shapes(), "10k / 12mo · halfway · break-in 1k", "no km / 12mo", "10k / no mo · break-in 1k", "10k / 12mo · break-in 1k or 3mo") {
 		for _, v := range vs {
 			for _, r := range some(riders()) {
 				runOne(R, s, v, r, "", nil, days, v.Group)
@@ -63,7 +63,7 @@ func TestEveryRuleIsCountedAndListed(t *testing.T) {
 		}
 	}
 	ins, _ := inspShapes()
-	for _, s := range pick(ins, "60k / 36mo · 2 insp", "15k / 12mo · 2 insp · break-in 1k") {
+	for _, s := range pick(ins, "60k / 36mo · 2 insp", "15k / 24mo · 2 insp · break-in 1k") {
 		for _, v := range vs {
 			for _, r := range some(inspRiders()) {
 				runOne(R, s, v, r, "", nil, days, v.Group)

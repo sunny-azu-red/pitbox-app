@@ -164,9 +164,10 @@ func (s *Server) funcs() template.FuncMap {
 		},
 		// An item's amounts read in its own unit: its Qty method (and a
 		// record's: KitLine.Qty, Movement.DeltaText, …), not a bare func.
-		"num":      stock.FormatNumber,
-		"distance": formatDistance,
-		"distNum":  stock.FormatInt, // a distance's figure, without its unit
+		"num":        stock.FormatNumber,
+		"distance":   formatDistance,
+		"stepMonths": stock.FormatStepMonths,
+		"distNum":    stock.FormatInt, // a distance's figure, without its unit
 		// perUnit picks a distance box's example for its vehicle's unit
 		// (a stock.DistanceUnit or its string): {{perUnit 12500 7800 $unit}}.
 		"perUnit": func(km, mi int, u any) int {

@@ -1,6 +1,7 @@
 package stock
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -111,11 +112,40 @@ func TestInspectionWindow(t *testing.T) {
 
 // While a new vehicle's break-in is waited for, it comes first: no
 // inspection is next before it (kept so on 2026-12-09, FI3).
-func TestInspectionsWaitForBreakIn(t *testing.T) {
+// While the break-in is waited for, an inspection comes when it is first:
+// on a 15 000 km / 24 month kit with 2 inspections (every 5 000 km / 8
+// months) and a break-in at 1 000, a normal rider reaches the break-in long
+// before the check's months, a light one or a vehicle left standing doesn't.
+// One overdue gives way to the break-in within half a step's days of it.
+func TestInspectionsBeforeBreakIn(t *testing.T) {
 	d := func(y int, m time.Month, dd int) time.Time { return time.Date(y, m, dd, 0, 0, 0, 0, time.UTC) }
-	k := Kit{IntervalDistance: ptr(15000), IntervalMonths: ptr(12), Inspections: 2, BreakInAt: ptr(1000), VehiclePurchasedOn: d(2025, 1, 1)}
-	if k.NextIsInspection(600, d(2025, 6, 1)) || !k.NextIsBreakIn(600, d(2025, 6, 1)) {
-		t.Errorf("600 km on a new bike: break-in %v, inspection %v; want the break-in", k.NextIsBreakIn(600, d(2025, 6, 1)), k.NextIsInspection(600, d(2025, 6, 1)))
+	kit := func(insp ...ServiceRef) Kit {
+		return Kit{IntervalDistance: ptr(15000), IntervalMonths: ptr(24), Inspections: 2, BreakInAt: ptr(1000), VehiclePurchasedOn: d(2025, 1, 1), InspectionsSinceFull: insp}
+	}
+	checked := ServiceRef{ID: 9, PerformedOn: d(2025, 9, 1), Odometer: 730, Tier: TierInspection}
+	for _, tt := range []struct {
+		name  string
+		k     Kit
+		odo   int
+		today time.Time
+		insp  bool
+	}{
+		{"30 km a day, the pace not known yet", kit(), 600, d(2025, 1, 21), false},
+		{"30 km a day", kit(), 930, d(2025, 2, 1), false},
+		{"3 km a day: the check's months come first", kit(), 180, d(2025, 3, 2), true},
+		{"3 km a day, the check logged: the break-in", kit(checked), 820, d(2025, 10, 1), false},
+		{"3 km a day, the check overdue, the break-in close", kit(), 780, d(2025, 9, 15), false},
+		{"1 km a day, the check overdue, the break-in far", kit(), 257, d(2025, 9, 15), true},
+		{"standing, not ridden", kit(), 0, d(2025, 8, 1), true},
+		{"not ridden, kept under PaceDays", kit(), 0, d(2025, 1, 20), false},
+	} {
+		insp, bi := tt.k.NextIsInspection(tt.odo, tt.today), tt.k.NextIsBreakIn(tt.odo, tt.today)
+		if insp != tt.insp || bi == tt.insp {
+			t.Errorf("%s: inspection %v, break-in %v; want inspection %v", tt.name, insp, bi, tt.insp)
+		}
+		if due := tt.k.Due(tt.odo, tt.today); tt.insp && (due.DueDate == nil || !due.DueDate.Equal(d(2025, 9, 1))) {
+			t.Errorf("%s: due %v, want the check's 1 Sep 2025", tt.name, due.DueDate)
+		}
 	}
 }
 
@@ -123,7 +153,8 @@ func TestInspectionsValidate(t *testing.T) {
 	ok := []KitInput{
 		{VehicleID: 1, Name: "Air filter", IntervalDistance: ptr(60000), IntervalMonths: ptr(36), Inspections: 2},
 		{VehicleID: 1, Name: "Brake fluid", IntervalDistance: ptr(40000), IntervalMonths: ptr(24), Inspections: 1},
-		{VehicleID: 1, Name: "Cabin filter", IntervalMonths: ptr(12), Inspections: 3},
+		{VehicleID: 1, Name: "Cabin filter", IntervalMonths: ptr(24), Inspections: 3},
+		{VehicleID: 1, Name: "Rear coolant", IntervalMonths: ptr(240), Inspections: 19},
 		{VehicleID: 1, Name: "Oil", IntervalDistance: ptr(15000), Inspections: 2, BreakInAt: ptr(1000)},
 	}
 	for _, in := range ok {
@@ -135,7 +166,14 @@ func TestInspectionsValidate(t *testing.T) {
 		in         KitInput
 		field, msg string
 	}{
-		{KitInput{VehicleID: 1, Name: "F", IntervalDistance: ptr(50000), Inspections: 4}, "inspections", "Choose up to 3 inspections"},
+		{KitInput{VehicleID: 1, Name: "F", IntervalMonths: ptr(240), Inspections: 20}, "inspections", "Choose a step from the list: an interval splits into at most 20"},
+		{KitInput{VehicleID: 1, Unit: UnitKm, Name: "F", IntervalDistance: ptr(40000), Inspections: 39}, "inspections", "Choose a step from the list: an interval splits into at most 20"},
+		{KitInput{VehicleID: 1, Unit: UnitKm, Name: "F", IntervalDistance: ptr(18000), Inspections: 19}, "inspections", "Inspections come at least 1\u202f000 km apart: choose fewer"},
+		{KitInput{VehicleID: 1, Unit: UnitMi, Name: "F", IntervalDistance: ptr(10000), Inspections: 19}, "inspections", "Inspections come at least 600 mi apart: choose fewer"},
+		{KitInput{VehicleID: 1, Name: "F", IntervalMonths: ptr(12), Inspections: 3}, "inspections", "Inspections come at least 6 months apart: choose fewer"},
+		{KitInput{VehicleID: 1, Unit: UnitKm, Name: "F", IntervalDistance: ptr(10000), IntervalMonths: ptr(12), BreakInAt: ptr(1000), BreakInMonths: ptr(12)}, "break_in_months", "The break-in comes before the first 12 months"},
+		{KitInput{VehicleID: 1, Unit: UnitKm, Name: "F", IntervalDistance: ptr(10000), IntervalMonths: ptr(12), BreakInMonths: ptr(6)}, "break_in_at", "Enter Break-in at: Break-in by is its time"},
+		{KitInput{VehicleID: 1, Unit: UnitKm, Name: "F", IntervalDistance: ptr(10000), BreakInAt: ptr(1000), BreakInMonths: ptr(0)}, "break_in_months", "Break-in months must be more than 0"},
 		{KitInput{VehicleID: 1, Name: "F", IntervalDistance: ptr(40000), Halfway: true, Inspections: 1}, "inspections", "Choose Halfway or inspections, not both"},
 		{KitInput{VehicleID: 1, Name: "F", Inspections: 1}, "interval_distance", "Enter a distance or time: the inspections divide it"},
 		{KitInput{VehicleID: 1, Name: "F", IntervalDistance: ptr(50000), Inspections: 2}, "interval_distance",
@@ -309,5 +347,74 @@ func TestInspectionStepKeepsTheFullsDay(t *testing.T) {
 				t.Errorf("inspection due %v, want %s", due.DueDate, tt.want)
 			}
 		})
+	}
+}
+
+// The steps the kit form offers (InspectionChoices): whole steps of at
+// least 1 000 km (600 mi) and 6 months, up to 20 steps, as Validate
+// accepts them; and how a step's months read (FormatStepMonths).
+func TestInspectionSteps(t *testing.T) {
+	counts := func(cs []InspectionChoice) []int {
+		var out []int
+		for _, c := range cs {
+			out = append(out, c.Count)
+		}
+		return out
+	}
+	for _, tt := range []struct {
+		name             string
+		distance, months *int
+		unit             DistanceUnit
+		want             []int
+	}{
+		{"a rear coolant every 20 years: yearly checks at most", nil, ptr(240), UnitKm, []int{1, 2, 3, 4, 5, 7, 9, 11, 14, 15, 19}},
+		{"120 000 km / 72 months: both divide", ptr(120000), ptr(72), UnitKm, []int{1, 2, 3, 5, 7, 11}},
+		{"40 000 km alone", ptr(40000), nil, UnitKm, []int{1, 3, 4, 7, 9, 15, 19}},
+		{"12 000 mi alone: steps of 600 mi", ptr(12000), nil, UnitMi, []int{1, 2, 3, 4, 5, 7, 9, 11, 14, 15, 19}},
+		{"6 months: no step of 6 months fits", nil, ptr(6), UnitKm, nil},
+		{"no interval", nil, nil, UnitKm, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cs := InspectionChoices(tt.distance, tt.months, tt.unit)
+			if got := counts(cs); !slices.Equal(got, tt.want) {
+				t.Errorf("counts %v, want %v", got, tt.want)
+			}
+			for _, c := range cs {
+				in := KitInput{VehicleID: 1, Name: "Coolant", Unit: tt.unit, IntervalDistance: tt.distance, IntervalMonths: tt.months, Inspections: c.Count}
+				if errs := in.Validate(); errs.Any() {
+					t.Errorf("%d offered, refused: %v", c.Count, errs)
+				}
+			}
+		})
+	}
+	for m, want := range map[int]string{12: "1 year", 24: "2 years", 240: "20 years", 18: "18 months", 6: "6 months", 1: "1 month"} {
+		if got := FormatStepMonths(m); got != want {
+			t.Errorf("FormatStepMonths(%d) = %q, want %q", m, got, want)
+		}
+	}
+}
+
+// A coolant checked every 2 years and replaced every 20 (240 months, 9
+// inspections): each check a step after the one before, and the Full taking
+// over within half a step of it.
+func TestInspectionsOverTwentyYears(t *testing.T) {
+	d := func(y int, m time.Month, dd int) time.Time { return time.Date(y, m, dd, 0, 0, 0, 0, time.UTC) }
+	k := Kit{IntervalMonths: ptr(240), Inspections: 9, VehiclePurchasedOn: d(2025, 1, 1)}
+	for i := 0; i < 9; i++ {
+		due := k.Due(1000, d(2025+2*i, 2, 1))
+		if !k.NextIsInspection(1000, d(2025+2*i, 2, 1)) || due.DueDate == nil || !due.DueDate.Equal(d(2027+2*i, 1, 1)) {
+			t.Fatalf("check %d: next inspection %v, due %v; want an inspection by %d-01-01", i+1, k.NextIsInspection(1000, d(2025+2*i, 2, 1)), due.DueDate, 2027+2*i)
+		}
+		k.InspectionsSinceFull = append(k.InspectionsSinceFull, ServiceRef{ID: int64(i + 1), PerformedOn: d(2027+2*i, 1, 1), Odometer: 1000, Tier: TierInspection})
+	}
+	// All nine done: the Full, at 20 years from new.
+	due := k.Due(1000, d(2043, 2, 1))
+	if k.NextIsInspection(1000, d(2043, 2, 1)) || due.DueDate == nil || !due.DueDate.Equal(d(2045, 1, 1)) {
+		t.Errorf("after nine: next inspection %v, due %v; want the Full by 2045-01-01", k.NextIsInspection(1000, d(2043, 2, 1)), due.DueDate)
+	}
+	// The ninth overdue 11 months before the Full (inside half a step): the Full.
+	k.InspectionsSinceFull = k.InspectionsSinceFull[:8]
+	if k.NextIsInspection(1000, d(2044, 2, 1)) {
+		t.Error("the ninth overdue within half a step of the Full: want the Full")
 	}
 }

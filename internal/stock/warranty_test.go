@@ -292,7 +292,7 @@ func TestWarrantyMisses(t *testing.T) {
 			full(day(2026, 3, 1), 9000), full(day(2026, 12, 1), 20500)}}
 	w := Vehicle{Odometer: 31600, PurchasedOn: bought, WarrantyEndsOn: ends, WarrantyKits: []WarrantyKit{k}}.Warranty(day(2027, 6, 1))
 	check(t, w, []want{
-		{"Oil Service", TierBreakIn, 1500, day(2025, 3, 1), "1100"},
+		{"Oil Service", TierBreakIn, 1500, day(2025, 3, 1), "1100 / 2026-01-31"},
 		{"Oil Service", TierFull, 9000, day(2026, 2, 1), "11000 / 2026-01-31"},
 		{"Oil Service", TierFull, 20500, day(2026, 12, 1), "20000 / 2027-03-31"},
 		{"Oil Service", TierFull, 0, day(2027, 6, 1), "31500 / 2027-12-31"},

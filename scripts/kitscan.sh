@@ -8,11 +8,12 @@
 # Usage:
 #   scripts/kitscan.sh run <name> -mode <mode> [flags…]  a run, in the foreground
 #   scripts/kitscan.sh diff [flags…]                    the differential (below)
+#   scripts/kitscan.sh difflist                         after a DIFFERENT diff: each scenario that differs, and why
 #   scripts/kitscan.sh status                           every run's last progress line
 #
-# Modes: diff, scan, insp, sims, samples, icases, rules. Flags: -years N,
-# -no-books, -books-only; SCAN_SHAPE=<part of a shape's name>, SCAN_VEH=…
-# filter the scenarios. Each long mode uses every core: run one at a time,
+# Modes: diff, difflist, scan, insp, sims, samples, icases, rules. Flags: -years N,
+# -no-books, -books-only; SCAN_SHAPE, SCAN_VEH, SCAN_INSP, SCAN_MONTHS,
+# SCAN_RATES, SCAN_BELOW and SCAN_OLD filter the scenarios (docs/development.md). Each long mode uses every core: run one at a time,
 # in the background (`nohup scripts/kitscan.sh run insp -mode insp -no-books &`),
 # and check on it with `scripts/kitscan.sh status`.
 #
@@ -20,7 +21,12 @@
 # inspections (KITSCAN_BASE, default b66292d, built with the kitscan_base
 # tag from `git archive`) and on the working tree, and compares the
 # digests: IDENTICAL means kits without inspections schedule exactly as
-# before. About 20 minutes each on 8 cores.
+# before. About 20 minutes each on 8 cores. Since Break-in by and the time
+# grace (2026-12-15) it is DIFFERENT, on the empty field only: difflist
+# names each scenario that differs with the change that explains it (the
+# break-in timed out by the kit's months, a kit under 10 months' shorter
+# grace, a used vehicle bought past the break-in's day), into
+# .kitscan/difflist.txt, and exits 1 on any it can't explain.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/go/bin:$PATH"
@@ -61,6 +67,11 @@ diff)
     echo "DIFFERENT" | tee "$dir/diff.result"; exit 1
   fi
   ;;
+difflist)
+  build
+  echo "==> difflist (the list: $dir/difflist.txt)"
+  "$dir/kitscan" -mode difflist -in "$dir" > "$dir/difflist.txt"
+  ;;
 status)
   shopt -s nullglob
   files=("$dir"/*.progress)
@@ -71,7 +82,7 @@ status)
   fi
   ;;
 *)
-  sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
   ;;
 esac

@@ -865,8 +865,11 @@
     &:has(input[name="kit_tier"][value="inspection"]:checked) .parts-hint,
     &:not(:has(input[name="kit_tier"][value="inspection"]:checked)) .inspection-hint { display: none; }
   }
-  /* What comes between a kit's full services: How many with Inspections
-     picked, the halfway parts with Halfway. */
+  /* Its header's "In place of the break-in" while Full is picked: a
+     break-in logged on time (a backfill) is no Full in its place. */
+  .main:has(input[name="kit_tier"]:checked:not([value="full"])) [data-break-in-missed] { display: none; }
+  /* What comes between a kit's full services: Inspection every with
+     Inspections picked, the halfway parts with Halfway. */
   #between-section {
     &:not(:has(input[name="between"][value="inspections"]:checked)) #inspections-field,
     &:not(:has(input[name="between"][value="halfway"]:checked)) > .toggled-fields { display: none; }
@@ -890,10 +893,11 @@
   }
   /* What comes between a kit's full services (Halfway or inspections)
      divides its distance or time: it shows once there is either. Its
-     break-in comes before the distance: it shows once there is one. Both
-     stay while they hold something (a choice picked, a reading typed), so
-     a cleared interval can be followed by clearing them. */
-  .page-form:has(#interval_distance:placeholder-shown):has(#break_in_at:placeholder-shown) #break-in-field,
+     break-in comes before the distance: Break-in at and by show once there
+     is one. They stay while they hold something (a choice picked, a
+     reading typed), so a cleared interval can be followed by clearing
+     them. */
+  .page-form:has(#interval_distance:placeholder-shown):has(#break_in_at:placeholder-shown):has(#break_in_months:placeholder-shown) :is(#break-in-field, #break-in-by-field),
   .page-form:has(#interval_distance:placeholder-shown):has(#interval_months:placeholder-shown):not(:has(input[name="between"]:not([value=""]):checked)) #between-section { display: none; }
   /* A line between sections: over each one with a section shown before
      it, whatever hidden inputs or hidden sections sit in between. */
@@ -1294,6 +1298,30 @@
     & .seg-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; width: calc-size(fit-content, round(up, size, 1px)); }
     /* Apart from the actions beside it: 12px with the bar's 8px gap. */
     .results-head & { margin-right: 4px; }
+  }
+
+  /* Pick one of many that wrap: a kit's Inspection every, a chip per step
+     its interval divides into, the distance over the time (.step-time),
+     the fewest inspections first. Each option is a .segmented one on its
+     own: the same border, picked tint and ring, at least a field's height
+     and whole pixels wide; one line on a kit with only a distance or a
+     time, two with both. */
+  .step-chips {
+    display: flex; flex-wrap: wrap; gap: 8px;
+    & label {
+      display: inline-grid; align-content: center; justify-items: center; cursor: pointer;
+      min-height: var(--control-h); min-width: 92px; padding: 6px 12px; --lh: 1.25;
+      border: 1px solid var(--field-border); border-radius: var(--radius-sm); background: var(--surface);
+      font-size: var(--text-sm); font-weight: 600; white-space: nowrap;
+      width: calc-size(fit-content, round(up, size, 1px));
+      transition: background-color .15s, border-color .15s, color .15s;
+      &:hover { background: var(--surface-2); }
+      &:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
+      &:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+    }
+    & input { position: absolute; margin: 0; opacity: 0; pointer-events: none; }
+    & .step-time { font-weight: 500; color: var(--muted); }
+    & label:has(input:checked) .step-time { color: inherit; }
   }
 
   /* Repeating rows (SKUs, kit and service parts) keep the form's columns:

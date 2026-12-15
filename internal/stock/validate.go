@@ -581,6 +581,7 @@ type KitInput struct {
 	Halfway          bool // see Kit.Halfway
 	Inspections      int  // see Kit.Inspections
 	BreakInAt        *int // see Kit.BreakInAt
+	BreakInMonths    *int // see Kit.BreakInMonths
 	WarrantyRequired bool // see Kit.WarrantyRequired
 	Notes            string
 	Lines            []KitLineInput
@@ -610,10 +611,67 @@ func (in *KitInput) Normalize() {
 }
 
 // MaxInspections is the most inspections a kit has between full services
-// (Kit.Inspections): a validation limit matching the column's CHECK. The
-// Full takes over within half a step (Kit.inspectionClose), so the last
-// one, a whole step before it, is never left out.
-const MaxInspections = 3
+// (Kit.Inspections): an interval splits into at most 20 equal steps, 19
+// inspections and the Full, so a yearly check up to the longest interval
+// (maxIntervalMon, 20 years). A validation limit matching the column's
+// CHECK, and the range the kit schedule scans checked: the model's shape,
+// not a setting. The Full takes over within half a step
+// (Kit.inspectionClose), so the last one, a whole step before it, is never
+// left out.
+const MaxInspections = 19
+
+// The shortest step between inspections (InspectionStep, InspectionMonths):
+// the model's shape, the range the kit schedule scans checked, not a
+// setting. No manual asks for checks closer than these, and a shorter step
+// would come within due soon's own reach (Settings.DueSoonMinKm, DueSoonDays).
+const (
+	MinInspectionKm     = 1000
+	MinInspectionMi     = 600 // as the settings pair 1 000 km with 600 mi
+	MinInspectionMonths = 6
+)
+
+// minInspectionDistance is the shortest step in unit.
+func minInspectionDistance(unit DistanceUnit) int {
+	if unit == UnitMi {
+		return MinInspectionMi
+	}
+	return MinInspectionKm
+}
+
+// InspectionChoice is one way to divide a kit's interval into inspections:
+// Count of them, each Distance and Months apart (nil without that measure).
+type InspectionChoice struct {
+	Count            int
+	Distance, Months *int
+}
+
+// InspectionChoices are the inspections a kit with this interval can have,
+// fewest first: every count up to MaxInspections whose steps are whole and
+// no shorter than the minimums, as KitInput.Validate accepts them. None
+// without a distance or a time.
+func InspectionChoices(distance, months *int, unit DistanceUnit) []InspectionChoice {
+	if distance != nil && *distance <= 0 || months != nil && *months <= 0 || distance == nil && months == nil {
+		return nil
+	}
+	var out []InspectionChoice
+	for n := 1; n <= MaxInspections; n++ {
+		c := InspectionChoice{Count: n}
+		if distance != nil {
+			if *distance%(n+1) != 0 || *distance/(n+1) < minInspectionDistance(unit) {
+				continue
+			}
+			c.Distance = ptrTo(*distance / (n + 1))
+		}
+		if months != nil {
+			if *months%(n+1) != 0 || *months/(n+1) < MinInspectionMonths {
+				continue
+			}
+			c.Months = ptrTo(*months / (n + 1))
+		}
+		out = append(out, c)
+	}
+	return out
+}
 
 // Validate checks the input. Call Normalize first.
 func (in KitInput) Validate() Errors {
@@ -650,7 +708,7 @@ func (in KitInput) Validate() Errors {
 		n := in.Inspections + 1
 		switch {
 		case in.Inspections < 0 || in.Inspections > MaxInspections:
-			errs.Add("inspections", "Choose up to "+strconv.Itoa(MaxInspections)+" inspections")
+			errs.Add("inspections", "Choose a step from the list: an interval splits into at most "+strconv.Itoa(MaxInspections+1))
 		case in.Halfway:
 			// Each has its own grid; a kit keeps to one (two kits for both).
 			errs.Add("inspections", "Choose Halfway or inspections, not both")
@@ -662,6 +720,10 @@ func (in KitInput) Validate() Errors {
 			errs.Add("interval_distance", "Enter a distance that divides into "+strconv.Itoa(n)+" equal steps: an inspection comes at each")
 		case in.IntervalMonths != nil && *in.IntervalMonths > 0 && *in.IntervalMonths%n != 0:
 			errs.Add("interval_months", "Enter a number of months that divides into "+strconv.Itoa(n)+" equal steps: an inspection comes at each")
+		case in.IntervalDistance != nil && *in.IntervalDistance > 0 && *in.IntervalDistance/n < minInspectionDistance(in.Unit):
+			errs.Add("inspections", "Inspections come at least "+FormatDistance(minInspectionDistance(in.Unit), in.Unit)+" apart: choose fewer")
+		case in.IntervalMonths != nil && *in.IntervalMonths > 0 && *in.IntervalMonths/n < MinInspectionMonths:
+			errs.Add("inspections", "Inspections come at least "+strconv.Itoa(MinInspectionMonths)+" months apart: choose fewer")
 		}
 	}
 	if in.BreakInAt != nil {
@@ -683,6 +745,20 @@ func (in KitInput) Validate() Errors {
 				": the first inspection is due there")
 		case *in.BreakInAt >= *in.IntervalDistance:
 			errs.Add("break_in_at", "The break-in comes before the first "+FormatDistance(*in.IntervalDistance, in.Unit))
+		}
+	}
+	if in.BreakInMonths != nil {
+		switch {
+		case *in.BreakInMonths <= 0:
+			errs.Add("break_in_months", "Break-in months must be more than 0")
+		case in.BreakInAt == nil:
+			// The break-in is a new vehicle's first service by its reading;
+			// the months only give it a time.
+			errs.Add("break_in_at", "Enter Break-in at: Break-in by is its time")
+		case in.IntervalMonths != nil && *in.BreakInMonths >= *in.IntervalMonths:
+			errs.Add("break_in_months", "The break-in comes before the first "+strconv.Itoa(*in.IntervalMonths)+" months")
+		case *in.BreakInMonths > maxIntervalMon:
+			errs.Add("break_in_months", "That is more than 20 years")
 		}
 	}
 	if in.WarrantyRequired && in.IntervalDistance == nil && in.IntervalMonths == nil {

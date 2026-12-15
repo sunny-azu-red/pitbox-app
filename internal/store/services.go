@@ -382,16 +382,16 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 	}
 	var halfway, otherBreakIn, earlier, laterBreakIn bool
 	var inspections int
-	var breakInAt, odometerWas, firstOdo *int
-	var dateWas, firstDate *time.Time
+	var breakInAt, breakInMonths, intervalMonths, odometerWas, firstOdo *int
+	var dateWas, firstDate, registeredOn *time.Time
 	var firstTier *stock.KitTier
 	var purchasedOn time.Time
 	var purchasedOdo int
 	var unit stock.DistanceUnit
 	err := tx.QueryRow(ctx, `
-		SELECT halfway, inspections, break_in_at, (SELECT odometer FROM service_records WHERE id = $2),
+		SELECT halfway, inspections, break_in_at, break_in_months, interval_months, (SELECT odometer FROM service_records WHERE id = $2),
 		       (SELECT performed_on FROM service_records WHERE id = $2),
-		       v.distance_unit, v.purchased_on, v.odometer_at_purchase,
+		       v.distance_unit, v.first_registered_on, v.purchased_on, v.odometer_at_purchase,
 		       -- The kit's first other service (stock.Kit.FirstService). Here
 		       -- an inspection is as a service with no kit, as in ListKits.
 		       f.performed_on, f.odometer, f.kit_tier,
@@ -412,7 +412,8 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 			ORDER BY performed_on, odometer, id LIMIT 1
 		) f ON true
 		WHERE k.id = $1 FOR SHARE OF k`, *in.KitID, serviceID, in.VehicleID, in.PerformedOn, in.Odometer, idKey).
-		Scan(&halfway, &inspections, &breakInAt, &odometerWas, &dateWas, &unit, &purchasedOn, &purchasedOdo, &firstDate, &firstOdo, &firstTier,
+		Scan(&halfway, &inspections, &breakInAt, &breakInMonths, &intervalMonths, &odometerWas, &dateWas, &unit, &registeredOn, &purchasedOn, &purchasedOdo,
+			&firstDate, &firstOdo, &firstTier,
 			&otherBreakIn, &earlier, &laterBreakIn)
 	if err != nil {
 		return notFound(err)
@@ -436,17 +437,27 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 	if earlier {
 		first = &stock.ServiceRef{PerformedOn: *firstDate, Odometer: *firstOdo, Tier: *firstTier}
 	}
-	k := stock.Kit{BreakInAt: breakInAt, VehiclePurchasedOn: purchasedOn, VehicleOdometerAtPurchase: purchasedOdo, FirstService: first}
+	k := stock.Kit{BreakInAt: breakInAt, BreakInMonths: breakInMonths, IntervalMonths: intervalMonths, VehicleFirstRegisteredOn: registeredOn,
+		VehiclePurchasedOn: purchasedOn, VehicleOdometerAtPurchase: purchasedOdo, VehicleDistanceUnit: unit, FirstService: first}
 	breakIn := k.HasBreakIn()
-	// A break-in from the service book read past the window: the kit has
-	// none on the vehicle, as it would be a Full on a new one, so it says so.
-	bookOverdue := breakInAt != nil && !earlier && stock.DateOnly(in.PerformedOn).Before(stock.DateOnly(purchasedOn)) &&
-		odo > *breakInAt+stock.WarrantyGrace(*breakInAt)
+	// This service inside the break-in window: read by Break-in at and done
+	// by the break-in's day, each with its grace (stock.Kit.InBreakInWindow).
+	inWindow := k.InBreakInWindow(stock.ServiceRef{PerformedOn: in.PerformedOn, Odometer: odo})
+	// A break-in from the service book past the window: the kit has none on
+	// the vehicle, as it would be a Full on a new one, so it says so.
+	bookOverdue := breakInAt != nil && !earlier && stock.DateOnly(in.PerformedOn).Before(stock.DateOnly(purchasedOn)) && !inWindow
+	// The messages name the limit, never the grace: it is what to aim at
+	// (stock.WarrantyMiss). The reading first, as the form reads it first.
 	overdue := func() error {
-		return &ConflictError{Field: "odometer", Message: fmt.Sprintf("The break-in was due by %s, and this one is %s overdue: log it as Full",
-			stock.FormatDistance(*breakInAt, unit), stock.FormatDistance(odo-*breakInAt, unit))}
+		if odo > *breakInAt+stock.WarrantyGrace(*breakInAt) {
+			return &ConflictError{Field: "odometer", Message: fmt.Sprintf("The break-in was due by %s, and this one is %s overdue: log it as Full",
+				stock.FormatDistance(*breakInAt, unit), stock.FormatDistance(odo-*breakInAt, unit))}
+		}
+		day := *k.BreakInDate() // past the window by its day, so it has one
+		days := int(stock.DateOnly(in.PerformedOn).Sub(day).Hours() / 24)
+		return &ConflictError{Field: "performed_on", Message: fmt.Sprintf("The break-in was due by %s, and this one is %s overdue: log it as Full",
+			stock.FormatDate(day), stock.FormatDays(days))}
 	}
-	readingMoved := odometerWas == nil || *odometerWas != odo
 	changed := in.KitTier != tierWas
 	// moved says the service is new, or changes its kind, day or reading:
 	// the checks of where it stands among the kit's services (its order, and
@@ -458,7 +469,7 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 	switch {
 	case changed && in.KitTier == stock.TierHalfway && !halfway:
 		return &ConflictError{Field: "kit_id", Message: "This kit has no halfway service"}
-	case in.KitTier == stock.TierBreakIn && !breakIn && bookOverdue && (changed || readingMoved):
+	case in.KitTier == stock.TierBreakIn && !breakIn && bookOverdue && moved:
 		return overdue()
 	case moved && in.KitTier == stock.TierBreakIn && !breakIn:
 		return &ConflictError{Field: "kit_tier", Message: "This kit has no break-in on this vehicle"}
@@ -476,25 +487,22 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 		// break-in); a halfway one first would leave the break-in
 		// unloggable and the warranty lost without a reminder.
 		return &ConflictError{Field: "kit_tier", Message: "This kit's first service is its break-in: log it as Break-in or Full"}
-	case moved && in.KitTier == stock.TierFull && breakIn && !earlier && !otherBreakIn &&
-		odo <= *breakInAt+stock.WarrantyGrace(*breakInAt):
-		// The kit's first service read by Break-in at + the grace is its
+	case moved && in.KitTier == stock.TierFull && breakIn && !earlier && !otherBreakIn && inWindow:
+		// The kit's first service inside the break-in window is its
 		// break-in: a light rider's, done when the year is close, counts as
-		// the first full service too (stock.BreakInIsFull). Checked when it
-		// becomes a full service or its day or reading changes (moved), so
-		// one saved before this rule still saves unchanged.
-		// The messages name the limit, never the grace: it is what to aim
-		// at (stock.WarrantyMiss).
+		// the first full service too (stock.BreakInIsFull). Past the window,
+		// by reading or by day, the break-in was missed and a Full takes its
+		// place. Checked when it becomes a full service or its day or
+		// reading changes (moved), so one saved before this rule still
+		// saves unchanged.
 		return &ConflictError{Field: "kit_tier", Message: fmt.Sprintf("This close to %s, the kit's first service is its break-in: log it as Break-in",
 			stock.FormatDistance(*breakInAt, unit))}
-	case in.KitTier == stock.TierBreakIn && breakIn && in.Odometer != nil &&
-		(changed || odometerWas == nil || *odometerWas != *in.Odometer) &&
-		*in.Odometer > *breakInAt+stock.WarrantyGrace(*breakInAt):
-		// A break-in this overdue is a full service (the warranty counts
-		// it missed, stock.WarrantyKit), so it is logged as one: then the
-		// schedules count from it. Checked when it becomes a break-in or
-		// its reading changes, so one saved before this rule still saves
-		// unchanged.
+	case in.KitTier == stock.TierBreakIn && breakIn && moved && !inWindow:
+		// A break-in this overdue, by reading or by day, is a full service
+		// (the warranty counts it missed, stock.WarrantyKit), so it is
+		// logged as one: then the schedules count from it. Checked when it
+		// becomes a break-in or its day or reading changes, so one saved
+		// before this rule still saves unchanged.
 		return overdue()
 	}
 	return nil

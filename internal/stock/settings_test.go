@@ -169,7 +169,7 @@ func TestSettingsValidate(t *testing.T) {
 		{"a long category", func(s *Settings) { s.Categories = []string{strings.Repeat("x", 81)} }, "categories"},
 		{"a line 101 times is one line", func(s *Settings) { s.WorkNames = strings.Split(strings.Repeat("x\n", 101), "\n") }, ""},
 		{"due soon 51%", func(s *Settings) { s.DueSoonPercent = 51 }, "due_soon_percent"},
-		{"a grace of 0", func(s *Settings) { s.GracePercent, s.GraceDays = 0, 0 }, ""},
+		{"a grace of 0", func(s *Settings) { s.GracePercent, s.GraceCapDays = 0, 0 }, ""},
 		{"a grace of 60%", func(s *Settings) { s.GracePercent = 60 }, "warranty_grace_percent"},
 		{"warranty soon in 400 days", func(s *Settings) { s.WarrantySoonDays = 400 }, "warranty_soon_days"},
 	}
@@ -304,8 +304,8 @@ func TestGraceSettings(t *testing.T) {
 		{"full at 10 500, 5%", func(s *Settings) { s.GracePercent = 5 }, oil(nil, svc(TierFull, day(2025, 10, 1), 10500)), 12000, day(2025, 11, 1), WarrantyActive},
 		{"full at 10 001, no grace", func(s *Settings) { s.GracePercent = 0 }, oil(nil, svc(TierFull, day(2025, 10, 1), 10001)), 12000, day(2025, 11, 1), WarrantyLost},
 		{"full 31 days past the year, 30 days", func(*Settings) {}, oil(nil, svc(TierFull, day(2026, 2, 1), 4000)), 4500, day(2026, 2, 5), WarrantyLost},
-		{"full 31 days past the year, 45 days", func(s *Settings) { s.GraceDays = 45 }, oil(nil, svc(TierFull, day(2026, 2, 1), 4000)), 4500, day(2026, 2, 5), WarrantyActive},
-		{"full a day past the year, no grace", func(s *Settings) { s.GraceDays = 0 }, oil(nil, svc(TierFull, day(2026, 1, 2), 4000)), 4500, day(2026, 1, 5), WarrantyLost},
+		{"full 31 days past the year, 45 days", func(s *Settings) { s.GraceCapDays = 45 }, oil(nil, svc(TierFull, day(2026, 2, 1), 4000)), 4500, day(2026, 2, 5), WarrantyActive},
+		{"full a day past the year, no grace", func(s *Settings) { s.GraceCapDays = 0 }, oil(nil, svc(TierFull, day(2026, 1, 2), 4000)), 4500, day(2026, 1, 5), WarrantyLost},
 		{"break-in at 1 150, 10%", func(*Settings) {}, oil(ptr(1000), svc(TierBreakIn, day(2025, 2, 1), 1150)), 3000, day(2025, 4, 1), WarrantyLost},
 		{"break-in at 1 150, 20%", func(s *Settings) { s.GracePercent = 20 }, oil(ptr(1000), svc(TierBreakIn, day(2025, 2, 1), 1150)), 3000, day(2025, 4, 1), WarrantyActive},
 	}

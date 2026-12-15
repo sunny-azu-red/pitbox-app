@@ -575,6 +575,11 @@ type Kit struct {
 	// BreakInAt is the reading a new vehicle's break-in service is due at
 	// (NextIsBreakIn); nil without one.
 	BreakInAt *int
+	// BreakInMonths is the break-in's time, months from new, when the
+	// manual gives it one (1 000 km or 6 months); nil for the kit's own
+	// months (breakInTime). Only with BreakInAt, and less than
+	// IntervalMonths.
+	BreakInMonths *int
 	// WarrantyRequired says the vehicle's warranty asks for this kit's
 	// break-in and full services on time: one done overdue, or not done,
 	// loses it (Warranty). It doesn't change the kit's schedule.

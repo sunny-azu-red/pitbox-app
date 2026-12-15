@@ -21,7 +21,9 @@ func TestInspectionsWebFlow(t *testing.T) {
 		// Halfway's parts, typed before Inspections was picked: dropped.
 		"halfway_line_item": {itoa(oil)}, "halfway_line_qty": {"50 ml"}}
 
-	// Steps that don't divide evenly are refused, with what was picked kept.
+	// Steps that don't divide evenly are refused, with Inspections kept:
+	// Inspection every offers the steps 50 000 / 36 divides into (1 or 3),
+	// none of them picked.
 	uneven := url.Values{}
 	for k, v := range kit {
 		uneven[k] = v
@@ -29,7 +31,10 @@ func TestInspectionsWebFlow(t *testing.T) {
 	uneven.Set("interval_distance", "50000")
 	expect(t, a.post("/kits", uneven), http.StatusUnprocessableEntity,
 		"Enter a distance that divides into 3 equal steps: an inspection comes at each",
-		`name="between" value="inspections" autocomplete="off" checked`, `name="inspections" value="2" autocomplete="off" checked`)
+		`name="between" value="inspections" autocomplete="off" checked`,
+		`<input type="radio" name="inspections" value="1" autocomplete="off"><span>25`+"\u202f"+`000 km</span><span class="step-time">18 months</span>`,
+		`<input type="radio" name="inspections" value="3" autocomplete="off"><span>12`+"\u202f"+`500 km</span><span class="step-time">9 months</span>`)
+	expectNot(t, a.post("/kits", uneven), `name="inspections" value="2"`)
 
 	rec := a.post("/kits", kit)
 	expect(t, rec, http.StatusSeeOther)
@@ -37,7 +42,7 @@ func TestInspectionsWebFlow(t *testing.T) {
 	kitID := mustID(t, kitURL)
 	page := a.get(kitURL + "/edit")
 	expect(t, page, http.StatusOK, `name="between" value="inspections" autocomplete="off" checked`,
-		`name="inspections" value="2" autocomplete="off" checked`, "Between full services")
+		`name="inspections" value="2" autocomplete="off" checked`, "Between full services", "Inspection every<span class=\"muted\" data-step-count> · 2 between full services</span>")
 	if strings.Contains(page.Body.String(), `name="halfway_line_qty" value="50`) {
 		t.Error("Halfway's parts were kept on a kit with inspections")
 	}
@@ -46,7 +51,7 @@ func TestInspectionsWebFlow(t *testing.T) {
 	expect(t, a.post("/services", url.Values{"vehicle_id": {itoa(k390)}, "kit_id": {itoa(kitID)}, "kit_tier": {"full"},
 		"title": {"Air Filter"}, "performed_on": {"2026-10-01"}, "odometer": {"10000"}}), http.StatusSeeOther)
 	page = a.get(kitURL)
-	expect(t, page, http.StatusOK, "Next: Inspection", "Inspection every", "20 000 km or 12 months",
+	expect(t, page, http.StatusOK, "Next: Inspection", "Inspection every", "20 000 km or 1 year",
 		"(2 between full services)", "Not since the last full", "30 000 km", "1 Oct 2027", "Full due")
 	if head := pageHead(t, page); strings.Contains(head, "Halfway") {
 		t.Errorf("the header names the halfway service: %s", head)
@@ -102,4 +107,30 @@ func TestInspectionsWebFlow(t *testing.T) {
 	page = a.get(kitURL)
 	expect(t, page, http.StatusOK, "Every")
 	expectNot(t, page, "Inspection every", "Halfway every")
+}
+
+// Inspection every over HTTP: a coolant replaced every 20 years and
+// checked every 2 (9 inspections). The form offers the steps 240 months
+// divide into, each a chip; the kit page says it in years; an inspection
+// logged moves the next one 2 years on.
+func TestInspectionStepsOverHTTP(t *testing.T) {
+	a := newApp(t) // today 29 Oct 2026
+	a.seed()
+	k390 := itoa(a.vehicle(t, "KTM 390"))
+	expect(t, a.get("/kits/new?vehicle="+k390), http.StatusOK, "Inspection every", `data-max="19" data-min-km="1000" data-min-mi="600" data-min-months="6"`)
+	kit := url.Values{"vehicle_id": {k390}, "name": {"Coolant"}, "interval_months": {"240"}, "between": {"inspections"}}
+	// Nothing picked: refused, the steps offered, the year among them.
+	expect(t, a.post("/kits", kit), http.StatusUnprocessableEntity, "Choose how often",
+		`<input type="radio" name="inspections" value="9" autocomplete="off"><span>2 years</span></label>`,
+		`<input type="radio" name="inspections" value="19" autocomplete="off"><span>1 year</span></label>`,
+		`<input type="radio" name="inspections" value="5" autocomplete="off"><span>40 months</span></label>`)
+	kit.Set("inspections", "9")
+	rec := a.post("/kits", kit)
+	expect(t, rec, http.StatusSeeOther)
+	kitURL := rec.Header().Get("Location")
+	expect(t, a.get(kitURL+"/edit"), http.StatusOK, `value="9" autocomplete="off" checked><span>2 years</span>`, " · 9 between full services")
+	expect(t, a.get(kitURL), http.StatusOK, "Next: Inspection", "<dd>2 years <span class=\"muted small\">(9 between full services)</span></dd>")
+	expect(t, a.post("/services", url.Values{"vehicle_id": {k390}, "kit_id": {itoa(mustID(t, kitURL))}, "kit_tier": {"inspection"},
+		"title": {"Coolant (Inspection)"}, "performed_on": {"2026-10-20"}, "odometer": {"10100"}}), http.StatusSeeOther)
+	expect(t, a.get(kitURL), http.StatusOK, "Next: Inspection", "Last inspection", "20 Oct 2028")
 }

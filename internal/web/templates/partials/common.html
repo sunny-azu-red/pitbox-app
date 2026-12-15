@@ -121,6 +121,15 @@
 {{define "datalist"}}<datalist id="{{.ID}}">{{range .Options}}<option value="{{.}}">{{end}}</datalist>{{end}}
 
 {{/* Formats a kit's interval, its distance and/or time: dict "Distance" *int "Months" *int "Unit" stock.DistanceUnit */}}
+{{/* An inspection step (Distance, Months, Unit): "20 000 km or 2 years",
+     the time in years when they are whole, as the kit form's chips. */}}
+{{define "step-interval"}}{{with .Distance}}{{distance . $.Unit}}{{end}}{{if and .Distance .Months}} or {{end}}{{with .Months}}{{stepMonths .}}{{end}}{{end}}
+
+{{/* A kit's next service on its page (V, its kitView): the break-in, the
+     Full in a missed one's place (stock.Kit.BreakInMissed), then Next (its
+     Halfway or Inspection, when that is next) or the Full. */}}
+{{define "kit-next-up"}}{{if .V.NextBreakIn}}Break-in{{else if .V.BreakInMissed}}Full · the break-in was missed{{else if .Next}}{{.Next}}{{else}}Full{{end}}{{end}}
+
 {{define "kit-interval"}}{{if or .Distance .Months}}{{with .Distance}}{{distance . $.Unit}}{{end}}{{if and .Distance .Months}} or {{end}}{{with .Months}}{{plural . "month"}}{{end}}{{else}}No interval{{end}}{{end}}
 
 {{/* A distance's unit where the form's vehicle (and so its unit) can

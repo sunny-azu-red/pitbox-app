@@ -30,6 +30,9 @@ func nextIsInsp(k stock.Kit, odo int, today time.Time) bool { return false }
 
 func inspCount(k stock.Kit) int { return 0 }
 
+// maxInsp: no inspections in this build (the differential scans none).
+const maxInsp = 0
+
 // Before the Halfway rename (2026-12-09).
 const tierHalfway = stock.TierIntermediate
 
@@ -43,3 +46,13 @@ func halfwayDue(k stock.Kit, odo int, t time.Time) stock.Due { return k.InterDue
 
 // The pace rule came after this build; its 30 days, for the harness's I3.
 const paceDays = 30
+
+// No Break-in by: the break-in borrowed the kit's months, judged by its
+// reading only, and every time had the same days of grace.
+const breakInByTime = false
+
+func biMonthsChoices() []*int                   { return []*int{nil} }
+func inputBIMonths(in *stock.KitInput, m *int)  {}
+func setBIMonths(k *stock.Kit, m *int)          {}
+func setWBIMonths(w *stock.WarrantyKit, m *int) {}
+func graceDays(due time.Time, months int) int   { return stock.Current().GraceDays }

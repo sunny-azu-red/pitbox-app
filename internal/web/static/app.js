@@ -366,8 +366,10 @@
     if (e.target.matches("input[data-kit-tier]")) switchKitTier(e.target);
     if (e.target.matches('input[name="performed_on"]')) syncBook(e.target.form);
     if (e.target.matches('input[name="distance_unit"]')) syncDistanceExamples(e.target.form);
+    if (e.target.matches('input[name="inspections"]')) countSteps(e.target.closest("[data-steps]"));
     if (e.target.matches('input[name="vehicle_id"]')) {
       syncDistanceExamples(e.target.form);
+      syncSteps(e.target.form);
       showKitStarts(e.target.form);
       followVehicle(e.target.form);
       syncBook(e.target.form);
@@ -419,6 +421,78 @@
     });
     sec.hidden = !any;
   }
+
+  // ---- Inspection steps ----------------------------------------------------
+  // A kit form's Inspection every (data-steps): a chip per step its interval
+  // divides into, as stock.InspectionChoices offers them, which the server
+  // checks again: whole steps of at least data-min-km (data-min-mi for a
+  // vehicle in mi) and data-min-months apart, up to data-max inspections,
+  // the fewest first; each the distance in the vehicle's unit over the time
+  // (stock.FormatStepMonths). Rebuilt as the interval is typed or the
+  // vehicle changes; the step picked stays picked while it is offered. The
+  // legend counts the inspections picked.
+  function stepMonths(m) {
+    if (m === 12) return "1 year";
+    if (m % 12 === 0) return m / 12 + " years";
+    return m === 1 ? "1 month" : m + " months";
+  }
+  // wholeNumber reads a box as parseOptInt does ("10 000", "10,000"), or
+  // null: what isn't a number above 0 is no interval.
+  function wholeNumber(box) {
+    var v = box ? box.value.trim() : "";
+    if (/^[0-9]{1,3}(?:[ ,._  ][0-9]{3})+$/.test(v)) v = v.replace(/[ ,._  ]/g, "");
+    if (!/^[0-9]+$/.test(v)) return null;
+    var n = parseInt(v, 10);
+    return n > 0 ? n : null;
+  }
+  function syncSteps(form) {
+    var field = form && form.querySelector("[data-steps]");
+    if (!field) return;
+    var d = wholeNumber(form.elements.interval_distance), m = wholeNumber(form.elements.interval_months);
+    var unit = formUnit(form);
+    var minD = +field.getAttribute(unit === "mi" ? "data-min-mi" : "data-min-km");
+    var minM = +field.getAttribute("data-min-months"), max = +field.getAttribute("data-max");
+    var was = field.querySelector('input[name="inspections"]:checked');
+    var picked = was ? +was.value : 0;
+    var sep = stockConfig().sep;
+    var chips = field.querySelector(".step-chips");
+    chips.replaceChildren();
+    for (var n = 1; (d || m) && n <= max; n++) {
+      var lines = [];
+      if (d) {
+        if (d % (n + 1) || d / (n + 1) < minD) continue;
+        lines.push(String(d / (n + 1)).replace(/\B(?=(\d{3})+(?!\d))/g, sep) + " " + unit);
+      }
+      if (m) {
+        if (m % (n + 1) || m / (n + 1) < minM) continue;
+        lines.push(stepMonths(m / (n + 1)));
+      }
+      var label = document.createElement("label");
+      var input = document.createElement("input");
+      input.type = "radio";
+      input.name = "inspections";
+      input.value = String(n);
+      input.autocomplete = "off";
+      input.checked = n === picked;
+      label.append(input);
+      lines.forEach(function (text, i) {
+        var span = document.createElement("span");
+        if (i) span.className = "step-time";
+        span.textContent = text;
+        label.append(span);
+      });
+      chips.append(label);
+    }
+    field.querySelector("[data-steps-none]").hidden = chips.children.length > 0;
+    countSteps(field);
+  }
+  function countSteps(field) {
+    var picked = field.querySelector('input[name="inspections"]:checked');
+    field.querySelector("[data-step-count]").textContent = picked ? " · " + picked.value + " between full services" : "";
+  }
+  document.addEventListener("input", function (e) {
+    if (e.target.matches("#interval_distance, #interval_months")) syncSteps(e.target.form);
+  });
 
   // ---- Item lists and the vehicle ------------------------------------------
   // Every list of stock items (the "item-picker" partial) offers them the

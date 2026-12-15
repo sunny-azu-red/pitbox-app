@@ -27,6 +27,9 @@ func inspDue(k stock.Kit, odo int, today time.Time) stock.Due {
 }
 func nextIsInsp(k stock.Kit, odo int, today time.Time) bool { return k.NextIsInspection(odo, today) }
 
+// maxInsp is the most inspections a kit may have.
+const maxInsp = stock.MaxInspections
+
 func inspCount(k stock.Kit) int { return k.Inspections }
 
 const tierHalfway = stock.TierHalfway
@@ -40,3 +43,16 @@ func nextIsHalfway(k stock.Kit, odo int, t time.Time) bool   { return k.NextIsHa
 func halfwayDue(k stock.Kit, odo int, t time.Time) stock.Due { return k.HalfwayDue(odo, t) }
 
 const paceDays = stock.PaceDays
+
+// Break-in by (stock.Kit.BreakInMonths) and the time grace: 10% of a
+// time, at most Grace cap days, worked out again here.
+const breakInByTime = true
+
+func biMonthsChoices() []*int                   { return []*int{nil, ip(1), ip(3), ip(6)} }
+func inputBIMonths(in *stock.KitInput, m *int)  { in.BreakInMonths = m }
+func setBIMonths(k *stock.Kit, m *int)          { k.BreakInMonths = m }
+func setWBIMonths(w *stock.WarrantyKit, m *int) { w.BreakInMonths = m }
+func graceDays(due time.Time, months int) int {
+	days := int(due.Sub(addMonths(due, -months)).Hours() / 24)
+	return min(days*stock.Current().GracePercent/100, stock.Current().GraceCapDays)
+}

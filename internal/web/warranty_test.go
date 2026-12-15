@@ -339,7 +339,7 @@ func TestBreakIn(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	kit := rec.Header().Get("Location")
 	kitID := mustID(t, kit)
-	expect(t, a.get(kit), http.StatusOK, "Next: Break-in", "<dt>Break-in at</dt><dd>1\u202f000 km</dd>", "<dt>Due at</dt><dd>1\u202f000 km</dd>")
+	expect(t, a.get(kit), http.StatusOK, "Next: Break-in", "<dt>Break-in</dt><dd>1\u202f000 km or 12 months</dd>", "<dt>Due at</dt><dd>1\u202f000 km</dd>")
 	expect(t, a.get(kit+"/edit"), http.StatusOK, `name="break_in_at" value="1000"`)
 
 	// Log service from the kit: the break-in, its title, the full parts.
@@ -395,7 +395,7 @@ func TestBreakIn(t *testing.T) {
 	rec = a.post("/kits", url.Values{"vehicle_id": {used}, "name": {"Oil Service"}, "interval_distance": {"8000"}, "break_in_at": {"1000"}})
 	expect(t, rec, http.StatusSeeOther)
 	usedKit := rec.Header().Get("Location")
-	expectNot(t, a.get(usedKit), "Next: Break-in", "<dt>Break-in at</dt>")
+	expectNot(t, a.get(usedKit), "Next: Break-in", "<dt>Break-in</dt>")
 	expectNot(t, a.get("/services/new?kit="+itoa(mustID(t, usedKit))), `name="kit_tier"`)
 
 	// A new vehicle's purchase reading may go past its kit's break-in: then
@@ -656,8 +656,9 @@ func TestWarrantyLostHistory(t *testing.T) {
 }
 
 // The break-in window over HTTP: while a kit waits for the break-in, the
-// break-in is next, due by Break-in at or the kit's year (also once the
-// warranty is lost); a Full as the kit's first service by Break-in at + 10%
+// break-in is next, due by Break-in at or the kit's year; past either and
+// its grace it was missed, and the Full is next in its place, which the kit
+// page and Log service say; a Full as the kit's first service by Break-in at + 10%
 // is refused; a break-in done when the year is close is the first Full too,
 // so the time counts from it and the distance from the purchase.
 func TestBreakInWindowOverHTTP(t *testing.T) {
@@ -684,11 +685,16 @@ func TestBreakInWindowOverHTTP(t *testing.T) {
 	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK,
 		`value="break_in" autocomplete="off" data-kit-tier="full" data-kit-title="Oil Service (Break-in)" checked`)
 
-	// Under warranty, ticked, nothing done by 31 Oct 2026 (a month past the
-	// year): lost, and the break-in stays next, overdue by its date.
-	kit, _ = kitFor(url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"500"},
+	// Under warranty, ticked, nothing done by 31 Oct 2026 (30 days past the
+	// year): lost, and the break-in missed: the Full is next, overdue since
+	// its date, and Log service starts as it, saying so.
+	kit, kitID = kitFor(url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"500"},
 		"purchased_on": {"2025-10-01"}, "odometer_at_purchase": {"0"}, "has_warranty": {"1"}, "warranty_ends_on": {"2029-09-30"}}, true)
-	expect(t, a.get(kit), http.StatusOK, "Next: Break-in", "<dt>Due by</dt><dd>1 Oct 2026</dd>", "Overdue")
+	expect(t, a.get(kit), http.StatusOK, "Next: Full", "<dt>Next up</dt><dd>Full · the break-in was missed</dd>",
+		"<dt>Due by</dt><dd>1 Oct 2026</dd>", "Overdue")
+	expectNot(t, a.get(kit), "Next: Break-in")
+	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK, "In place of the break-in, missed on 1 Oct 2026.",
+		`value="full" autocomplete="off" data-kit-tier="full" data-kit-title="Oil Service" checked`)
 
 	// Under warranty, ticked, 900 km 39 days before the year: the break-in,
 	// due soon. A Full there is refused; the break-in saves, keeps the
@@ -970,4 +976,46 @@ func TestHalfwayByTime(t *testing.T) {
 	form.Set("interval_distance", "10000")
 	expect(t, a.postV(kit, form), http.StatusSeeOther)
 	expect(t, a.get(kit), http.StatusOK, "<dt>Halfway every</dt><dd>5 000 km or 48 months</dd>")
+}
+
+// Break-in by over HTTP: the kit form saves it (its edit and Duplicate keep
+// it) and refuses one not before the kit's months; the kit page shows the
+// break-in's reading and time, and once both and the grace have passed, the
+// Full in its place and the warranty lost. A break-in logged past its day +
+// the grace (10% of 6 months, at most Grace cap days) is refused, naming
+// the day; inside it, it saves.
+func TestBreakInByOverHTTP(t *testing.T) {
+	keepSettings(t)
+	a := warrantyApp(t) // 23 Nov 2026
+	rec := a.post("/vehicles", url.Values{"name": {"Falcon"}, "kind": {"motorcycle"}, "color": {"#d65151"}, "odometer": {"950"},
+		"purchased_on": {"2026-01-01"}, "odometer_at_purchase": {"0"}, "has_warranty": {"1"}, "warranty_ends_on": {"2029-12-31"}})
+	expect(t, rec, http.StatusSeeOther)
+	vehicle := rec.Header().Get("Location")
+	id := itoa(mustID(t, vehicle))
+	form := url.Values{"vehicle_id": {id}, "name": {"Oil Service"}, "interval_distance": {"10000"}, "interval_months": {"12"},
+		"break_in_at": {"1000"}, "break_in_months": {"12"}, "warranty_required": {"1"}}
+	expect(t, a.post("/kits", form), http.StatusUnprocessableEntity, "The break-in comes before the first 12 months", `name="break_in_months" value="12"`)
+	form.Set("break_in_months", "6")
+	rec = a.post("/kits", form)
+	expect(t, rec, http.StatusSeeOther)
+	kit := rec.Header().Get("Location")
+	kitID := itoa(mustID(t, kit))
+	expect(t, a.get(kit+"/edit"), http.StatusOK, `name="break_in_months" value="6"`)
+	expect(t, a.get("/kits/new?from="+kitID), http.StatusOK, `name="break_in_months" value="6"`)
+	expect(t, a.get(kit), http.StatusOK, "<dt>Break-in</dt><dd>1 000 km or 6 months</dd>",
+		"<dt>Next up</dt><dd>Full · the break-in was missed</dd>", "<dt>Due by</dt><dd>1 Jul 2026</dd>")
+	expect(t, a.get(vehicle), http.StatusOK, "Warranty lost")
+
+	service := url.Values{"vehicle_id": {id}, "kit_id": {kitID}, "kit_tier": {"break_in"}, "title": {"Oil Service (Break-in)"},
+		"performed_on": {"2026-07-25"}, "odometer": {"900"}}
+	expect(t, a.post("/services", service), http.StatusUnprocessableEntity,
+		"The break-in was due by 1 Jul 2026, and this one is 24 days overdue: log it as Full")
+	// 9 days past it: inside 18 days, not inside a Grace cap of 5.
+	service.Set("performed_on", "2026-07-10")
+	saveSettings(t, a, func(s *stock.Settings) { s.GraceCapDays = 5 })
+	expect(t, a.post("/services", service), http.StatusUnprocessableEntity, "this one is 9 days overdue: log it as Full")
+	saveSettings(t, a, func(s *stock.Settings) {})
+	expect(t, a.post("/services", service), http.StatusSeeOther)
+	expect(t, a.get(vehicle), http.StatusOK, "Under warranty")
+	expectNot(t, a.get(kit), "the break-in was missed")
 }

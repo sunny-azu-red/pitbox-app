@@ -103,7 +103,8 @@ Corners are squircles (`corner-shape: squircle`, one rule in `base`), which bend
 | Card (panel) | — | `--radius` 13px |
 | Field, button | `--control-h` 36px (a 20px or 16px line in its padding and border) | `--radius-sm` 10px |
 | Small button, icon button, toggle, chip you pick | `--control-sm` 30px | 10px |
-| Pick one (`.segmented`): one joined control, its options sharing their edges. On a form it is a field: it fills its field like an input, options sized to their labels, the longest cut with "…" when short; a long one spans two columns (`.span-2`: a vehicle's Type, Distance unit and Bought, Counted in, a kit's Kind and How many under Between full services, Log service's Schedule). In a bar it keeps its natural size | 36px on a form; 30px in a bar (filters, results head) | 10px on its outer corners |
+| Pick one (`.segmented`): one joined control, its options sharing their edges. On a form it is a field: it fills its field like an input, options sized to their labels, the longest cut with "…" when short; a long one spans two columns (`.span-2`: a vehicle's Type, Distance unit and Bought, Counted in, a kit's Kind under Between full services, Log service's Schedule). In a bar it keeps its natural size | 36px on a form; 30px in a bar (filters, results head) | 10px on its outer corners |
+| Pick one of many (`.step-chips`): a kit's Inspection every, a chip per step that wraps, each a `.segmented` option on its own (its border, picked tint and ring), the distance over the time on two lines, the fewest first; the field takes its row (`.span-all`) | at least 36px, two lines 50px | 10px |
 | Chip (vehicle) | 24px | pill |
 | Badge (state) | 24px | `--radius-xs` 6px |
 | Status disc | 28px | round |

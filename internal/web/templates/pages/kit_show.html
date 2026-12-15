@@ -86,18 +86,20 @@
         {{if $k.Halfway}}
         <div><dt>Full every</dt><dd>{{template "kit-interval" (dict "Distance" $k.IntervalDistance "Months" $k.IntervalMonths "Unit" $k.VehicleDistanceUnit)}}</dd></div>
         <div><dt>Halfway every</dt><dd>{{template "kit-interval" (dict "Distance" $k.HalfwayStep "Months" $k.HalfwayMonths "Unit" $k.VehicleDistanceUnit)}}</dd></div>
-        <div><dt>Next up</dt><dd>{{if $d.View.NextBreakIn}}Break-in{{else if $d.View.NextHalfway}}Halfway{{else}}Full{{end}}</dd></div>
+        <div><dt>Next up</dt><dd>{{template "kit-next-up" (dict "V" $d.View "Next" (and $d.View.NextHalfway "Halfway"))}}</dd></div>
         <div><dt>Last full</dt><dd>{{with $k.LastFullService}}<a href="/services/{{.ID}}">{{date .PerformedOn}}</a> <span class="muted small">({{distance .Odometer $k.VehicleDistanceUnit}})</span>{{else}}Never{{end}}</dd></div>
         {{else if gt $k.Inspections 0}}
         <div><dt>Full every</dt><dd>{{template "kit-interval" (dict "Distance" $k.IntervalDistance "Months" $k.IntervalMonths "Unit" $k.VehicleDistanceUnit)}}</dd></div>
-        <div><dt>Inspection every</dt><dd>{{template "kit-interval" (dict "Distance" $k.InspectionStep "Months" $k.InspectionMonths "Unit" $k.VehicleDistanceUnit)}} <span class="muted small">({{$k.Inspections}} between full services)</span></dd></div>
-        <div><dt>Next up</dt><dd>{{if $d.View.NextBreakIn}}Break-in{{else if $d.View.NextInsp}}Inspection{{else}}Full{{end}}</dd></div>
+        <div><dt>Inspection every</dt><dd>{{template "step-interval" (dict "Distance" $k.InspectionStep "Months" $k.InspectionMonths "Unit" $k.VehicleDistanceUnit)}} <span class="muted small">({{$k.Inspections}} between full services)</span></dd></div>
+        <div><dt>Next up</dt><dd>{{template "kit-next-up" (dict "V" $d.View "Next" (and $d.View.NextInsp "Inspection"))}}</dd></div>
         <div><dt>Last full</dt><dd>{{with $k.LastFullService}}<a href="/services/{{.ID}}">{{date .PerformedOn}}</a> <span class="muted small">({{distance .Odometer $k.VehicleDistanceUnit}})</span>{{else}}Never{{end}}</dd></div>
         <div><dt>Last inspection</dt><dd>{{with $k.LastInspection}}<a href="/services/{{.ID}}">{{date .PerformedOn}}</a> <span class="muted small">({{distance .Odometer $k.VehicleDistanceUnit}})</span>{{else}}{{if $k.LastFullService}}Not since the last full{{else}}Never{{end}}{{end}}</dd></div>
         {{else}}
         <div><dt>Every</dt><dd>{{template "kit-interval" (dict "Distance" $k.IntervalDistance "Months" $k.IntervalMonths "Unit" $k.VehicleDistanceUnit)}}</dd></div>
+        {{/* Only while the break-in is waited for: then the next is it or the Full in its place. */}}
+        {{if or $d.View.NextBreakIn $d.View.BreakInMissed}}<div><dt>Next up</dt><dd>{{template "kit-next-up" (dict "V" $d.View)}}</dd></div>{{end}}
         {{end}}
-        {{if $k.HasBreakIn}}<div><dt>Break-in at</dt><dd>{{distance $k.BreakInAt $k.VehicleDistanceUnit}}</dd></div>{{end}}
+        {{if $k.HasBreakIn}}<div><dt>Break-in</dt><dd>{{template "kit-interval" (dict "Distance" $k.BreakInAt "Months" $k.BreakInTime "Unit" $k.VehicleDistanceUnit)}}</dd></div>{{end}}
         {{if $k.WarrantyRequired}}<div><dt>Warranty</dt><dd>Required</dd></div>{{end}}
         <div><dt>Last done</dt><dd>{{with $k.LastDone}}<a href="/services/{{.ID}}">{{date .PerformedOn}}</a>{{if and $k.Halfway .Halfway}} <span class="muted small">(halfway)</span>{{else if .BreakIn}} <span class="muted small">(break-in)</span>{{else if .Inspection}} <span class="muted small">(inspection)</span>{{end}} <span class="muted small">({{distance .Odometer $k.VehicleDistanceUnit}})</span>{{else}}Never{{end}}</dd></div>
         {{if $due.DueOdometer}}<div><dt>Due at</dt><dd>{{distance $due.DueOdometer $k.VehicleDistanceUnit}}</dd></div>{{end}}
