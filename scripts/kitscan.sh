@@ -25,7 +25,8 @@
 # grace (2026-12-15) it is DIFFERENT, on the empty field only: difflist
 # names each scenario that differs with the change that explains it (the
 # break-in timed out by the kit's months, a kit under 10 months' shorter
-# grace, a used vehicle bought past the break-in's day), into
+# grace, a used vehicle bought past the break-in's day, a Required kit's
+# warranty miss judged by the break-in's day too), into
 # .kitscan/difflist.txt, and exits 1 on any it can't explain.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -82,7 +83,7 @@ status)
   fi
   ;;
 *)
-  sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
   ;;
 esac
