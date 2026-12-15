@@ -11,7 +11,7 @@
 #   scripts/kitscan.sh difflist                         after a DIFFERENT diff: each scenario that differs, and why
 #   scripts/kitscan.sh status                           every run's last progress line
 #
-# Modes: diff, difflist, scan, insp, sims, samples, icases, rules. Flags: -years N,
+# Modes: diff, difflist, scan, insp, sims, samples, icases, rules, merge. Flags: -years N,
 # -no-books, -books-only; SCAN_SHAPE, SCAN_VEH, SCAN_INSP, SCAN_MONTHS,
 # SCAN_RATES, SCAN_BELOW and SCAN_OLD filter the scenarios (docs/development.md). Each long mode uses every core: run one at a time,
 # in the background (`nohup scripts/kitscan.sh run insp -mode insp -no-books &`),

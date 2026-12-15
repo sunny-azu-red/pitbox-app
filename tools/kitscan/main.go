@@ -26,7 +26,7 @@ import (
 )
 
 var (
-	mode      = flag.String("mode", "scan", "diff | difflist | scan | insp | sims | samples | icases | rules | page")
+	mode      = flag.String("mode", "scan", "diff | difflist | scan | insp | sims | samples | icases | rules | page | merge")
 	out       = flag.String("out", "", "output file")
 	years     = flag.Int("years", 4, "years followed after the purchase")
 	inDir     = flag.String("in", ".kitscan", "the runs' outputs (-mode page, difflist)")
@@ -1099,6 +1099,8 @@ func main() {
 		writeJSON(ruleText) // every rule the scans check, for the matrix page
 	case "page":
 		runPage() // docs/kit-matrix/data.json from the runs
+	case "merge":
+		runMerge(flag.Args()) // one run from its parts
 	default:
 		fmt.Fprintln(os.Stderr, "unknown mode")
 		os.Exit(2)
