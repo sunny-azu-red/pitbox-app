@@ -967,12 +967,18 @@ func readDigests(path string) []uint64 {
 // explains it, the changes since the baseline that may change a kit
 // without inspections:
 //   - "by time": its break-in, with the kit's months as its time, was
-//     waited for past that time + its grace while still below Break-in at
-//   - its grace (now missed, and the Full next in its place);
+//     waited for past that time and its grace while still below Break-in
+//     at and its grace (now missed, and the Full next in its place);
 //   - "short grace": a kit of under 10 months, whose time grace is now 10%
 //     of it, under the 30 days it had;
 //   - "bought past its day": a used vehicle bought on or after the
-//     break-in's day below Break-in at (now no break-in).
+//     break-in's day below Break-in at (now no break-in);
+//   - "warranty by time": a kit ticked Required whose break-in was missed
+//     past its day too, also when its reading was missed first: the
+//     warranty's miss now names the day and is dated by the limit missed
+//     first, so it may come before the Full's (checked on the first full
+//     run: those that differ for this alone match the baseline once the
+//     misses are sorted and the break-in's day is dropped).
 //
 // One with none of them is "UNEXPLAINED", and the run exits 1.
 func runDiffList() {
@@ -1000,8 +1006,14 @@ func runDiffList() {
 			why = append(why, "short grace")
 		}
 		if s.BI != nil && v.Podo < *s.BI {
-			late := false
-			sim(s, v, r, nil, v.Purchased, v.Podo, days, func(_ int, today time.Time, odo int, _ ans, _ stock.Kit, done []svc) {
+			late, card := false, false
+			sim(s, v, r, nil, v.Purchased, v.Podo, days, func(_ int, today time.Time, odo int, a ans, _ stock.Kit, done []svc) {
+				// The warranty judges the break-in by its time too: a miss
+				// past its day names it (DueDate), also when the reading
+				// was missed first.
+				for _, m := range a.W.Misses {
+					card = card || m.Tier == stock.TierBreakIn && m.DueDate != nil
+				}
 				if late || len(kitServices(done)) > 0 || odo > *s.BI+grace(*s.BI) {
 					return
 				}
@@ -1009,6 +1021,9 @@ func runDiffList() {
 			})
 			if late {
 				why = append(why, "by time")
+			}
+			if card && s.Req {
+				why = append(why, "warranty by time")
 			}
 		}
 		if len(why) == 0 {
