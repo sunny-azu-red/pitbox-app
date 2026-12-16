@@ -116,6 +116,44 @@ func TestAddMonthsClampsToMonthEnd(t *testing.T) {
 	}
 }
 
+// TestAddMonthsAndDateOnlyAsBefore checks the arithmetic addMonths and
+// DateOnly's UTC shortcut against time.Date's normalising, which they
+// replaced for speed: every day from 1996 to 2036 and every n from -60 to
+// 300 months, in UTC and in a zone with summer time; and DateOnly on every
+// hour of those days. (A time in UTC has no monotonic reading: UTC and In
+// drop it.)
+func TestAddMonthsAndDateOnlyAsBefore(t *testing.T) {
+	oldAddMonths := func(t time.Time, n int) time.Time {
+		y, m, d := t.Date()
+		first := time.Date(y, m+time.Month(n), 1, 0, 0, 0, 0, t.Location())
+		last := first.AddDate(0, 1, -1).Day()
+		return time.Date(first.Year(), first.Month(), min(d, last), 0, 0, 0, 0, t.Location())
+	}
+	oldDateOnly := func(t time.Time) time.Time {
+		y, m, d := t.Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	}
+	bucharest, err := time.LoadLocation("Europe/Bucharest")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, loc := range []*time.Location{time.UTC, bucharest} {
+		for day := time.Date(1996, 1, 1, 0, 0, 0, 0, loc); day.Year() < 2036; day = day.AddDate(0, 0, 1) {
+			for n := -60; n <= 300; n++ {
+				if got, want := addMonths(day, n), oldAddMonths(day, n); got != want {
+					t.Fatalf("addMonths(%s, %d) = %s, want %s", day, n, got, want)
+				}
+			}
+			for h := range 24 {
+				at := day.Add(time.Duration(h)*time.Hour + 1234*time.Millisecond)
+				if got, want := DateOnly(at), oldDateOnly(at); got != want {
+					t.Fatalf("DateOnly(%s) = %s, want %s", at, got, want)
+				}
+			}
+		}
+	}
+}
+
 func TestReadinessIgnoresArchivedLines(t *testing.T) {
 	tests := []struct {
 		name         string

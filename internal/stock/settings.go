@@ -195,6 +195,19 @@ func Current() Settings {
 	return c
 }
 
+// defaults are what cur gives until Use.
+var defaults = DefaultSettings()
+
+// cur is the settings in use, unlike Current without a copy: for reading a
+// value where it is computed many times over (a kit's schedule), never for
+// changing one.
+func cur() *Settings {
+	if s := current.Load(); s != nil {
+		return s
+	}
+	return &defaults
+}
+
 // Use makes s the settings in use, whatever they were (main at start,
 // tests).
 func Use(s Settings) {

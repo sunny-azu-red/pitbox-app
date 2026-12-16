@@ -131,7 +131,7 @@ type Due struct {
 // unit (Settings.DueSoonMin: 500 km, 300 mi), but never more than half of
 // it (or a short interval is "soon" right away).
 func dueSoonDistance(intervalDistance int, u DistanceUnit) int {
-	set := Current()
+	set := cur()
 	return min(max(set.DueSoonMin(u), intervalDistance*set.DueSoonPercent/100), intervalDistance/2)
 }
 
@@ -334,7 +334,7 @@ func dueFromBy(add func(time.Time, int) time.Time, ref *ServiceRef, start Start,
 		// monthly service would be "soon" right after it was done.
 		intervalDays := int(dueDate.Sub(DateOnly(fromDate)).Hours() / 24)
 		overdue = overdue || days < 0
-		soon = soon || days <= min(Current().DueSoonDays, intervalDays/2)
+		soon = soon || days <= min(cur().DueSoonDays, intervalDays/2)
 	}
 	switch {
 	case overdue:
@@ -884,11 +884,31 @@ func (k Kit) Due(currentOdo int, today time.Time) Due {
 
 // addMonths adds n months, clamping to the end of the month: 31 Jan + 1
 // month is 28 (or 29) Feb, not 3 Mar as time.AddDate gives.
+// It works the month out by arithmetic, not by time.Date's normalising,
+// as a kit's schedule adds months many times over (the scans).
 func addMonths(t time.Time, n int) time.Time {
 	y, m, d := t.Date()
-	first := time.Date(y, m+time.Month(n), 1, 0, 0, 0, 0, t.Location())
-	last := first.AddDate(0, 1, -1).Day()
-	return time.Date(first.Year(), first.Month(), min(d, last), 0, 0, 0, 0, t.Location())
+	ms := int(m) - 1 + n
+	y += ms / 12
+	if ms %= 12; ms < 0 {
+		y, ms = y-1, ms+12
+	}
+	m = time.Month(ms + 1)
+	return time.Date(y, m, min(d, daysIn(m, y)), 0, 0, 0, 0, t.Location())
+}
+
+// daysIn is the number of days in month m of year y.
+func daysIn(m time.Month, y int) int {
+	switch m {
+	case time.February:
+		if y%4 == 0 && (y%100 != 0 || y%400 == 0) {
+			return 29
+		}
+		return 28
+	case time.April, time.June, time.September, time.November:
+		return 30
+	}
+	return 31
 }
 
 // addStep is addMonths for an inspection's step, keeping day, the day of

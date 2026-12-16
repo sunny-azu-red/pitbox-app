@@ -54,5 +54,5 @@ func setBIMonths(k *stock.Kit, m *int)          { k.BreakInMonths = m }
 func setWBIMonths(w *stock.WarrantyKit, m *int) { w.BreakInMonths = m }
 func graceDays(due time.Time, months int) int {
 	days := int(due.Sub(addMonths(due, -months)).Hours() / 24)
-	return min(days*stock.Current().GracePercent/100, stock.Current().GraceCapDays)
+	return min(days*scanSet.GracePercent/100, scanSet.GraceCapDays)
 }

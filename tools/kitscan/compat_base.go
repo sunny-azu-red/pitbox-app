@@ -55,4 +55,4 @@ func biMonthsChoices() []*int                   { return []*int{nil} }
 func inputBIMonths(in *stock.KitInput, m *int)  {}
 func setBIMonths(k *stock.Kit, m *int)          {}
 func setWBIMonths(w *stock.WarrantyKit, m *int) {}
-func graceDays(due time.Time, months int) int   { return stock.Current().GraceDays }
+func graceDays(due time.Time, months int) int   { return scanSet.GraceDays }

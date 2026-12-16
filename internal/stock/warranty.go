@@ -98,7 +98,7 @@ type WarrantyMiss struct {
 // for may still be done: Settings.GracePercent of its distance (10% by
 // default, as dealers allow: 100 km on a break-in at 1 000, 1 500 on a
 // 15 000 interval). How many days past its date is WarrantyGraceDays.
-func WarrantyGrace(distance int) int { return distance * Current().GracePercent / 100 }
+func WarrantyGrace(distance int) int { return distance * cur().GracePercent / 100 }
 
 // WarrantyGraceDays is how many days past its date due a service the
 // warranty asks for may still be done, for a time of months: the same
@@ -109,7 +109,7 @@ func WarrantyGrace(distance int) int { return distance * Current().GracePercent 
 func WarrantyGraceDays(due time.Time, months int) int {
 	due = DateOnly(due)
 	days := int(due.Sub(addMonths(due, -months)).Hours() / 24)
-	return min(days*Current().GracePercent/100, Current().GraceCapDays)
+	return min(days*cur().GracePercent/100, cur().GraceCapDays)
 }
 
 // WarrantyOf works out a warranty that ends on endsOn (the last day it
@@ -127,12 +127,12 @@ func WarrantyOf(endsOn *time.Time, endsAt *int, unit DistanceUnit, odo int, toda
 		// Both are midnight UTC days, so a DST change can't make one 23 hours.
 		days := int(DateOnly(*endsOn).Sub(DateOnly(today)).Hours() / 24)
 		ended = ended || days < 0
-		soon = soon || days <= Current().WarrantySoonDays
+		soon = soon || days <= cur().WarrantySoonDays
 	}
 	if endsAt != nil {
 		left := *endsAt - odo
 		ended = ended || left < 0
-		soon = soon || left <= Current().WarrantySoon(unit)
+		soon = soon || left <= cur().WarrantySoon(unit)
 	}
 	switch {
 	case ended:

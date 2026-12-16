@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"runtime/pprof"
 	"sort"
 	"strings"
@@ -36,6 +37,10 @@ var (
 	noBooks   = flag.Bool("no-books", false, "scan only the vehicles without a service book")
 	cpuProf   = flag.String("cpuprofile", "", "write a CPU profile to this file (go tool pprof)")
 )
+
+// scanSet is the settings the scan judges by, the defaults: read once,
+// as stock.Current copies them on every call.
+var scanSet = stock.Current()
 
 func ip(n int) *int { return &n }
 
@@ -402,7 +407,7 @@ func buildKit(sh shape, v veh, all []svc, odo int) stock.Kit {
 // ---------- copies of the store's refusals and Log service's kinds ----------
 // (checked against the real store and handler by the web side of the sweep)
 
-func grace(n int) int { return n * stock.Current().GracePercent / 100 }
+func grace(n int) int { return n * scanSet.GracePercent / 100 }
 
 // canSave is store.checkServiceOdometer's floor and order and
 // store.checkKitTier for a new service n with the kit (n.Tier != "") or
@@ -1097,6 +1102,12 @@ func runDiff() {
 
 func main() {
 	flag.Parse()
+	if os.Getenv("GOGC") == "" {
+		// Collect garbage a quarter as often: the collector took a fifth
+		// of a scan's time, and the heap stays small (an insp run on 16
+		// cores peaks at about 350 MB).
+		debug.SetGCPercent(400)
+	}
 	if *cpuProf != "" {
 		f, err := os.Create(filepath.Clean(*cpuProf))
 		if err != nil {

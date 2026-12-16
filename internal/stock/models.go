@@ -907,6 +907,11 @@ func ShoppingFor(entries []ShoppingEntry, vehicleID int64) (shown []ShoppingEntr
 // DateOnly(time.Now()) is today there. For an instant read from the
 // database, convert it to the app's zone first (t.In(loc)).
 func DateOnly(t time.Time) time.Time {
+	if t.Location() == time.UTC {
+		// The same, faster (the schedules call it many times over): a UTC
+		// day starts on a whole multiple of 24 hours since the zero time.
+		return t.Truncate(24 * time.Hour)
+	}
 	y, m, d := t.Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
