@@ -30,6 +30,9 @@ func nextIsInsp(k stock.Kit, odo int, today time.Time) bool { return false }
 
 func inspCount(k stock.Kit) int { return 0 }
 
+func inspStep(k stock.Kit) *int   { return nil }
+func inspMonths(k stock.Kit) *int { return nil }
+
 // maxInsp: no inspections in this build (the differential scans none).
 const maxInsp = 0
 

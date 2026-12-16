@@ -32,6 +32,10 @@ const maxInsp = stock.MaxInspections
 
 func inspCount(k stock.Kit) int { return k.Inspections }
 
+// inspStep and inspMonths are an inspection's step by distance and by time.
+func inspStep(k stock.Kit) *int   { return k.InspectionStep() }
+func inspMonths(k stock.Kit) *int { return k.InspectionMonths() }
+
 const tierHalfway = stock.TierHalfway
 
 func inputHalfway(in *stock.KitInput, b bool)                { in.Halfway = b }

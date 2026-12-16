@@ -629,10 +629,10 @@ const (
 // inspection's step, by distance or by date, as the rules say an
 // inspection gives way to it (kit-schedules.md, Inspections).
 func fullClose(k stock.Kit, full stock.Due) bool {
-	if step := k.InspectionStep(); step != nil && full.DistanceLeft != nil && *full.DistanceLeft <= *step/2 {
+	if step := inspStep(k); step != nil && full.DistanceLeft != nil && *full.DistanceLeft <= *step/2 {
 		return true
 	}
-	if m := k.InspectionMonths(); m != nil && full.DaysLeft != nil && full.DueDate != nil {
+	if m := inspMonths(k); m != nil && full.DaysLeft != nil && full.DueDate != nil {
 		days := int(full.DueDate.Sub(addMonths(*full.DueDate, -*m)).Hours() / 24)
 		return *full.DaysLeft <= days/2
 	}
