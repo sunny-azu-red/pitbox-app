@@ -8,8 +8,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 )
 
 // ---------- the matrix page's data (docs/kit-matrix/data.json) ----------
@@ -57,6 +60,7 @@ type pageCell struct {
 
 type pageData struct {
 	Commit     string     `json:"commit"`
+	Counted    []string   `json:"counted"` // the counted rules (countedRules): amber when broken, not red
 	Generated  string     `json:"generated"`
 	Rules      []pageRule `json:"rules"`
 	Runs       []pageRun  `json:"runs"`
@@ -88,13 +92,15 @@ var runDefs = []struct{ id, title, what, cmd string }{
 	{"icases", "Inspection cases", "I1–I15: one kit, vehicle and rider each, day by day, with the services a rider on time logs.", "scripts/kitscan.sh run icases -mode icases"},
 	{"sims", "Simulations", "The sample kit (10 000 km / 12 months, Halfway, break-in at 1 000 km) on new and used vehicles, with and without a warranty, for light, normal and heavy riders on time, late and past the grace.", "scripts/kitscan.sh run sims -mode sims"},
 	{"samples", "Samples", "Every kit shape on the used vehicles without a warranty and one bought new, with six service books: what Log service offers and which services the store's checks refuse, at readings around the break-in window and the purchase.", "scripts/kitscan.sh run samples -mode samples"},
-	{"diff", "Differential", "Every kit shape without inspections × vehicles × riders, four years, every day's answer hashed on the code before inspections (b66292d) and on this code: IDENTICAL means kits without inspections schedule exactly as before.", "scripts/kitscan.sh diff"},
+	{"diff", "Differential", "Every kit shape without inspections × vehicles × riders, four years, every day's answer hashed on the code before inspections (b66292d) and on this code: IDENTICAL means kits without inspections schedule exactly as before. Since Break-in by and the time grace (2026-12-15) it is DIFFERENT, and difflist names the change that explains each scenario that differs.", "scripts/kitscan.sh diff; scripts/kitscan.sh difflist"},
 	{"scan", "Full scan", "Every kit shape the form accepts without inspections (Halfway or not, break-in or not, Required or not) × every vehicle × every rider, four years; then the used vehicles with each service-book profile.", "scripts/kitscan.sh run scan -mode scan"},
-	{"insp", "Inspection scan", "Every kit shape with inspections the form accepts × every vehicle × every rider (also early, and never inspecting), four years, no service book.", "scripts/kitscan.sh run insp -mode insp -no-books"},
+	{"insp", "Inspection scan", "Every kit shape with inspections the form accepts (1 to 19) × every vehicle × every rider (also early, and never inspecting), four years, no service book. Run in parts by the number of inspections and merged.", `SCAN_INSP=1-1 scripts/kitscan.sh run insp1 -mode insp -no-books (and 2-2, 3-3, 4-6, 7-19); .kitscan/kitscan -mode merge -out .kitscan/insp.json .kitscan/insp1.json …`},
 	{"books1", "Books, 1 inspection", "Kits with 1 inspection on the used vehicles with each service-book profile, riders at 10 and 60 km a day, three years.", `SCAN_SHAPE=" · 1 insp" scripts/kitscan.sh run books1 -mode insp -books-only`},
 	{"books2", "Books, 2 inspections", "The same, kits with 2 inspections.", `SCAN_SHAPE=" · 2 insp" scripts/kitscan.sh run books2 -mode insp -books-only`},
 	{"books3", "Books, 3 inspections", "The same, kits with 3 inspections.", `SCAN_SHAPE=" · 3 insp" scripts/kitscan.sh run books3 -mode insp -books-only`},
 }
+
+var diffSizeRe = regexp.MustCompile(`diff: (\d+) scenarios \(.*\), (\d+) days each`)
 
 var elapsedRe = regexp.MustCompile(`, ([0-9hms.]+) elapsed`)
 
@@ -134,17 +140,56 @@ func readJSON(path string, v any) error {
 	return json.Unmarshal(b, v)
 }
 
-// brokenBeyond lists the rules a run broke beyond the stated one (FI3's
-// I4, kept on purpose).
-func brokenBeyond(m map[string]int) []string {
-	var out []string
+// brokenSplit splits the rules a run broke into those that must hold and
+// the counted ones (countedRules), each sorted.
+func brokenSplit(m map[string]int) (must, counted []string) {
 	for k := range m {
-		if k != "I4" {
-			out = append(out, k)
+		if countedRules[k] {
+			counted = append(counted, k)
+		} else {
+			must = append(must, k)
 		}
 	}
-	sort.Strings(out)
-	return out
+	sort.Strings(must)
+	sort.Strings(counted)
+	return must, counted
+}
+
+// diffResult is the differential's result: IDENTICAL, or DIFFERENT with
+// what difflist (difflist.txt, a line a scenario ending in its
+// explanations) made of it: each scenario explained, or how many weren't.
+func diffResult(dir, res string, n int) string {
+	if res != "DIFFERENT" {
+		return res
+	}
+	b, err := os.ReadFile(filepath.Clean(filepath.Join(dir, "difflist.txt")))
+	if err != nil {
+		return "DIFFERENT, not explained yet (run scripts/kitscan.sh difflist)"
+	}
+	lines, counts := 0, map[string]int{}
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		i := strings.LastIndex(l, ": ")
+		if i < 0 {
+			continue
+		}
+		lines++
+		for _, w := range strings.Split(l[i+2:], ", ") {
+			counts[w]++
+		}
+	}
+	if u := counts["UNEXPLAINED"]; u > 0 {
+		return fmt.Sprintf("DIFFERENT, %s of %s scenarios unexplained", stock.FormatInt(u), stock.FormatInt(n))
+	}
+	keys := make([]string, 0, len(counts))
+	for k := range counts {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, len(keys))
+	for i, k := range keys {
+		parts[i] = k + " " + stock.FormatInt(counts[k])
+	}
+	return fmt.Sprintf("DIFFERENT, each explained: %s of %s scenarios (%s)", stock.FormatInt(lines), stock.FormatInt(n), strings.Join(parts, "; "))
 }
 
 func runPage() {
@@ -155,6 +200,10 @@ func runPage() {
 	}
 	d.Generated = time.Now().Format("2006-01-02")
 	d.Subsets = *note
+	for id := range countedRules {
+		d.Counted = append(d.Counted, id)
+	}
+	sort.Strings(d.Counted)
 
 	var ruleText [][2]string
 	if err := readJSON(filepath.Join(dir, "rules.json"), &ruleText); err != nil {
@@ -209,16 +258,16 @@ func runPage() {
 				r.Missing = true
 				break
 			}
-			r.Result = strings.TrimSpace(string(res))
 			log, _ := os.ReadFile(filepath.Clean(filepath.Join(dir, "diff-now.log")))
+			// Its last line, after the progress lines: "diff: 312744
+			// scenarios (157 shapes × … riders), 1461 days each".
 			var n, days int
-			if i := strings.Index(string(log), "diff: "); i >= 0 {
-				_, _ = fmt.Sscanf(string(log[i:]), "diff: %d scenarios", &n)
-			}
-			if i := strings.Index(string(log), "riders), "); i >= 0 {
-				_, _ = fmt.Sscanf(string(log[i:]), "riders), %d days each", &days)
+			if m := diffSizeRe.FindStringSubmatch(string(log)); m != nil {
+				n, _ = strconv.Atoi(m[1])
+				days, _ = strconv.Atoi(m[2])
 			}
 			r.Scenarios, r.Days = n, int64(n)*int64(days)
+			r.Result = diffResult(dir, strings.TrimSpace(string(res)), n)
 			r.Time = runTime(dir, def.id, "diff-base.bin", "diff-now.bin")
 		default:
 			var R results
@@ -229,13 +278,18 @@ func runPage() {
 			r.Scenarios, r.Days, r.Broken, r.Checked, r.Events = R.Scenarios, R.Days, R.RuleScen, R.Checked, R.Events
 			r.Examples, r.Profiles, r.Entered = R.Examples, R.Profiles, R.Entered
 			r.Time = runTime(dir, def.id, def.id+".json")
-			if b := brokenBeyond(R.RuleScen); len(b) > 0 {
-				r.Result = "broken: " + strings.Join(b, ", ")
-			} else if R.RuleScen["I4"] > 0 {
-				r.Result = fmt.Sprintf("only FI3's I4 (%d scenarios)", R.RuleScen["I4"])
-			} else {
-				r.Result = "nothing broken"
+			must, counted := brokenSplit(R.RuleScen)
+			var res []string
+			if len(must) > 0 {
+				res = append(res, "broken: "+strings.Join(must, ", "))
 			}
+			for _, id := range counted {
+				res = append(res, fmt.Sprintf("counted: %s in %d scenarios", id, R.RuleScen[id]))
+			}
+			if len(res) == 0 {
+				res = []string{"nothing broken"}
+			}
+			r.Result = strings.Join(res, "; ")
 			for id, n := range R.Checked {
 				if p := rules[id]; p != nil {
 					p.Checked += n

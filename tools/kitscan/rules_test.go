@@ -93,12 +93,10 @@ func TestEveryRuleIsCountedAndListed(t *testing.T) {
 	if len(unchecked) > 0 {
 		t.Errorf("rules never counted as checked in %d scenarios: %s", R.Scenarios, strings.Join(unchecked, ", "))
 	}
-	// Broken: only FI3's I4 (decided 2026-12-09: kept), a light rider's
-	// break-in after the first step's months.
+	// Nothing broken, the counted rules included: on these shapes even
+	// those hold.
 	for id, n := range R.RuleScen {
-		if id != "I4" {
-			t.Errorf("%s broken in %d scenarios: %v", id, n, R.Examples)
-		}
+		t.Errorf("%s broken in %d scenarios: %v", id, n, R.Examples)
 	}
 }
 

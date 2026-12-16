@@ -387,12 +387,23 @@ func (s *scen) i9(all []svc, marks []svc, days int) {
 	}
 }
 
+// eventI7 counts the inspection shapes the kit form refused with Halfway:
+// all of them, or inspShapes would have panicked.
+const eventI7 = "I7: the kit form refused Halfway with inspections, on every inspection shape"
+
 func runInsp() {
 	R := newResults()
 	R.Commit = build
 	sh, refusedBoth := inspShapes()
-	R.Events[fmt.Sprintf("I7: Halfway refused with inspections on all %d shapes", refusedBoth)]++
 	sh = filterShapes(sh)
+	// I7 is the kit form's, checked once a shape, not a scenario (inspShapes
+	// panics on a shape it accepts with Halfway): counted over the shapes
+	// this run takes, so the parts of a run split by a filter add up to the
+	// whole (merge).
+	if len(sh) > refusedBoth {
+		panic("I7: more shapes than were checked")
+	}
+	R.Events[eventI7] += len(sh)
 	vs, rs := filterVehicles(vehicles()), filterRiders(inspRiders())
 	days := 365**years + 1
 	n := len(sh) * len(vs) * len(rs)

@@ -55,3 +55,20 @@ func TestMergeSums(t *testing.T) {
 		t.Errorf("cell: %+v", *c)
 	}
 }
+
+// TestCountedRules checks that every counted rule is a rule the scans
+// check: a misspelt one would be shown red, or a broken rule amber.
+func TestCountedRules(t *testing.T) {
+	text := map[string]bool{}
+	for _, r := range ruleText {
+		text[r[0]] = true
+	}
+	for id := range countedRules {
+		if !text[id] {
+			t.Errorf("counted rule %s isn't in ruleText", id)
+		}
+	}
+	if len(countedRules) != 6 {
+		t.Errorf("%d counted rules, docs/kit-schedules.md names 6 (I4, I8, I9, I11, R10, H8)", len(countedRules))
+	}
+}

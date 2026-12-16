@@ -11,7 +11,7 @@
 <style>
 /* VOICE work: a verification report for one owner who knows the domain
    IDEA a workshop's inspection sheet: every rule a row, ticked against every run
-   PICTURE the rule board: each rule's scenarios checked as a bar, held, stated or broken
+   PICTURE the rule board: each rule's scenarios checked as a bar, held, counted or broken
    COLOUR Pitbox's Mist + colour: misty ground, ink, muted blue; Break-in, Halfway, Inspection, Full kind colours
    TYPE Manrope 800 for titles and figures, Manrope for text
    LAYOUT title, verdict and figures across the top, the rule board under it; phone: one column */
@@ -146,9 +146,9 @@ table{font-size:13px}th,td{padding:7px 8px}
 </nav>
 
 <section id="rules">
-  <header><h2>Every rule held, but the one kept on purpose</h2>
-  <p>Each bar is the scenarios that checked the rule (on a log scale), across the full scan, the inspection scan and the book runs (a scenario is one kit shape, vehicle, rider and service book, followed every day). Green held everywhere; amber is I4, which one combination breaks on purpose (FI3: on a kit with both a break-in and inspections, a light rider who reaches Break-in at only after the first step's months sees no inspection before the break-in, so that first cycle has one fewer; case I12); red would be a rule broken. Open a rule for its runs and examples.</p></header>
-  <div class="legend"><span class="st ok">held</span><span class="st stated">stated</span><span class="st bad">broken</span><span class="st none">not run</span></div>
+  <header><h2>Every rule, held or broken</h2>
+  <p>Each bar is the scenarios that checked the rule (on a log scale), across the full scan, the inspection scan and the book runs (a scenario is one kit shape, vehicle, rider and service book, followed every day). Green held everywhere. Amber is a counted rule broken somewhere: one that counts how evenly the services fall (I4, I8, I9, I11, R10, H8), whose break confined to rare combinations is written down in the decisions and kept, by the dealer principle. Red is a rule that must hold, broken: never published as it is. Open a rule for its runs and examples.</p></header>
+  <div class="legend"><span class="st ok">held</span><span class="st stated">counted</span><span class="st bad">broken</span><span class="st none">not run</span></div>
   <div class="board" id="board"></div>
 </section>
 
@@ -211,16 +211,18 @@ function render(d){
   const scanRuns=["scan","insp",...BOOKS].filter(id=>runs[id]&&!runs[id].missing);
   const scen=scanRuns.reduce((a,id)=>a+runs[id].scenarios,0);
   const days=scanRuns.reduce((a,id)=>a+runs[id].days,0);
-  const beyond=d.rules.filter(r=>r.broken>0&&r.id!=="I4");
-  const i4=d.rules.find(r=>r.id==="I4");
+  const counted=new Set(d.counted||[]);
+  const beyond=d.rules.filter(r=>r.broken>0&&!counted.has(r.id));
+  const countedBroken=d.rules.filter(r=>r.broken>0&&counted.has(r.id));
+  const diffOK=diff=>diff&&!diff.missing&&(diff.result==="IDENTICAL"||diff.result.startsWith("DIFFERENT, each explained"));
   const missing=d.runs.filter(r=>r.missing).map(r=>r.title);
   const diff=runs.diff;
-  $("verdict").textContent=(beyond.length?`Broken beyond the stated: ${beyond.map(r=>r.id).join(", ")}.`:`Every rule holds on commit ${d.commit}, but FI3's I4, kept on purpose (${nf(i4?.broken)} scenarios).`)+(diff&&!diff.missing?` Kits without inspections schedule exactly as before inspections: ${diff.result}.`:"")+(missing.length?` Not run yet: ${missing.join(", ")}.`:"");
+  $("verdict").textContent=(beyond.length?`Broken, rules that must hold: ${beyond.map(r=>r.id).join(", ")}.`:`Every rule that must hold holds on commit ${d.commit}`+(countedBroken.length?`; counted: ${countedBroken.map(r=>`${r.id} in ${nf(r.broken)} scenarios`).join(", ")}.`:", and every counted rule too."))+(diff&&!diff.missing?` Kits without inspections against the code before inspections: ${diff.result}.`:"")+(missing.length?` Not run yet: ${missing.join(", ")}.`:"");
   $("figs").innerHTML=[
     [big(scen),"scenarios followed"],[big(days),"scenario-days checked"],
     [d.rules.length,"rules checked"],
-    [beyond.length,"broken beyond the stated",beyond.length?"bad":"good"],
-    [diff&&!diff.missing?diff.result:"—","differential",diff&&diff.result==="IDENTICAL"?"good":diff&&!diff.missing?"bad":""]
+    [beyond.length,"must-hold rules broken",beyond.length?"bad":"good"],
+    [diff&&!diff.missing?diff.result.split(",")[0]:"—",diff&&diff.result.startsWith("DIFFERENT, each explained")?"differential, each difference explained":"differential",diffOK(diff)?"good":diff&&!diff.missing?"bad":""]
   ].map(([b,s,c])=>`<div class="fig ${c||""}"><b>${esc(String(b))}</b><span>${esc(s)}</span></div>`).join("");
 
   // the rule board
@@ -231,15 +233,15 @@ function render(d){
     const f=famOf(r.id);
     if(f!==fam){html+=`<div class="fam">${esc(f)}</div>`;fam=f}
     const i7=r.id==="I7"?Object.keys(runs.insp?.events||{}).find(k=>k.startsWith("I7:")):null;
-    const cls=r.broken===0?(r.checked||i7?"ok":"none"):r.id==="I4"?"stated":"bad";
-    const label={ok:"held",none:"not run",stated:"stated",bad:"broken"}[cls];
+    const cls=r.broken===0?(r.checked||i7?"ok":"none"):counted.has(r.id)?"stated":"bad";
+    const label={ok:"held",none:"not run",stated:"counted",bad:"broken"}[cls];
     const w=i7?100:r.checked?Math.max(2,100*Math.log10(r.checked+1)/Math.log10(max+1)):0;
     const per=Object.entries(r.byRun).map(([id,[c,b]])=>`<span>${esc(runs[id]?.title||id)}: ${nf(c)} checked${b?`, <b>${nf(b)} broken</b>`:""}</span>`).join("");
     const ex=d.runs.flatMap(x=>(x.examples||[]).filter(e=>e.Rule===r.id).map(e=>({...e,run:x.title}))).slice(0,6);
     const exh=ex.length?`<ul class="ex">${ex.map(e=>`<li>${esc(e.Day)}: ${esc(e.Detail)} <span class="muted">(${esc(e.Shape)} · ${esc(e.Veh)} · ${esc(e.Rider)}${e.Book?` · book: ${esc(e.Book)}`:""} · ${esc(e.run)})</span></li>`).join("")}</ul>`:"";
     const note=r.id==="I7"?`<p class="muted">Checked on the kit form once per inspection shape, not per scenario.</p>`:"";
     html+=`<div class="rule ${cls}"><span class="id">${esc(r.id)}</span><span class="tx">${esc(r.text)}</span>
-      <span class="meter"><span class="bar"><i style="width:${w}%"></i></span><div class="cnt">${i7?esc(i7.replace(/^I7: /,"")):`${nf(r.checked)} checked${r.broken?` · ${nf(r.broken)} broken`:""}`}</div></span>
+      <span class="meter"><span class="bar"><i style="width:${w}%"></i></span><div class="cnt">${i7?esc(`${i7.replace(/^I7: /,"")}: ${nf(runs.insp.events[i7])} shapes`):`${nf(r.checked)} checked${r.broken?` · ${nf(r.broken)} broken`:""}`}</div></span>
       <span class="mark"><span class="st ${cls}">${label}</span></span>
       ${per||exh||note?`<details><summary>Runs${ex.length?" and examples":""}</summary><div class="runs">${per}</div>${note}${exh}</details>`:""}</div>`;
   }
@@ -247,7 +249,7 @@ function render(d){
 
   // runs
   $("runrows").innerHTML=d.runs.map(r=>{
-    const res=r.missing?`<span class="st none">not run</span>`:r.result.startsWith("broken")?`<span class="st bad">${esc(r.result)}</span>`:r.result==="DIFFERENT"?`<span class="st bad">different</span>`:esc(r.result);
+    const res=r.missing?`<span class="st none">not run</span>`:r.result.startsWith("broken")||r.result.startsWith("DIFFERENT")&&!diffOK(r)?`<span class="st bad">${esc(r.result)}</span>`:r.result.includes("counted:")?`<span class="st stated">${esc(r.result)}</span>`:esc(r.result);
     return `<tr><td><b>${esc(r.title)}</b><br><code>${esc(r.command)}</code></td><td>${esc(r.what)}</td><td class="num">${r.scenarios?nf(r.scenarios):"—"}</td><td class="num">${r.days?nf(r.days):"—"}</td><td class="num">${esc(r.time||"—")}</td><td>${res}</td></tr>`}).join("");
   $("subsets").textContent=d.subsets||"";
 
@@ -301,16 +303,16 @@ function render(d){
   const filt=["all","Required","not Required","break-in","no break-in"];
   const runShapes=id=>[...new Set(d.grid.filter(c=>c.run===id).map(c=>c.shape))];
   const fill=()=>{const id=$("gRun").value;const insp=id==="insp";
-    const opts=insp?["1 insp","2 insp","3 insp"]:["halfway","no halfway"];
+    const opts=insp?[...new Set(runShapes(id).map(s=>+(/ · (\d+) insp/.exec(s)||[])[1]).filter(Boolean))].sort((a,b)=>a-b).map(n=>`${n} insp`):["halfway","no halfway"];
     const prev=$("gF").value;$("gF").innerHTML=[...opts,...filt].map(o=>`<option${o===prev?" selected":""}>${esc(o)}</option>`).join("");drawGrid()};
   const drawGrid=()=>{const id=$("gRun").value,f=$("gF").value;
     const cells=d.grid.filter(c=>c.run===id);
     if(!cells.length){$("gridTbl").innerHTML=`<p class="muted" style="padding:12px 16px">Not run yet.</p>`;return}
     const groups=[...new Set(cells.map(c=>c.group))].sort((a,b)=>(a==="New"?-1:b==="New"?1:(parseInt(a.replace(/\D/g,""))||0)-(parseInt(b.replace(/\D/g,""))||0)));
-    const ok=s=>f==="all"||(f==="Required"&&s.includes("Required"))||(f==="not Required"&&!s.includes("Required"))||(f==="break-in"&&s.includes("break-in"))||(f==="no break-in"&&!s.includes("break-in"))||(f==="halfway"&&s.includes("halfway"))||(f==="no halfway"&&!s.includes("halfway"))||(/insp$/.test(f)&&s.includes(f));
+    const ok=s=>f==="all"||(f==="Required"&&s.includes("Required"))||(f==="not Required"&&!s.includes("Required"))||(f==="break-in"&&s.includes("break-in"))||(f==="no break-in"&&!s.includes("break-in"))||(f==="halfway"&&s.includes("halfway"))||(f==="no halfway"&&!s.includes("halfway"))||(/insp$/.test(f)&&s.includes(` · ${f}`));
     const shapes=runShapes(id).filter(ok);
     const at={};for(const c of cells)at[c.shape+"|"+c.group]=c;
-    $("gridTbl").innerHTML=`<table><thead><tr><th>Kit shape</th>${groups.map(g=>`<th class="num">${esc(g.replace("Used at ","Used "))}</th>`).join("")}</tr></thead><tbody>${shapes.map(s=>`<tr><td class="nw">${esc(s)}</td>${groups.map(g=>{const c=at[s+"|"+g];if(!c)return `<td class="num cell0">—</td>`;const br=Object.values(c.broken||{}).reduce((a,b)=>a+b,0);const stated=br&&Object.keys(c.broken).every(k=>k==="I4");const lost=c.lostOf[2]?`${c.lost[2]}/${c.lostOf[2]} lost`:"";const gap=c.maxDays?`${nf(c.maxKm)} km · ${nf(c.maxDays)} d`:"";return `<td class="num" style="${br?`background:var(${stated?"--note-bg":"--over-bg"})`:""}" title="${esc(`${c.n} scenarios`)}">${esc(gap)}${lost?`<br><span class="muted">${esc(lost)}</span>`:""}${br?`<br><b>${stated?"I4":"broken"} ${nf(br)}</b>`:""}</td>`}).join("")}</tr>`).join("")}</tbody></table>`};
+    $("gridTbl").innerHTML=`<table><thead><tr><th>Kit shape</th>${groups.map(g=>`<th class="num">${esc(g.replace("Used at ","Used "))}</th>`).join("")}</tr></thead><tbody>${shapes.map(s=>`<tr><td class="nw">${esc(s)}</td>${groups.map(g=>{const c=at[s+"|"+g];if(!c)return `<td class="num cell0">—</td>`;const br=Object.values(c.broken||{}).reduce((a,b)=>a+b,0);const stated=br&&Object.keys(c.broken).every(k=>counted.has(k));const lost=c.lostOf[2]?`${c.lost[2]}/${c.lostOf[2]} lost`:"";const gap=c.maxDays?`${nf(c.maxKm)} km · ${nf(c.maxDays)} d`:"";return `<td class="num" style="${br?`background:var(${stated?"--note-bg":"--over-bg"})`:""}" title="${esc(`${c.n} scenarios`)}">${esc(gap)}${lost?`<br><span class="muted">${esc(lost)}</span>`:""}${br?`<br><b>${stated?"counted":"broken"} ${nf(br)}</b>`:""}</td>`}).join("")}</tr>`).join("")}</tbody></table>`};
   $("gRun").addEventListener("change",fill);$("gF").addEventListener("change",drawGrid);fill();
 
   // situations
