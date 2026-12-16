@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -159,6 +160,44 @@ func (s *scen) fail(rule string, today time.Time, detail string, a ...any) {
 	}
 }
 
+// examplesPer is how many examples a rule keeps.
+const examplesPer = 6
+
+func (e example) less(x example) bool {
+	a := [...]string{e.Rule, e.Shape, e.Veh, e.Rider, e.Book, e.Day, e.Detail}
+	b := [...]string{x.Rule, x.Shape, x.Veh, x.Rider, x.Book, x.Day, x.Detail}
+	return slices.Compare(a[:], b[:]) < 0
+}
+
+// keep adds e to the examples, keeping a rule's examplesPer least (by its
+// fields, in order) and the whole list sorted: the same examples whatever
+// order the scenarios finish in, so two runs of one grid, or a run and the
+// merge of its parts, are byte for byte the same.
+func (R *results) keep(e example) {
+	i, _ := slices.BinarySearchFunc(R.Examples, e, func(x, y example) int {
+		if x.less(y) {
+			return -1
+		}
+		if y.less(x) {
+			return 1
+		}
+		return 0
+	})
+	if i < len(R.Examples) && R.Examples[i] == e {
+		return
+	}
+	R.Examples = slices.Insert(R.Examples, i, e)
+	n, last := 0, -1
+	for j, x := range R.Examples {
+		if x.Rule == e.Rule {
+			n, last = n+1, j
+		}
+	}
+	if n > examplesPer {
+		R.Examples = slices.Delete(R.Examples, last, last+1)
+	}
+}
+
 func reqName(sh shape) string {
 	if sh.Req {
 		return " · required"
@@ -179,15 +218,7 @@ func (R *results) merge(s *scen, group string) {
 		R.Checked[k]++
 	}
 	for _, e := range s.examples {
-		n := 0
-		for _, x := range R.Examples {
-			if x.Rule == e.Rule {
-				n++
-			}
-		}
-		if n < 6 {
-			R.Examples = append(R.Examples, e)
-		}
+		R.keep(e)
 	}
 	for k, n := range s.events {
 		R.Events[k] += n

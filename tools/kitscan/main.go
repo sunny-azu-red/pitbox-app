@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/pprof"
 	"sort"
 	"strings"
 	"sync"
@@ -26,13 +27,14 @@ import (
 )
 
 var (
-	mode      = flag.String("mode", "scan", "diff | difflist | scan | insp | sims | samples | icases | rules | page | merge")
+	mode      = flag.String("mode", "scan", "diff | difflist | scan | insp | sims | samples | icases | rules | page | merge | same")
 	out       = flag.String("out", "", "output file")
 	years     = flag.Int("years", 4, "years followed after the purchase")
 	inDir     = flag.String("in", ".kitscan", "the runs' outputs (-mode page, difflist)")
 	note      = flag.String("note", "", "the subsets run instead of a whole run, for the page (-mode page)")
 	booksOnly = flag.Bool("books-only", false, "scan only the vehicles with a service book")
 	noBooks   = flag.Bool("no-books", false, "scan only the vehicles without a service book")
+	cpuProf   = flag.String("cpuprofile", "", "write a CPU profile to this file (go tool pprof)")
 )
 
 func ip(n int) *int { return &n }
@@ -1095,6 +1097,16 @@ func runDiff() {
 
 func main() {
 	flag.Parse()
+	if *cpuProf != "" {
+		f, err := os.Create(filepath.Clean(*cpuProf))
+		if err != nil {
+			panic(err)
+		}
+		if err := pprof.StartCPUProfile(f); err != nil {
+			panic(err)
+		}
+		defer pprof.StopCPUProfile()
+	}
 	switch *mode {
 	case "diff":
 		runDiff()
@@ -1114,6 +1126,8 @@ func main() {
 		writeJSON(ruleText) // every rule the scans check, for the matrix page
 	case "page":
 		runPage() // docs/kit-matrix/data.json from the runs
+	case "same":
+		runSame(flag.Args())
 	case "merge":
 		runMerge(flag.Args()) // one run from its parts
 	default:

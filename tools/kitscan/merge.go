@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 // runMerge sums runs over parts of one grid (insp split by SCAN_INSP, say)
@@ -18,22 +21,64 @@ func runMerge(paths []string) {
 	}
 	R := newResults()
 	for _, p := range paths {
-		b, err := os.ReadFile(filepath.Clean(p))
-		if err != nil {
-			panic(err)
-		}
-		var x results
-		if err := json.Unmarshal(b, &x); err != nil {
-			panic(fmt.Errorf("%s: %w", p, err))
-		}
-		R.add(&x)
+		R.add(readResults(p))
 	}
 	fmt.Fprintf(os.Stderr, "merge: %d runs, %d scenarios, %d days\n", len(paths), R.Scenarios, R.Days)
 	writeJSON(R)
 }
 
-// add sums another run's results into R, keeping at most six examples a
-// rule, as merge does.
+func readResults(path string) *results {
+	b, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		panic(err)
+	}
+	var x results
+	if err := json.Unmarshal(b, &x); err != nil {
+		panic(fmt.Errorf("%s: %w", path, err))
+	}
+	return &x
+}
+
+// runSame compares two runs of one grid, by two builds (a faster scan
+// against the one before it): `kitscan -mode same a.json b.json`. Every
+// count, cell and example must be the same; only the build (Commit) may
+// differ. It names each part that differs and exits 1, or says SAME.
+func runSame(paths []string) {
+	if len(paths) != 2 {
+		fmt.Fprintln(os.Stderr, "same: name two runs")
+		os.Exit(2)
+	}
+	a, b := readResults(paths[0]), readResults(paths[1])
+	diff := differ(a, b)
+	for _, k := range diff {
+		fmt.Printf("DIFFERENT: %s\n", k)
+	}
+	if len(diff) > 0 {
+		os.Exit(1)
+	}
+	fmt.Printf("SAME: %d scenarios, %d days\n", a.Scenarios, a.Days)
+}
+
+// differ names the parts of two runs that differ, the build aside.
+func differ(a, b *results) []string {
+	parts := func(R *results) map[string]any {
+		return map[string]any{"scenarios": R.Scenarios, "days": R.Days, "rules": R.Rules, "rule scenarios": R.RuleScen,
+			"examples": R.Examples, "grid": R.Grid, "events": R.Events, "profiles": R.Profiles, "entered": R.Entered, "checked": R.Checked}
+	}
+	pa, pb := parts(a), parts(b)
+	var out []string
+	for _, k := range slices.Sorted(maps.Keys(pa)) {
+		ja, _ := json.Marshal(pa[k])
+		jb, _ := json.Marshal(pb[k])
+		if !bytes.Equal(ja, jb) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// add sums another run's results into R, keeping a rule's least examples, as
+// merge does: the parts' merge is the whole run's.
 func (R *results) add(x *results) {
 	if R.Commit == "" {
 		R.Commit = x.Commit
@@ -58,15 +103,8 @@ func (R *results) add(x *results) {
 		}
 		sum(R.Profiles[p], m)
 	}
-	per := map[string]int{}
-	for _, e := range R.Examples {
-		per[e.Rule]++
-	}
 	for _, e := range x.Examples {
-		if per[e.Rule] < 6 {
-			R.Examples = append(R.Examples, e)
-			per[e.Rule]++
-		}
+		R.keep(e)
 	}
 	for k, c := range x.Grid {
 		d := R.Grid[k]
