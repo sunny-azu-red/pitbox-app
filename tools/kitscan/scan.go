@@ -72,7 +72,7 @@ var ruleText = [][2]string{
 	{"R7", "A rider who logs what the app asks, on time, never loses the warranty by a service of their own."},
 	{"R8", "A rider late inside the grace never loses it by a service of their own."},
 	{"R9", "Under warranty, a rider who follows the app keeps the full parts in no longer than the kit's distance and months."},
-	{"R10", "The next kind changes without a service only from Halfway or Inspection to Full (the Full came close), from Break-in to Full (missed), when the warranty changes, while the break-in is waited for from Break-in to Inspection when the pace becomes known or changes and back when an overdue inspection gives way (counted), or, on a kit whose inspection comes first by only one measure, from Full to Inspection when the vehicle's pace becomes known or changes (counted)."},
+	{"R10", "The next kind changes without a service only from Halfway or Inspection to Full (the Full came close), from Break-in to Full (missed), when the warranty changes, while the break-in is waited for from Break-in to Inspection when the pace becomes known or changes and back when an overdue inspection gives way or the Full comes within half a step (counted), or, on a kit whose inspection comes first by only one measure, from Full to Inspection when the vehicle's pace becomes known or changes (counted)."},
 	{"R11", "A kit not ticked schedules the same as the ticked one until the ticked one's warranty is lost."},
 	{"R12", "While the break-in is waited for, the Full is due by the manual's next time milestone, with a warranty or without."},
 	{"R13", "A new vehicle's break-in is due by its reading or its time (Break-in by, or the kit's months, from new), whichever comes first; past either and its grace it was missed and the Full is next, overdue. A vehicle bought on or after its day has none."},
@@ -416,6 +416,8 @@ func (s *scen) check(st *state, d int, today time.Time, odo int, a ans, k stock.
 			why = eventBreakInPace
 		case p.Next == tierInspection && a.Next == stock.TierBreakIn && (a.Insp.State == stock.DueOverdue || s.paceChanged(st, d, odo)):
 			why = eventBreakInClose
+		case p.Next == tierInspection && a.Next == stock.TierBreakIn && fullClose(k, a.Full):
+			why = eventBreakInFull
 		}
 		if why == "" {
 			s.fail("R10", today, "%s → %s with no service", p.Next, a.Next)
@@ -582,10 +584,29 @@ const eventPaceKnown = "R10: the pace became known or changed: Full → Inspecti
 // break-in is waited for: an inspection the pace brings first, the day the
 // pace becomes known or changes (or a vehicle not ridden is kept paceDays),
 // and an overdue one giving way to the break-in within half a step of it.
+// eventBreakInFull counts the third: the Full comes within half a step
+// while the break-in, due with it (its time the kit's months), is waited
+// for, so the inspection is left out as before any Full and the break-in
+// shows in the Full's place.
 const (
 	eventBreakInPace  = "R10: waiting for the break-in, the pace became known or changed: Break-in → Inspection"
 	eventBreakInClose = "R10: waiting for the break-in, an overdue inspection gave way (or the pace changed): Inspection → Break-in"
+	eventBreakInFull  = "R10: waiting for the break-in, the Full came within half a step (an inspection left out): Inspection → Break-in"
 )
+
+// fullClose reports whether the Full (full, FullDue) is within half an
+// inspection's step, by distance or by date, as the rules say an
+// inspection gives way to it (kit-schedules.md, Inspections).
+func fullClose(k stock.Kit, full stock.Due) bool {
+	if step := k.InspectionStep(); step != nil && full.DistanceLeft != nil && *full.DistanceLeft <= *step/2 {
+		return true
+	}
+	if m := k.InspectionMonths(); m != nil && full.DaysLeft != nil && full.DueDate != nil {
+		days := int(full.DueDate.Sub(addMonths(*full.DueDate, -*m)).Hours() / 24)
+		return *full.DaysLeft <= days/2
+	}
+	return false
+}
 
 // paceChanged reports whether the vehicle's pace, as the kit reads it while
 // the break-in is waited for (known after paceDays, 0 if not ridden), became
