@@ -19,7 +19,7 @@
       </div>
       <div class="field">
         <label for="brand">Brand</label>
-        <input class="input" id="brand" name="brand" value="{{$f.Brand}}" placeholder="e.g. KTM, Motorex, Hiflofiltro" list="brands" autocomplete="off">
+        <input class="input" id="brand" name="brand" value="{{$f.Brand}}" placeholder="e.g. Motorex" list="brands" autocomplete="off">
         {{template "datalist" (dict "ID" "brands" "Options" $d.Brands)}}
       </div>
       <div class="field">
@@ -98,12 +98,12 @@
     <div class="form-grid">
       <div class="field{{if index $e "total_price"}} has-error{{end}}">
         <div class="label-row"><label for="total_price">Total price ({{.Currency}})</label><span class="pieces-only">{{template "tip" (dict "For" "Total price" "ID" "price-tip" "Text" "For all the pieces together, not the price of one.")}}</span></div>
-        <input class="input" id="total_price" name="total_price" value="{{$f.TotalPrice}}" inputmode="decimal" placeholder="e.g. {{decimal "24.90"}}" data-short="e.g. {{decimal "24.90"}} or 2*{{decimal "9.50"}}+21%" {{invalid (index $e "total_price") "total_price" (and (eq $f.Unit "piece") "price-tip")}}>
+        <input class="input" id="total_price" name="total_price" value="{{$f.TotalPrice}}" inputmode="decimal" placeholder="e.g. {{decimal "24.90"}}" data-short="e.g. {{decimal "24.90"}} or 2*{{decimal "9.50"}}" {{invalid (index $e "total_price") "total_price" (and (eq $f.Unit "piece") "price-tip")}}>
         {{template "field-err" (fieldErr (index $e "total_price") "total_price")}}
       </div>
       <div class="field">
         <label for="supplier">Shop</label>
-        <input class="input" id="supplier" name="supplier" value="{{$f.Supplier}}" placeholder="e.g. Louis or the dealer" list="suppliers" autocomplete="off">
+        <input class="input" id="supplier" name="supplier" value="{{$f.Supplier}}" placeholder="e.g. Louis" list="suppliers" autocomplete="off">
         {{template "datalist" (dict "ID" "suppliers" "Options" $d.Suppliers)}}
       </div>
       <div class="field{{if index $e "bought_on"}} has-error{{end}}">
@@ -142,7 +142,7 @@
     {{template "req-note"}}
     <a class="btn btn-ghost spacer" href="{{if $f.ShoppingID}}/shopping{{with $f.ShoppingV}}?v={{.}}{{end}}{{else if $d.IsNew}}/stock{{else}}/items/{{$f.ID}}{{end}}">Cancel</a>
     {{if and $d.IsNew (not $f.ShoppingID)}}<button class="btn" type="submit" name="next" value="new">Save item and add another</button>{{end}}
-    <button class="btn btn-primary" type="submit" aria-keyshortcuts="Control+Enter">{{icon "check"}} Save item{{template "save-key"}}</button>
+    <button class="btn btn-primary" type="submit" aria-keyshortcuts="Control+Enter">{{icon "check"}} Save item</button>
   </div>
 </form>
 {{template "unit-config"}}

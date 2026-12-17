@@ -140,7 +140,7 @@ A box works these out as you leave it, so you see the number before you save. Bo
 | `2y`, `1.5y` | 24, 18 | Times in months |
 | `+350`, `-50` | the last reading plus 350, or less 50 | The odometer, in Log service (once the vehicle is picked) and on the vehicle's page |
 | `t`, `y` | today, yesterday | Date boxes |
-| `Ctrl` `Enter` | saves the form, also from Notes | Wherever the save button shows the key |
+| `Ctrl` `Enter` | saves the form, also from Notes | Every form with a main save button, the one in the accent colour |
 
 A price is rounded to the cent. An amount never is: `1/3 L` is refused, like any amount with more than two decimals. In a price before VAT with three decimals, write a 0 after them (`17.3550`), as `17.355` could also be 17 355.
 

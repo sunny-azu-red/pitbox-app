@@ -124,7 +124,7 @@
   <div class="form-section form-actions">
     {{template "req-note"}}
     <a class="btn btn-ghost spacer" href="{{if $d.IsNew}}{{if $f.VehicleID}}/vehicles/{{$f.VehicleID}}{{else}}/services{{end}}{{else}}/kits/{{$f.ID}}{{end}}">Cancel</a>
-    <button class="btn btn-primary" type="submit" aria-keyshortcuts="Control+Enter">{{icon "check"}} Save kit{{template "save-key"}}</button>
+    <button class="btn btn-primary" type="submit" aria-keyshortcuts="Control+Enter">{{icon "check"}} Save kit</button>
   </div>
 </form>
 {{end}}

@@ -854,7 +854,7 @@ func TestAccessibilityDetails(t *testing.T) {
 	a := newApp(t)
 	k390, _ := a.seed()
 	pads := itemID(t, a.store, "Rear Brake")
-	expect(t, a.get("/items/new"), http.StatusOK, `name="total_price" value="" inputmode="decimal" placeholder="e.g. 24.90" data-short="e.g. 24.90 or 2*9.50+21%" aria-invalid="false" aria-describedby="price-tip"`)
+	expect(t, a.get("/items/new"), http.StatusOK, `name="total_price" value="" inputmode="decimal" placeholder="e.g. 24.90" data-short="e.g. 24.90 or 2*9.50" aria-invalid="false" aria-describedby="price-tip"`)
 	// Only the selected tab is in the tab order; the price label names the currency.
 	expect(t, a.get("/items/"+itoa(pads)), http.StatusOK, `id="tab-bought" aria-controls="panel-bought" aria-selected="true">`,
 		`id="tab-used" aria-controls="panel-used" aria-selected="false" tabindex="-1">`, "Total price (EUR)")

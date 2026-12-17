@@ -1818,9 +1818,10 @@
   // each stands for (the sidebar's), on every page alike. "," opens
   // Settings, as in most apps.
   // Ctrl+Enter saves the form its box is in, also from Notes, where Enter is
-  // a new line, with its main button, which shows the key (save-key); from
-  // elsewhere on the page the page's form. In a date box "t" is today and
-  // "y" yesterday (the app's day, data-today: stock.DateOnly).
+  // a new line, with its main button, the one with aria-keyshortcuts (the
+  // key isn't drawn on it: too busy); from elsewhere on the page the page's
+  // form. In a date box "t" is today and "y" yesterday (the app's day,
+  // data-today: stock.DateOnly).
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
     if (document.querySelector("dialog[open]")) return;

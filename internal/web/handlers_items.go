@@ -917,8 +917,9 @@ func rowExampleFor(it stock.Item) string {
 }
 
 // boxExamples are the item form's example amounts, by what the item is
-// counted in: In stock, Keep at least and a SKU's Pack size. Each has its
-// unit, which can be typed; a decimal is written with a point.
+// counted in: In stock (a stock change's amount too), Keep at least and a
+// SKU's Pack size. Each has its unit, which can be typed; a decimal is
+// written with a point.
 var boxExamples = map[string]map[stock.Unit]string{
 	"stock": {stock.UnitPiece: "4", stock.UnitML: "1.5 L", stock.UnitGram: "400 g", stock.UnitFlOz: "5 qt", stock.UnitOz: "1 lb"},
 	"min":   {stock.UnitPiece: "1", stock.UnitML: "500 ml", stock.UnitGram: "200 g", stock.UnitFlOz: "1 qt", stock.UnitOz: "8 oz"},

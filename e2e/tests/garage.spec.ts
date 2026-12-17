@@ -4435,7 +4435,7 @@ test("sums, years and units are worked out as a box is left", async ({ page }, t
   const example = (plain: string, short: string) => (phone(testInfo) ? plain : `${plain} or ${short}`);
   await page.goto("/items/new");
   const price = page.locator("#total_price");
-  await expect(price).toHaveAttribute("placeholder", example("e.g. 24.90", "2*9.50+21%"));
+  await expect(price).toHaveAttribute("placeholder", example("e.g. 24.90", "2*9.50"));
   for (const [typed, want] of [["1*9.0909+21%", "11"], ["2*17.3554+21%", "42"], ["2*17.3554+7.29", "42"], ["2 x 17,36", "34.72"], ["17.355*2", "17.355*2"], ["4*", "4*"]]) {
     await leave(price, typed, want);
   }
@@ -4498,12 +4498,9 @@ test("a trip typed as +350 adds to the last reading", async ({ page }, testInfo)
 });
 
 // Ctrl+Enter saves the form from any of its boxes, once, with what was
-// typed in it written out; its button shows the key where there is one.
-test("Ctrl+Enter saves the form", async ({ page }, testInfo) => {
+// typed in it written out.
+test("Ctrl+Enter saves the form", async ({ page }) => {
   await page.goto("/items/new");
-  const save = page.getByRole("button", { name: "Save item", exact: true });
-  await expect(save.locator(".kbd")).toBeVisible({ visible: !phone(testInfo) });
-  await expect(page.getByRole("button", { name: "Save item and add another" }).locator(".kbd")).toHaveCount(0);
   await field(page, "Name").fill("Keyed item");
   await page.getByLabel("In stock").fill("3");
   await page.locator("#notes").fill("saved from here");

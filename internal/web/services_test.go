@@ -1198,7 +1198,7 @@ func TestServiceButtonsSayWhatHappensToParts(t *testing.T) {
 	a := newApp(t)
 	k390, _ := a.seed()
 	oil := itemID(t, a.store, "Silkolene")
-	expect(t, a.get("/services/new"), http.StatusOK, `aria-keyshortcuts="Control+Enter"><svg`, `</svg> Save service<span class="kbd save-key" aria-hidden="true">Ctrl ↵</span></button>`)
+	expect(t, a.get("/services/new"), http.StatusOK, `aria-keyshortcuts="Control+Enter"><svg`, `</svg> Save service</button>`)
 
 	rec := a.post("/services", url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(k390)}, "title": {"Oil top-up"}, "performed_on": {"2026-10-29"},
 		"part_item": {itoa(oil)}, "part_qty": {"100"}})

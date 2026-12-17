@@ -33,7 +33,7 @@
     <div class="field{{if $m.TakesPrice}} span-2{{end}}{{if index $e "amount"}} has-error{{end}}">
       <div class="label-row"><label for="amount">{{if eq $m.Kind "used"}}Amount used{{else if eq $m.Kind "adjusted"}}Amount{{else if eq $m.Kind "bought"}}Amount bought{{else}}Amount{{end}}</label>{{template "req"}}</div>
       <div class="qty-input">
-        <input class="input" id="amount" name="amount" value="{{$f.Amount}}" inputmode="decimal" placeholder="{{placeholderFor $m.ItemUnit}}" required autofocus {{invalid (index $e "amount") "amount"}}>
+        <input class="input" id="amount" name="amount" value="{{$f.Amount}}" inputmode="decimal" placeholder="{{example "stock" $m.ItemUnit $f.AmountUnit}}" required autofocus {{invalid (index $e "amount") "amount"}}>
         {{template "unit-select" (dict "Name" "amount_unit" "Label" "Unit" "Units" $d.Units "Value" $f.AmountUnit)}}
       </div>
       {{template "field-err" (fieldErr (index $e "amount") "amount")}}
@@ -46,7 +46,7 @@
     {{template "price-field" (dict "ID" "total_price" "TipID" "price-tip" "Value" $f.TotalPrice "Error" (index $e "total_price") "Currency" .Currency "Tip" $tip "Span" "span-2")}}
     <div class="field">
       <label for="supplier">Shop</label>
-      <input class="input" id="supplier" name="supplier" value="{{$f.Supplier}}" placeholder="e.g. Louis or the dealer" list="suppliers" autocomplete="off">
+      <input class="input" id="supplier" name="supplier" value="{{$f.Supplier}}" placeholder="e.g. Louis" list="suppliers" autocomplete="off">
       {{template "datalist" (dict "ID" "suppliers" "Options" $d.Suppliers)}}
     </div>
     {{end}}
@@ -63,7 +63,7 @@
   <div class="form-actions">
     {{template "req-note"}}
     <a class="btn btn-ghost spacer" href="{{$d.Back}}">Cancel</a>
-    <button class="btn btn-primary" type="submit" aria-keyshortcuts="Control+Enter">{{icon "check"}} Save {{$d.Name}}{{template "save-key"}}</button>
+    <button class="btn btn-primary" type="submit" aria-keyshortcuts="Control+Enter">{{icon "check"}} Save {{$d.Name}}</button>
   </div>
 </form>
 {{template "unit-config"}}
