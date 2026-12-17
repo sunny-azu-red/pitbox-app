@@ -182,7 +182,34 @@ var ErrEmpty = errors.New("empty amount")
 // one input can carry. It keeps sums well inside the numeric(12,2) columns.
 const MaxQuantity = 100_000_000
 
-var amountRe = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\s*([a-z]*)\.?$`)
+// amountRe is a number, a k apart from the unit after it ("2k ml"), and a
+// suffix, which may start with one ("20k", "2kml": splitAmount).
+var amountRe = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\s*(?:(k)\s+)?([a-z]*)\.?$`)
+
+// splitAmount splits an amount (lower case, with a point for its decimal
+// mark: normalizeSuffix, plainNumber) into its number and the suffix typed
+// after it. A k after the number is a thousand, written out in num: "20k"
+// is 20000, "1.5k ml" 1500 and ml. A suffix that is a unit wins, so "2kg"
+// is 2 kg (as much as 2k g). What follows a k isn't checked here.
+func splitAmount(s string) (num, suffix string, ok bool) {
+	m := amountRe.FindStringSubmatch(s)
+	if m == nil {
+		return "", "", false
+	}
+	num, suffix = m[1], m[3]
+	thousand := m[2] != ""
+	if _, unit := suffixes[suffix]; !unit && !thousand {
+		if rest, k := strings.CutPrefix(suffix, "k"); k {
+			if _, unit := suffixes[rest]; unit {
+				thousand, suffix = true, rest
+			}
+		}
+	}
+	if thousand {
+		num = convertedText(num, 1000)
+	}
+	return num, suffix, true
+}
 
 // ParseAmount parses a user typed amount such as "2", "525 ml", "1,5 L" or
 // "400g" (or "12 fl oz", "2 qt", "1.5 lb") into the base unit of u. A
@@ -197,7 +224,8 @@ var amountRe = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\s*([a-z]*)\.?
 // (plainNumber): it groups thousands with 1,500.50, else it is the decimal
 // mark. In a base unit a number like "1.500" (or "1,500" read as 1.500) is
 // refused as ambiguous (see CheckAmbiguous); in a larger one it is read as
-// a decimal.
+// a decimal. A k after the number is a thousand ("2k", "1.5k ml"), its
+// number a decimal too: "1.500k" is 1500 (splitAmount).
 func ParseAmount(s string, u Unit, subUnit string) (float64, error) {
 	typed := strings.TrimSpace(s) // quoted in errors as typed
 	s = normalizeSuffix(typed)
@@ -208,17 +236,17 @@ func ParseAmount(s string, u Unit, subUnit string) (float64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("%q: %w", typed, err)
 	}
-	m := amountRe.FindStringSubmatch(s)
-	if m == nil {
+	num, suffix, ok := splitAmount(s)
+	if !ok {
 		return 0, fmt.Errorf("%q is not a valid amount", typed)
 	}
-	n, err := strconv.ParseFloat(m[1], 64)
+	n, err := strconv.ParseFloat(num, 64)
 	if err != nil {
 		return 0, fmt.Errorf("%q is not a valid amount", typed)
 	}
-	sub, ok := suffixes[m[2]]
+	sub, ok := suffixes[suffix]
 	if !ok {
-		return 0, fmt.Errorf("unknown unit %q: use %s", m[2], unitList())
+		return 0, fmt.Errorf("unknown unit %q: use %s", suffix, unitList())
 	}
 	if sub == "" {
 		sub = strings.ToLower(strings.TrimSpace(subUnit))
@@ -240,7 +268,7 @@ func ParseAmount(s string, u Unit, subUnit string) (float64, error) {
 		factor = su.Factor
 	}
 	if factor == 1 {
-		if err := CheckAmbiguous(m[1]); err != nil {
+		if err := CheckAmbiguous(num); err != nil {
 			return 0, err
 		}
 	}
@@ -251,7 +279,7 @@ func ParseAmount(s string, u Unit, subUnit string) (float64, error) {
 	// Checked before rounding, so "1.0004" pieces is refused, not read as 1.
 	if err := CheckQuantity(v, u); err != nil {
 		if factor != 1 && u != UnitPiece {
-			return 0, fmt.Errorf("%s %s is %s %s: %w", m[1], findLabel(sub), convertedText(m[1], factor), u.Short(), err)
+			return 0, fmt.Errorf("%s %s is %s %s: %w", num, findLabel(sub), convertedText(num, factor), u.Short(), err)
 		}
 		return 0, err
 	}
@@ -333,13 +361,20 @@ func plainNumber(s string) (string, error) {
 	return "", errors.New("commas group thousands in 1,500.50, so write a decimal with a point")
 }
 
+// thousandRe is a number alone with a k for a thousand: "20k", "1.5 K".
+var thousandRe = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\s*[kK]$`)
+
 // PlainNumber is plainNumber for a number alone, such as a price: "1,250.50"
 // is 1250.50 with the 1,500.50 number format, "19,90" 19.90 with the others.
+// A k after it is a thousand, as in an amount: "1.2k" is 1200.
 func PlainNumber(s string) (string, error) {
 	typed := strings.TrimSpace(s)
 	n, err := plainNumber(typed)
 	if err != nil {
 		return "", fmt.Errorf("%q: %w", typed, err)
+	}
+	if m := thousandRe.FindStringSubmatch(n); m != nil {
+		return convertedText(m[1], 1000), nil
 	}
 	return n, nil
 }
@@ -353,10 +388,8 @@ func typedSubUnit(s string) string {
 	} else {
 		clean = strings.ReplaceAll(clean, ",", ".")
 	}
-	if m := amountRe.FindStringSubmatch(clean); m != nil {
-		return suffixes[m[2]]
-	}
-	return ""
+	_, suffix, _ := splitAmount(clean)
+	return suffixes[suffix]
 }
 
 // UnitOf is the base unit an amount box says for a new item of kind

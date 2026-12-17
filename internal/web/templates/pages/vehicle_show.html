@@ -113,4 +113,5 @@
     {{if $d.Book}}{{template "services-card" (dict "Book" true "Visits" $d.Book "Here" $v.ID "More" (and $d.BookMore $all) "Labor" $d.BookLabor)}}{{end}}
   </div>
 </div>
+{{template "unit-config"}}
 {{end}}

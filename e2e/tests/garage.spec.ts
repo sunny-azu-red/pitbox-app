@@ -4345,3 +4345,71 @@ test("a typed unit the picker already shows stays with its number", async ({ pag
     await expect(page.locator(".flash-success")).toContainText("Deleted " + name);
   }
 });
+
+// "20k" is written out as 20000 once its box is left, in number boxes only,
+// and what follows the box reads it as it is typed. Nothing is saved but
+// the odometer, to what it was.
+test("20k becomes 20000 in every number box, and only there", async ({ page }) => {
+  const leave = async (box: Locator, typed: string, want: string) => {
+    await box.fill(typed);
+    await box.press("Tab");
+    await expect(box).toHaveValue(want);
+  };
+  await page.goto("/kits/new");
+  await pickVehicle(page, "KTM 390");
+  const distance = page.locator("#interval_distance");
+  await distance.fill("20k");
+  await between(page, "Inspections"); // leaves the box
+  await expect(distance).toHaveValue("20000");
+  await expect(page.locator("#inspections-field .step-chips label").first()).toHaveText(/^10\s000 km$/);
+  // The steps follow while it is still being typed.
+  await distance.fill("40k");
+  await expect(page.locator("#inspections-field .step-chips label").first()).toHaveText(/^20\s000 km$/);
+  for (const [typed, want] of [["7.5k", "7500"], ["7,5 K", "7500"], ["12.500k", "12500"], ["1.2345k", "1.2345k"], ["20k km", "20k km"], ["10 000", "10 000"]]) {
+    await leave(distance, typed, want);
+  }
+  await leave(page.locator("#break_in_at"), "1k", "1000");
+  // Beside a unit: the k and the unit both go where they belong.
+  const part = page.locator("#kit-lines .part-line:not(.row-head)").first();
+  await leave(part.locator('input[name="line_qty"]'), "1.5k", "1500");
+  // Text keeps it.
+  await leave(field(page, "Name"), "20k", "20k");
+  await leave(page.locator("#notes"), "20k", "20k");
+
+  await page.goto("/items/new");
+  await page.locator("label", { hasText: exact("Volume") }).click();
+  const unit = page.locator('select[name="quantity_unit"]');
+  await leave(page.getByLabel("In stock"), "2k L", "2000");
+  await expect(unit).toHaveValue("l");
+  await leave(page.getByLabel("In stock"), "1,5kml", "1500");
+  await expect(unit).toHaveValue("ml");
+  await leave(page.locator("#total_price"), "1.2k", "1200");
+  await leave(page.locator('input[name="sku_code"]').first(), "10K", "10K");
+  // A weight's kg is a unit, not a thousand grams' k.
+  await page.locator("label", { hasText: exact("Weight") }).click();
+  await leave(page.getByLabel("In stock"), "2kg", "2");
+  await expect(unit).toHaveValue("kg");
+
+  // Settings: typed as its default, it isn't marked as changed.
+  await page.goto("/settings");
+  const soon = page.locator("#warranty_soon_km");
+  await leave(soon, "2k", "2000");
+  await expect(page.locator("[data-changed-note]")).toHaveText("1 setting differs from its default");
+  await leave(soon, "1k", "1000");
+  await expect(page.locator("[data-changed-note]")).toHaveText("Every setting is at its default");
+
+  // Enter straight after typing sends what the box reads. The odometer goes
+  // up by the next whole thousand, then back.
+  await page.goto("/vehicles");
+  await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 390") }) }).click();
+  const odometer = page.locator('input[name="odometer"]');
+  const was = await odometer.inputValue();
+  const next = Math.ceil((Number(was) + 1) / 1000);
+  await odometer.fill(next + "k");
+  await odometer.press("Enter");
+  await expect(page.locator(".flash-success")).toContainText("odometer to");
+  await expect(odometer).toHaveValue(String(next * 1000));
+  await odometer.fill(was);
+  await odometer.press("Enter");
+  await expect(odometer).toHaveValue(was);
+});

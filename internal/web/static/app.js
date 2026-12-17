@@ -350,7 +350,8 @@
     var box = input && input.closest(".qty-input");
     var sel = box && box.querySelector("select");
     if (!sel) return;
-    var sub = typedUnit(input.value);
+    var typed = amountParts(input.value);
+    var sub = typed && stockConfig().suffixes[typed.suffix];
     if (!sub) return;
     var offered = function (v) {
       var o = sel.querySelector('option[value="' + v + '"]');
@@ -358,10 +359,25 @@
     };
     if (sub === "oz" && !offered("oz") && offered("floz")) sub = "floz";
     if (!offered(sub)) return;
-    input.value = /^[0-9.,]+/.exec(input.value.trim())[0];
+    input.value = typed.k ? typed.num : /^[0-9.,]+/.exec(input.value.trim())[0];
     sel.value = sub;
     sel.dispatchEvent(new Event("change", { bubbles: true }));
   }
+
+  // A k typed after a number is a thousand, written out as the box is left
+  // ("20k" becomes 20000), in every number box: one with a number pad
+  // (inputmode), or beside a unit select. Names, notes, SKUs and other text
+  // have neither. Saving reads it the same (stock.PlainNumber). A count that
+  // doesn't come out whole ("1.2345k") is left for saving to refuse, and one
+  // with a unit after it is followTypedUnit's. Capturing, so a form's own
+  // change listener (Settings' marks) sees the number.
+  document.addEventListener("change", function (e) {
+    var box = e.target;
+    if (!box.matches('input[inputmode="numeric"], input[inputmode="decimal"], .qty-input > input')) return;
+    var typed = amountParts(box.value);
+    if (!typed || !typed.k || typed.suffix || (box.inputMode === "numeric" && typed.num.indexOf(".") >= 0)) return;
+    box.value = typed.num;
+  }, true);
 
   document.addEventListener("change", function (e) {
     if (e.target.matches(".qty-input > input")) followTypedUnit(e.target);
@@ -447,11 +463,13 @@
     if (m % 12 === 0) return m / 12 + " years";
     return m === 1 ? "1 month" : m + " months";
   }
-  // wholeNumber reads a box as parseOptInt does ("10 000", "10,000"), or
-  // null: what isn't a number above 0 is no interval.
+  // wholeNumber reads a box as parseOptInt does ("10 000", "10,000",
+  // "10k"), or null: what isn't a number above 0 is no interval.
   function wholeNumber(box) {
     var v = box ? box.value.trim() : "";
-    if (/^[0-9]{1,3}(?:[ ,._  ][0-9]{3})+$/.test(v)) v = v.replace(/[ ,._  ]/g, "");
+    var typed = amountParts(v);
+    if (typed && typed.k && !typed.suffix) v = typed.num;
+    else if (/^[0-9]{1,3}(?:[ ,._  ][0-9]{3})+$/.test(v)) v = v.replace(/[ ,._  ]/g, "");
     if (!/^[0-9]+$/.test(v)) return null;
     var n = parseInt(v, 10);
     return n > 0 ? n : null;
@@ -791,9 +809,9 @@
   // readAmount is the amount in the base unit, or null.
   function readAmount(text, subUnit, base) {
     var cfg = stockConfig();
-    var m = amountParts(text);
-    if (!m || !Object.prototype.hasOwnProperty.call(cfg.suffixes, m[2])) return null;
-    var sub = cfg.suffixes[m[2]] || subUnit;
+    var typed = amountParts(text);
+    if (!typed || !isSuffix(typed.suffix)) return null;
+    var sub = cfg.suffixes[typed.suffix] || subUnit;
     // A plain "oz" on an item counted in fl oz is its fluid ounce.
     if (sub === "oz" && base === "fl_oz") sub = "floz";
     var factor = 1;
@@ -803,14 +821,18 @@
       factor = su.factor;
     }
     // "1.500" could mean 1500 or 1.5 (stock.CheckAmbiguous).
-    if (factor === 1 && /^[1-9][0-9]{0,2}\.[0-9]{3}$/.test(m[1])) return null;
-    return Math.round(parseFloat(m[1]) * factor * 100) / 100;
+    if (factor === 1 && /^[1-9][0-9]{0,2}\.[0-9]{3}$/.test(typed.num)) return null;
+    return Math.round(parseFloat(typed.num) * factor * 100) / 100;
   }
+  // isSuffix reports whether s is a unit typed after a number, or none.
+  function isSuffix(s) { return Object.prototype.hasOwnProperty.call(stockConfig().suffixes, s); }
   // amountParts splits an amount as stock.ParseAmount reads it into its
-  // number (with a point for the decimal mark) and suffix, or null: "12 fl
-  // oz" is "12 floz" (stock.normalizeSuffix), and a comma groups thousands
-  // with the 1,500.50 number format, else it is the decimal mark
-  // (stock.plainNumber).
+  // number (num, with a point for the decimal mark) and suffix, or null:
+  // "12 fl oz" is 12 and "floz" (stock.normalizeSuffix), and a comma groups
+  // thousands with the 1,500.50 number format, else it is the decimal mark
+  // (stock.plainNumber). A k is a thousand, written out in num ("20k" is
+  // 20000, "2k ml" 2000 and "ml"), and k says there was one; a unit wins
+  // ("2kg" is 2 and "kg": stock.splitAmount).
   function amountParts(text) {
     var s = text.trim().toLowerCase().replace(/fl(?:uid)?\.?\s*(?:ounces?|ozs?)/g, "floz");
     if (stockConfig().sep === ",") {
@@ -823,14 +845,23 @@
     } else {
       s = s.replace(/,/g, ".");
     }
-    return /^([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\s*([a-z]*)\.?$/.exec(s);
+    var m = /^([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\s*(?:(k)\s+)?([a-z]*)\.?$/.exec(s);
+    if (!m) return null;
+    var k = !!m[2], suffix = m[3];
+    if (!k && !isSuffix(suffix) && suffix.charAt(0) === "k" && isSuffix(suffix.slice(1))) {
+      k = true;
+      suffix = suffix.slice(1);
+    }
+    return { num: k ? thousandTimes(m[1]) : m[1], suffix: suffix, k: k };
   }
-  // typedUnit is the unit value typed after a number ("qt" for "5 qt"),
-  // or "" for none or one not known.
-  function typedUnit(text) {
-    var m = amountParts(text);
-    if (!m) return "";
-    return stockConfig().suffixes[m[2]] || "";
+  // thousandTimes is num (digits and a point) times 1000, exactly: its point
+  // moved three places, as stock.convertedText works it out.
+  function thousandTimes(num) {
+    var parts = num.split(".");
+    var frac = (parts[1] || "").padEnd(3, "0");
+    var whole = (parts[0] + frac.slice(0, 3)).replace(/^0+(?=[0-9])/, "");
+    var rest = frac.slice(3).replace(/0+$/, "");
+    return rest ? whole + "." + rest : whole;
   }
   // formatQty is stock.FormatIn: q of an item counted in base and shown
   // in shown (its data-shown: "qt", "l", "floz"): in that unit when q is

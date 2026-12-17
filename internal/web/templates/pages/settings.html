@@ -43,6 +43,7 @@
     <button class="btn btn-primary" type="submit">{{icon "check"}} Save settings</button>
   </div>
 </form>
+{{template "unit-config"}}
 {{end}}
 {{/* How many settings differ from their defaults (app.js writes the same). */}}
 {{define "settings-changed"}}{{if eq . 0}}Every setting is at its default{{else if eq . 1}}1 setting differs from its default{{else}}{{.}} settings differ from their defaults{{end}}{{end}}

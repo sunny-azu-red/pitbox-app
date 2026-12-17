@@ -52,21 +52,29 @@ var groupedIntRe = regexp.MustCompile(`^-?[0-9]{1,3}(?:[ ,._\x{00a0}\x{202f}][0-
 
 // parseOptInt parses an optional whole number. Thousands separators are
 // fine ("12 345", "12,345", "12.345", or the narrow space the app prints),
-// but "1.5" is not read as 15.
+// but "1.5" is not read as 15. A k is a thousand ("20k", "7.5k"), the number
+// before it a decimal, as in an amount (stock.PlainNumber): "12.500k" is
+// 12500.
 func parseOptInt(s string) (*int, error) {
-	s = strings.TrimSpace(s)
+	typed := strings.TrimSpace(s) // quoted in errors as typed
+	s = typed
 	if s == "" {
 		return nil, nil
 	}
-	if groupedIntRe.MatchString(s) {
+	if strings.HasSuffix(strings.ToLower(s), "k") {
+		var err error
+		if s, err = stock.PlainNumber(s); err != nil {
+			return nil, err
+		}
+	} else if groupedIntRe.MatchString(s) {
 		s = strings.NewReplacer(" ", "", ",", "", ".", "", "_", "", "\u00a0", "", "\u202f", "").Replace(s)
 	}
 	n, err := strconv.Atoi(s)
 	if err != nil {
-		return nil, fmt.Errorf("%q is not a whole number", s)
+		return nil, fmt.Errorf("%q is not a whole number", typed)
 	}
 	if n > math.MaxInt32 || n < math.MinInt32 { // the database columns are 32 bit
-		return nil, fmt.Errorf("%q is too large", s)
+		return nil, fmt.Errorf("%q is too large", typed)
 	}
 	return &n, nil
 }
@@ -77,7 +85,8 @@ var moneyRe = regexp.MustCompile(`^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$`)
 // number format in Settings writes it (stock.PlainNumber): the decimal
 // mark ("19,90"), or with 1,500.50 a thousands separator ("1,250.50").
 // "1.500" is refused: a price copied from a shop that groups thousands
-// with a point would otherwise be saved 1000 times too small.
+// with a point would otherwise be saved 1000 times too small. "1.2k" is
+// 1200.
 func parseOptMoney(s string) (*float64, error) {
 	typed := strings.TrimSpace(s) // quoted in errors as typed
 	if typed == "" {

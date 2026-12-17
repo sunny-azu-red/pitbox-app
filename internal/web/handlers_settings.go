@@ -89,16 +89,17 @@ func textSetting(name, label, tip, span string, p func(*stock.Settings) *string,
 	}
 }
 
-// numberSetting is a whole number, in unit.
+// numberSetting is a whole number, in unit, read as any other whole number
+// box is ("1 000", "1k": parseOptInt).
 func numberSetting(name, label, unit, tip, span string, p func(*stock.Settings) *int) settingDef {
 	return settingDef{Name: name, Label: label, Unit: unit, Tip: tip, Kind: settingNumber, Span: span,
 		get: func(s stock.Settings) string { return strconv.Itoa(*p(&s)) },
 		set: func(s *stock.Settings, v string) string {
-			n, err := strconv.Atoi(strings.TrimSpace(v))
-			if err != nil {
+			n, err := parseOptInt(v)
+			if err != nil || n == nil {
 				return "Enter a whole number"
 			}
-			*p(s) = n
+			*p(s) = *n
 			return ""
 		},
 		shown: func(s stock.Settings) (string, string) {

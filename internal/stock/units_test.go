@@ -117,6 +117,67 @@ func TestParseAmountFinerThanTwoDecimals(t *testing.T) {
 	}
 }
 
+// TestThousands checks the k for a thousand, with a decimal comma (the
+// default number format): after the number, before a unit or alone, its
+// number read as a decimal; a unit that starts with k wins.
+func TestThousands(t *testing.T) {
+	for _, tt := range []struct {
+		in   string
+		unit Unit
+		sub  string
+		want float64
+	}{
+		{"2k", UnitPiece, "pcs", 2000},
+		{"2 K", UnitPiece, "", 2000},
+		{"1.5k pcs", UnitPiece, "", 1500},
+		{"2kpcs", UnitPiece, "", 2000},
+		{"2k", UnitML, "ml", 2000},
+		{"2k", UnitML, "l", 2_000_000},
+		{"2k ml", UnitML, "l", 2000},
+		{"2kml", UnitML, "", 2000},
+		{"1,5k ml", UnitML, "", 1500},
+		{"1.500k", UnitML, "ml", 1500}, // not ambiguous: before a k it is a decimal
+		{".5k g", UnitGram, "", 500},
+		{"2kg", UnitGram, "", 2000}, // 2 kg, as before
+		{"2 kg", UnitGram, "g", 2000},
+		{"2k kg", UnitGram, "", 2_000_000},
+		{"1k fl oz", UnitFlOz, "", 1000},
+		{"1.23456k", UnitGram, "g", 1234.56}, // exact, two decimals of g
+	} {
+		if got, err := ParseAmount(tt.in, tt.unit, tt.sub); err != nil || got != tt.want {
+			t.Errorf("ParseAmount(%q, %s, %q) = %v, %v; want %v", tt.in, tt.unit, tt.sub, got, err, tt.want)
+		}
+	}
+	for in, want := range map[string]string{
+		"1.2345k":   "pieces must be a whole number",
+		"k":         "not a valid amount",
+		"2kk":       `unknown unit "kk"`,
+		"2 km":      `unknown unit "km"`,
+		"2k cups":   `unknown unit "cups"`,
+		"2k L":      "can't use L for an item counted in pcs",
+		"1 000k":    "not a valid amount",
+		"200000k":   "more than",
+		"-2k":       "not a valid amount",
+		"1.234.5 k": "not a valid amount",
+	} {
+		if got, err := ParseAmount(in, UnitPiece, ""); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("ParseAmount(%q) = %v, %v; want %q", in, got, err, want)
+		}
+	}
+	// The unit after a k counts as typed.
+	if got := UnitOf(UnitML, "1k qt", "ml"); got != UnitFlOz {
+		t.Errorf("UnitOf(1k qt) = %s, want fl_oz", got)
+	}
+	if v, u, err := ParseAmountAnyUnit("2k ml", "pcs"); err != nil || u != UnitML || v != 2000 {
+		t.Errorf("ParseAmountAnyUnit(2k ml) = %v %s, %v", v, u, err)
+	}
+	for in, want := range map[string]string{"20k": "20000", "7,5 K": "7500", "1.2345k": "1234.5", "0k": "0", "2kg": "2kg"} {
+		if got, err := PlainNumber(in); err != nil || got != want {
+			t.Errorf("PlainNumber(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+}
+
 // sum adds at run time, with float noise: 0.1 + 0.2 is 0.30000000000000004
 // (a constant expression would be exact).
 func sum(a, b float64) float64 { return a + b }
@@ -487,6 +548,13 @@ func TestCommaFollowsNumberFormat(t *testing.T) {
 	}
 	if n, err := PlainNumber("1,250.50"); err != nil || n != "1250.50" {
 		t.Errorf("PlainNumber(1,250.50) = %q, %v", n, err)
+	}
+	// A k changes nothing about the comma.
+	if n, err := PlainNumber("1,250.5k"); err != nil || n != "1250500" {
+		t.Errorf("PlainNumber(1,250.5k) = %q, %v", n, err)
+	}
+	if n, err := PlainNumber("7,5k"); err == nil || !strings.Contains(err.Error(), `"7,5k": commas group thousands`) {
+		t.Errorf("PlainNumber(7,5k) = %q, %v, want refused", n, err)
 	}
 	if v, u, err := ParseAmountAnyUnit("1,000,000 gal", "pcs"); err != nil || u != UnitFlOz || v != 0 {
 		// 128 000 000 fl oz is more than MaxQuantity: refused, but read as gal.
