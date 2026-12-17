@@ -274,6 +274,8 @@
       above[sel.name] = sel;
       lockUnits(sel);
     });
+    // A unit typed before its kind was picked ("5 L", then Volume).
+    form.querySelectorAll("select[data-subunit]").forEach(function (sel) { followTypedUnit(amountBox(sel)); });
     syncShown(form);
   }
 
@@ -324,30 +326,39 @@
       sel.removeAttribute("tabindex");
     }
   }
-  // amountOf is the text typed in the amount box beside a unit select.
-  function amountOf(sel) {
+  // amountBox is the amount box beside a unit select, and amountOf the
+  // text typed in it.
+  function amountBox(sel) {
     var box = sel.closest(".qty-input");
-    var input = box && box.querySelector("input");
+    return box && box.querySelector("input");
+  }
+  function amountOf(sel) {
+    var input = amountBox(sel);
     return input ? input.value.trim() : "";
   }
 
-  // A unit typed after the number ("5 qt") is picked beside it too, as if
-  // picked there (so the form's other selects follow it, as above): the
-  // select shows what saving reads, since a typed unit wins
-  // (stock.ParseAmount). One the select doesn't offer is left for saving
-  // to refuse. A plain "oz" where fl oz is offered and oz isn't is fl oz.
+  // A unit typed after the number ("5 qt") moves to the select beside it,
+  // as if picked there (so the form's other selects follow it, as above),
+  // and the box keeps the number: what the select shows is what saving
+  // reads, also when another unit is picked after. (A unit left in the box
+  // would win over it unseen, stock.ParseAmount.) It counts as picked even
+  // when the select showed it already, so it stays with its number
+  // (followItemUnits). One the select doesn't offer is left for saving to
+  // refuse, or until it is offered: the item or Counted in picked after it.
+  // A plain "oz" where fl oz is offered and oz isn't is fl oz.
   function followTypedUnit(input) {
-    var box = input.closest(".qty-input");
+    var box = input && input.closest(".qty-input");
     var sel = box && box.querySelector("select");
     if (!sel) return;
     var sub = typedUnit(input.value);
-    if (!sub || sub === sel.value) return;
+    if (!sub) return;
     var offered = function (v) {
       var o = sel.querySelector('option[value="' + v + '"]');
       return o && !o.disabled ? o : null;
     };
     if (sub === "oz" && !offered("oz") && offered("floz")) sub = "floz";
-    if (!offered(sub) || sub === sel.value) return;
+    if (!offered(sub)) return;
+    input.value = /^[0-9.,]+/.exec(input.value.trim())[0];
     sel.value = sub;
     sel.dispatchEvent(new Event("change", { bubbles: true }));
   }
@@ -941,6 +952,7 @@
     });
     // One item is one system: no separator then.
     unit.querySelectorAll("hr").forEach(function (hr) { hr.hidden = !!base || !!placeholder; });
+    followTypedUnit(qty); // typed before the item ("500 ml", then an oil)
     var cur = unit.options[unit.selectedIndex];
     // A unit someone chose beside a typed number stays, even one the item
     // can't take: picked or typed (data-picked), set for the item the row

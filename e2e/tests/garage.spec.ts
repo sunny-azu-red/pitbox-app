@@ -3479,11 +3479,12 @@ test("a kit's halfway service comes between its full ones", async ({ page }) => 
   // back to Halfway brings the rows back as they were typed.
   await page.locator(".segmented label").filter({ hasText: "Full" }).click();
   await expect(page.getByLabel("Work performed")).toHaveValue("Oil Service");
-  await expect(partQty).not.toHaveValue("1.5 L");
+  await expect(partQty).not.toHaveValue("1.5");
   await page.locator(".segmented label").filter({ hasText: "Halfway" }).click();
   await expect(page.getByLabel("Work performed")).toHaveValue("Oil Service (Halfway)");
   await expect(partItem).toHaveValue("Silkolene 15W50 PRO 4 XP");
-  await expect(partQty).toHaveValue("1.5 L");
+  await expect(partQty).toHaveValue("1.5"); // the L typed is picked beside it
+  await expect(page.locator('#part-lines select[name="part_unit"]').first()).toHaveValue("l");
 });
 
 // After the kit above has halfway services, so Log service from it
@@ -4257,4 +4258,90 @@ test("a missed break-in is said on the kit page and in Log service", async ({ pa
   await page.goBack();
   await (await headAction(page, "button", "Delete")).click();
   await expect(page.locator(".flash-success")).toContainText("Deleted Gearbox oil");
+});
+
+// A unit typed after a number ("2 L", "2L") leaves the box for the picker
+// beside it, so the picker is what saving reads, also when another unit is
+// picked after. A unit typed before the picker offers it is taken once it
+// does. The item made here is deleted after (never bought, so not archived).
+test("a unit typed after a number moves to the picker beside it", async ({ page }) => {
+  const box = page.getByLabel("In stock");
+  const unit = page.locator('select[name="quantity_unit"]');
+  await page.goto("/items/new");
+  await page.locator("label", { hasText: exact("Volume") }).click();
+  for (const typed of ["2L", "2 L", "2l", "2 litres"]) {
+    await unit.selectOption("ml");
+    await box.fill(typed);
+    await box.press("Tab");
+    await expect(unit).toHaveValue("l");
+    await expect(box).toHaveValue("2");
+  }
+  // Another unit picked after is the one saved: 2 ml, not 2 L.
+  await unit.selectOption("ml");
+  await field(page, "Name").fill("Typed unit fluid");
+  await page.getByRole("button", { name: "Save item", exact: true }).click();
+  await expect(page.locator("#item-qty")).toHaveText("2 ml");
+  // Enter straight after typing saves what was typed.
+  await page.locator("#tab-adjusted").click();
+  const now = page.locator("#amount-adjusted");
+  await page.locator("#panel-adjusted select[name=amount_unit]").selectOption("ml");
+  await now.fill("1,5L");
+  await now.press("Enter");
+  await expect(page.locator("#item-qty")).toHaveText("1.5 L");
+
+  // A part's quantity typed before its item: the item's units come with
+  // it, and the typed one is picked, not the one the item is shown in.
+  await page.goto("/kits/new");
+  const part = page.locator("#kit-lines .part-line:not(.row-head)").first();
+  const qty = part.locator('input[name="line_qty"]');
+  const partUnit = part.locator('select[name="line_unit"]');
+  await qty.fill("500 ml");
+  await qty.press("Tab");
+  await expect(qty).toHaveValue("500 ml");
+  await pickPart(part.locator('input[name="line_item_text"]'), "Typed unit fluid");
+  await expect(partUnit).toHaveValue("ml");
+  await expect(qty).toHaveValue("500");
+
+  await page.goto("/stock?q=Typed+unit+fluid");
+  await page.locator(".item-row a.item-name").first().click();
+  await (await headAction(page, "button", "Delete")).click();
+  await expect(page.locator(".flash-success")).toContainText("Deleted Typed unit fluid");
+
+  // In stock typed before Counted in, and one the item can't take, which
+  // stays for saving to refuse.
+  await page.goto("/items/new");
+  await box.fill("5 L");
+  await box.press("Tab");
+  await expect(box).toHaveValue("5 L");
+  await page.locator("label", { hasText: exact("Weight") }).click();
+  await expect(box).toHaveValue("5 L");
+  await page.locator("label", { hasText: exact("Volume") }).click();
+  await expect(unit).toHaveValue("l");
+  await expect(box).toHaveValue("5");
+});
+
+// A unit typed where the picker already shows it was still chosen: an item
+// of the other system can't turn 2 L into 2 qt.
+test("a typed unit the picker already shows stays with its number", async ({ page }) => {
+  await addItem(page, { name: "Metric lube", volume: true, qty: "1", qtyUnit: "l", vehicles: [] });
+  await addItem(page, { name: "Quart lube", volume: true, qty: "1", qtyUnit: "qt", vehicles: [] });
+  await page.goto("/kits/new");
+  const part = page.locator("#kit-lines .part-line:not(.row-head)").first();
+  const text = part.locator('input[name="line_item_text"]');
+  const qty = part.locator('input[name="line_qty"]');
+  const unit = part.locator('select[name="line_unit"]');
+  await pickPart(text, "Metric lube");
+  await expect(unit).toHaveValue("l");
+  await qty.fill("2 L");
+  await qty.press("Tab");
+  await expect(qty).toHaveValue("2");
+  await pickPart(text, "Quart lube");
+  await expect(qty).toHaveValue("2");
+  await expect(unit).toHaveValue("l");
+  for (const name of ["Metric lube", "Quart lube"]) {
+    await page.goto("/stock?q=" + name.replace(" ", "+"));
+    await page.locator(".item-row a.item-name").first().click();
+    await (await headAction(page, "button", "Delete")).click();
+    await expect(page.locator(".flash-success")).toContainText("Deleted " + name);
+  }
 });
