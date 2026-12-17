@@ -29,7 +29,7 @@
         {{else if eq .Kind "number"}}
         <input class="input" id="{{.Name}}" name="{{.Name}}" value="{{.Value}}" inputmode="numeric" autocomplete="off" {{invalid $err .Name $tip}}>
         {{else}}
-        <input class="input" id="{{.Name}}" name="{{.Name}}" value="{{.Value}}"{{if eq .Name "sku_search_url"}} inputmode="url"{{end}} autocomplete="off" {{invalid $err .Name $tip}}>
+        <input class="input" id="{{.Name}}" name="{{.Name}}" value="{{.Value}}"{{if eq .Name "sku_search_url"}} inputmode="url"{{end}}{{with .Example}} placeholder="{{.}}"{{end}} autocomplete="off" {{invalid $err .Name $tip}}>
         {{end}}
         {{template "field-err" (fieldErr $err .Name)}}
       </div>

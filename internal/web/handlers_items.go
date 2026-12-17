@@ -2,6 +2,7 @@ package web
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
@@ -890,31 +891,56 @@ func examplesFor(u stock.Unit) string {
 	return "2"
 }
 
-// numberExampleFor is a part row's example quantity of it without its
-// unit: the unit picker beside it says the unit, and choosing the item
-// selects the unit it is shown in there, else L, kg, qt or lb (app.js
-// followItemUnits), so the number is one for that unit: 1.5 for L, 500
-// for ml, 16 for fl oz.
-func numberExampleFor(it stock.Item) string {
+// rowExampleFor is a part row's example quantity of it, in the unit that
+// choosing the item picks beside it: the one it is shown in, else L, kg, qt
+// or lb (app.js followItemUnits).
+func rowExampleFor(it stock.Item) string {
 	unit := it.ShownIn
 	if !stock.ValidShown(it.Unit, unit) || unit == "" {
 		unit = map[stock.Unit]string{stock.UnitML: "l", stock.UnitGram: "kg", stock.UnitFlOz: "qt", stock.UnitOz: "lb"}[it.Unit]
 	}
 	switch unit {
 	case "l":
-		return stock.DecimalExample("1.5")
+		return stock.DecimalExample("1.5") + " L"
 	case "kg", "qt", "gal", "lb":
-		return "1"
+		return "1 " + unit
 	case "ml":
-		return "500"
+		return "500 ml"
 	case "g":
-		return "400"
+		return "400 g"
 	case "floz":
-		return "16"
+		return "16 fl oz"
 	case "oz":
-		return "8"
+		return "8 oz"
 	}
 	return "2"
+}
+
+// boxExamples are the item form's example amounts, by what the item is
+// counted in: In stock, Keep at least and a SKU's Pack size. Each has its
+// unit, which can be typed; a decimal is written with a point.
+var boxExamples = map[string]map[stock.Unit]string{
+	"stock": {stock.UnitPiece: "4", stock.UnitML: "1.5 L", stock.UnitGram: "400 g", stock.UnitFlOz: "5 qt", stock.UnitOz: "1 lb"},
+	"min":   {stock.UnitPiece: "1", stock.UnitML: "500 ml", stock.UnitGram: "200 g", stock.UnitFlOz: "1 qt", stock.UnitOz: "8 oz"},
+	"pack":  {stock.UnitPiece: "1", stock.UnitML: "1 L", stock.UnitGram: "400 g", stock.UnitFlOz: "1 qt", stock.UnitOz: "1 lb"},
+}
+
+// boxExample is the placeholder of one of boxExamples' boxes for an item
+// counted in unit, with subUnit picked beside the box.
+func boxExample(box string, unit, subUnit any) string {
+	sub, _ := subUnit.(string)
+	return "e.g. " + stock.DecimalExample(boxExamples[box][itemUnit(fmt.Sprint(unit), "", sub)])
+}
+
+// boxExamplesJSON is a box's placeholders by unit, for app.js to follow
+// Counted in and the unit picked (syncUnits).
+func boxExamplesJSON(box string) (string, error) {
+	out := map[stock.Unit]string{}
+	for u, v := range boxExamples[box] {
+		out[u] = "e.g. " + stock.DecimalExample(v)
+	}
+	b, err := json.Marshal(out)
+	return string(b), err
 }
 
 // itemAdjust is the quick -/+ in stock rows.

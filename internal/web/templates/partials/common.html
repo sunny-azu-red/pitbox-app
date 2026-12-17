@@ -409,7 +409,7 @@
   </div>
   <div class="row-end">
     <div class="qty-input">
-      <input class="input" name="{{.Prefix}}_qty" value="{{$row.Qty}}" placeholder="e.g. 2" aria-label="Quantity" data-part-qty>
+      <input class="input" name="{{.Prefix}}_qty" value="{{$row.Qty}}" placeholder="e.g. 2 or {{decimal "1.7"}} L" aria-label="Quantity" data-part-qty>
       {{template "unit-select" (dict "Name" (print .Prefix "_unit") "Label" "Unit" "Units" subUnits "Value" $row.Unit "Part" true "Placeholder" true)}}
     </div>
     <button class="icon-btn row-remove" type="button" data-remove-row aria-label="Remove row">{{icon "x"}}</button>

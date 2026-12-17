@@ -42,7 +42,7 @@
     <div class="form-grid">
       <div class="field{{if index $e "interval_distance"}} has-error{{end}}">
         <label for="interval_distance">Distance{{template "label-unit"}}</label>
-        <input class="input" id="interval_distance" name="interval_distance" value="{{$f.IntervalDistance}}" inputmode="numeric" placeholder="e.g. {{perUnit 7500 4500 $u}}" data-example-km="e.g. 7500" data-example-mi="e.g. 4500" {{invalid (index $e "interval_distance") "interval_distance"}}>
+        <input class="input" id="interval_distance" name="interval_distance" value="{{$f.IntervalDistance}}" inputmode="numeric" placeholder="e.g. {{perUnit 7500 4500 $u}}" data-example-km="e.g. 7500" data-example-mi="e.g. 4500" data-short-km="e.g. 7500 or {{decimal "7.5"}}k" data-short-mi="e.g. 4500 or {{decimal "4.5"}}k" {{invalid (index $e "interval_distance") "interval_distance"}}>
         {{template "field-err" (fieldErr (index $e "interval_distance") "interval_distance")}}
       </div>
       <div class="field{{if index $e "interval_months"}} has-error{{end}}">
@@ -58,7 +58,7 @@
         {{template "field-err" (fieldErr (index $e "break_in_at") "break_in_at")}}
       </div>
       <div class="field{{if index $e "break_in_months"}} has-error{{end}}" id="break-in-by-field">
-        <div class="label-row"><label for="break_in_months">Break-in by (months)</label>{{template "tip" (dict "For" "Break-in by" "ID" "break-in-by-tip" "Text" "The break-in's time from new, if the manual gives one besides its reading (6 months, say): it is due by whichever comes first. Empty, the kit's own months. Past either one and its grace, the break-in was missed and a full service takes its place.")}}</div>
+        <div class="label-row"><label for="break_in_months">Break-in by (months)</label>{{template "tip" (dict "For" "Break-in by" "ID" "break-in-by-tip" "Text" "The break-in's time from new, if the manual gives one besides its reading: it is due by whichever comes first. Empty, the kit's own months. Past either one and its grace, the break-in was missed and a full service takes its place.")}}</div>
         <input class="input" id="break_in_months" name="break_in_months" value="{{$f.BreakInMonths}}" inputmode="numeric" placeholder="e.g. 6" {{invalid (index $e "break_in_months") "break_in_months" "break-in-by-tip"}}>
         {{template "field-err" (fieldErr (index $e "break_in_months") "break_in_months")}}
       </div>
@@ -72,7 +72,7 @@
   </div>
   <div class="form-section">
     <h2>Parts</h2>
-    <p class="hint">The parts the job needs, so you see at a glance what is on the shelf and what to buy. Quantities accept units, e.g. <code>1.7 L</code> or <code>500 ml</code>. Missing an item? Save the kit, <a href="/items/new{{with $f.VehicleID}}?vehicle={{.}}{{end}}" target="_blank" data-vehicle-href="/items/new">add the item</a> (with 0 in stock), then edit the kit to include it.</p>
+    <p class="hint">The parts the job needs, so you see at a glance what is on the shelf and what to buy. Missing an item? Save the kit, <a href="/items/new{{with $f.VehicleID}}?vehicle={{.}}{{end}}" target="_blank" data-vehicle-href="/items/new">add the item</a> (with 0 in stock), then edit the kit to include it.</p>
     {{template "err" (index $e "lines")}}
     <div class="rows" id="kit-lines" data-row-template="kit-line-template">
       {{template "part-line-head"}}

@@ -205,18 +205,20 @@ test("set up vehicles and the example inventory", async ({ page }) => {
 
 // A vehicle's distance unit (km to start) labels its distances, and the
 // form's labels follow it as it is switched, before anything is saved.
-test("a vehicle's distance unit relabels its form as it changes", async ({ page }) => {
+test("a vehicle's distance unit relabels its form as it changes", async ({ page }, testInfo) => {
   await page.goto("/vehicles/new");
   await expect(page.locator('input[name="distance_unit"][value="km"]')).toBeChecked();
   await page.locator("label", { hasText: exact("Used or demo") }).click();
   await page.getByLabel("Has a warranty").check();
   const labels = (unit: string) => [`Odometer (${unit})`, `Odometer at purchase (${unit})`, `Warranty ends at (${unit})`];
   for (const name of labels("km")) await expect(page.getByRole("textbox", { name, exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Odometer (km)", exact: true })).toHaveAttribute("placeholder", "e.g. 12500");
+  // A short form beside the example, where a keyboard can type one.
+  const example = (plain: string, short: string) => (phone(testInfo) ? plain : `${plain} or ${short}`);
+  await expect(page.getByRole("textbox", { name: "Odometer (km)", exact: true })).toHaveAttribute("placeholder", example("e.g. 12500", "12.5k"));
   await page.locator("label", { hasText: exact("mi") }).click();
   for (const name of labels("mi")) await expect(page.getByRole("textbox", { name, exact: true })).toBeVisible();
   // The examples follow: 7 800 mi, not 12 500.
-  await expect(page.getByRole("textbox", { name: "Odometer (mi)", exact: true })).toHaveAttribute("placeholder", "e.g. 7800");
+  await expect(page.getByRole("textbox", { name: "Odometer (mi)", exact: true })).toHaveAttribute("placeholder", example("e.g. 7800", "7.8k"));
   await expect(page.getByRole("textbox", { name: "Warranty ends at (mi)", exact: true })).toHaveAttribute("placeholder", "e.g. 60000");
   // The section's note says it too ("from 0 mi"): the unit is generated text.
   const noteUnit = page.locator(".hint .unit").first();
@@ -832,14 +834,14 @@ test("part rows keep a quantity hint until an item is chosen", async ({ page }) 
   await page.goto("/services/new");
   const items = page.locator('input[name="part_item_text"]');
   const qtys = page.locator('input[name="part_qty"]');
-  // The number alone: the unit picker beside it says the unit, the one
-  // the item is shown in, or on Auto the first above its base (L).
-  await expect(qtys.first()).toHaveAttribute("placeholder", "e.g. 2");
+  // Then one in the unit picked beside it: the one the item is shown in,
+  // or on Auto the first above its base (L).
+  await expect(qtys.first()).toHaveAttribute("placeholder", "e.g. 2 or 1.7 L");
   await pickPart(items.first(), "Silkolene 15W50 PRO 4 XP");
   await expect(page.locator('select[name="part_unit"]').first()).toHaveValue("l");
-  await expect(qtys.first()).toHaveAttribute("placeholder", "e.g. 1.5");
+  await expect(qtys.first()).toHaveAttribute("placeholder", "e.g. 1.5 L");
   await items.first().fill("");
-  await expect(qtys.first()).toHaveAttribute("placeholder", "e.g. 2");
+  await expect(qtys.first()).toHaveAttribute("placeholder", "e.g. 2 or 1.7 L");
 });
 
 test("part rows offer the chosen item's units", async ({ page }) => {
@@ -3780,7 +3782,7 @@ test("an item in qt reads in qt, and its quick steps keep it there", async ({ pa
   const part = page.locator("#kit-lines .part-line:not(.row-head)").first();
   await pickPart(part.locator('input[name="line_item_text"]'), "Valvoline Motor oil 10W40");
   await expect(part.locator('select[name="line_unit"]')).toHaveValue("qt");
-  await expect(part.locator('input[name="line_qty"]')).toHaveAttribute("placeholder", "e.g. 1");
+  await expect(part.locator('input[name="line_qty"]')).toHaveAttribute("placeholder", "e.g. 1 qt");
 });
 
 test("settings mark what differs from the default, and ↺ puts it back", async ({ page }) => {

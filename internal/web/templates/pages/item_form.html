@@ -65,7 +65,7 @@
       <div class="field{{if index $e "quantity"}} has-error{{end}}">
         <label for="quantity">In stock</label>
         <div class="qty-input">
-          <input class="input" id="quantity" name="quantity" value="{{$f.Quantity}}" inputmode="decimal" placeholder="0" {{invalid (index $e "quantity") "quantity"}}>
+          <input class="input" id="quantity" name="quantity" value="{{$f.Quantity}}" inputmode="decimal" placeholder="{{example "stock" $f.Unit $f.QuantityUnit}}" data-examples="{{examples "stock"}}" {{invalid (index $e "quantity") "quantity"}}>
           {{template "unit-select" (dict "Name" "quantity_unit" "Label" "Unit" "Units" $d.SubUnits "Value" $f.QuantityUnit "Sub" true)}}
         </div>
         {{template "field-err" (fieldErr (index $e "quantity") "quantity")}}
@@ -73,7 +73,7 @@
       <div class="field{{if index $e "min_quantity"}} has-error{{end}}">
         <div class="label-row"><label for="min_quantity">Keep at least</label>{{template "tip" (dict "For" "Keep at least" "ID" "min-tip" "Text" "You get a low-stock warning below this.")}}</div>
         <div class="qty-input">
-          <input class="input" id="min_quantity" name="min_quantity" value="{{$f.MinQuantity}}" inputmode="decimal" placeholder="e.g. 1" {{invalid (index $e "min_quantity") "min_quantity" "min-tip"}}>
+          <input class="input" id="min_quantity" name="min_quantity" value="{{$f.MinQuantity}}" inputmode="decimal" placeholder="{{example "min" $f.Unit $f.MinUnit}}" data-examples="{{examples "min"}}" {{invalid (index $e "min_quantity") "min_quantity" "min-tip"}}>
           {{template "unit-select" (dict "Name" "min_unit" "Label" "Unit" "Units" $d.SubUnits "Value" $f.MinUnit "Sub" true)}}
         </div>
         {{template "field-err" (fieldErr (index $e "min_quantity") "min_quantity")}}
@@ -126,9 +126,9 @@
     <div class="rows" id="sku-rows" data-row-template="sku-template">
       {{/* On two lines each column holds two boxes, and its heading names both (the second names show only then). */}}
       <div class="row-line sku-line row-head"><span>Code<span class="row-head-pair"> · Brand</span></span><span>Type<span class="row-head-pair"> · Pack size</span></span><span>Brand</span><span>Pack size</span></div>
-      {{range $f.SKUs}}{{template "sku-row" (dict "Row" . "Kinds" $d.SKUKinds "SubUnits" $d.SubUnits)}}{{end}}
+      {{range $f.SKUs}}{{template "sku-row" (dict "Row" . "Kinds" $d.SKUKinds "SubUnits" $d.SubUnits "Unit" $f.Unit)}}{{end}}
     </div>
-    <template id="sku-template">{{template "sku-row" (dict "Kinds" $d.SKUKinds "SubUnits" $d.SubUnits)}}</template>
+    <template id="sku-template">{{template "sku-row" (dict "Kinds" $d.SKUKinds "SubUnits" $d.SubUnits "Unit" $f.Unit)}}</template>
   </div>
 
   <div class="form-section">
@@ -160,10 +160,10 @@
   <select class="input" name="sku_kind" aria-label="SKU type">
     {{range .Kinds}}<option value="{{.}}" {{if and $r (eq (print .) $r.Kind)}}selected{{end}}>{{.Label}}</option>{{end}}
   </select>
-  <input class="input" name="sku_brand" value="{{if $r}}{{$r.Brand}}{{end}}" placeholder="Brand (e.g. KTM, Motorex)" list="brands" autocomplete="off" aria-label="SKU brand">
+  <input class="input" name="sku_brand" value="{{if $r}}{{$r.Brand}}{{end}}" placeholder="e.g. KTM, Motorex" list="brands" autocomplete="off" aria-label="SKU brand">
   <div class="row-end">
   <div class="qty-input">
-    <input class="input" name="sku_pack" value="{{if $r}}{{$r.Pack}}{{end}}" inputmode="decimal" placeholder="e.g. 1" aria-label="Pack size">
+    <input class="input" name="sku_pack" value="{{if $r}}{{$r.Pack}}{{end}}" inputmode="decimal" placeholder="{{example "pack" .Unit (and $r $r.PackUnit)}}" data-examples="{{examples "pack"}}" aria-label="Pack size">
     {{template "unit-select" (dict "Name" "sku_pack_unit" "Label" "Pack unit" "Units" .SubUnits "Value" (and $r $r.PackUnit) "Sub" true)}}
   </div>
   <button class="icon-btn row-remove" type="button" data-remove-row aria-label="Remove SKU">{{icon "x"}}</button>

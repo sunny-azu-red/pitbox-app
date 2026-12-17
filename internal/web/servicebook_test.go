@@ -42,7 +42,7 @@ func TestServiceBookOverHTTP(t *testing.T) {
 	form := a.get("/services/new?kit=" + kitID)
 	expect(t, form, http.StatusOK, `data-bought="2024-07-09"`, `<div class="form-grid" data-kit-tiers>`,
 		`<label data-hint="Break-in" data-book-tier hidden>`, `<span data-book-line hidden>`, `name="labor_cost"`, "Parts used",
-		`<span data-own-line>Who did the work, such as the dealer. Leave it empty for work you did yourself.</span><span data-book-line hidden>Who did the work, such as the dealer. Leave it empty if you don&#39;t know.</span>`)
+		`<span data-own-line>Who did the work. Leave it empty for work you did yourself.</span><span data-book-line hidden>Who did the work. Leave it empty if you don&#39;t know.</span>`)
 	// Dated before the purchase: the book. Its line says so and to buy the
 	// parts first; Break-in shows; parts and labour as on the user's own.
 	form = a.get("/services/new?kit=" + kitID + "&performed_on=2022-03-02")
@@ -50,7 +50,7 @@ func TestServiceBookOverHTTP(t *testing.T) {
 		`<span data-own-line hidden>`, "Its parts are taken from stock too, so add them as Bought on the invoice's day first.",
 		`name="labor_cost"`, "Parts used",
 		// An empty Workshop isn't your own work there: unknown.
-		`<span data-own-line hidden>Who did the work, such as the dealer. Leave it empty for work you did yourself.</span><span data-book-line>Who did the work, such as the dealer. Leave it empty if you don&#39;t know.</span>`)
+		`<span data-own-line hidden>Who did the work. Leave it empty for work you did yourself.</span><span data-book-line>Who did the work. Leave it empty if you don&#39;t know.</span>`)
 	expectNot(t, form, "data-own-only")
 	// The same fields as the user's own, none widened for a hidden one:
 	// Workshop and Work performed half a row each, Labour cost wide.

@@ -272,6 +272,9 @@
       }
       if (!lead) lead = sel;
       above[sel.name] = sel;
+      // The box's example is in the unit's base (boxExamples).
+      var box = amountBox(sel), now = sel.options[sel.selectedIndex];
+      if (box && box.dataset.examples && now) box.placeholder = JSON.parse(box.dataset.examples)[now.getAttribute("data-base")] || box.placeholder;
       lockUnits(sel);
     });
     // A unit typed before its kind was picked ("5 L", then Volume).
@@ -412,6 +415,14 @@
   // the vehicle form, or the vehicle picked or fixed on a kit or service
   // form; km until there is one. The boxes carry both (data-example-km,
   // data-example-mi); the server writes the one it knows.
+  // With a keyboard, a box that takes a short form shows one beside its
+  // example (data-short, or -km and -mi: "e.g. 7500 or 7.5k"). A phone's
+  // number pad can't type them, so it keeps the server's.
+  var keyboard = matchMedia("(pointer: fine)").matches;
+  function exampleOf(box, unit) {
+    return (keyboard && box.getAttribute("data-short-" + unit)) || box.getAttribute("data-example-" + unit) || box.getAttribute("data-example-km");
+  }
+  if (keyboard) document.querySelectorAll("[data-short]").forEach(function (box) { box.placeholder = box.getAttribute("data-short"); });
   function formUnit(form) {
     var v = form.querySelector('input[name="distance_unit"]:checked, input[name="vehicle_id"]:checked, input[type="hidden"][name="vehicle_id"]');
     if (!v) return "km";
@@ -423,7 +434,7 @@
     // The service form's odometer shows the vehicle's last reading instead
     // once one is picked (showKitStarts).
     form.querySelectorAll("[data-example-km]:not([data-last-reading])").forEach(function (box) {
-      box.placeholder = box.getAttribute("data-example-" + unit) || box.getAttribute("data-example-km");
+      box.placeholder = exampleOf(box, unit);
     });
   }
 

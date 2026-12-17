@@ -39,6 +39,8 @@ type settingDef struct {
 	Tip  string
 	Kind settingKind
 	Span string // "", "span-2" or "span-all" (Forms rules: 4, 2 or 1 a row)
+	// Example, for a box that can be empty: its placeholder.
+	Example string
 	// get writes the setting as its box holds it; set reads it from the
 	// box into a Settings, saying what is wrong ("" when nothing).
 	get func(stock.Settings) string
@@ -134,6 +136,12 @@ func (d settingDef) spanning(span string) settingDef {
 	return d
 }
 
+// example returns d with a placeholder, for a box that can be empty.
+func (d settingDef) example(text string) settingDef {
+	d.Example = text
+	return d
+}
+
 // selectSetting is one of a few choices.
 func selectSetting(name, label, tip string, p func(*stock.Settings) *string, options func() []settingOption) settingDef {
 	label1 := func(v string) string {
@@ -214,8 +222,8 @@ var settingDefs = []settingDef{
 			return v
 		}),
 	textSetting("sku_search_prefix", "Search prefix",
-		"Added to every part number search, to narrow it to a country or a shop, such as site:ro or site:shop.example.",
-		"", func(s *stock.Settings) *string { return &s.SKUSearchPrefix }, same),
+		"Added to every part number search, to narrow it to a country or a shop.",
+		"", func(s *stock.Settings) *string { return &s.SKUSearchPrefix }, same).example("e.g. site:ro"),
 	numberSetting("expiring_days", "Best before soon", "days",
 		"Items in stock this close to their best-before date get an amber Expires badge and are on the dashboard's Expiring card and in the Expiring filter. An item with nothing left has nothing to expire.",
 		"", func(s *stock.Settings) *int { return &s.ExpiringDays }),

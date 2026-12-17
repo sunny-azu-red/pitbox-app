@@ -875,7 +875,7 @@ func TestAccessibilityDetails(t *testing.T) {
 		`required maxlength="200" placeholder="e.g. Rear Brake Pads" autofocus aria-invalid="true" aria-describedby="name-err">`,
 		`<p class="field-error" id="name-err">`,
 		`aria-invalid="true" aria-describedby="min_quantity-err min-tip">`, `<p class="field-error" id="min_quantity-err">`,
-		`id="quantity" name="quantity" value="" inputmode="decimal" placeholder="0" aria-invalid="false">`,
+		`id="quantity" name="quantity" value="" inputmode="decimal" placeholder="e.g. 4"`,
 		"Fix the fields marked below.")
 	expectNot(t, rec, "Please")
 	// Required fields say so natively; forms validate on the server only.

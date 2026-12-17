@@ -199,9 +199,12 @@ func (s *Server) funcs() template.FuncMap {
 		},
 		"placeholderFor": func(u stock.Unit) string { return "e.g. " + examplesFor(u) },
 		"shownTip":       shownTip,
-		// rowPlaceholderFor is a part row's: the number alone, as the unit
-		// picker beside it says the unit (and a phone has room for little).
-		"rowPlaceholderFor": func(it stock.Item) string { return "e.g. " + numberExampleFor(it) },
+		"decimal":        stock.DecimalExample,
+		"example":        boxExample,
+		"examples":       boxExamplesJSON,
+		// rowPlaceholderFor is a part row's, one amount (a phone has room
+		// for little) with its unit, which can be typed.
+		"rowPlaceholderFor": func(it stock.Item) string { return "e.g. " + rowExampleFor(it) },
 		"unitPrice":         s.formatUnitPrice,
 		// withQuery joins a path and an already encoded query string
 		// (from url.Values.Encode), so html/template does not escape it again.
