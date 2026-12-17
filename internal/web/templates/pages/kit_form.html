@@ -42,12 +42,12 @@
     <div class="form-grid">
       <div class="field{{if index $e "interval_distance"}} has-error{{end}}">
         <label for="interval_distance">Distance{{template "label-unit"}}</label>
-        <input class="input" id="interval_distance" name="interval_distance" value="{{$f.IntervalDistance}}" inputmode="numeric" data-distance placeholder="e.g. {{perUnit 7500 4500 $u}}" data-example-km="e.g. 7500" data-example-mi="e.g. 4500" data-short-km="e.g. 7500 or {{decimal "7.5"}}k" data-short-mi="e.g. 4500 or {{decimal "4.5"}}k" {{invalid (index $e "interval_distance") "interval_distance"}}>
+        <input class="input" id="interval_distance" name="interval_distance" value="{{$f.IntervalDistance}}" inputmode="numeric" data-distance placeholder="e.g. {{perUnit 7500 4500 $u}}" data-example-km="e.g. 7500" data-example-mi="e.g. 4500" data-example-short-km="e.g. 7500 or {{decimal "7.5"}}k" data-example-short-mi="e.g. 4500 or {{decimal "4.5"}}k" {{invalid (index $e "interval_distance") "interval_distance"}}>
         {{template "field-err" (fieldErr (index $e "interval_distance") "interval_distance")}}
       </div>
       <div class="field{{if index $e "interval_months"}} has-error{{end}}">
         <label for="interval_months">Time (months)</label>
-        <input class="input" id="interval_months" name="interval_months" value="{{$f.IntervalMonths}}" inputmode="numeric" data-months placeholder="e.g. 12" data-short="e.g. 12 or 1y" {{invalid (index $e "interval_months") "interval_months"}}>
+        <input class="input" id="interval_months" name="interval_months" value="{{$f.IntervalMonths}}" inputmode="numeric" data-months placeholder="e.g. 12" data-example-short="e.g. 12 or 1y" {{invalid (index $e "interval_months") "interval_months"}}>
         {{template "field-err" (fieldErr (index $e "interval_months") "interval_months")}}
       </div>
       {{/* Show once there is a distance (CSS): the break-in comes before it.

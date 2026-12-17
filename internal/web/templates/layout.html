@@ -16,7 +16,7 @@
   <script src="{{asset "vendor/htmx.min.js"}}" defer></script>
   <script src="{{asset "app.js"}}" defer></script>
 </head>
-<body data-today="{{.Today.Format "2006-01-02"}}">
+<body data-today="{{.Today.Format "2006-01-02"}}" data-day-ends="{{dayEnds .Today}}">
 {{/* First in the tab order: past the sidebar to the page. */}}
 <a class="skip-link" href="#main">Skip to content</a>
 {{template "icons"}}

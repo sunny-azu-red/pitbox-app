@@ -220,7 +220,7 @@ var distanceRe = regexp.MustCompile(`(?i)^(.*?)\s*(?:(km|kms|kilomet(?:er|re)s?)
 
 // ParseDistance reads a distance in unit, which may be typed after it:
 // "2000 km", "20k km". The other unit is refused, never converted: what
-// (the vehicle, the setting) is in unit. With no unit yet ("", no vehicle
+// (the vehicle, the setting) is in unit. With no unit yet (no vehicle
 // picked) either is fine.
 func ParseDistance(s string, unit DistanceUnit, what string) (int, error) {
 	typed := strings.TrimSpace(s)
@@ -229,7 +229,7 @@ func ParseDistance(s string, unit DistanceUnit, what string) (int, error) {
 		if m[2] != "" {
 			u = UnitKm
 		}
-		if unit != "" && u != unit {
+		if unit.Valid() && u != unit {
 			return 0, fmt.Errorf("this %s is in %s", what, unit)
 		}
 		typed = m[1]

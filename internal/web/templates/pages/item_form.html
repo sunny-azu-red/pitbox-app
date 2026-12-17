@@ -98,7 +98,7 @@
     <div class="form-grid">
       <div class="field{{if index $e "total_price"}} has-error{{end}}">
         <div class="label-row"><label for="total_price">Total price ({{.Currency}})</label><span class="pieces-only">{{template "tip" (dict "For" "Total price" "ID" "price-tip" "Text" "For all the pieces together, not the price of one.")}}</span></div>
-        <input class="input" id="total_price" name="total_price" value="{{$f.TotalPrice}}" inputmode="decimal" placeholder="e.g. {{decimal "24.90"}}" data-short="e.g. {{decimal "24.90"}} or 2*{{decimal "9.50"}}" {{invalid (index $e "total_price") "total_price" (and (eq $f.Unit "piece") "price-tip")}}>
+        <input class="input" id="total_price" name="total_price" value="{{$f.TotalPrice}}" inputmode="decimal" placeholder="e.g. {{decimal "24.90"}}" data-example-short="e.g. {{decimal "24.90"}} or 2*{{decimal "9.50"}}" {{invalid (index $e "total_price") "total_price" (and (eq $f.Unit "piece") "price-tip")}}>
         {{template "field-err" (fieldErr (index $e "total_price") "total_price")}}
       </div>
       <div class="field">

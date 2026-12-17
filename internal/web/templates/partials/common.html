@@ -230,7 +230,7 @@
 <div class="field{{with .Span}} {{.}}{{end}}{{if .Error}} has-error{{end}}">
   {{if .Tip}}<div class="label-row"><label for="{{.ID}}">Total price ({{.Currency}})</label>{{template "tip" (dict "For" "Total price" "ID" .TipID "Text" .Tip)}}</div>
   {{else}}<label for="{{.ID}}">Total price ({{.Currency}})</label>{{end}}
-  <input class="input" id="{{.ID}}" name="total_price" value="{{or .Value ""}}" inputmode="decimal" placeholder="e.g. {{decimal "24.90"}}" data-short="e.g. {{decimal "24.90"}} or 2*{{decimal "9.50"}}" {{invalid .Error .ID (and .Tip .TipID)}}>
+  <input class="input" id="{{.ID}}" name="total_price" value="{{or .Value ""}}" inputmode="decimal" placeholder="e.g. {{decimal "24.90"}}" data-example-short="e.g. {{decimal "24.90"}} or 2*{{decimal "9.50"}}" {{invalid .Error .ID (and .Tip .TipID)}}>
   {{template "field-err" (fieldErr .Error .ID)}}
 </div>{{end}}
 

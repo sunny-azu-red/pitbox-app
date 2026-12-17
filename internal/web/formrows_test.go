@@ -147,7 +147,7 @@ func TestLogServiceOffersTheVehiclesKits(t *testing.T) {
 	expect(t, a.get("/services/new?vehicle="+itoa(k390)), http.StatusOK,
 		`<div class="field" id="kit-starts">`, `data-kit-vehicle="`+itoa(k390)+`"><a`, start, "Start from a kit",
 		`Oil service<span class="badge badge-ok">On track</span></a>`,
-		`name="odometer" value="" required inputmode="numeric" data-distance placeholder="Last reading 10`+"\u202f"+`000 km" data-short="Last 10`+"\u202f"+`000 km, or +350"`,
+		`name="odometer" value="" required inputmode="numeric" data-distance placeholder="Last reading 10`+"\u202f"+`000 km" data-last-reading`,
 		`data-odometer="10`+"\u202f"+`000 km"`)
 	// Started from a kit that counts its distance: the reading is required.
 	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK, `name="odometer" value="" required inputmode="numeric" data-distance data-last="10000" placeholder="Last reading 10`,

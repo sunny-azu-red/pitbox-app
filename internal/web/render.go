@@ -178,6 +178,7 @@ func (s *Server) funcs() template.FuncMap {
 		},
 		"money":      s.formatMoney,
 		"date":       formatDate,
+		"dayEnds":    dayEnds,
 		"longDate":   stock.FormatLongDate, // a heading's: "Friday, 27 November 2026"
 		"ago":        func(t time.Time) string { return relativeDate(t, s.now()) },
 		"deref":      derefFloat,
@@ -679,4 +680,11 @@ func newHint(text string, key ...string) hint {
 // newAbout is what a control with its own text does: about "Start a similar item".
 func newAbout(text string) hint {
 	return hint{ID: nextHintID(), Text: text, About: true}
+}
+
+// dayEnds is when t's calendar day ends in its zone, in milliseconds (a
+// JavaScript date), so a page left open past midnight knows (app.js).
+func dayEnds(t time.Time) int64 {
+	y, m, d := t.Date()
+	return time.Date(y, m, d+1, 0, 0, 0, 0, t.Location()).UnixMilli()
 }

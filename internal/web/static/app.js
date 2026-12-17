@@ -435,13 +435,13 @@
   // form; km until there is one. The boxes carry both (data-example-km,
   // data-example-mi); the server writes the one it knows.
   // With a keyboard, a box that takes a short form shows one beside its
-  // example (data-short, or -km and -mi: "e.g. 7500 or 7.5k"). A phone's
+  // example (data-example-short, or -km and -mi: "e.g. 7500 or 7.5k"). A phone's
   // number pad can't type them, so it keeps the server's.
   var keyboard = matchMedia("(pointer: fine)").matches;
   function exampleOf(box, unit) {
-    return (keyboard && box.getAttribute("data-short-" + unit)) || box.getAttribute("data-example-" + unit) || box.getAttribute("data-example-km");
+    return (keyboard && box.getAttribute("data-example-short-" + unit)) || box.getAttribute("data-example-" + unit) || box.getAttribute("data-example-km");
   }
-  if (keyboard) document.querySelectorAll("[data-short]").forEach(function (box) { box.placeholder = box.getAttribute("data-short"); });
+  if (keyboard) document.querySelectorAll("[data-example-short]").forEach(function (box) { box.placeholder = box.getAttribute("data-example-short"); });
   // pickedUnit is that unit, or "" until a vehicle is picked.
   function pickedUnit(form) {
     var v = form.querySelector('input[name="distance_unit"]:checked, input[name="vehicle_id"]:checked, input[type="hidden"][name="vehicle_id"]');
@@ -468,7 +468,7 @@
     var odo = form && form.elements.odometer;
     if (odo) {
       var last = picked && picked.getAttribute("data-odometer");
-      odo.placeholder = last ? (keyboard ? "Last " + last + ", or +350" : "Last reading " + last) : odo.getAttribute("data-example-" + formUnit(form)) || "e.g. 15000";
+      odo.placeholder = last ? "Last reading " + last : odo.getAttribute("data-example-" + formUnit(form)) || "e.g. 15000";
     }
     var sec = document.getElementById("kit-starts");
     if (!sec) return;
@@ -1817,32 +1817,6 @@
   // "a" opens Add item and "l" Log service: the first letter of the button
   // each stands for (the sidebar's), on every page alike. "," opens
   // Settings, as in most apps.
-  // Ctrl+Enter saves the form its box is in, also from Notes, where Enter is
-  // a new line, with its main button, the one with aria-keyshortcuts (the
-  // key isn't drawn on it: too busy); from elsewhere on the page the page's
-  // form. In a date box "t" is today and "y" yesterday (the app's day,
-  // data-today: stock.DateOnly).
-  document.addEventListener("keydown", function (e) {
-    if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
-    if (document.querySelector("dialog[open]")) return;
-    var typing = e.target.closest("input, textarea, select");
-    if (!typing && e.target.closest("button, a, summary") && !e.target.closest(".page-form")) return; // its own click
-    var form = typing && typing.form ? typing.form : document.querySelector(".page-form");
-    var btn = form && form.method === "post" && form.querySelector('button[type="submit"]:not(.sr-only)[aria-keyshortcuts="Control+Enter"]');
-    if (!btn) return;
-    e.preventDefault();
-    if (e.repeat) return;
-    btn.focus(); // leaves the box first, so what was typed in it is written out
-    btn.click();
-  });
-  document.addEventListener("keydown", function (e) {
-    var back = { t: 0, y: 1 }[e.key.toLowerCase()];
-    if (back === undefined || e.ctrlKey || e.metaKey || e.altKey || !e.target.matches('input[type="date"]')) return;
-    e.preventDefault();
-    e.target.value = new Date(Date.parse(document.body.dataset.today) - back * 864e5).toISOString().slice(0, 10);
-    e.target.dispatchEvent(new Event("input", { bubbles: true }));
-    e.target.dispatchEvent(new Event("change", { bubbles: true }));
-  });
   document.addEventListener("keydown", function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     var t = e.target;
@@ -1864,6 +1838,38 @@
     s.select();
     return true;
   }
+
+  // Ctrl+Enter saves the form its box is in, also from Notes, where Enter is
+  // a new line, with its main button, the one with aria-keyshortcuts (the
+  // key isn't drawn on it: too busy); from elsewhere on the page the page's
+  // form. Where Enter is an open suggestion list's (it picks, or closes it
+  // on half an item's name), so is this: pressed again, it saves.
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.defaultPrevented) return;
+    if (document.querySelector("dialog[open]")) return;
+    var typing = e.target.closest("input, textarea, select");
+    if (!typing && e.target.closest("button, a, summary") && !e.target.closest(".page-form")) return; // its own click
+    var form = typing && typing.form ? typing.form : document.querySelector(".page-form");
+    var btn = form && form.method === "post" && form.querySelector('button[type="submit"]:not(.sr-only)[aria-keyshortcuts="Control+Enter"]');
+    if (!btn) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    btn.focus(); // leaves the box first, so what was typed in it is written out
+    btn.click();
+  });
+  // In a date box "t" is today and "y" yesterday: the app's day when the
+  // page was made (data-today: stock.DateOnly), and on by as many days as a
+  // page left open has seen end (data-day-ends, an instant).
+  document.addEventListener("keydown", function (e) {
+    var back = { t: 0, y: 1 }[e.key.toLowerCase()];
+    if (back === undefined || e.ctrlKey || e.metaKey || e.altKey || !e.target.matches('input[type="date"]')) return;
+    e.preventDefault();
+    var page = document.body.dataset;
+    var ended = Math.max(0, Math.floor((Date.now() - page.dayEnds) / 864e5) + 1);
+    e.target.value = new Date(Date.parse(page.today) + (ended - back) * 864e5).toISOString().slice(0, 10);
+    e.target.dispatchEvent(new Event("input", { bubbles: true }));
+    e.target.dispatchEvent(new Event("change", { bubbles: true }));
+  });
 
   // ---- Header buttons that don't fit (docs/design.md#header-buttons) -----
   // The header's buttons stay on one line. A button marked data-more moves

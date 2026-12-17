@@ -94,7 +94,7 @@
       {{if $d.IsNew}}
       <div class="field span-2{{if index $e "odometer"}} has-error{{end}}">
         <div class="label-row"><label for="odometer">Odometer{{template "label-unit"}}</label>{{template "req"}}</div>
-        <input class="input" id="odometer" name="odometer" value="{{$f.Odometer}}" required inputmode="numeric" data-distance placeholder="e.g. {{perUnit 12500 7800 $f.DistanceUnit}}" data-example-km="e.g. 12500" data-example-mi="e.g. 7800" data-short-km="e.g. 12500 or {{decimal "12.5"}}k" data-short-mi="e.g. 7800 or {{decimal "7.8"}}k" {{invalid (index $e "odometer") "odometer"}}>
+        <input class="input" id="odometer" name="odometer" value="{{$f.Odometer}}" required inputmode="numeric" data-distance placeholder="e.g. {{perUnit 12500 7800 $f.DistanceUnit}}" data-example-km="e.g. 12500" data-example-mi="e.g. 7800" data-example-short-km="e.g. 12500 or {{decimal "12.5"}}k" data-example-short-mi="e.g. 7800 or {{decimal "7.8"}}k" {{invalid (index $e "odometer") "odometer"}}>
         {{template "field-err" (fieldErr (index $e "odometer") "odometer")}}
       </div>
       {{end}}
