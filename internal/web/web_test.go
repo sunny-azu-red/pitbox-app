@@ -640,13 +640,13 @@ func TestSafeBackRejectsOffSiteTargets(t *testing.T) {
 
 func TestParseOptInt(t *testing.T) {
 	for in, want := range map[string]int{"12 345": 12345, "12\u202f345": 12345, "12,345": 12345, "12.345": 12345, "1_000_000": 1000000, "7500": 7500, "-5": -5,
-		"20k": 20000, "20 K": 20000, "7.5k": 7500, "7,5k": 7500, "12.500k": 12500, "0k": 0} {
+		"20k": 20000, "20 K": 20000, "7.5k": 7500, "7,5k": 7500, "12.500k": 12500, "0k": 0, "20k.": 20000} {
 		got, err := parseOptInt(in)
 		if err != nil || *got != want {
 			t.Errorf("parseOptInt(%q) = %v, %v; want %d", in, got, err, want)
 		}
 	}
-	for _, in := range []string{"1.5", "12,34", "1 2", "abc", "99999999999", "1.2345k", "0.001234k", "k", "20kk", "20k km", "9999999k"} {
+	for _, in := range []string{"1.5", "12,34", "1 2", "abc", "99999999999", "1.2345k", "0.001234k", "k", "20kk", "20k km", "9999999k", "20."} {
 		if got, err := parseOptInt(in); err == nil {
 			t.Errorf("parseOptInt(%q) = %d, want an error", in, *got)
 		}
@@ -654,7 +654,7 @@ func TestParseOptInt(t *testing.T) {
 }
 
 func TestParseOptMoney(t *testing.T) {
-	for in, want := range map[string]float64{"12,50": 12.5, "12.5": 12.5, "1500": 1500, "1500,00": 1500, ".5": 0.5, "0,500": 0.5, "1.5000": 1.5, "1.2k": 1200, "1,25 K": 1250} {
+	for in, want := range map[string]float64{"12,50": 12.5, "12.5": 12.5, "1500": 1500, "1500,00": 1500, ".5": 0.5, "0,500": 0.5, "1.5000": 1.5, "1.2k": 1200, "1,25 K": 1250, "1.2k.": 1200} {
 		got, err := parseOptMoney(in)
 		if err != nil || *got != want {
 			t.Errorf("parseOptMoney(%q) = %v, %v; want %v", in, got, err, want)

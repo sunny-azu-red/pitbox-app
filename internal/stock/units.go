@@ -361,8 +361,9 @@ func plainNumber(s string) (string, error) {
 	return "", errors.New("commas group thousands in 1,500.50, so write a decimal with a point")
 }
 
-// thousandRe is a number alone with a k for a thousand: "20k", "1.5 K".
-var thousandRe = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\s*[kK]$`)
+// thousandRe is a number alone with a k for a thousand: "20k", "1.5 K" (and
+// "20k.", as amountRe lets a suffix end in a point).
+var thousandRe = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\s*[kK]\.?$`)
 
 // PlainNumber is plainNumber for a number alone, such as a price: "1,250.50"
 // is 1250.50 with the 1,500.50 number format, "19,90" 19.90 with the others.

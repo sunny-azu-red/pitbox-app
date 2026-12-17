@@ -7,7 +7,7 @@ It is built for one household on a home network: no login, one binary, one Postg
 ## Features
 
 - **Stock tagged by vehicle.** An item can fit one vehicle, several (e.g. an O-ring that fits both bikes), or none ("General" stock such as cleaners).
-- **Pieces, ml/L and g/kg, or US units** (fl oz/qt/gal, oz/lb) for an item counted in them. Type `525 ml`, `1.5 L`, `1,5 l`, `400g` or `5 qt`. Quantities display the way you think about them (`6 pcs`, `525 ml`, `1.5 L`).
+- **Pieces, ml/L and g/kg, or US units** (fl oz/qt/gal, oz/lb) for an item counted in them. Type `525 ml`, `1.5 L`, `1,5 l`, `400g` or `5 qt`, and `20k` for 20000 in any number box. Quantities display the way you think about them (`6 pcs`, `525 ml`, `1.5 L`).
 - **Several SKUs per item:** the OEM number, the manufacturer number, one per pack size, each with the brand it's sold under. Search finds items by any of them, with or without dashes, so a USB barcode scanner works too, and on a phone the camera scans a barcode straight to its item (or starts a new item with it).
 - **Stock view grouped like a shopping note:** per vehicle, then shared items, then general stock. Filter by vehicle (fits any / fits all), category, low stock or expiring. **Copy as text** gives you:
   ```

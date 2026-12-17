@@ -61,7 +61,7 @@ func parseOptInt(s string) (*int, error) {
 	if s == "" {
 		return nil, nil
 	}
-	if strings.HasSuffix(strings.ToLower(s), "k") {
+	if strings.HasSuffix(strings.ToLower(strings.TrimSuffix(s, ".")), "k") {
 		var err error
 		if s, err = stock.PlainNumber(s); err != nil {
 			return nil, err
