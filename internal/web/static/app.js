@@ -1979,14 +1979,21 @@
   // after .4s of hover, going .1s after the pointer leaves (not while it is
   // on the hint), and on a touch screen while it is pressed for .5s and
   // held, instead of the text selection and its menu. Not over a picker's
-  // list or chevron, nor while an item box's list is open.
+  // list or chevron, nor while an item box's list is open. One that only
+  // says its element's own text (a pick-one option's, an item box's name)
+  // shows while that is cut with "…", as it repeats what is there otherwise.
   var pageHint = document.getElementById("page-hint");
   if (pageHint) {
     var hintText = pageHint.firstElementChild;
     var hintFor = null, hintNext = null, showWait = 0, hideWait = 0;
+    var hintAt = null; // has the hint's anchor name, also while it fades out
+    var readWhole = function (el) {
+      var text = el.querySelector(":scope > .seg-text") || (el.matches(".item-box") && el.querySelector("input"));
+      return !!text && text.scrollWidth <= text.clientWidth;
+    };
     var hintOf = function (node, touch) {
       var el = node && node.closest ? node.closest("[data-hint]") : null;
-      if (!el || !el.dataset.hint) return null;
+      if (!el || !el.dataset.hint || readWhole(el)) return null;
       if (node.closest(".combo-toggle, .float") || el.querySelector(".float:popover-open")) return null;
       if (touch && node.closest("input, textarea, select")) return null;
       return el;
@@ -1994,8 +2001,8 @@
     var showHint = function (el) {
       clearTimeout(hideWait);
       hintNext = null;
-      if (hintFor && hintFor !== el) hintFor.style.anchorName = "";
-      hintFor = el;
+      if (hintAt && hintAt !== el) hintAt.style.anchorName = ""; // or the hint could open at that one
+      hintFor = hintAt = el;
       hintText.textContent = el.dataset.hint;
       el.style.anchorName = "";
       var own = getComputedStyle(el).anchorName;

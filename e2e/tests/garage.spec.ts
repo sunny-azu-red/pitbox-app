@@ -601,18 +601,21 @@ test("Shopping's Item suggests your stock, and the units and the badge follow it
   await expect(status.locator("[data-stock-level]")).toContainText("in stock");
   await expect(status.locator("[data-new-status], [data-many-status]")).toHaveCount(2);
   await expect(status.locator("[data-new-status]")).toBeHidden();
-  // Its whole name on hover, in the box's hint (the field's own would be
-  // read twice by a screen reader), not while its list is open.
+  // Its whole name on hover while the box cuts it, in the box's hint (the
+  // field's own would be read twice by a screen reader), not while its list
+  // is open.
   const itemBox = item.locator("xpath=..");
   await expect(itemBox).toHaveAttribute("data-hint", "Silkolene 15W50 PRO 4 XP");
   await expect(item).not.toHaveAttribute("data-hint");
   const pageHint = page.locator("#page-hint .float-box");
   await page.locator("main h1").hover();
+  await item.evaluate((el) => { el.style.maxWidth = "60px"; });
   await itemBox.hover();
   await expect(pageHint).toBeVisible();
   await expect(pageHint).toHaveText("Silkolene 15W50 PRO 4 XP");
   await page.locator("main h1").hover();
   await expect(pageHint).toBeHidden();
+  await item.evaluate((el) => { el.style.maxWidth = ""; });
 
   // Changed: something new again, and the unit the item chose goes back.
   await item.pressSequentially(" synthetic");
@@ -4540,4 +4543,25 @@ test("t and y fill in a date", async ({ page }) => {
   await day.focus();
   await day.pressSequentially("03022026");
   await expect(day).toHaveValue(/^2026-0[23]-0[23]$/);
+});
+
+// A pick-one option's hint says its label, so it shows only while the label
+// is cut, and under the option it is about, whichever was hovered before.
+test("an option's hint shows only while its label is cut", async ({ page }) => {
+  await page.goto("/items/new");
+  const hint = page.locator("#page-hint");
+  const option = (name: string) => page.locator("label", { hasText: exact(name) });
+  await option("Weight").hover();
+  await page.waitForTimeout(700); // longer than a hint takes
+  await expect(hint).toBeHidden();
+  await page.locator(".seg-text").evaluateAll((all) => all.forEach((t) => { (t as HTMLElement).style.maxWidth = "20px"; }));
+  const middle = async (box: Locator) => { const b = (await box.boundingBox())!; return b.x + b.width / 2; };
+  for (const name of ["Weight", "Pieces"]) {
+    await page.locator("h1").hover();
+    await expect(hint).toBeHidden();
+    await option(name).hover();
+    await expect(hint).toBeVisible();
+    await expect(hint).toHaveText(name);
+    await expect.poll(async () => Math.abs((await middle(hint.locator(".float-box"))) - (await middle(option(name))))).toBeLessThan(25);
+  }
 });

@@ -1290,7 +1290,7 @@
        (.span-2, at .form-grid). The options are grid columns, which grow
        evenly from nothing up to their label's width: when the field is
        short, the short labels stay whole and the longest is cut with "…"
-       (the label's title says it whole); with room to spare, each gets an
+       (its hint then says it whole, app.js); with room to spare, each gets an
        even share of it. The label text (.seg-text) is a whole number of
        pixels wide, so each option is too. */
     .field > & {
