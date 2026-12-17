@@ -63,7 +63,7 @@
   <div class="form-actions">
     {{template "req-note"}}
     <a class="btn btn-ghost spacer" href="{{$d.Back}}">Cancel</a>
-    <button class="btn btn-primary" type="submit">{{icon "check"}} Save {{$d.Name}}</button>
+    <button class="btn btn-primary" type="submit" aria-keyshortcuts="Control+Enter">{{icon "check"}} Save {{$d.Name}}{{template "save-key"}}</button>
   </div>
 </form>
 {{template "unit-config"}}

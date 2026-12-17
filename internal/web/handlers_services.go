@@ -28,6 +28,7 @@ type serviceForm struct {
 	Title       string
 	Notes       string
 	LaborCost   string
+	LastReading int // the edited service's own saved odometer, which "+350" counts from (app.js)
 	Parts       []lineRow
 	ShortParts  []shortPart
 	// BookParts: a new service with a kit dated before its vehicle was
@@ -406,15 +407,15 @@ func (s *Server) parseServiceForm(r *http.Request, id int64) (serviceForm, stock
 	} else if d != nil {
 		in.PerformedOn = *d
 	}
-	if in.Odometer, err = parseOptInt(f.Odometer); err != nil {
+	vehicles, err := s.store.ListVehicles(r.Context())
+	if err != nil {
+		return serviceForm{}, stock.ServiceInput{}, err
+	}
+	if in.Odometer, err = parseOptReading(f.Odometer, unitOfVehicle(vehicles, f.VehicleID)); err != nil {
 		f.Errors.Add("odometer", err.Error())
 	}
 	if in.LaborCost, err = parseOptMoney(f.LaborCost); err != nil {
 		f.Errors.Add("labor_cost", err.Error())
-	}
-	vehicles, err := s.store.ListVehicles(r.Context())
-	if err != nil {
-		return serviceForm{}, stock.ServiceInput{}, err
 	}
 	// A service is a record of what was done: the parts it has stay, even
 	// an item since retagged for another vehicle (as an archived one does).
@@ -424,6 +425,7 @@ func (s *Server) parseServiceForm(r *http.Request, id int64) (serviceForm, stock
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return serviceForm{}, stock.ServiceInput{}, err
 		}
+		f.LastReading = rec.Odometer
 		had = map[int64]bool{}
 		for _, p := range rec.Parts {
 			had[p.ItemID] = true
@@ -534,7 +536,7 @@ func (s *Server) serviceEdit(w http.ResponseWriter, r *http.Request) error {
 	}
 	f := serviceForm{
 		ID: rec.ID, VehicleID: rec.VehicleID, KitName: rec.KitName, KitTier: rec.KitTier,
-		PerformedOn: rec.PerformedOn.Format("2006-01-02"), Odometer: strconv.Itoa(rec.Odometer),
+		PerformedOn: rec.PerformedOn.Format("2006-01-02"), Odometer: strconv.Itoa(rec.Odometer), LastReading: rec.Odometer,
 		Workshop: rec.Workshop, Title: rec.Title, Notes: rec.Notes, Version: rec.Version,
 	}
 	if rec.KitID != nil {

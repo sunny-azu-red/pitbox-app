@@ -27,7 +27,7 @@
         {{else if eq .Kind "list"}}
         <textarea class="input" id="{{.Name}}" name="{{.Name}}" rows="6" {{invalid $err .Name $tip}}>{{.Value}}</textarea>
         {{else if eq .Kind "number"}}
-        <input class="input" id="{{.Name}}" name="{{.Name}}" value="{{.Value}}" inputmode="numeric" autocomplete="off" {{invalid $err .Name $tip}}>
+        <input class="input" id="{{.Name}}" name="{{.Name}}" value="{{.Value}}" inputmode="numeric"{{if or (eq .Unit "km") (eq .Unit "mi")}} data-distance="{{.Unit}}"{{end}} autocomplete="off" {{invalid $err .Name $tip}}>
         {{else}}
         <input class="input" id="{{.Name}}" name="{{.Name}}" value="{{.Value}}"{{if eq .Name "sku_search_url"}} inputmode="url"{{end}}{{with .Example}} placeholder="{{.}}"{{end}} autocomplete="off" {{invalid $err .Name $tip}}>
         {{end}}
@@ -40,7 +40,7 @@
   <div class="form-section form-actions">
     <p class="hint req-note"><span data-changed-note>{{template "settings-changed" $d.Changed}}</span> · <span class="req" aria-hidden="true">*</span> required</p>
     <a class="btn btn-ghost spacer" href="{{$d.Back}}">Cancel</a>
-    <button class="btn btn-primary" type="submit">{{icon "check"}} Save settings</button>
+    <button class="btn btn-primary" type="submit" aria-keyshortcuts="Control+Enter">{{icon "check"}} Save settings{{template "save-key"}}</button>
   </div>
 </form>
 {{template "unit-config"}}

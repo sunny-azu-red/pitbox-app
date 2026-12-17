@@ -22,7 +22,7 @@
   <div class="form-actions">
     {{template "req-note"}}
     <a class="btn btn-ghost spacer" href="{{$d.List}}">Cancel</a>
-    <button class="btn btn-primary" type="submit">{{icon "package-plus"}} Add to stock</button>
+    <button class="btn btn-primary" type="submit" aria-keyshortcuts="Control+Enter">{{icon "package-plus"}} Add to stock{{template "save-key"}}</button>
   </div>
 </form>
 {{template "unit-config"}}

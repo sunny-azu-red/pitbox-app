@@ -96,7 +96,7 @@ func parseVehicleForm(r *http.Request, now time.Time, isNew bool) (vehicleForm, 
 	// Only Add vehicle has the odometer: the vehicle's page changes it.
 	if isNew {
 		f.Odometer = formText(r, "odometer")
-		if in.Odometer, err = parseOptInt(f.Odometer); err != nil {
+		if in.Odometer, err = parseOptReading(f.Odometer, in.DistanceUnit); err != nil {
 			f.Errors.Add("odometer", err.Error())
 		}
 	}
@@ -107,7 +107,7 @@ func parseVehicleForm(r *http.Request, now time.Time, isNew bool) (vehicleForm, 
 	if newOne {
 		zero := 0
 		in.OdometerAtPurchase = &zero
-	} else if in.OdometerAtPurchase, err = parseOptInt(f.OdometerAtPurchase); err != nil {
+	} else if in.OdometerAtPurchase, err = parseOptReading(f.OdometerAtPurchase, in.DistanceUnit); err != nil {
 		f.Errors.Add("odometer_at_purchase", err.Error())
 	}
 	// Not parseEventDate: a vehicle may have been bought before 1990 (its
@@ -129,7 +129,7 @@ func parseVehicleForm(r *http.Request, now time.Time, isNew bool) (vehicleForm, 
 		if in.WarrantyEndsOn, err = parseOptDate(f.WarrantyEndsOn); err != nil {
 			f.Errors.Add("warranty_ends_on", err.Error())
 		}
-		if in.WarrantyEndsAt, err = parseOptInt(f.WarrantyEndsAt); err != nil {
+		if in.WarrantyEndsAt, err = parseOptDistance(f.WarrantyEndsAt, in.DistanceUnit); err != nil {
 			f.Errors.Add("warranty_ends_at", err.Error())
 		}
 		// A field typed but not understood has its own error: the box
@@ -417,7 +417,7 @@ func (s *Server) vehicleOdometer(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	odo, err := parseOptInt(formText(r, "odometer"))
+	odo, err := parseOptReading(formText(r, "odometer"), v.DistanceUnit)
 	if err != nil || odo == nil || *odo < 0 || *odo > stock.MaxOdometer {
 		s.setFlash(w, "error", "Enter the odometer reading in "+string(v.DistanceUnit))
 		s.redirect(w, r, back, "")

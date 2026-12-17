@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -47,36 +46,41 @@ func parseForm(w http.ResponseWriter, r *http.Request) error {
 
 func formText(r *http.Request, key string) string { return strings.TrimSpace(r.PostFormValue(key)) }
 
-// groupedIntRe matches whole numbers written with thousands separators.
-var groupedIntRe = regexp.MustCompile(`^-?[0-9]{1,3}(?:[ ,._\x{00a0}\x{202f}][0-9]{3})+$`)
-
-// parseOptInt parses an optional whole number. Thousands separators are
-// fine ("12 345", "12,345", "12.345", or the narrow space the app prints),
-// but "1.5" is not read as 15. A k is a thousand ("20k", "7.5k"), the number
-// before it a decimal, as in an amount (stock.PlainNumber): "12.500k" is
-// 12500.
-func parseOptInt(s string) (*int, error) {
-	typed := strings.TrimSpace(s) // quoted in errors as typed
-	s = typed
-	if s == "" {
+// optInt is an optional whole number read with read: nil for an empty box.
+func optInt(s string, read func(string) (int, error)) (*int, error) {
+	if s = strings.TrimSpace(s); s == "" {
 		return nil, nil
 	}
-	if strings.HasSuffix(strings.ToLower(strings.TrimSuffix(s, ".")), "k") {
-		var err error
-		if s, err = stock.PlainNumber(s); err != nil {
-			return nil, err
-		}
-	} else if groupedIntRe.MatchString(s) {
-		s = strings.NewReplacer(" ", "", ",", "", ".", "", "_", "", "\u00a0", "", "\u202f", "").Replace(s)
-	}
-	n, err := strconv.Atoi(s)
+	n, err := read(s)
 	if err != nil {
-		return nil, fmt.Errorf("%q is not a whole number", typed)
-	}
-	if n > math.MaxInt32 || n < math.MinInt32 { // the database columns are 32 bit
-		return nil, fmt.Errorf("%q is too large", typed)
+		return nil, err
 	}
 	return &n, nil
+}
+
+// parseOptInt parses an optional whole number ("12 345", "20k", "2*7500":
+// stock.ParseWhole).
+func parseOptInt(s string) (*int, error) { return optInt(s, stock.ParseWhole) }
+
+// parseOptMonths parses an optional time in months, also typed in years
+// ("2y": stock.ParseMonths).
+func parseOptMonths(s string) (*int, error) { return optInt(s, stock.ParseMonths) }
+
+// parseOptDistance parses an optional distance of a vehicle in unit (""
+// while none is picked), which may be typed after it: "2000 km".
+func parseOptDistance(s string, unit stock.DistanceUnit) (*int, error) {
+	return optInt(s, func(s string) (int, error) { return stock.ParseDistance(s, unit, "vehicle") })
+}
+
+// parseOptReading is parseOptDistance for an odometer. "+350" is worked out
+// from the last reading by the page (app.js), never here: a save sent twice
+// would add the trip twice. What is left of one (no vehicle picked yet) is
+// refused.
+func parseOptReading(s string, unit stock.DistanceUnit) (*int, error) {
+	if s = strings.TrimSpace(s); strings.HasPrefix(s, "+") || strings.HasPrefix(s, "-") {
+		return nil, fmt.Errorf("type the whole reading instead of %q", s)
+	}
+	return parseOptDistance(s, unit)
 }
 
 var moneyRe = regexp.MustCompile(`^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$`)
@@ -86,13 +90,13 @@ var moneyRe = regexp.MustCompile(`^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$`)
 // mark ("19,90"), or with 1,500.50 a thousands separator ("1,250.50").
 // "1.500" is refused: a price copied from a shop that groups thousands
 // with a point would otherwise be saved 1000 times too small. "1.2k" is
-// 1200.
+// 1200, and a sum is worked out to the cent (stock.PlainPrice).
 func parseOptMoney(s string) (*float64, error) {
 	typed := strings.TrimSpace(s) // quoted in errors as typed
 	if typed == "" {
 		return nil, nil
 	}
-	s, err := stock.PlainNumber(typed)
+	s, err := stock.PlainPrice(typed)
 	if err != nil {
 		return nil, err
 	}
@@ -415,4 +419,13 @@ func (s *Server) savedAlready(w http.ResponseWriter, r *http.Request, err error,
 		s.redirect(w, r, to, savedAlreadyMsg)
 	}
 	return true
+}
+
+// unitOfVehicle is the distance unit of the vehicle id is, or "" for none
+// of vehicles (none picked yet).
+func unitOfVehicle(vehicles []stock.Vehicle, id int64) stock.DistanceUnit {
+	if v := findVehicle(vehicles, id); v != nil {
+		return v.DistanceUnit
+	}
+	return ""
 }

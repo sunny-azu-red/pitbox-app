@@ -124,11 +124,30 @@ The gear beside Appearance (in the More sheet on a phone) opens **Settings**, th
 - **Services:** when a service shows Due soon, and the names offered for a kit and a service's Work performed.
 - **Warranty:** when it shows Ends soon, and the grace: how overdue a service it asks for may be and still keep it (also how overdue a break-in may be). The pages never show the grace: they aim at the limit, since a dealer may not give it.
 
+## Typing shortcuts
+
+A box works these out as you leave it, so you see the number before you save. Boxes for text (names, notes, part numbers) keep what you type. A phone's number pad can't type most of them.
+
+| Type | It becomes | Where |
+|---|---|---|
+| `20k`, `7.5k` | 20000, 7500 | Any number box. With a unit, `2k ml` is 2000 ml; `2kg` is still 2 kg |
+| `5 qt`, `1.5L` | 5 or 1.5, with the unit picked beside it | Amounts |
+| `11200+350`, `3*12` | 11550, 36 | Any number box: `+`, `-`, `*` (or `x`) and `/`, multiplied and divided first, no brackets |
+| `2*17.3554+21%` | 42 | Prices: 21% of everything before it, added, for a price before VAT. `-10%` takes a discount off |
+| `2*17.3554+7.29` | 42 | Prices: the VAT as an amount, as a receipt gives it |
+| `4*1.5 L`, `1/2 gal` | 6 L, 0.5 gal | Amounts: one unit, at the end |
+| `2000 km` | 2000 | Distances. The other unit (`2000 mi` for a vehicle in km) is refused, not converted |
+| `2y`, `1.5y` | 24, 18 | Times in months |
+| `+350`, `-50` | the last reading plus 350, or less 50 | The odometer, in Log service (once the vehicle is picked) and on the vehicle's page |
+| `t`, `y` | today, yesterday | Date boxes |
+| `Ctrl` `Enter` | saves the form, also from Notes | Wherever the save button shows the key |
+
+A price is rounded to the cent. An amount never is: `1/3 L` is refused, like any amount with more than two decimals. In a price before VAT with three decimals, write a 0 after them (`17.3550`), as `17.355` could also be 17 355.
+
 ## Tips
 
-- Type `k` for a thousand in any number box: an interval or odometer of `20k` becomes 20000 as you leave the box, `7.5k` 7500, and a price of `1.2k` 1200. With a unit, `2k ml` is 2000 ml, while `2kg` is still 2 kg. The number before the k is read as a decimal, so `12.500k` is 12500. Names, notes and part numbers keep it as typed. A phone's number pad has no k: type the zeros there.
 - A comma follows **Settings** → Numbers. With `1,500.50` a comma groups thousands, in amounts and prices alike: `1,000 qt` is a thousand quarts, `1,250.50` a price, and `1,5` is refused as unclear (type `1.5`). With the other formats a comma is the decimal mark: `1,5` and `1.5` are the same, and thousands aren't grouped when you type: a price of `1.500` or `1,500` is refused, because it could mean 1500 or 1.5, and so is a count in pieces, ml, g, fl oz or oz written that way (`1,500 ml`). Type `1500` or `1.5`. In L, kg, qt, gal and lb, `1,500` is then 1.5. A point is always the decimal mark.
-- US units: `qt`, `qts`, `quarts`; `gal`, `gals`, `gallons`; `lb`, `lbs`, `pounds`; `fl oz`, `fl. oz`, `fluid ounces`. A plain `oz` (or `ounces`) is a weight, except on an item counted in fl oz, where it can only mean fluid ounces (US labels write *12 oz* of oil). Something new on the shopping list typed as `12 oz` is a weight: type `12 fl oz` for a liquid. Pints and fractions (`1/2 gal`) aren't read: type `16 fl oz` or `0.5 gal`. The app prints thousands with a narrow space (`12 000 km`) unless **Settings** says otherwise (Numbers), and never shows three decimals: 1.5 L and 1.75 L, but 1 475 ml.
+- US units: `qt`, `qts`, `quarts`; `gal`, `gals`, `gallons`; `lb`, `lbs`, `pounds`; `fl oz`, `fl. oz`, `fluid ounces`. A plain `oz` (or `ounces`) is a weight, except on an item counted in fl oz, where it can only mean fluid ounces (US labels write *12 oz* of oil). Something new on the shopping list typed as `12 oz` is a weight: type `12 fl oz` for a liquid. Pints aren't read: type `16 fl oz`. The app prints thousands with a narrow space (`12 000 km`) unless **Settings** says otherwise (Numbers), and never shows three decimals: 1.5 L and 1.75 L, but 1 475 ml.
 - Amounts take at most two decimals of ml or g (fl oz or oz for an item in US units), and pieces are whole. A finer amount isn't rounded: the form comes back with what you typed and says why. `0.234 g` gets *"use at most two decimals of g"*, and `1.0004` pieces *"pieces must be a whole number"*. In L, kg, qt, gal and lb you can type more decimals, as long as they come to two of the smaller unit: `1.2345 kg` is 1234.5 g, but `1.234567 kg` gets *"1.234567 kg is 1234.567 g: use at most two decimals of g"*.
 - Photos help to recognise similar parts: open an item, then under its photo **Take** (on a phone: opens the camera) or **Browse** (a photo you have, or a file). JPEG, PNG, GIF, WebP and HEIC (iPhone) photos work, up to 15 MB and 100 megapixels. Large photos are shrunk in your browser before they upload ("Preparing photo…"); the server rotates them upright and resizes them to 1600 px. Taking or browsing to another replaces it, and **Remove** takes it off; both can be undone.
 - **Scanning barcodes with the phone.** On a phone (Chrome on Android) the Stock search box has a barcode button at its end. Tap it, point the camera at the barcode, and the item that has it as a Barcode SKU opens (archived too; a UPC-A finds its EAN-13, the same product with a 0 in front). Otherwise the stock searches for it; if nothing has it, **Add item with this barcode** starts a new item with it in a Barcode SKU row. On the item form, a SKU row whose Type is **Barcode** has the same button: it puts the code in the row. Close, Back or Esc stops the camera. The desktop's Chrome (Windows, Linux) can't read barcodes, so it shows no button; the site must be on HTTPS for the camera.

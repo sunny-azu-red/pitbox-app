@@ -204,7 +204,7 @@ func TestDistanceUnit(t *testing.T) {
 	// The kit and service forms carry the vehicle's unit for their labels.
 	expect(t, a.get("/kits/new?vehicle="+vID), http.StatusOK, `data-unit="mi"`, `Distance<span class="label-unit"></span>`,
 		`placeholder="e.g. 4500"`, `placeholder="e.g. 600"`)
-	expect(t, a.get("/services/new"), http.StatusOK, "data-odometer=\"12\u202f000 mi\" data-unit=\"mi\"", "data-odometer=\"8\u202f000 km\" data-unit=\"km\"")
+	expect(t, a.get("/services/new"), http.StatusOK, "data-odometer=\"12\u202f000 mi\" data-last=\"12000\" data-unit=\"mi\"", "data-odometer=\"8\u202f000 km\" data-last=\"8000\" data-unit=\"km\"")
 	// Its kit's interval and due are in mi, and so is a message about it.
 	rec = a.post("/kits", url.Values{"vehicle_id": {vID}, "name": {"Oil service"}, "interval_distance": {"10000"}})
 	expect(t, rec, http.StatusSeeOther)

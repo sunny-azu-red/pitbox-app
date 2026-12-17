@@ -225,20 +225,39 @@ func splitAmount(s string) (num, suffix string, ok bool) {
 // mark. In a base unit a number like "1.500" (or "1,500" read as 1.500) is
 // refused as ambiguous (see CheckAmbiguous); in a larger one it is read as
 // a decimal. A k after the number is a thousand ("2k", "1.5k ml"), its
-// number a decimal too: "1.500k" is 1500 (splitAmount).
+// number a decimal too: "1.500k" is 1500 (splitAmount). A sum is worked out
+// first ("4*1.5 L" is 6 L, "1/2 gal" 64 fl oz: solve), and refused like any
+// amount when it has more decimals than can be stored ("1/3 L").
 func ParseAmount(s string, u Unit, subUnit string) (float64, error) {
 	typed := strings.TrimSpace(s) // quoted in errors as typed
 	s = normalizeSuffix(typed)
 	if s == "" {
 		return 0, ErrEmpty
 	}
-	s, err := plainNumber(s)
-	if err != nil {
-		return 0, fmt.Errorf("%q: %w", typed, err)
-	}
-	num, suffix, ok := splitAmount(s)
-	if !ok {
-		return 0, fmt.Errorf("%q is not a valid amount", typed)
+	var num, suffix string
+	var nums []string // a sum's
+	if isSum(s) {
+		r, unit, ns, err := solve(s, amountNumber)
+		if err != nil {
+			return 0, sumError(typed, "a valid amount", err)
+		}
+		if r.Sign() < 0 {
+			return 0, fmt.Errorf("%q is less than 0", typed)
+		}
+		text, exact := ratText(r)
+		if !exact { // nor in the base unit: a third of a litre has no end in ml
+			return 0, fmt.Errorf("%q: %w", typed, CheckQuantity(1.0/3, u))
+		}
+		num, suffix, nums = text, unit, ns
+	} else {
+		plain, err := plainNumber(s)
+		if err != nil {
+			return 0, fmt.Errorf("%q: %w", typed, err)
+		}
+		var ok bool
+		if num, suffix, ok = splitAmount(plain); !ok {
+			return 0, fmt.Errorf("%q is not a valid amount", typed)
+		}
 	}
 	n, err := strconv.ParseFloat(num, 64)
 	if err != nil {
@@ -268,7 +287,12 @@ func ParseAmount(s string, u Unit, subUnit string) (float64, error) {
 		factor = su.Factor
 	}
 	if factor == 1 {
-		if err := CheckAmbiguous(num); err != nil {
+		if nums != nil {
+			err = checkSumNumbers(nums)
+		} else {
+			err = CheckAmbiguous(num)
+		}
+		if err != nil {
 			return 0, err
 		}
 	}
@@ -384,6 +408,10 @@ func PlainNumber(s string) (string, error) {
 // is "qt"), or "" for none or one it doesn't know.
 func typedSubUnit(s string) string {
 	clean := normalizeSuffix(strings.TrimSpace(s))
+	if isSum(clean) {
+		_, suffix, _, _ := solve(clean, amountNumber)
+		return suffixes[suffix]
+	}
 	if n, err := plainNumber(clean); err == nil {
 		clean = n
 	} else {

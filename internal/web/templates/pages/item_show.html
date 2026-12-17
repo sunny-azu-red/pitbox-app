@@ -173,7 +173,7 @@
   {{end}}
   <div class="form-actions">
     {{template "req-note"}}
-    <button class="btn btn-primary" type="submit">{{if eq .Kind "bought"}}{{icon "package-plus"}} Add to stock{{else if eq .Kind "used"}}{{icon "minus"}} Take from stock{{else}}{{icon "check"}} Set stock{{end}}</button>
+    <button class="btn btn-primary" type="submit" aria-keyshortcuts="Control+Enter">{{if eq .Kind "bought"}}{{icon "package-plus"}} Add to stock{{else if eq .Kind "used"}}{{icon "minus"}} Take from stock{{else}}{{icon "check"}} Set stock{{end}}{{template "save-key"}}</button>
   </div>
 </form>
 {{end}}

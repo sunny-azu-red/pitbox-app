@@ -22,6 +22,9 @@ const exact = (s: string) => new RegExp(`^\\s*${s.replace(/[.*+?^${}()|[\]\\]/g,
 // The projects (playwright.config.ts): a phone has the tab bar and its
 // More sheet; desktop and laptop the sidebar.
 const phone = (t: TestInfo) => !!t.project.use.isMobile;
+// lastReading is the reading an odometer's placeholder shows ("Last
+// 10 000 km, or +350").
+const lastReading = async (box: Locator) => ((await box.getAttribute("placeholder")) ?? "").replace(/, or .*/, "").replace(/\D/g, "");
 
 // The widths a sweep of every form checks, besides the project's own: the
 // two columns a form has between a laptop window and a phone, at 1100px
@@ -836,12 +839,12 @@ test("part rows keep a quantity hint until an item is chosen", async ({ page }) 
   const qtys = page.locator('input[name="part_qty"]');
   // Then one in the unit picked beside it: the one the item is shown in,
   // or on Auto the first above its base (L).
-  await expect(qtys.first()).toHaveAttribute("placeholder", "e.g. 2 or 1.7 L");
+  await expect(qtys.first()).toHaveAttribute("placeholder", "e.g. 2");
   await pickPart(items.first(), "Silkolene 15W50 PRO 4 XP");
   await expect(page.locator('select[name="part_unit"]').first()).toHaveValue("l");
   await expect(qtys.first()).toHaveAttribute("placeholder", "e.g. 1.5 L");
   await items.first().fill("");
-  await expect(qtys.first()).toHaveAttribute("placeholder", "e.g. 2 or 1.7 L");
+  await expect(qtys.first()).toHaveAttribute("placeholder", "e.g. 2");
 });
 
 test("part rows offer the chosen item's units", async ({ page }) => {
@@ -1052,7 +1055,7 @@ test("Log service offers the chosen vehicle's kits and keeps what was typed", as
   await expect(starts).toBeVisible();
   // The odometer stays empty; the vehicle's last reading is its placeholder.
   await expect(odometer).toHaveValue("");
-  await expect(odometer).toHaveAttribute("placeholder", /^Last reading \d/);
+  await expect(odometer).toHaveAttribute("placeholder", /^Last (reading )?\d/);
   const kit = starts.getByRole("link", { name: "Oil Service" });
   await expect(kit).toBeVisible();
   expect([...(await offGrid(page)), ...(await misaligned(page))]).toEqual([]);
@@ -2570,7 +2573,7 @@ test("a service from before the purchase is logged from the service book", async
   await expect(bookLine).toHaveText("Before you bought it: a previous owner's service. Its parts are taken from stock too, so add them as Bought on the invoice's day first.");
   await expect(ownLine).toBeHidden();
   await expect(bookTip).not.toHaveAttribute("hidden");
-  await expect(bookTip).toHaveText("Who did the work, such as the dealer. Leave it empty if you don't know.");
+  await expect(bookTip).toHaveText("Who did the work. Leave it empty if you don't know.");
   await expect(ownTip).toHaveAttribute("hidden");
   await expect(parts).toBeVisible();
   await expect(labour).toBeEnabled();
@@ -3298,8 +3301,8 @@ test("a save that seems stuck can be tried again, and saves once", async ({ page
   await form.getByLabel("Work performed").fill("Chain clean (retried)");
   // At the vehicle's last reading, which the box shows as its placeholder.
   const odometer = form.getByRole("textbox", { name: "Odometer (km)", exact: true });
-  await expect(odometer).toHaveAttribute("placeholder", /^Last reading \d/);
-  await odometer.fill(((await odometer.getAttribute("placeholder")) ?? "").replace(/\D/g, ""));
+  await expect(odometer).toHaveAttribute("placeholder", /^Last (reading )?\d/);
+  await odometer.fill(await lastReading(odometer));
 
   // The first save is held on its way to the server. Once let go it is
   // saved, and only then does the retry arrive, as after a slow network.
@@ -3932,7 +3935,7 @@ test("a kit's inspections come between its full ones", async ({ page }) => {
   await page.locator(".page-head").getByRole("link", { name: "Log service" }).click();
   await page.locator(".segmented label").filter({ hasText: exact("Full") }).click();
   const odometer = page.getByLabel("Odometer", { exact: true });
-  await odometer.fill(((await odometer.getAttribute("placeholder")) ?? "").replace(/\D/g, ""));
+  await odometer.fill(await lastReading(odometer));
   await page.getByRole("button", { name: "Save service" }).click();
   await expect(page.locator(".error-summary")).toHaveCount(0);
 
@@ -3967,8 +3970,8 @@ test("a visit's services are one row that opens to them", async ({ page }) => {
     await field(page, "Work performed").fill(title);
     await page.locator("#workshop").fill("Moto24");
     const odometer = page.getByRole("textbox", { name: "Odometer (km)", exact: true });
-    await expect(odometer).toHaveAttribute("placeholder", /Last reading/);
-    await odometer.fill(((await odometer.getAttribute("placeholder")) ?? "").replace(/\D/g, ""));
+    await expect(odometer).toHaveAttribute("placeholder", /^Last /);
+    await odometer.fill(await lastReading(odometer));
     await page.locator("#labor_cost").fill(labour);
     await page.getByRole("button", { name: "Save service" }).click();
     await expect(page.locator(".flash-success")).toBeVisible();
@@ -4028,8 +4031,8 @@ test("a list's rows fit their card, light under the pointer and open from anywhe
     await field(page, "Work performed").fill(title);
     await page.locator("#workshop").fill(workshop);
     const odometer = page.getByRole("textbox", { name: "Odometer (km)", exact: true });
-    await expect(odometer).toHaveAttribute("placeholder", /Last reading/);
-    await odometer.fill(((await odometer.getAttribute("placeholder")) ?? "").replace(/\D/g, ""));
+    await expect(odometer).toHaveAttribute("placeholder", /^Last /);
+    await odometer.fill(await lastReading(odometer));
     await page.getByRole("button", { name: "Save service" }).click();
     await expect(page.locator(".flash-success")).toBeVisible();
   }
@@ -4209,7 +4212,7 @@ test("htmx's answers: a toast, never an error page, the focus kept and Back", as
   await pickVehicle(page, "KTM 390");
   await page.getByLabel("Work performed").fill("Oil top-up");
   const odometer = page.getByRole("textbox", { name: "Odometer (km)", exact: true });
-  await odometer.fill(((await odometer.getAttribute("placeholder")) ?? "").replace(/\D/g, ""));
+  await odometer.fill(await lastReading(odometer));
   await pickPart(page.locator('input[name="part_item_text"]').first(), "Silkolene 15W50 PRO 4 XP");
   await page.locator('input[name="part_qty"]').first().fill("100");
   await page.getByRole("button", { name: "Save service" }).click();
@@ -4367,7 +4370,7 @@ test("20k becomes 20000 in every number box, and only there", async ({ page }) =
   // The steps follow while it is still being typed.
   await distance.fill("40k");
   await expect(page.locator("#inspections-field .step-chips label").first()).toHaveText(/^20\s000 km$/);
-  for (const [typed, want] of [["7.5k", "7500"], ["7,5 K", "7500"], ["12.500k", "12500"], ["1.2345k", "1.2345k"], ["20k km", "20k km"], ["10 000", "10 000"]]) {
+  for (const [typed, want] of [["7.5k", "7500"], ["7,5 K", "7500"], ["12.500k", "12500"], ["1.2345k", "1.2345k"], ["20k km", "20000"], ["10 000", "10 000"]]) {
     await leave(distance, typed, want);
   }
   await leave(page.locator("#break_in_at"), "1k", "1000");
@@ -4414,4 +4417,127 @@ test("20k becomes 20000 in every number box, and only there", async ({ page }) =
   await odometer.fill(was);
   await odometer.press("Enter");
   await expect(odometer).toHaveValue(was);
+});
+
+// The receipt's line with its TVA, a distance with its unit, years and
+// sums: each is written out as its box is left, and what can't be saved
+// stays for saving to say why. The examples show the short forms where a
+// keyboard can type them.
+test("sums, years and units are worked out as a box is left", async ({ page }, testInfo) => {
+  const leave = async (box: Locator, typed: string, want: string) => {
+    await box.fill(typed);
+    await box.press("Tab");
+    await expect(box).toHaveValue(want);
+  };
+  const example = (plain: string, short: string) => (phone(testInfo) ? plain : `${plain} or ${short}`);
+  await page.goto("/items/new");
+  const price = page.locator("#total_price");
+  await expect(price).toHaveAttribute("placeholder", example("e.g. 24.90", "2*9.50+21%"));
+  for (const [typed, want] of [["1*9.0909+21%", "11"], ["2*17.3554+21%", "42"], ["2*17.3554+7.29", "42"], ["2 x 17,36", "34.72"], ["17.355*2", "17.355*2"], ["4*", "4*"]]) {
+    await leave(price, typed, want);
+  }
+  const stock = page.getByLabel("In stock");
+  const unit = page.locator('select[name="quantity_unit"]');
+  await expect(stock).toHaveAttribute("placeholder", "e.g. 4");
+  await leave(stock, "2*4", "8");
+  await leave(stock, "1/2", "1/2"); // half a piece
+  await page.locator("label", { hasText: exact("Volume") }).click();
+  await expect(stock).toHaveAttribute("placeholder", "e.g. 1.5 L");
+  await leave(stock, "4*1.5 L", "6");
+  await expect(unit).toHaveValue("l");
+  await leave(stock, "1/3", "1/3");
+
+  await page.goto("/kits/new");
+  const distance = page.locator("#interval_distance");
+  const months = page.locator("#interval_months");
+  await expect(months).toHaveAttribute("placeholder", example("e.g. 12", "1y"));
+  await leave(distance, "2000 km", "2000 km"); // no vehicle to say it is right
+  await pickVehicle(page, "KTM 390");
+  await expect(distance).toHaveValue("2000");
+  await leave(distance, "2000 mi", "2000 mi");
+  await leave(months, "1.5y", "18");
+  await leave(months, "2 years", "24");
+  await page.getByRole("button", { name: "Save kit" }).click();
+  await expect(page.locator("#interval_distance-err")).toHaveText("This vehicle is in km");
+  await expect(distance).toHaveValue("2000 mi");
+});
+
+// "+350" is the last reading and 350 more: typed before or after its
+// vehicle is picked, and in the vehicle page's box, which holds it.
+test("a trip typed as +350 adds to the last reading", async ({ page }, testInfo) => {
+  await page.goto("/services/new");
+  const odometer = page.locator("#odometer");
+  await odometer.fill("+350");
+  await odometer.press("Tab");
+  await expect(odometer).toHaveValue("+350");
+  await pickVehicle(page, "KTM 390");
+  await expect(odometer).not.toHaveValue("+350");
+  const reading = Number(await odometer.inputValue()) - 350;
+  await odometer.fill("");
+  await expect(odometer).toHaveAttribute("placeholder", phone(testInfo) ? /^Last reading [\d\s]+ km$/ : /^Last [\d\s]+ km, or \+350$/);
+  expect(await lastReading(odometer)).toBe(String(reading));
+  for (const [typed, want] of [["-50", reading - 50], ["+ 20 km", reading + 20], [`${reading}+350`, reading + 350]] as const) {
+    await odometer.fill(typed);
+    await odometer.press("Tab");
+    await expect(odometer).toHaveValue(String(want));
+  }
+  // The vehicle's page, there and back.
+  await page.goto("/vehicles");
+  await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 390") }) }).click();
+  const box = page.locator('input[name="odometer"]');
+  await box.fill("+350");
+  await box.press("Enter");
+  await expect(page.locator(".flash-success")).toContainText("odometer to");
+  await expect(box).toHaveValue(String(reading + 350));
+  await box.fill(String(reading));
+  await box.press("Enter");
+  await expect(box).toHaveValue(String(reading));
+});
+
+// Ctrl+Enter saves the form from any of its boxes, once, with what was
+// typed in it written out; its button shows the key where there is one.
+test("Ctrl+Enter saves the form", async ({ page }, testInfo) => {
+  await page.goto("/items/new");
+  const save = page.getByRole("button", { name: "Save item", exact: true });
+  await expect(save.locator(".kbd")).toBeVisible({ visible: !phone(testInfo) });
+  await expect(page.getByRole("button", { name: "Save item and add another" }).locator(".kbd")).toHaveCount(0);
+  await field(page, "Name").fill("Keyed item");
+  await page.getByLabel("In stock").fill("3");
+  await page.locator("#notes").fill("saved from here");
+  let posts = 0;
+  page.on("request", (r) => { if (r.method() === "POST") posts++; });
+  await page.locator("#notes").press("Control+Enter");
+  await expect(page.locator("#item-qty")).toHaveText("3 pcs");
+  expect(posts).toBe(1);
+  // The open tab's form, with a sum still being typed.
+  await page.locator("#tab-used").click();
+  await page.locator("#amount-used").fill("1+1");
+  await page.locator("#amount-used").press("Control+Enter");
+  await expect(page.locator("#item-qty")).toHaveText("1 pcs");
+  // From a box whose suggestions are open.
+  await (await headAction(page, "link", "Edit")).click();
+  const category = page.locator("#category");
+  await category.click();
+  await category.fill("Filt");
+  await category.press("Control+Enter");
+  await expect(page.locator("#item-qty")).toHaveText("1 pcs");
+  expect(posts).toBe(3);
+  await (await headAction(page, "button", "Delete")).click();
+  await expect(page.locator(".flash-success")).toContainText("Deleted Keyed item");
+});
+
+// In a date box t is today and y yesterday, and a typed date still works.
+test("t and y fill in a date", async ({ page }) => {
+  await page.goto("/services/new");
+  const day = page.locator("#performed_on");
+  const today = await day.inputValue(); // what the form starts with
+  const before = new Date(Date.parse(today) - 864e5).toISOString().slice(0, 10);
+  await day.fill("2026-02-03");
+  await day.press("t");
+  await expect(day).toHaveValue(today);
+  await day.press("y");
+  await expect(day).toHaveValue(before);
+  await day.focus();
+  await day.pressSequentially("03022026");
+  await expect(day).toHaveValue(/^2026-0[23]-0[23]$/);
 });

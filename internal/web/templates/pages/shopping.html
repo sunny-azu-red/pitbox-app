@@ -74,7 +74,7 @@
             <input class="input" id="note" name="note" value="{{$f.Note}}" placeholder="e.g. ask for the sintered ones">
           </div>
         </div>
-        <div class="form-actions">{{template "req-note"}}<button class="btn btn-primary" type="submit">{{icon "plus"}} Add</button></div>
+        <div class="form-actions">{{template "req-note"}}<button class="btn btn-primary" type="submit" aria-keyshortcuts="Control+Enter">{{icon "plus"}} Add{{template "save-key"}}</button></div>
       </form>
       {{template "stock-badge-templates"}}
     </section>

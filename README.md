@@ -7,7 +7,7 @@ It is built for one household on a home network: no login, one binary, one Postg
 ## Features
 
 - **Stock tagged by vehicle.** An item can fit one vehicle, several (e.g. an O-ring that fits both bikes), or none ("General" stock such as cleaners).
-- **Pieces, ml/L and g/kg, or US units** (fl oz/qt/gal, oz/lb) for an item counted in them. Type `525 ml`, `1.5 L`, `1,5 l`, `400g` or `5 qt`, and `20k` for 20000 in any number box. Quantities display the way you think about them (`6 pcs`, `525 ml`, `1.5 L`).
+- **Pieces, ml/L and g/kg, or US units** (fl oz/qt/gal, oz/lb) for an item counted in them. Type `525 ml`, `1.5 L`, `1,5 l`, `400g` or `5 qt`, and in any number box `20k` for 20000 or a sum (`2*17.36+21%`): [typing shortcuts](docs/user-guide.md#typing-shortcuts). Quantities display the way you think about them (`6 pcs`, `525 ml`, `1.5 L`).
 - **Several SKUs per item:** the OEM number, the manufacturer number, one per pack size, each with the brand it's sold under. Search finds items by any of them, with or without dashes, so a USB barcode scanner works too, and on a phone the camera scans a barcode straight to its item (or starts a new item with it).
 - **Stock view grouped like a shopping note:** per vehicle, then shared items, then general stock. Filter by vehicle (fits any / fits all), category, low stock or expiring. **Copy as text** gives you:
   ```
@@ -30,7 +30,7 @@ It is built for one household on a home network: no login, one binary, one Postg
 - **Saved once, never twice:** a double click, a retry on a bad connection ("Still saving… try again") or Back and Save never logs a service or a purchase twice, and a form opened in another tab can't overwrite newer changes.
 - **Suggestions as you type:** the item to buy or a part's item, with what's in stock, and the brands, categories, locations, makes and models, shops (and services' workshops) and service names you've used before, each kept in one spelling (`ktm` is saved as the `KTM` in use).
 - **Photos** of items, taken with the phone's camera or picked from your photos (JPEG, PNG, GIF, WebP or HEIC; shrunk in the browser before upload, then by libvips on the server, and stored in Postgres), best-before dates, storage locations and notes.
-- Works well on a phone in the garage, in current Chrome, with keyboard shortcuts (`/` Search stock, `a` Add item, `l` Log service, `,` Settings).
+- Works well on a phone in the garage, in current Chrome, with keyboard shortcuts (`/` Search stock, `a` Add item, `l` Log service, `,` Settings, `Ctrl+Enter` saves a form).
 - **Settings for everything you'd want your way:** currency, number and date formats, list sizes, the part number search, the suggestion lists, and when services are due soon, when a warranty ends soon and its grace. Each says what it changes and marks what differs from its default, with ↺ to put it back.
 - **Appearance per device:** light, dark or the system's theme, and the accent colour picked from presets or made with a custom hue and intensity, remembered on each device.
 

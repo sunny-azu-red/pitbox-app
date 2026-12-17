@@ -222,6 +222,10 @@
   </div>
 </div>{{end}}
 
+{{/* The key of a form's main button: Ctrl+Enter saves the form from any of
+     its boxes (app.js); the button carries aria-keyshortcuts. */}}
+{{define "save-key"}}<span class="kbd save-key" aria-hidden="true">Ctrl ↵</span>{{end}}
+
 {{/* A purchase's total price: dict "ID" (the input's) "TipID" "Value"
      "Error" "Currency", "Tip" the "?" text ("" or false for none), and
      "Span" its width class (span-2) or none.
@@ -230,7 +234,7 @@
 <div class="field{{with .Span}} {{.}}{{end}}{{if .Error}} has-error{{end}}">
   {{if .Tip}}<div class="label-row"><label for="{{.ID}}">Total price ({{.Currency}})</label>{{template "tip" (dict "For" "Total price" "ID" .TipID "Text" .Tip)}}</div>
   {{else}}<label for="{{.ID}}">Total price ({{.Currency}})</label>{{end}}
-  <input class="input" id="{{.ID}}" name="total_price" value="{{or .Value ""}}" inputmode="decimal" placeholder="e.g. 24.90" {{invalid .Error .ID (and .Tip .TipID)}}>
+  <input class="input" id="{{.ID}}" name="total_price" value="{{or .Value ""}}" inputmode="decimal" placeholder="e.g. {{decimal "24.90"}}" data-short="e.g. {{decimal "24.90"}} or 2*{{decimal "9.50"}}+21%" {{invalid .Error .ID (and .Tip .TipID)}}>
   {{template "field-err" (fieldErr .Error .ID)}}
 </div>{{end}}
 
@@ -354,7 +358,7 @@
 <fieldset class="field span-all{{if or .Err .KitErr}} has-error{{end}}" id="vehicle_id"{{if or .Err .KitErr}} aria-describedby="{{if .Err}}vehicle_id-err{{end}}{{if and .Err .KitErr}} {{end}}{{if .KitErr}}kit_id-err{{end}}"{{end}}>
   <legend>Vehicle {{template "req"}}</legend>
   <div class="chips">
-    {{range $i, $v := .Vehicles}}<label class="chip chip-toggle" style="{{chipStyle .Color}}"><input type="radio" name="vehicle_id" value="{{.ID}}" data-name="{{.Name}}" data-odometer="{{distance .Odometer .DistanceUnit}}" data-unit="{{.DistanceUnit}}"{{if .HasBookDays}} data-bought="{{.PurchasedOn.Format "2006-01-02"}}"{{end}} required{{if eq .ID $c}} checked{{end}}{{if and (eq $i 0) (not $c)}} autofocus{{end}}><span class="dot"></span>{{.Name}}</label>{{end}}
+    {{range $i, $v := .Vehicles}}<label class="chip chip-toggle" style="{{chipStyle .Color}}"><input type="radio" name="vehicle_id" value="{{.ID}}" data-name="{{.Name}}" data-odometer="{{distance .Odometer .DistanceUnit}}" data-last="{{.Odometer}}" data-unit="{{.DistanceUnit}}"{{if .HasBookDays}} data-bought="{{.PurchasedOn.Format "2006-01-02"}}"{{end}} required{{if eq .ID $c}} checked{{end}}{{if and (eq $i 0) (not $c)}} autofocus{{end}}><span class="dot"></span>{{.Name}}</label>{{end}}
   </div>
   {{template "field-err" (fieldErr .Err "vehicle_id")}}
   {{template "field-err" (fieldErr .KitErr "kit_id")}}
@@ -409,7 +413,7 @@
   </div>
   <div class="row-end">
     <div class="qty-input">
-      <input class="input" name="{{.Prefix}}_qty" value="{{$row.Qty}}" placeholder="e.g. 2 or {{decimal "1.7"}} L" aria-label="Quantity" data-part-qty>
+      <input class="input" name="{{.Prefix}}_qty" value="{{$row.Qty}}" placeholder="e.g. 2" aria-label="Quantity" data-part-qty>
       {{template "unit-select" (dict "Name" (print .Prefix "_unit") "Label" "Unit" "Units" subUnits "Value" $row.Unit "Part" true "Placeholder" true)}}
     </div>
     <button class="icon-btn row-remove" type="button" data-remove-row aria-label="Remove row">{{icon "x"}}</button>

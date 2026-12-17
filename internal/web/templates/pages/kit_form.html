@@ -42,24 +42,24 @@
     <div class="form-grid">
       <div class="field{{if index $e "interval_distance"}} has-error{{end}}">
         <label for="interval_distance">Distance{{template "label-unit"}}</label>
-        <input class="input" id="interval_distance" name="interval_distance" value="{{$f.IntervalDistance}}" inputmode="numeric" placeholder="e.g. {{perUnit 7500 4500 $u}}" data-example-km="e.g. 7500" data-example-mi="e.g. 4500" data-short-km="e.g. 7500 or {{decimal "7.5"}}k" data-short-mi="e.g. 4500 or {{decimal "4.5"}}k" {{invalid (index $e "interval_distance") "interval_distance"}}>
+        <input class="input" id="interval_distance" name="interval_distance" value="{{$f.IntervalDistance}}" inputmode="numeric" data-distance placeholder="e.g. {{perUnit 7500 4500 $u}}" data-example-km="e.g. 7500" data-example-mi="e.g. 4500" data-short-km="e.g. 7500 or {{decimal "7.5"}}k" data-short-mi="e.g. 4500 or {{decimal "4.5"}}k" {{invalid (index $e "interval_distance") "interval_distance"}}>
         {{template "field-err" (fieldErr (index $e "interval_distance") "interval_distance")}}
       </div>
       <div class="field{{if index $e "interval_months"}} has-error{{end}}">
         <label for="interval_months">Time (months)</label>
-        <input class="input" id="interval_months" name="interval_months" value="{{$f.IntervalMonths}}" inputmode="numeric" placeholder="e.g. 12" {{invalid (index $e "interval_months") "interval_months"}}>
+        <input class="input" id="interval_months" name="interval_months" value="{{$f.IntervalMonths}}" inputmode="numeric" data-months placeholder="e.g. 12" data-short="e.g. 12 or 1y" {{invalid (index $e "interval_months") "interval_months"}}>
         {{template "field-err" (fieldErr (index $e "interval_months") "interval_months")}}
       </div>
       {{/* Show once there is a distance (CSS): the break-in comes before it.
            Break-in by is its time (stock.Kit.BreakInMonths). */}}
       <div class="field{{if index $e "break_in_at"}} has-error{{end}}" id="break-in-field">
         <div class="label-row"><label for="break_in_at">Break-in at{{template "label-unit"}}</label>{{template "tip" (dict "For" "Break-in at" "ID" "break-in-tip" "Text" "A new vehicle's first service, at this reading as its manual says, with the full parts. On a vehicle bought past it, log it from the service book, dated before the purchase. The schedule still counts from 0 and the first registration, as the manual's does.")}}</div>
-        <input class="input" id="break_in_at" name="break_in_at" value="{{$f.BreakInAt}}" inputmode="numeric" placeholder="e.g. {{perUnit 1000 600 $u}}" data-example-km="e.g. 1000" data-example-mi="e.g. 600" {{invalid (index $e "break_in_at") "break_in_at" "break-in-tip"}}>
+        <input class="input" id="break_in_at" name="break_in_at" value="{{$f.BreakInAt}}" inputmode="numeric" data-distance placeholder="e.g. {{perUnit 1000 600 $u}}" data-example-km="e.g. 1000" data-example-mi="e.g. 600" {{invalid (index $e "break_in_at") "break_in_at" "break-in-tip"}}>
         {{template "field-err" (fieldErr (index $e "break_in_at") "break_in_at")}}
       </div>
       <div class="field{{if index $e "break_in_months"}} has-error{{end}}" id="break-in-by-field">
         <div class="label-row"><label for="break_in_months">Break-in by (months)</label>{{template "tip" (dict "For" "Break-in by" "ID" "break-in-by-tip" "Text" "The break-in's time from new, if the manual gives one besides its reading: it is due by whichever comes first. Empty, the kit's own months. Past either one and its grace, the break-in was missed and a full service takes its place.")}}</div>
-        <input class="input" id="break_in_months" name="break_in_months" value="{{$f.BreakInMonths}}" inputmode="numeric" placeholder="e.g. 6" {{invalid (index $e "break_in_months") "break_in_months" "break-in-by-tip"}}>
+        <input class="input" id="break_in_months" name="break_in_months" value="{{$f.BreakInMonths}}" inputmode="numeric" data-months placeholder="e.g. 6" {{invalid (index $e "break_in_months") "break_in_months" "break-in-by-tip"}}>
         {{template "field-err" (fieldErr (index $e "break_in_months") "break_in_months")}}
       </div>
     </div>
@@ -124,7 +124,7 @@
   <div class="form-section form-actions">
     {{template "req-note"}}
     <a class="btn btn-ghost spacer" href="{{if $d.IsNew}}{{if $f.VehicleID}}/vehicles/{{$f.VehicleID}}{{else}}/services{{end}}{{else}}/kits/{{$f.ID}}{{end}}">Cancel</a>
-    <button class="btn btn-primary" type="submit">{{icon "check"}} Save kit</button>
+    <button class="btn btn-primary" type="submit" aria-keyshortcuts="Control+Enter">{{icon "check"}} Save kit{{template "save-key"}}</button>
   </div>
 </form>
 {{end}}

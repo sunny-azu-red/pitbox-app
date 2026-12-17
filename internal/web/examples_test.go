@@ -57,7 +57,7 @@ func TestExamplesFollowTheUnit(t *testing.T) {
 		expect(t, rec, http.StatusUnprocessableEntity, want...)
 	}
 	body := a.get("/kits/new").Body.String()
-	for _, want := range []string{`placeholder="e.g. 7500"`, `data-short-km="e.g. 7500 or 7.5k"`, `placeholder="e.g. 2 or 1.7 L"`} {
+	for _, want := range []string{`placeholder="e.g. 7500"`, `data-short-km="e.g. 7500 or 7.5k"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/kits/new lacks %s", want)
 		}

@@ -361,26 +361,41 @@
       return o && !o.disabled ? o : null;
     };
     if (sub === "oz" && !offered("oz") && offered("floz")) sub = "floz";
-    if (!offered(sub)) return;
+    if (!offered(sub) || !fits(typed, sub)) return;
     input.value = typed.k ? typed.num : /^[0-9.,]+/.exec(input.value.trim())[0];
     sel.value = sub;
     sel.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  // A k typed after a number is a thousand, written out as the box is left
-  // ("20k" becomes 20000), in every number box: one with a number pad
+  // A short form is written out as the box is left ("20k" becomes 20000,
+  // "2*17.3554+21%" 42, "2y" 24), in every number box: one with a number pad
   // (inputmode), or beside a unit select. Names, notes, SKUs and other text
-  // have neither. Saving reads it the same (stock.PlainNumber). A count that
-  // doesn't come out whole ("1.2345k") is left for saving to refuse, and one
-  // with a unit after it is followTypedUnit's. Capturing, so a form's own
-  // change listener (Settings' marks) sees the number.
+  // have neither. Saving reads it the same (internal/stock/calc.go), so what
+  // it would refuse is left for it to say why, and an amount with a unit
+  // after it is followTypedUnit's. Capturing, so a form's own change
+  // listener (Settings' marks) sees the number.
   document.addEventListener("change", function (e) {
-    var box = e.target;
-    if (!box.matches('input[inputmode="numeric"], input[inputmode="decimal"], .qty-input > input')) return;
-    var typed = amountParts(box.value);
-    if (!typed || !typed.k || typed.suffix || (box.inputMode === "numeric" && typed.num.indexOf(".") >= 0)) return;
-    box.value = typed.num;
+    if (e.target.matches('input[inputmode="numeric"], input[inputmode="decimal"], .qty-input > input')) writeOut(e.target);
   }, true);
+  function writeOut(box) {
+    var text = box.value.trim(), out = null;
+    if (box.inputMode === "numeric") {
+      out = wholeText(box);
+      // One only written with separators ("12 345") stays as typed.
+      if (out === null || /^[0-9 ,._\u00a0\u202f]+$/.test(text)) return;
+    } else {
+      var sel = box.parentElement.querySelector("select");
+      var typed = amountParts(text, !sel);
+      if (!typed || !typed.k || typed.suffix || !fits(typed, sel ? sel.value : "")) return;
+      out = typed.num;
+    }
+    if (box.value !== out) box.value = out;
+  }
+  // writeOutDistances reads again what waited for the form's vehicle: "+350"
+  // for its last reading, "2000 km" for its unit.
+  function writeOutDistances(form) {
+    form.querySelectorAll("[data-distance]").forEach(writeOut);
+  }
 
   document.addEventListener("change", function (e) {
     if (e.target.matches(".qty-input > input")) followTypedUnit(e.target);
@@ -395,9 +410,13 @@
     }
     if (e.target.matches("input[data-kit-tier]")) switchKitTier(e.target);
     if (e.target.matches('input[name="performed_on"]')) syncBook(e.target.form);
-    if (e.target.matches('input[name="distance_unit"]')) syncDistanceExamples(e.target.form);
+    if (e.target.matches('input[name="distance_unit"]')) {
+      writeOutDistances(e.target.form);
+      syncDistanceExamples(e.target.form);
+    }
     if (e.target.matches('input[name="inspections"]')) countSteps(e.target.closest("[data-steps]"));
     if (e.target.matches('input[name="vehicle_id"]')) {
+      writeOutDistances(e.target.form);
       syncDistanceExamples(e.target.form);
       syncSteps(e.target.form);
       showKitStarts(e.target.form);
@@ -423,11 +442,12 @@
     return (keyboard && box.getAttribute("data-short-" + unit)) || box.getAttribute("data-example-" + unit) || box.getAttribute("data-example-km");
   }
   if (keyboard) document.querySelectorAll("[data-short]").forEach(function (box) { box.placeholder = box.getAttribute("data-short"); });
-  function formUnit(form) {
+  // pickedUnit is that unit, or "" until a vehicle is picked.
+  function pickedUnit(form) {
     var v = form.querySelector('input[name="distance_unit"]:checked, input[name="vehicle_id"]:checked, input[type="hidden"][name="vehicle_id"]');
-    if (!v) return "km";
-    return (v.name === "distance_unit" ? v.value : v.getAttribute("data-unit")) || "km";
+    return (v && (v.name === "distance_unit" ? v.value : v.getAttribute("data-unit"))) || "";
   }
+  function formUnit(form) { return pickedUnit(form) || "km"; }
   function syncDistanceExamples(form) {
     if (!form) return;
     var unit = formUnit(form);
@@ -448,7 +468,7 @@
     var odo = form && form.elements.odometer;
     if (odo) {
       var last = picked && picked.getAttribute("data-odometer");
-      odo.placeholder = last ? "Last reading " + last : odo.getAttribute("data-example-" + formUnit(form)) || "e.g. 15000";
+      odo.placeholder = last ? (keyboard ? "Last " + last + ", or +350" : "Last reading " + last) : odo.getAttribute("data-example-" + formUnit(form)) || "e.g. 15000";
     }
     var sec = document.getElementById("kit-starts");
     if (!sec) return;
@@ -474,14 +494,59 @@
     if (m % 12 === 0) return m / 12 + " years";
     return m === 1 ? "1 month" : m + " months";
   }
-  // wholeNumber reads a box as parseOptInt does ("10 000", "10,000",
-  // "10k"), or null: what isn't a number above 0 is no interval.
-  function wholeNumber(box) {
-    var v = box ? box.value.trim() : "";
+  // wholeText is the whole number typed in a box, plain, or null when it
+  // isn't one or has to wait: "10 000", "10k" and "2*7500" (stock.ParseWhole),
+  // in a distance's (data-distance: its unit, or empty for the form's
+  // vehicle's) "2000 km" (stock.ParseDistance), in months (data-months) "2y"
+  // (stock.ParseMonths). In a box that knows the last reading (data-last, or
+  // the vehicle picked's), "+350" and "-50" count from it: only here, as
+  // saving one twice would add it twice (parseOptReading).
+  function wholeText(box) {
+    var v = box.value.trim(), m;
+    if (box.hasAttribute("data-distance")) {
+      m = /^(.*?)\s*(?:(km|kms|kilomet(?:er|re)s?)|mi|miles?)\.?$/i.exec(v);
+      if (m) {
+        if ((m[2] ? "km" : "mi") !== (box.getAttribute("data-distance") || pickedUnit(box.form))) return null;
+        v = m[1];
+      }
+    }
+    if (/^[-+]/.test(v)) {
+      var last = lastReading(box);
+      if (!last) return null;
+      v = last + v;
+    }
+    if (box.hasAttribute("data-months")) {
+      m = /^(.*?)\s*(?:mos?|months?)\.?$/i.exec(v);
+      if (m) v = m[1];
+      else if ((m = /^(.*?)\s*(?:y|yrs?|years?)\.?$/i.exec(v))) {
+        var years = solve(m[1], decimalNumber);
+        if (!years || years.n < 0n || years.n * 12n % years.d) return null;
+        return String(years.n * 12n / years.d);
+      }
+    }
+    if (isSum(v)) {
+      var sum = solve(v, function (t) { return ungrouped(t) || decimalNumber(t); });
+      return sum && sum.n >= 0n && !(sum.n % sum.d) ? String(sum.n / sum.d) : null;
+    }
     var typed = amountParts(v);
     if (typed && typed.k && !typed.suffix) v = typed.num;
-    else if (/^[0-9]{1,3}(?:[ ,._  ][0-9]{3})+$/.test(v)) v = v.replace(/[ ,._  ]/g, "");
-    if (!/^[0-9]+$/.test(v)) return null;
+    else v = (ungrouped(v) || { num: v }).num;
+    return /^[0-9]+$/.test(v) ? v : null;
+  }
+  function lastReading(box) {
+    if (box.hasAttribute("data-last")) return box.getAttribute("data-last");
+    var v = box.name === "odometer" && box.form.querySelector('input[name="vehicle_id"]:checked');
+    return v ? v.getAttribute("data-last") : "";
+  }
+  // ungrouped is a whole number written with thousands separators, or null.
+  function ungrouped(v) {
+    return /^[0-9]{1,3}(?:[ ,._\u00a0\u202f][0-9]{3})+$/.test(v) ? { num: v.replace(/[ ,._\u00a0\u202f]/g, "") } : null;
+  }
+  // wholeNumber is the interval in a box, or null: what isn't a number above
+  // 0 is none.
+  function wholeNumber(box) {
+    var v = box && wholeText(box);
+    if (!v) return null;
     var n = parseInt(v, 10);
     return n > 0 ? n : null;
   }
@@ -832,19 +897,107 @@
       factor = su.factor;
     }
     // "1.500" could mean 1500 or 1.5 (stock.CheckAmbiguous).
-    if (factor === 1 && /^[1-9][0-9]{0,2}\.[0-9]{3}$/.test(typed.num)) return null;
+    if (typed.nums ? !fits(typed, sub || base) : factor === 1 && ambiguous(typed.num)) return null;
     return Math.round(parseFloat(typed.num) * factor * 100) / 100;
   }
   // isSuffix reports whether s is a unit typed after a number, or none.
   function isSuffix(s) { return Object.prototype.hasOwnProperty.call(stockConfig().suffixes, s); }
-  // amountParts splits an amount as stock.ParseAmount reads it into its
-  // number (num, with a point for the decimal mark) and suffix, or null:
-  // "12 fl oz" is 12 and "floz" (stock.normalizeSuffix), and a comma groups
-  // thousands with the 1,500.50 number format, else it is the decimal mark
-  // (stock.plainNumber). A k is a thousand, written out in num ("20k" is
-  // 20000, "2k ml" 2000 and "ml"), and k says there was one; a unit wins
-  // ("2kg" is 2 and "kg": stock.splitAmount).
-  function amountParts(text) {
+  // amountParts reads an amount as stock.ParseAmount does: its number (num,
+  // with a point for the decimal mark), its suffix, and whether num isn't
+  // what was typed (k: a thousand, or a sum), or null. A sum is worked out
+  // ("4*1.5 L" is 6 and "l"), a price's (price) to the cent
+  // (stock.PlainPrice), and has its numbers (nums) for fits.
+  function amountParts(text, price) {
+    if (!isSum(text)) return amountNumber(text);
+    var sum = solve(text, price ? decimalNumber : amountNumber);
+    if (!sum || sum.n < 0n) return null;
+    if (price) {
+      var cents = (2n * sum.n * 100n + sum.d) / (2n * sum.d); // half up
+      return { num: (cents / 100n + "." + String(cents % 100n).padStart(2, "0")).replace(/\.00$/, ""), suffix: "", k: true, nums: sum.nums };
+    }
+    var num = decimalText(sum.n, sum.d);
+    return num === null ? null : { num: num, suffix: sum.suffix, k: true, nums: sum.nums };
+  }
+  // fits tells whether a sum can be saved in the unit sub ("" for a price,
+  // rounded already): its numbers clear (stock.CheckAmbiguous) and, in the
+  // base unit, at most two decimals, none for pieces (stock.CheckQuantity).
+  // One that can't stays in its box, for saving to say why. What isn't a
+  // sum is always written out.
+  function fits(typed, sub) {
+    if (!typed.nums) return true;
+    var u = stockConfig().units[sub], factor = u ? u.factor : 1;
+    if (factor === 1 && typed.nums.some(ambiguous)) return false;
+    if (!u) return true;
+    var q = fraction(typed.num);
+    return !(q.n * BigInt(factor) * (u.base === "piece" ? 1n : 100n) % q.d);
+  }
+  // ambiguous: "1.500" could mean 1500 or 1.5 (stock.CheckAmbiguous).
+  function ambiguous(num) { return /^[1-9][0-9]{0,2}\.[0-9]{3}$/.test(num); }
+
+  // A sum: more than one number (stock.isSum), worked out exactly as
+  // stock.solve does, in whole numbers over whole numbers: × and ÷ before +
+  // and −, a percentage of everything before it, one unit at the end. read
+  // reads each number. The answer is n/d, or null for what isn't a sum.
+  function timesOut(text) { return text.trim().replace(/\s*[xX×]\s*(?=[0-9.,])/g, "*"); }
+  function isSum(text) { return /^.+[-+*/%]/.test(timesOut(text)); }
+  function fraction(num) {
+    var parts = num.split("."), frac = parts[1] || "";
+    return { n: BigInt(parts[0] + frac), d: 10n ** BigInt(frac.length) };
+  }
+  function solve(text, read) {
+    if (text.length > 200) return null; // stock.maxSum
+    text = timesOut(text);
+    var total = { n: 0n, d: 1n }, term = total, nums = [], op = "+", percent = false, suffix = "";
+    var add = function (a, b) { return { n: a.n * b.d + b.n * a.d, d: a.d * b.d }; };
+    var parts = text.split(/([-+*/])/);
+    for (var i = 0; i < parts.length; i += 2) {
+      var adds = op === "+" || op === "-";
+      var isPercent = parts[i].indexOf("%") >= 0;
+      if ((isPercent && (!i || !adds)) || (percent && !adds)) return null;
+      var num = read(parts[i].replace("%", " ").trim());
+      if (!num || (num.suffix && i < parts.length - 1)) return null;
+      nums.push(num.num);
+      suffix = num.suffix || "";
+      var v = fraction(num.num);
+      if (op === "-") v.n = -v.n;
+      if (isPercent) {
+        total = add(total, term);
+        total = { n: total.n * (100n * v.d + v.n), d: total.d * 100n * v.d };
+        term = { n: 0n, d: 1n };
+      } else if (adds) {
+        total = add(total, term);
+        term = v;
+      } else if (op === "*") {
+        term = { n: term.n * v.n, d: term.d * v.d };
+      } else {
+        if (!v.n) return null;
+        term = { n: term.n * v.d, d: term.d * v.n };
+      }
+      percent = isPercent;
+      op = parts[i + 1];
+    }
+    total = add(total, term);
+    return { n: total.n, d: total.d, suffix: suffix, nums: nums };
+  }
+  // decimalText is n/d as a plain decimal, or null for one with no end (a
+  // third: stock.ratText).
+  function decimalText(n, d) {
+    var whole = String(n / d), digits = "";
+    for (var rest = n % d; rest; rest %= d) {
+      if (digits.length > 800) return null;
+      rest *= 10n;
+      digits += rest / d;
+    }
+    return digits ? whole + "." + digits : whole;
+  }
+
+  // amountNumber splits one number and its unit: "12 fl oz" is 12 and "floz"
+  // (stock.normalizeSuffix), and a comma groups thousands with the 1,500.50
+  // number format, else it is the decimal mark (stock.plainNumber). A k is a
+  // thousand, written out in num ("20k" is 20000, "2k ml" 2000 and "ml"),
+  // and k says there was one; a unit wins ("2kg" is 2 and "kg":
+  // stock.splitAmount).
+  function amountNumber(text) {
     var s = text.trim().toLowerCase().replace(/fl(?:uid)?\.?\s*(?:ounces?|ozs?)/g, "floz");
     if (stockConfig().sep === ",") {
       if (s.indexOf(",") >= 0) {
@@ -864,6 +1017,11 @@
       suffix = suffix.slice(1);
     }
     return { num: k ? thousandTimes(m[1]) : m[1], suffix: suffix, k: k };
+  }
+  // decimalNumber is one without a unit (a price, years), or null.
+  function decimalNumber(text) {
+    var n = amountNumber(text);
+    return n && !n.suffix ? n : null;
   }
   // thousandTimes is num (digits and a point) times 1000, exactly: its point
   // moved three places, as stock.convertedText works it out.
@@ -1659,6 +1817,31 @@
   // "a" opens Add item and "l" Log service: the first letter of the button
   // each stands for (the sidebar's), on every page alike. "," opens
   // Settings, as in most apps.
+  // Ctrl+Enter saves the form its box is in, also from Notes, where Enter is
+  // a new line, with its main button, which shows the key (save-key); from
+  // elsewhere on the page the page's form. In a date box "t" is today and
+  // "y" yesterday (the app's day, data-today: stock.DateOnly).
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+    if (document.querySelector("dialog[open]")) return;
+    var typing = e.target.closest("input, textarea, select");
+    if (!typing && e.target.closest("button, a, summary") && !e.target.closest(".page-form")) return; // its own click
+    var form = typing && typing.form ? typing.form : document.querySelector(".page-form");
+    var btn = form && form.method === "post" && form.querySelector('button[type="submit"]:not(.sr-only)[aria-keyshortcuts="Control+Enter"]');
+    if (!btn) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    btn.focus(); // leaves the box first, so what was typed in it is written out
+    btn.click();
+  });
+  document.addEventListener("keydown", function (e) {
+    var back = { t: 0, y: 1 }[e.key.toLowerCase()];
+    if (back === undefined || e.ctrlKey || e.metaKey || e.altKey || !e.target.matches('input[type="date"]')) return;
+    e.preventDefault();
+    e.target.value = new Date(Date.parse(document.body.dataset.today) - back * 864e5).toISOString().slice(0, 10);
+    e.target.dispatchEvent(new Event("input", { bubbles: true }));
+    e.target.dispatchEvent(new Event("change", { bubbles: true }));
+  });
   document.addEventListener("keydown", function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     var t = e.target;

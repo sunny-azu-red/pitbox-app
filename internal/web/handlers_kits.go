@@ -258,8 +258,8 @@ type stepRules struct{ Max, MinKm, MinMi, MinMonths int }
 // that doesn't read as a number is no interval), in unit (km without a
 // vehicle, as app.js), the fewest inspections first.
 func inspectionSteps(distance, months string, unit stock.DistanceUnit) []inspectionStep {
-	d, _ := parseOptInt(distance)
-	m, _ := parseOptInt(months)
+	d, _ := parseOptDistance(distance, unit)
+	m, _ := parseOptMonths(months)
 	if !unit.Valid() {
 		unit = stock.UnitKm
 	}
@@ -359,21 +359,22 @@ func (s *Server) parseKitForm(r *http.Request) (kitForm, stock.KitInput, error) 
 		}
 		in.Inspections = n
 	}
-	if in.IntervalDistance, err = parseOptInt(f.IntervalDistance); err != nil {
-		f.Errors.Add("interval_distance", err.Error())
-	}
-	if in.IntervalMonths, err = parseOptInt(f.IntervalMonths); err != nil {
-		f.Errors.Add("interval_months", err.Error())
-	}
-	if in.BreakInAt, err = parseOptInt(f.BreakInAt); err != nil {
-		f.Errors.Add("break_in_at", err.Error())
-	}
-	if in.BreakInMonths, err = parseOptInt(f.BreakInMonths); err != nil {
-		f.Errors.Add("break_in_months", err.Error())
-	}
 	vehicles, err := s.store.ListVehicles(r.Context())
 	if err != nil {
 		return kitForm{}, stock.KitInput{}, err
+	}
+	unit := unitOfVehicle(vehicles, f.VehicleID)
+	if in.IntervalDistance, err = parseOptDistance(f.IntervalDistance, unit); err != nil {
+		f.Errors.Add("interval_distance", err.Error())
+	}
+	if in.IntervalMonths, err = parseOptMonths(f.IntervalMonths); err != nil {
+		f.Errors.Add("interval_months", err.Error())
+	}
+	if in.BreakInAt, err = parseOptDistance(f.BreakInAt, unit); err != nil {
+		f.Errors.Add("break_in_at", err.Error())
+	}
+	if in.BreakInMonths, err = parseOptMonths(f.BreakInMonths); err != nil {
+		f.Errors.Add("break_in_months", err.Error())
 	}
 	byID, vehicle := itemsByID(items), findVehicle(vehicles, f.VehicleID)
 	if vehicle != nil {

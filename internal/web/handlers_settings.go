@@ -92,12 +92,17 @@ func textSetting(name, label, tip, span string, p func(*stock.Settings) *string,
 }
 
 // numberSetting is a whole number, in unit, read as any other whole number
-// box is ("1 000", "1k": parseOptInt).
+// box is ("1 000", "1k": parseOptInt); one in km or mi takes its unit too
+// ("1000 km": stock.ParseDistance).
 func numberSetting(name, label, unit, tip, span string, p func(*stock.Settings) *int) settingDef {
 	return settingDef{Name: name, Label: label, Unit: unit, Tip: tip, Kind: settingNumber, Span: span,
 		get: func(s stock.Settings) string { return strconv.Itoa(*p(&s)) },
 		set: func(s *stock.Settings, v string) string {
-			n, err := parseOptInt(v)
+			read := stock.ParseWhole
+			if u := stock.DistanceUnit(unit); u.Valid() {
+				read = func(v string) (int, error) { return stock.ParseDistance(v, u, "setting") }
+			}
+			n, err := optInt(v, read)
 			if err != nil || n == nil {
 				return "Enter a whole number"
 			}
