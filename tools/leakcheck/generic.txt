@@ -23,3 +23,4 @@ PRO 4 XP
 Power Synt 4T
 Moto24
 warranty work
+CR2032
