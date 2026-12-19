@@ -21,7 +21,8 @@
 # inspections (KITSCAN_BASE, default b66292d, built with the kitscan_base
 # tag from `git archive`) and on the working tree, and compares the
 # digests: IDENTICAL means kits without inspections schedule exactly as
-# before. About 20 minutes each on 8 cores. Since Break-in by and the time
+# before. About 9 minutes for the baseline and 5 for this code on 16 threads
+# (20 each on 8 cores). Since Break-in by and the time
 # grace (2026-12-15) it is DIFFERENT, on the empty field only: difflist
 # names each scenario that differs with the change that explains it (the
 # break-in timed out by the kit's months, a kit under 10 months' shorter
