@@ -80,7 +80,7 @@ thead th{font-size:13px;font-weight:700;color:var(--muted);background:var(--sunk
 .bar i{position:absolute;inset:0 auto 0 0;background:var(--ok);border-radius:5px}
 .rule.stated .bar i{background:var(--soon)}.rule.bad .bar i{background:var(--over)}.rule.none .bar i{background:var(--line)}
 .rule .cnt{font-size:13px;color:var(--muted);margin-top:3px;white-space:nowrap}
-.rule .cnt.wrap{white-space:normal}
+.rule .cnt.long{white-space:normal;text-wrap:balance}
 .rule .mark{justify-self:end;text-align:right}
 .rule details{grid-column:2/-1;font-size:14px}
 .rule summary{cursor:pointer;color:var(--accent);font-weight:600;width:max-content}
@@ -239,7 +239,7 @@ function render(d){
     const exh=ex.length?`<ul class="ex">${ex.map(e=>`<li>${esc(e.Day)}: ${esc(e.Detail)} <span class="muted">(${esc(e.Shape)} · ${esc(e.Veh)} · ${esc(e.Rider)}${e.Book?` · book: ${esc(e.Book)}`:""} · ${esc(e.run)})</span></li>`).join("")}</ul>`:"";
     const note=r.id==="I7"?`<p class="muted">Checked on the kit form once per inspection shape, not per scenario.</p>`:"";
     html+=`<div class="rule ${cls}"><span class="id">${esc(r.id)}</span><span class="tx">${esc(r.text)}</span>
-      <span class="meter"><span class="bar"><i style="width:${w}%"></i></span><div class="cnt${i7?" wrap":""}">${i7?esc(`${nf(runs.insp.events[i7])} inspection shapes, each refused with Halfway`):`${nf(r.checked)} checked${r.broken?` · ${nf(r.broken)} broken`:""}`}</div></span>
+      <span class="meter"><span class="bar"><i style="width:${w}%"></i></span><div class="cnt${i7?" long":""}">${i7?esc(`${nf(runs.insp.events[i7])} inspection shapes, each refused with Halfway`):`${nf(r.checked)} checked${r.broken?` · ${nf(r.broken)} broken`:""}`}</div></span>
       <span class="mark"><span class="st ${cls}">${label}</span></span>
       ${per||exh||note?`<details><summary>Runs${ex.length?" and examples":""}</summary><div class="runs">${per}</div>${note}${exh}</details>`:""}</div>`;
   }
