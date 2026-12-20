@@ -33,6 +33,7 @@ var (
 	years     = flag.Int("years", 4, "years followed after the purchase")
 	inDir     = flag.String("in", ".kitscan", "the runs' outputs (-mode page, difflist)")
 	note      = flag.String("note", "", "the subsets run instead of a whole run, for the page (-mode page)")
+	commit    = flag.String("commit", "", "the commit the runs were made on, for the page (-mode page; default HEAD)")
 	booksOnly = flag.Bool("books-only", false, "scan only the vehicles with a service book")
 	noBooks   = flag.Bool("no-books", false, "scan only the vehicles without a service book")
 	cpuProf   = flag.String("cpuprofile", "", "write a CPU profile to this file (go tool pprof)")

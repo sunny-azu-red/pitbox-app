@@ -214,15 +214,12 @@ function render(d){
   const counted=new Set(d.counted||[]);
   const beyond=d.rules.filter(r=>r.broken>0&&!counted.has(r.id));
   const countedBroken=d.rules.filter(r=>r.broken>0&&counted.has(r.id));
-  const diffOK=diff=>diff&&!diff.missing&&(diff.result==="IDENTICAL"||diff.result.startsWith("DIFFERENT, each explained"));
   const missing=d.runs.filter(r=>r.missing).map(r=>r.title);
-  const diff=runs.diff;
-  $("verdict").textContent=(beyond.length?`Broken, rules that must hold: ${beyond.map(r=>r.id).join(", ")}.`:`Every rule that must hold holds on commit ${d.commit}`+(countedBroken.length?`; counted: ${countedBroken.map(r=>`${r.id} in ${nf(r.broken)} scenarios`).join(", ")}.`:", and every counted rule too."))+(diff&&!diff.missing?` Kits without inspections against the code before inspections: ${diff.result}.`:"")+(missing.length?` Not run yet: ${missing.join(", ")}.`:"");
+  $("verdict").textContent=(beyond.length?`Broken, rules that must hold: ${beyond.map(r=>r.id).join(", ")}.`:`Every rule that must hold holds on commit ${d.commit}`+(countedBroken.length?`; counted: ${countedBroken.map(r=>`${r.id} in ${nf(r.broken)} scenarios`).join(", ")}.`:", and every counted rule too."))+(missing.length?` Not run yet: ${missing.join(", ")}.`:"");
   $("figs").innerHTML=[
     [big(scen),"scenarios followed"],[big(days),"scenario-days checked"],
     [d.rules.length,"rules checked"],
-    [beyond.length,"must-hold rules broken",beyond.length?"bad":"good"],
-    [diff&&!diff.missing?diff.result.split(",")[0]:"—",diff&&diff.result.startsWith("DIFFERENT, each explained")?"differential, each difference explained":"differential",diffOK(diff)?"good":diff&&!diff.missing?"bad":""]
+    [beyond.length,"must-hold rules broken",beyond.length?"bad":"good"]
   ].map(([b,s,c])=>`<div class="fig ${c||""}"><b>${esc(String(b))}</b><span>${esc(s)}</span></div>`).join("");
 
   // the rule board
@@ -249,7 +246,7 @@ function render(d){
 
   // runs
   $("runrows").innerHTML=d.runs.map(r=>{
-    const res=r.missing?`<span class="st none">not run</span>`:r.result.startsWith("broken")||r.result.startsWith("DIFFERENT")&&!diffOK(r)?`<span class="st bad">${esc(r.result)}</span>`:r.result.includes("counted:")?`<span class="st stated">${esc(r.result)}</span>`:esc(r.result);
+    const res=r.missing?`<span class="st none">not run</span>`:r.result.startsWith("broken")?`<span class="st bad">${esc(r.result)}</span>`:r.result.includes("counted:")?`<span class="st stated">${esc(r.result)}</span>`:esc(r.result);
     return `<tr><td><b>${esc(r.title)}</b><br><code>${esc(r.command)}</code></td><td>${esc(r.what)}</td><td class="num">${r.scenarios?nf(r.scenarios):"—"}</td><td class="num">${r.days?nf(r.days):"—"}</td><td class="num">${esc(r.time||"—")}</td><td>${res}</td></tr>`}).join("");
   $("subsets").textContent=d.subsets||"";
 

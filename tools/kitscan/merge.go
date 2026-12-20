@@ -39,8 +39,8 @@ func readResults(path string) *results {
 	return &x
 }
 
-// runSame compares two runs of one grid, by two builds (a faster scan
-// against the one before it): `kitscan -mode same a.json b.json`. Every
+// runSame compares two runs of one grid, by two builds (a faster scanner
+// against the one before it, as the fast scanner against the old one): `kitscan -mode same a.json b.json`. Every
 // count, cell and example must be the same; only the build (Commit) may
 // differ. It names each part that differs and exits 1, or says SAME.
 func runSame(paths []string) {
