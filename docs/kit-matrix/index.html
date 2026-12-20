@@ -76,11 +76,10 @@ thead th{font-size:13px;font-weight:700;color:var(--muted);background:var(--sunk
 .rule:last-child{border-bottom:0}
 .rule .id{font-weight:800}
 .rule .tx{font-size:14.5px;line-height:1.45}
-.bar{height:10px;border-radius:5px;background:var(--sunk);position:relative;overflow:hidden}
+.bar{display:block;height:10px;border-radius:5px;background:var(--sunk);position:relative;overflow:hidden}
 .bar i{position:absolute;inset:0 auto 0 0;background:var(--ok);border-radius:5px}
 .rule.stated .bar i{background:var(--soon)}.rule.bad .bar i{background:var(--over)}.rule.none .bar i{background:var(--line)}
 .rule .cnt{font-size:13px;color:var(--muted);margin-top:3px;white-space:nowrap}
-.rule .cnt.long{white-space:normal;text-wrap:balance}
 .rule .mark{justify-self:end;text-align:right}
 .rule details{grid-column:2/-1;font-size:14px}
 .rule summary{cursor:pointer;color:var(--accent);font-weight:600;width:max-content}
@@ -233,13 +232,14 @@ function render(d){
     const i7=r.id==="I7"?Object.keys(runs.insp?.events||{}).find(k=>k.startsWith("I7:")):null;
     const cls=r.broken===0?(r.checked||i7?"ok":"none"):counted.has(r.id)?"stated":"bad";
     const label={ok:"held",none:"not run",stated:"counted",bad:"broken"}[cls];
-    const w=i7?100:r.checked?Math.max(2,100*Math.log10(r.checked+1)/Math.log10(max+1)):0;
+    const n=i7?runs.insp.events[i7]:r.checked; // I7: the inspection shapes the kit form refused with Halfway
+    const w=n?Math.max(2,100*Math.log10(n+1)/Math.log10(max+1)):0;
     const per=Object.entries(r.byRun).map(([id,[c,b]])=>`<span>${esc(runs[id]?.title||id)}: ${nf(c)} checked${b?`, <b>${nf(b)} broken</b>`:""}</span>`).join("");
     const ex=d.runs.flatMap(x=>(x.examples||[]).filter(e=>e.Rule===r.id).map(e=>({...e,run:x.title}))).slice(0,6);
     const exh=ex.length?`<ul class="ex">${ex.map(e=>`<li>${esc(e.Day)}: ${esc(e.Detail)} <span class="muted">(${esc(e.Shape)} · ${esc(e.Veh)} · ${esc(e.Rider)}${e.Book?` · book: ${esc(e.Book)}`:""} · ${esc(e.run)})</span></li>`).join("")}</ul>`:"";
     const note=r.id==="I7"?`<p class="muted">Checked on the kit form once per inspection shape, not per scenario.</p>`:"";
     html+=`<div class="rule ${cls}"><span class="id">${esc(r.id)}</span><span class="tx">${esc(r.text)}</span>
-      <span class="meter"><span class="bar"><i style="width:${w}%"></i></span><div class="cnt${i7?" long":""}">${i7?esc(`${nf(runs.insp.events[i7])} inspection shapes, each refused with Halfway`):`${nf(r.checked)} checked${r.broken?` · ${nf(r.broken)} broken`:""}`}</div></span>
+      <span class="meter"><span class="bar"><i style="width:${w}%"></i></span><div class="cnt">${nf(n)} checked${r.broken?` · ${nf(r.broken)} broken`:""}</div></span>
       <span class="mark"><span class="st ${cls}">${label}</span></span>
       ${per||exh||note?`<details><summary>Runs${ex.length?" and examples":""}</summary><div class="runs">${per}</div>${note}${exh}</details>`:""}</div>`;
   }
