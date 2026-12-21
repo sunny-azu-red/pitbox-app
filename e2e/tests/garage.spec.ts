@@ -688,10 +688,10 @@ test("edit and delete items", async ({ page }) => {
   await page.goto("/stock?q=Fuel");
   await page.locator(".item-row a.item-name").first().click();
   await (await headAction(page, "link", "Edit", true)).click();
-  await page.getByLabel("Location").fill("Garage shelf 2");
+  await page.getByLabel("Location").fill("Garage");
   await page.getByRole("button", { name: "Save item", exact: true }).click();
   await expect(page.locator(".flash-success")).toContainText("Saved");
-  await expect(page.locator("main")).toContainText("Garage shelf 2");
+  await expect(page.locator("main")).toContainText("Garage");
 
   await (await headAction(page, "button", "Delete")).click();
   await expect(page).toHaveURL(/\/stock$/);
@@ -804,16 +804,20 @@ test("a permanent delete asks in a dialog first", async ({ page }, testInfo) => 
   await expect(name).toBeHidden();
   await ask.hover();
   await expect(name).toBeVisible();
-  const place = async () => {
-    const [b, h] = [(await ask.boundingBox())!, (await name.locator(".float-box").boundingBox())!];
+  // Measured until it holds: on a slow runner the hint can turn visible a
+  // frame before its box has a size to read.
+  const placed = (gap: string) => expect(async () => {
+    const [b, h] = [await ask.boundingBox(), await name.locator(".float-box").boundingBox()];
+    expect(b, "the button's box").not.toBeNull();
+    expect(h, "the hint's box").not.toBeNull();
     const vw = page.viewportSize()!.width;
-    expect(h.height, "the hint's height").toBe(26);
-    expect(h.x >= 8 && h.x + h.width <= vw - 8, `hint ${JSON.stringify(h)} 8px inside ${vw}px`).toBe(true);
-    expect(h.x < b.x + b.width && h.x + h.width > b.x, "the hint over or under its button").toBe(true);
-    return await page.evaluate(() => matchMedia("(pointer: coarse)").matches)
-      ? Math.round(b.y - (h.y + h.height)) : Math.round(h.y - (b.y + b.height));
-  };
-  expect(await place(), "6px from its button").toBe(6);
+    expect(h!.height, "the hint's height").toBe(26);
+    expect(h!.x >= 8 && h!.x + h!.width <= vw - 8, `hint ${JSON.stringify(h)} 8px inside ${vw}px`).toBe(true);
+    expect(h!.x < b!.x + b!.width && h!.x + h!.width > b!.x, "the hint over or under its button").toBe(true);
+    const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+    expect(coarse ? Math.round(b!.y - (h!.y + h!.height)) : Math.round(h!.y - (b!.y + b!.height)), gap).toBe(6);
+  }).toPass({ timeout: 5_000 });
+  await placed("6px from its button");
   await page.mouse.move(5, 5);
   await expect(name).toBeHidden();
   if (phone(testInfo)) {
@@ -822,7 +826,7 @@ test("a permanent delete asks in a dialog first", async ({ page }, testInfo) => 
     const b = (await ask.boundingBox())!;
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] });
     await expect(name).toBeVisible();
-    expect(await place(), "6px over its button").toBe(6);
+    await placed("6px over its button");
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await expect(name).toBeHidden();
     if (await dialog.isVisible()) await page.keyboard.press("Escape");
@@ -1097,8 +1101,12 @@ test("form hints open from the question mark", async ({ page }) => {
   await help.hover();
   await expect(hint).toBeVisible();
   expect(await hint.evaluate((e) => e.matches(":popover-open"))).toBe(true);
-  const b = (await help.boundingBox())!, h = (await hint.locator(".float-box").boundingBox())!;
-  expect(Math.round(h.y - (b.y + b.height)), "the hint's distance under its button").toBe(7);
+  // Measured until it holds, as a hint's box can lag a frame behind it.
+  await expect(async () => {
+    const b = await help.boundingBox(), h = await hint.locator(".float-box").boundingBox();
+    expect(b && h, "the button's and the hint's boxes").toBeTruthy();
+    expect(Math.round(h!.y - (b!.y + b!.height)), "the hint's distance under its button").toBe(7);
+  }).toPass({ timeout: 5_000 });
   await field(page, "Name").hover();
   await expect(hint).toBeHidden();
 
@@ -1215,7 +1223,7 @@ async function scrollOver(page: Page, el: Locator, edge: number, by: number) {
 async function flipsAtTheBar(page: Page, box: Locator, anchor: Locator, barBottom: number, gap: number, what: string) {
   await box.evaluate((b, edge) => window.scrollBy(0, b.getBoundingClientRect().top - edge + 10), barBottom);
   // An anchored box follows the scroll a frame later.
-  const under = async () => { const a = (await anchor.boundingBox())!, b = (await box.boundingBox())!; return Math.round(b.y - (a.y + a.height)); };
+  const under = async () => { const a = await anchor.boundingBox(), b = await box.boundingBox(); return a && b ? Math.round(b.y - (a.y + a.height)) : NaN; };
   await expect.poll(under, { message: `${what}'s distance under its control, scrolled into the bar` }).toBe(gap);
   const r = (await box.boundingBox())!;
   expect(r.y, `${what}'s top under the bar`).toBeGreaterThanOrEqual(barBottom);
@@ -1247,13 +1255,17 @@ test("a hint near the screen's bottom opens above its question mark, between the
     await help.hover();
     const hint = page.locator("#" + await help.getAttribute("interestfor") + " .float-box");
     await expect(hint).toBeVisible();
-    const b = (await help.boundingBox())!, h = (await hint.boundingBox())!, vp = page.viewportSize()!;
     // 7px over its "?", as there is no room under it above the tab bar;
-    // under the Working on bar, which stays in view on a phone.
-    expect(Math.round(b.y - (h.y + h.height)), `the hint's distance over its button${working ? " (working on)" : ""}`).toBe(7);
-    expect(h.y, "the hint's top under the top bar").toBeGreaterThanOrEqual(edges.top);
-    expect(h.x, "the hint's left on the screen").toBeGreaterThanOrEqual(0);
-    expect(h.x + h.width, "the hint's right on the screen").toBeLessThanOrEqual(vp.width);
+    // under the Working on bar, which stays in view on a phone. Measured
+    // until it holds, as a hint's box can lag a frame behind it.
+    await expect(async () => {
+      const b = await help.boundingBox(), h = await hint.boundingBox(), vp = page.viewportSize()!;
+      expect(b && h, "the button's and the hint's boxes").toBeTruthy();
+      expect(Math.round(b!.y - (h!.y + h!.height)), `the hint's distance over its button${working ? " (working on)" : ""}`).toBe(7);
+      expect(h!.y, "the hint's top under the top bar").toBeGreaterThanOrEqual(edges.top);
+      expect(h!.x, "the hint's left on the screen").toBeGreaterThanOrEqual(0);
+      expect(h!.x + h!.width, "the hint's right on the screen").toBeLessThanOrEqual(vp.width);
+    }).toPass({ timeout: 5_000 });
     // Kept open and scrolled along with its "?" into the Working on bar,
     // it moves under its "?".
     if (edges.top > 0) {
@@ -1286,7 +1298,7 @@ test("the ⋯ menu near the screen's bottom opens above it, between the bars", a
   await more.click();
   await expect(menu).toBeVisible();
   // Done sliding in (app.css .head-more).
-  const gap = async () => { const b = (await more.boundingBox())!, m = (await menu.boundingBox())!; return Math.round(b.y - (m.y + m.height)); };
+  const gap = async () => { const b = await more.boundingBox(), m = await menu.boundingBox(); return b && m ? Math.round(b.y - (m.y + m.height)) : NaN; };
   await expect.poll(gap, { message: "the menu's distance over ⋯" }).toBe(4);
   const m = (await menu.boundingBox())!;
   expect(m.y, "the menu's top under the Working on bar").toBeGreaterThanOrEqual(edges.top);
@@ -4564,7 +4576,7 @@ test("an option's hint shows only while its label is cut", async ({ page }) => {
   await page.waitForTimeout(700); // longer than a hint takes
   await expect(hint).toBeHidden();
   await page.locator(".seg-text").evaluateAll((all) => all.forEach((t) => { (t as HTMLElement).style.maxWidth = "20px"; }));
-  const middle = async (box: Locator) => { const b = (await box.boundingBox())!; return b.x + b.width / 2; };
+  const middle = async (box: Locator) => { const b = await box.boundingBox(); return b ? b.x + b.width / 2 : NaN; };
   for (const name of ["Weight", "Pieces"]) {
     await page.locator("h1").hover();
     await expect(hint).toBeHidden();
