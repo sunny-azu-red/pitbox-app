@@ -46,7 +46,7 @@
     {{template "price-field" (dict "ID" "total_price" "TipID" "price-tip" "Value" $f.TotalPrice "Error" (index $e "total_price") "Currency" .Currency "Tip" $tip "Span" "span-2")}}
     <div class="field">
       <label for="supplier">Shop</label>
-      <input class="input" id="supplier" name="supplier" value="{{$f.Supplier}}" placeholder="e.g. Louis" list="suppliers" autocomplete="off">
+      <input class="input" id="supplier" name="supplier" value="{{$f.Supplier}}" placeholder="e.g. Asfalt Uscat" list="suppliers" autocomplete="off">
       {{template "datalist" (dict "ID" "suppliers" "Options" $d.Suppliers)}}
     </div>
     {{end}}
@@ -57,7 +57,7 @@
     </div>
     <div class="field{{if or (eq $m.Kind "used") $m.TakesPrice}} span-2{{end}}">
       <label for="note">Note</label>
-      <input class="input" id="note" name="note" value="{{$f.Note}}" placeholder="{{if eq $m.Kind "bought"}}e.g. on sale, 2 for 1{{else if eq $m.Kind "used"}}e.g. topped up after the trip{{else if eq $m.Kind "adjusted"}}e.g. found a spare box{{else}}e.g. left over from the old bike{{end}}">
+      <input class="input" id="note" name="note" value="{{$f.Note}}" placeholder="{{if eq $m.Kind "bought"}}e.g. 77038005044{{else if eq $m.Kind "used"}}e.g. topped up after the trip{{else if eq $m.Kind "adjusted"}}e.g. found a spare box{{else}}e.g. left over from the old bike{{end}}">
     </div>
   </div>
   <div class="form-actions">

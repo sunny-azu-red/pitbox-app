@@ -13,7 +13,7 @@ It is built for one household on a home network: no login, one binary, one Postg
   ```
   KTM 390
   ------------
-  1 pcs - OEM Rear Brake Pads
+  1 pcs - OEM Oil Filter
   525 ml - Silkolene 15W50 PRO 4 XP
   ```
   CSV export is available too, with last prices and stock value, plus a CSV of the whole history.

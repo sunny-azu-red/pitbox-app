@@ -31,17 +31,17 @@ func TestSpellings(t *testing.T) {
 	}
 
 	t.Run("an item's brand, category, location and SKU brands", func(t *testing.T) {
-		item(t, stock.ItemInput{Name: "Oil Filter", Brand: "KTM", Category: "Filters", Location: "Garage shelf 2"})
-		id := item(t, stock.ItemInput{Name: "Air Filter", Brand: "ktm", Category: "FILTERS", Location: "garage Shelf 2",
+		item(t, stock.ItemInput{Name: "Oil Filter", Brand: "KTM", Category: "Filters", Location: "Garage"})
+		id := item(t, stock.ItemInput{Name: "Air Filter", Brand: "ktm", Category: "FILTERS", Location: "garage",
 			SKUs: []stock.SKU{{Code: "A1", Kind: stock.SKUOEM, Brand: "ktM"}, {Code: "A2", Kind: stock.SKUOEM, Brand: "motorex"}}})
 		got := col(t, `SELECT brand || '|' || category || '|' || location FROM items WHERE id = $1`, id)
-		if got != "KTM|Filters|Garage shelf 2" {
+		if got != "KTM|Filters|Garage" {
 			t.Errorf("item = %q, want the spellings in use", got)
 		}
 		if got := col(t, `SELECT string_agg(brand, ',' ORDER BY code) FROM item_skus WHERE item_id = $1`, id); got != "KTM,motorex" {
 			t.Errorf("SKU brands = %q, want KTM (the item's) and motorex (new)", got)
 		}
-		if got, _ := s.Locations(ctx); !slices.Equal(got, []string{"Garage shelf 2"}) {
+		if got, _ := s.Locations(ctx); !slices.Equal(got, []string{"Garage"}) {
 			t.Errorf("Locations = %v, want one spelling", got)
 		}
 	})
@@ -61,13 +61,13 @@ func TestSpellings(t *testing.T) {
 
 	t.Run("a shop", func(t *testing.T) {
 		id := item(t, stock.ItemInput{Name: "Brake Fluid"})
-		for _, shop := range []string{"Louis", "LOUIS"} {
+		for _, shop := range []string{"Asfalt Uscat", "ASFALT USCAT"} {
 			if err := s.AddMovement(ctx, stock.MovementInput{ItemID: id, Kind: stock.MoveBought, Delta: 1, Supplier: shop}); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if got := col(t, `SELECT string_agg(DISTINCT supplier, ',') FROM stock_movements WHERE item_id = $1`, id); got != "Louis" {
-			t.Errorf("shops = %q, want Louis twice", got)
+		if got := col(t, `SELECT string_agg(DISTINCT supplier, ',') FROM stock_movements WHERE item_id = $1`, id); got != "Asfalt Uscat" {
+			t.Errorf("shops = %q, want Asfalt Uscat twice", got)
 		}
 		// Edited, a purchase's own shop doesn't count, the other one does.
 		ms, err := s.ListMovements(ctx, store.MovementFilter{ItemID: id})
@@ -75,12 +75,12 @@ func TestSpellings(t *testing.T) {
 			t.Fatalf("movements = %v, %v", ms, err)
 		}
 		m := ms[0]
-		edit := stock.MovementEdit{Amount: 1, Supplier: "louis", OccurredOn: &m.OccurredOn, Version: m.Version}
+		edit := stock.MovementEdit{Amount: 1, Supplier: "asfalt uscat", OccurredOn: &m.OccurredOn, Version: m.Version}
 		if err := s.UpdateMovement(ctx, m.ID, edit); err != nil {
 			t.Fatal(err)
 		}
-		if got := col(t, `SELECT supplier FROM stock_movements WHERE id = $1`, m.ID); got != "Louis" {
-			t.Errorf("edited shop = %q, want Louis", got)
+		if got := col(t, `SELECT supplier FROM stock_movements WHERE id = $1`, m.ID); got != "Asfalt Uscat" {
+			t.Errorf("edited shop = %q, want Asfalt Uscat", got)
 		}
 	})
 
@@ -97,8 +97,8 @@ func TestSpellings(t *testing.T) {
 			return id
 		}
 		// A purchase's spelling (the subtest above) for a service.
-		if got := col(t, `SELECT workshop FROM service_records WHERE id = $1`, service(" louis ")); got != "Louis" {
-			t.Errorf("workshop = %q, want the purchases' Louis", got)
+		if got := col(t, `SELECT workshop FROM service_records WHERE id = $1`, service(" asfalt uscat ")); got != "Asfalt Uscat" {
+			t.Errorf("workshop = %q, want the purchases' Asfalt Uscat", got)
 		}
 		// A service's spelling for a purchase.
 		service("moto24")
@@ -110,8 +110,8 @@ func TestSpellings(t *testing.T) {
 			t.Errorf("purchase's shop = %q, want the service's moto24", got)
 		}
 		for name, list := range map[string]func(context.Context) ([]string, error){"Suppliers": s.Suppliers, "Workshops": s.Workshops} {
-			if got, err := list(ctx); err != nil || !slices.Equal(got, []string{"Louis", "moto24"}) {
-				t.Errorf("%s = %v, %v, want [Louis moto24]", name, got, err)
+			if got, err := list(ctx); err != nil || !slices.Equal(got, []string{"Asfalt Uscat", "moto24"}) {
+				t.Errorf("%s = %v, %v, want [Asfalt Uscat moto24]", name, got, err)
 			}
 		}
 		// Edited, a service's own workshop doesn't count; an empty one stays empty.

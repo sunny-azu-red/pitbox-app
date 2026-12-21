@@ -80,7 +80,7 @@
     <div class="form-grid">
       <div class="field span-2{{if index $e "workshop"}} has-error{{end}}">
         <div class="label-row"><label for="workshop">Workshop</label>{{template "tip" (dict "For" "Workshop" "ID" "workshop-tip" "Text" "Who did the work. Leave it empty for work you did yourself." "BookText" "Who did the work. Leave it empty if you don't know." "Book" $d.Book)}}</div>
-        <input class="input" id="workshop" name="workshop" value="{{$f.Workshop}}" placeholder="e.g. the dealer" list="workshops" autocomplete="off"{{if and $f.VehicleID (not $f.ID)}} autofocus{{end}} {{invalid (index $e "workshop") "workshop" "workshop-tip"}}>
+        <input class="input" id="workshop" name="workshop" value="{{$f.Workshop}}" placeholder="e.g. Moto24" list="workshops" autocomplete="off"{{if and $f.VehicleID (not $f.ID)}} autofocus{{end}} {{invalid (index $e "workshop") "workshop" "workshop-tip"}}>
         {{template "datalist" (dict "ID" "workshops" "Options" $d.Workshops)}}
         {{template "field-err" (fieldErr (index $e "workshop") "workshop")}}
       </div>

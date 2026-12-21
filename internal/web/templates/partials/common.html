@@ -203,7 +203,7 @@
   {{template "price-field" (dict "ID" (print "price" $id) "TipID" (print "price-tip" $id) "Value" (and $s $m.TotalPrice) "Error" (and $s (index $e "total_price")) "Currency" .Currency "Tip" (and (eq .Unit "piece") "For all the pieces together, not the price of one."))}}
   <div class="field">
     <label for="supplier{{$id}}">Shop</label>
-    <input class="input" id="supplier{{$id}}" name="supplier" value="{{if $s}}{{$m.Supplier}}{{end}}" placeholder="e.g. Louis" list="suppliers{{$id}}" autocomplete="off">
+    <input class="input" id="supplier{{$id}}" name="supplier" value="{{if $s}}{{$m.Supplier}}{{end}}" placeholder="e.g. Asfalt Uscat" list="suppliers{{$id}}" autocomplete="off">
     {{template "datalist" (dict "ID" (print "suppliers" $id) "Options" .Suppliers)}}
   </div>
   <div class="field{{if and $s (index $e "occurred_on")}} has-error{{end}}">
@@ -218,7 +218,7 @@
   </div>
   <div class="field">
     <label for="note{{$id}}">Note</label>
-    <input class="input" id="note{{$id}}" name="note" value="{{if $s}}{{$m.Note}}{{end}}" placeholder="e.g. on sale, 2 for 1">
+    <input class="input" id="note{{$id}}" name="note" value="{{if $s}}{{$m.Note}}{{end}}" placeholder="e.g. 77038005044">
   </div>
 </div>{{end}}
 

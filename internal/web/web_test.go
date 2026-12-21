@@ -872,7 +872,7 @@ func TestAccessibilityDetails(t *testing.T) {
 	// at the message, beside its hint; a field without one says it is valid.
 	rec = a.post("/items", url.Values{"name": {""}, "unit": {"piece"}, "min_quantity": {"x"}})
 	expect(t, rec, http.StatusUnprocessableEntity,
-		`required maxlength="200" placeholder="e.g. Rear Brake Pads" autofocus aria-invalid="true" aria-describedby="name-err">`,
+		`required maxlength="200" placeholder="e.g. Oil Filter" autofocus aria-invalid="true" aria-describedby="name-err">`,
 		`<p class="field-error" id="name-err">`,
 		`aria-invalid="true" aria-describedby="min_quantity-err min-tip">`, `<p class="field-error" id="min_quantity-err">`,
 		`id="quantity" name="quantity" value="" inputmode="decimal" placeholder="e.g. 4"`,

@@ -250,33 +250,33 @@ func TestSupplierSuggestions(t *testing.T) {
 	// In a fresh app, suppliers datalist exists and is empty.
 	expect(t, a.get("/items/new"), http.StatusOK, `<datalist id="suppliers"></datalist>`)
 
-	// Create an item with a purchase from "Louis".
+	// Create an item with a purchase from "Asfalt Uscat".
 	rec := a.post("/items", url.Values{
 		"name":        {"Brake Cleaner"},
 		"unit":        {"piece"},
 		"quantity":    {"2"},
-		"supplier":    {"Louis"},
+		"supplier":    {"Asfalt Uscat"},
 		"total_price": {"9.90"},
 		"bought_on":   {"2026-10-29"},
 	})
 	expect(t, rec, http.StatusSeeOther)
 	itemPath := rec.Header().Get("Location")
 
-	// /items/new now suggests Louis.
-	expect(t, a.get("/items/new"), http.StatusOK, `<datalist id="suppliers"><option value="Louis"></datalist>`)
+	// /items/new now suggests Asfalt Uscat.
+	expect(t, a.get("/items/new"), http.StatusOK, `<datalist id="suppliers"><option value="Asfalt Uscat"></datalist>`)
 
-	// Item page Bought tab (bought-fields) suggests Louis.
-	expect(t, a.get(itemPath), http.StatusOK, `<datalist id="suppliers-bought"><option value="Louis"></datalist>`)
+	// Item page Bought tab (bought-fields) suggests Asfalt Uscat.
+	expect(t, a.get(itemPath), http.StatusOK, `<datalist id="suppliers-bought"><option value="Asfalt Uscat"></datalist>`)
 
-	// Movement edit form suggests Louis.
+	// Movement edit form suggests Asfalt Uscat.
 	moves, err := a.store.ListMovements(context.Background(), store.MovementFilter{Kind: stock.MoveBought})
 	if err != nil || len(moves) == 0 {
 		t.Fatalf("expected purchase movement: %v (err %v)", moves, err)
 	}
 	expect(t, a.get("/movements/"+itoa(moves[0].ID)+"/edit"), http.StatusOK,
-		`<datalist id="suppliers"><option value="Louis"></datalist>`)
+		`<datalist id="suppliers"><option value="Asfalt Uscat"></datalist>`)
 
-	// Shopping Bought form for an item in stock suggests Louis.
+	// Shopping Bought form for an item in stock suggests Asfalt Uscat.
 	items, err := a.store.ListItems(context.Background(), store.ItemFilter{})
 	if err != nil || len(items) == 0 {
 		t.Fatal(err)
@@ -286,7 +286,7 @@ func TestSupplierSuggestions(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(t, a.get("/shopping/"+itoa(entryID)+"/bought"), http.StatusOK,
-		`<datalist id="suppliers"><option value="Louis"></datalist>`)
+		`<datalist id="suppliers"><option value="Asfalt Uscat"></datalist>`)
 }
 
 // The edit page of a stock change names its item as a badge (opening in a

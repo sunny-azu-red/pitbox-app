@@ -724,16 +724,16 @@ func TestItemFormTakesTheSpellingInUse(t *testing.T) {
 	a := newApp(t)
 	a.seed()
 	rec := a.post("/items", url.Values{"name": {"Chain Clean"}, "brand": {"motorex"}, "unit": {"ml"}, "quantity": {"500"},
-		"total_price": {"9"}, "supplier": {"louis"}})
+		"total_price": {"9"}, "supplier": {"asfalt uscat"}})
 	expect(t, rec, http.StatusSeeOther)
 	page := a.get(rec.Header().Get("Location"))
 	expect(t, page, http.StatusOK, "Motorex Chain Clean")
 	expectNot(t, page, "motorex")
-	// Then a shop in use: the next purchase's "LOUIS" is that "louis".
-	expect(t, a.post("/items", url.Values{"name": {"Chain Wax"}, "unit": {"piece"}, "quantity": {"1"}, "total_price": {"5"}, "supplier": {"LOUIS"}}),
+	// Then a shop in use: the next purchase's "ASFALT USCAT" is that "asfalt uscat".
+	expect(t, a.post("/items", url.Values{"name": {"Chain Wax"}, "unit": {"piece"}, "quantity": {"1"}, "total_price": {"5"}, "supplier": {"ASFALT USCAT"}}),
 		http.StatusSeeOther)
 	shops, err := a.store.Suppliers(context.Background())
-	if err != nil || !slices.Equal(shops, []string{"louis"}) {
-		t.Errorf("shops = %v, %v; want louis once", shops, err)
+	if err != nil || !slices.Equal(shops, []string{"asfalt uscat"}) {
+		t.Errorf("shops = %v, %v; want asfalt uscat once", shops, err)
 	}
 }
