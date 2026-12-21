@@ -31,7 +31,7 @@ func (s *scen) checkInsp(st *state, d int, today time.Time, odo int, a ans, k st
 		}
 		conv[i] = x
 	}
-	b, _ := answer(twinSh, v, conv, odo, today)
+	b := answerKit(twinSh, v, s.twin.kit(twinSh, v, conv, odo), conv, odo, today)
 	switch {
 	case dueKey(a.Full) != dueKey(b.Full):
 		s.fail("I0", today, "Full %s, as kit-less %s", dueKey(a.Full), dueKey(b.Full))

@@ -18,7 +18,9 @@ import (
 	"runtime"
 	"runtime/debug"
 	"runtime/pprof"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -56,7 +58,19 @@ func day(s string) time.Time {
 	return t
 }
 func dp(s string) *time.Time { t := day(s); return &t }
-func ds(t time.Time) string  { return t.Format("2006-01-02") }
+func ds(t time.Time) string  { return string(appendDate(make([]byte, 0, 10), t)) }
+
+// appendDate appends t's day as 2006-01-02, the same text as time.Format
+// writes, without it: the scan writes the day's keys millions of times.
+func appendDate(b []byte, t time.Time) []byte {
+	y, m, d := t.Date()
+	if y < 0 || y > 9999 {
+		return t.AppendFormat(b, "2006-01-02")
+	}
+	const dig = "0123456789"
+	return append(b, dig[y/1000], dig[y/100%10], dig[y/10%10], dig[y%10], '-',
+		dig[m/10], dig[m%10], '-', dig[d/10], dig[d%10])
+}
 
 // ---------- the dimensions ----------
 
@@ -330,8 +344,23 @@ func (a svc) less(b svc) bool {
 
 func sorted(s []svc) []svc {
 	o := append([]svc(nil), s...)
-	sort.Slice(o, func(i, j int) bool { return o[i].less(o[j]) })
+	// A rider's services come in order; less is a strict order (the IDs
+	// are unique), so a list already in it is the one sorting would give.
+	if !slices.IsSortedFunc(o, func(a, b svc) int { return cmpSvc(a, b) }) {
+		sort.Slice(o, func(i, j int) bool { return o[i].less(o[j]) })
+	}
 	return o
+}
+
+// cmpSvc is less as a comparison, for slices.IsSortedFunc.
+func cmpSvc(a, b svc) int {
+	switch {
+	case a.less(b):
+		return -1
+	case b.less(a):
+		return 1
+	}
+	return 0
 }
 
 func ref(s svc) *stock.ServiceRef {
@@ -557,43 +586,78 @@ type ans struct {
 
 func answer(sh shape, v veh, all []svc, odo int, today time.Time) (ans, stock.Kit) {
 	k := buildKit(sh, v, all, odo)
+	return answerKit(sh, v, k, all, odo, today), k
+}
+
+// answerKit is answer on k, the kit buildKit makes of all at odo.
+func answerKit(sh shape, v veh, k stock.Kit, all []svc, odo int, today time.Time) ans {
 	a := ans{Next: next(k, odo, today), Due: k.Due(odo, today), Inter: halfwayDue(k, odo, today), Full: k.FullDue(odo, today),
 		BI: k.BreakInDue(odo, today), Insp: inspDue(k, odo, today), W: k.Warranty(odo, today), Offered: offered(k, v, false)}
 	a.Save = canSave(sh, v, all, svc{Date: today, Odo: odo, Tier: a.Next})
-	return a, k
+	return a
 }
 
-func dueKey(d stock.Due) string {
-	s := string(d.State)
+// kitMemo keeps the kit buildKit made of a history that only grows (a
+// rider's, day by day): it is built again when a service is added, and
+// only the reading changes in between, the one field buildKit takes from
+// odo. Nothing reading a kit writes into it.
+type kitMemo struct {
+	n  int
+	ok bool
+	k  stock.Kit
+}
+
+func (m *kitMemo) kit(sh shape, v veh, all []svc, odo int) stock.Kit {
+	if !m.ok || m.n != len(all) {
+		m.k, m.n, m.ok = buildKit(sh, v, all, odo), len(all), true
+	}
+	k := m.k
+	k.VehicleOdometer = odo
+	return k
+}
+
+// The day's keys are built in a buffer with strconv and appendDate, not
+// fmt: the same text, written millions of times a run.
+
+func dueKey(d stock.Due) string { return string(appendDue(make([]byte, 0, 32), d)) }
+
+// appendDue appends dueKey's text: the state, the reading, the day.
+func appendDue(b []byte, d stock.Due) []byte {
+	b = append(b, d.State...)
 	if d.DueOdometer != nil {
-		s += fmt.Sprintf(" %d", *d.DueOdometer)
+		b = strconv.AppendInt(append(b, ' '), int64(*d.DueOdometer), 10)
 	}
 	if d.DueDate != nil {
-		s += " " + ds(*d.DueDate)
+		b = appendDate(append(b, ' '), *d.DueDate)
 	}
-	return s
+	return b
 }
 
 func missKey(m stock.WarrantyMiss) string {
-	s := string(m.Tier)
+	b := append(make([]byte, 0, 64), m.Tier...)
 	if m.DueOdometer != nil {
-		s += fmt.Sprintf(" %d", *m.DueOdometer)
+		b = strconv.AppendInt(append(b, ' '), int64(*m.DueOdometer), 10)
 	}
 	if m.DueDate != nil {
-		s += " " + ds(*m.DueDate)
+		b = appendDate(append(b, ' '), *m.DueDate)
 	}
 	if m.Done != nil {
-		s += fmt.Sprintf(" done %d %s", m.Done.Odometer, ds(m.Done.PerformedOn))
+		b = strconv.AppendInt(append(b, " done "...), int64(m.Done.Odometer), 10)
+		b = appendDate(append(b, ' '), m.Done.PerformedOn)
 	}
 	if m.Kinds {
-		s += " kinds"
+		b = append(b, " kinds"...)
 	}
-	return s
+	return string(b)
 }
 
 // schedKey is what a page shows of the schedule (not the warranty).
 func (a ans) schedKey() string {
-	return strings.Join([]string{string(a.Next), dueKey(a.Due), dueKey(a.Inter), dueKey(a.Full), dueKey(a.BI), dueKey(a.Insp)}, "|")
+	b := append(make([]byte, 0, 160), a.Next...)
+	for _, d := range []stock.Due{a.Due, a.Inter, a.Full, a.BI, a.Insp} {
+		b = appendDue(append(b, '|'), d)
+	}
+	return string(b)
 }
 
 func (a ans) key() string {
@@ -656,10 +720,12 @@ type dayFn func(d int, today time.Time, odo int, a ans, k stock.Kit, all []svc)
 func sim(sh shape, v veh, r rider, book []svc, from time.Time, fromOdo, days int, each dayFn) []svc {
 	all := append([]svc(nil), book...)
 	id := int64(1000)
+	var km kitMemo
 	for d := 0; d <= days; d++ {
 		today := from.AddDate(0, 0, d)
 		odo := fromOdo + int(r.Rate*float64(d))
-		a, k := answer(sh, v, all, odo, today)
+		k := km.kit(sh, v, all, odo)
+		a := answerKit(sh, v, k, all, odo, today)
 		if each != nil {
 			each(d, today, odo, a, k, all)
 		}
@@ -717,26 +783,44 @@ func book(sh shape, v veh, p string) ([]svc, bool) {
 	if !v.bookDays() || v.Podo == 0 {
 		return nil, false
 	}
-	days := int(v.Purchased.Sub(*v.Reg).Hours() / 24)
-	rate := float64(v.Podo) / float64(days)
-	late := 0
+	return cutBook(ownerRide(sh, v, lateOf(p)), sh, v, p)
+}
+
+// lateOf is how late profile p's previous owner rode (lateBy's Late).
+func lateOf(p string) int {
 	switch p {
 	case "serviced early":
-		late = -1
+		return -1
 	case "late inside the grace":
-		late = 1
+		return 1
 	case "late past it":
-		late = 2
+		return 2
 	}
+	return 0
+}
+
+// ownerPace is the previous owner's days and km a day.
+func ownerPace(v veh) (int, float64) {
+	days := int(v.Purchased.Sub(*v.Reg).Hours() / 24)
+	return days, float64(v.Podo) / float64(days)
+}
+
+// ownerRide is the previous owner's services, every one: they rode from the
+// registration at 0 to the purchase reading, following the app, late by
+// late (lateBy). It depends on no profile but by its lateness, so the book
+// scan rides once for the profiles that cut it differently.
+func ownerRide(sh shape, v veh, late int) []svc {
+	days, rate := ownerPace(v)
 	pv := prevOwner(v)
 	// The previous owner's rider, at a fractional rate: the reading on day d
 	// is rate*d, the purchase reading on the purchase day.
 	var all []svc
 	id := int64(0)
+	var km kitMemo
 	for d := 0; d < days; d++ {
 		today := v.Reg.AddDate(0, 0, d)
 		odo := int(rate * float64(d))
-		a, _ := answer(sh, pv, all, odo, today)
+		a := answerKit(sh, pv, km.kit(sh, pv, all, odo), all, odo, today)
 		if a.Due.State == stock.DueNone {
 			continue
 		}
@@ -752,6 +836,14 @@ func book(sh shape, v veh, p string) ([]svc, bool) {
 		id++
 		all = append(all, svc{ID: id, Date: today, Odo: odo, Tier: t})
 	}
+	return all
+}
+
+// cutBook is profile p's book, cut from the owner's ride (never changed:
+// it is cut from a copy) and entered as the store takes it.
+func cutBook(ride []svc, sh shape, v veh, p string) ([]svc, bool) {
+	days, rate := ownerPace(v)
+	all := append([]svc(nil), ride...)
 	switch p {
 	case "a Full missing":
 		var fulls []int

@@ -153,6 +153,7 @@ type scen struct {
 	maxDays   int
 	days      int
 	profStats map[string]bool
+	twin      kitMemo // I0's twin kit (checkInsp), its history growing with the rider's
 }
 
 func newScen(sh shape, v veh, r rider, b string) *scen {
@@ -823,60 +824,84 @@ func bookScanOf(R *results, sh []shape, rs []rider) {
 		vs = o
 	}
 	days := 365*3 + 1
-	n := len(sh) * len(vs) * len(profiles)
+	n := len(sh) * len(vs)
 	var mu sync.Mutex
+	// One unit a kit shape and vehicle: its profiles cut their books from
+	// the previous owner's rides, one a Required and lateness (ownerRide).
 	parallel(n, func(i int) {
-		s, v, p := sh[i/(len(vs)*len(profiles))], vs[i/len(profiles)%len(vs)], profiles[i%len(profiles)]
-		for _, req := range []bool{false, true} {
-			if req && !s.canReq() {
-				continue
+		s, v := sh[i/len(vs)], vs[i%len(vs)]
+		type rideKey struct {
+			req  bool
+			late int
+		}
+		rides := map[rideKey][]svc{}
+		bookOf := func(s2 shape, p string) ([]svc, bool) {
+			if p == "none" {
+				return nil, true
 			}
-			s2 := s.withReq(req)
-			b, ok := book(s2, v, p)
+			if !v.bookDays() || v.Podo == 0 {
+				return nil, false
+			}
+			k := rideKey{s2.Req, lateOf(p)}
+			ride, ok := rides[k]
 			if !ok {
-				continue
+				ride = ownerRide(s2, v, k.late)
+				rides[k] = ride
 			}
-			if p != "none" {
-				mu.Lock()
-				R.Entered[p] += len(b)
-				for _, x := range b {
-					if x.Tier == "" && p != "stamps only" {
-						R.Entered["F1: a first entry inside the window, entered as a stamp"]++
-					}
+			return cutBook(ride, s2, v, p)
+		}
+		for _, p := range profiles {
+			for _, req := range []bool{false, true} {
+				if req && !s.canReq() {
+					continue
 				}
-				mu.Unlock()
-				bookRules(R, s2, v, p, b)
-			}
-		}
-		if p == "none" {
-			return // the no-book scan covers it
-		}
-		b, ok := book(s, v, p)
-		if !ok || len(b) == 0 {
-			return // no book here: the no-book scan covers it
-		}
-		for _, r := range rs {
-			runOne(R, s, v, r, p, b, days, "Book: "+p)
-			if p == "kept from new" || p == "serviced early" || p == "late inside the grace" || p == "late past it" {
-				for _, req := range []bool{false, true} {
-					if req && !s.canReq() {
-						continue
+				s2 := s.withReq(req)
+				b, ok := bookOf(s2, p)
+				if !ok {
+					continue
+				}
+				if p != "none" {
+					mu.Lock()
+					R.Entered[p] += len(b)
+					for _, x := range b {
+						if x.Tier == "" && p != "stamps only" {
+							R.Entered["F1: a first entry inside the window, entered as a stamp"]++
+						}
 					}
-					s2 := s.withReq(req)
-					// A book the profile can't give here (the late
-					// previous owner's first service fell after the
-					// purchase) is no book: N1 and N3 cover it.
-					// A book of inspections only is no book for the
-					// Full (I0, as stamps, H7): a milestone on the
-					// purchase day is taken as kept, as without one,
-					// while the bike bought new has it due that day.
-					if b2, ok := book(s2, v, p); ok && len(kitServices(b2)) > 0 {
-						equivNew(R, s2, v, r, p, b2, days)
-					}
+					mu.Unlock()
+					bookRules(R, s2, v, p, b)
 				}
 			}
-			if p == "kept from new" || p == "stamps only" {
-				stampsChangeNothing(R, s, v, r, p, b, days)
+			if p == "none" {
+				continue // the no-book scan covers it
+			}
+			b, ok := bookOf(s, p)
+			if !ok || len(b) == 0 {
+				continue // no book here: the no-book scan covers it
+			}
+			for _, r := range rs {
+				runOne(R, s, v, r, p, b, days, "Book: "+p)
+				if p == "kept from new" || p == "serviced early" || p == "late inside the grace" || p == "late past it" {
+					for _, req := range []bool{false, true} {
+						if req && !s.canReq() {
+							continue
+						}
+						s2 := s.withReq(req)
+						// A book the profile can't give here (the late
+						// previous owner's first service fell after the
+						// purchase) is no book: N1 and N3 cover it.
+						// A book of inspections only is no book for the
+						// Full (I0, as stamps, H7): a milestone on the
+						// purchase day is taken as kept, as without one,
+						// while the bike bought new has it due that day.
+						if b2, ok := bookOf(s2, p); ok && len(kitServices(b2)) > 0 {
+							equivNew(R, s2, v, r, p, b2, days)
+						}
+					}
+				}
+				if p == "kept from new" || p == "stamps only" {
+					stampsChangeNothing(R, s, v, r, p, b, days)
+				}
 			}
 		}
 	})
