@@ -50,7 +50,7 @@ func (l KitLine) Listed(listed map[int64]float64) bool {
 }
 
 // ToList counts the lines that miss something not yet on the shopping list
-// (see Listed): what the kit's Add missing would add.
+// (see Listed): what the kit's Add to shopping list would add.
 func ToList(lines []KitLine, listed map[int64]float64) int {
 	n := 0
 	for _, l := range lines {
@@ -942,7 +942,8 @@ func addStep(t time.Time, n, day int) time.Time {
 	return time.Date(on.Year(), on.Month(), min(day, last), 0, 0, 0, 0, on.Location())
 }
 
-// Summary describes the due date in words, e.g. "in 1 200 km · in 45 days".
+// Summary describes the due date in words, e.g. "in 1 200 km · in 45 days"
+// (a time as everywhere else, FormatSpan).
 func (d Due) Summary() string {
 	var parts []string
 	if d.DistanceLeft != nil {
@@ -958,11 +959,11 @@ func (d Due) Summary() string {
 	if d.DaysLeft != nil {
 		switch n := *d.DaysLeft; {
 		case n < 0:
-			parts = append(parts, plural(-n, "day")+" overdue")
+			parts = append(parts, FormatSpan(-n)+" overdue")
 		case n == 0:
 			parts = append(parts, "due today")
 		default:
-			parts = append(parts, "in "+plural(n, "day"))
+			parts = append(parts, "in "+FormatSpan(n))
 		}
 	}
 	return strings.Join(parts, " · ")

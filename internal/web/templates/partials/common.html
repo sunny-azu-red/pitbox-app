@@ -4,7 +4,7 @@
 
 {{/* A filter that is a link (Activity, Services, Shopping): dict "Href"
      "Active" bool, and "Vehicle" (its chip's colour and name) or "Label"
-     (All vehicles; "Dot" for General). The active one is the page shown. */}}
+     (All vehicles, All types, a type; "Dot" for General). The active one is the page shown. */}}
 {{define "filter-chip"}}<a class="chip chip-toggle{{if .Active}} active{{end}}" href="{{.Href}}"{{if .Active}} aria-current="page"{{end}}{{with .Vehicle}} style="{{chipStyle .Color}}"{{end}}>{{if or .Vehicle .Dot}}<span class="dot"></span>{{end}}{{with .Vehicle}}{{.Name}}{{else}}{{.Label}}{{end}}</a>{{end}}
 
 {{define "chip-link"}}<a class="chip" href="/vehicles/{{.ID}}" style="{{chipStyle .Color}}"><span class="dot"></span>{{.Name}}</a>{{end}}
@@ -132,10 +132,6 @@
 {{define "ring-arc"}}{{with .Dash}}pathLength="100" stroke-dasharray="{{.}}"{{end}}{{with .Offset}} stroke-dashoffset="{{.}}"{{end}}{{if .Round}} stroke-linecap="round"{{end}} transform="rotate({{.Turn}} 50 50)"{{end}}
 {{define "ring"}}<span class="ring{{if .Big}} ring-lg{{end}}{{if .Overdue}} overdue{{end}}{{if .Long}} long{{end}}" role="img" aria-label="{{.Label}}"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="ring-track{{if .None}} none{{end}}" cx="50" cy="50" r="44.5"/>{{with .Fill}}<circle class="ring-fill{{if eq $.State "soon"}} soon{{end}}" cx="50" cy="50" r="44.5" {{template "ring-arc" .}}/>{{end}}{{with .Over}}<circle class="ring-over" cx="50" cy="50" r="44.5" {{template "ring-arc" .}}/>{{end}}</svg>{{if .Icon}}{{icon .Icon}}{{else}}<b>{{.Text}}</b>{{end}}</span>{{end}}
 
-{{/* What a kit's next service lacks: kitView, and nothing while it lacks
-     nothing. */}}
-{{define "kit-missing"}}{{with .Readiness.ShortLines}}<span class="kit-missing">{{icon "x"}} {{plural . "part"}} missing</span>{{end}}{{end}}
-
 {{/* A kit in a list: its circle, what is next and when, and what is missing
      (kitView). A kit of an archived vehicle shows no reminder, like its own
      page: nothing is due on a vehicle no longer kept. "kit-row" is it as a
@@ -149,10 +145,8 @@
       {{if $k.Archived}}{{template "archived-badge" $k.ArchivedAt}}{{end}}
     </span>
     {{if .Reminds}}<span class="kit-next{{if eq .Due.State "overdue"}} overdue{{end}}">{{.Sentence}}</span>{{end}}
-    <span class="meta">
-      {{if .Reminds}}<span>{{.Due.Targets}}</span>{{else}}<span>{{with $k.LastDone}}Last done {{date .PerformedOn}}{{else}}Not done yet{{end}}</span>{{end}}
-      {{if not (or $k.Archived .VehicleArchived)}}{{template "kit-missing" .}}{{end}}
-    </span>
+    <span class="meta">{{if .Reminds}}{{.Due.Targets}}{{else}}{{with $k.LastDone}}Last done {{date .PerformedOn}}{{else}}Not done yet{{end}}{{end}}
+      {{- if not (or $k.Archived .VehicleArchived)}}{{with .Readiness.ShortLines}} · <span class="kit-missing">{{plural . "part"}} missing</span>{{end}}{{end}}</span>
   </span>
 {{end}}
 {{define "kit-row"}}<a class="kit-row{{if .Kit.Archived}} muted{{end}}" href="/kits/{{.Kit.ID}}">{{template "kit-line" .}}{{icon "chevron-right" "go"}}</a>{{end}}
@@ -178,13 +172,15 @@
      line behind them and moves them when the switch changes. A mark's card
      (its popover) says what the graph doesn't. */}}
 {{define "history-card"}}{{$h := .H}}{{$v := .Vehicle}}
-<section class="card history" data-view="{{.View}}" data-state="{{$h.State}}" style="{{chipStyle $v.Color}}">
-  <div class="card-head"><h2>{{icon "history"}} History</h2>
-    <form class="view-switch" method="post" action="/history-view" role="group" aria-label="Show the history as">
-      <button type="submit" name="view" value="timeline" aria-pressed="{{eq .View "timeline"}}">Timeline</button>
-      <button type="submit" name="view" value="distance" aria-pressed="{{eq .View "distance"}}">Distance</button>
-    </form>
-  </div>
+<section class="history" data-view="{{.View}}" data-state="{{$h.State}}" style="{{chipStyle $v.Color}}">
+<div class="results-head">
+  <h2>{{icon "history"}} History <span class="muted small">· {{plural $h.Events "event"}}</span></h2>
+  <form class="segmented view-switch" method="post" action="/history-view" role="group" aria-label="Show the history as">
+    <button type="submit" name="view" value="timeline" aria-pressed="{{eq .View "timeline"}}">{{icon "calendar"}}Timeline</button>
+    <button type="submit" name="view" value="distance" aria-pressed="{{eq .View "distance"}}">{{icon "gauge"}}Distance</button>
+  </form>
+</div>
+<div class="card">
   <div class="graph-legend"><span>{{template "bought-mark"}} Bought</span>{{range $h.Tiers}}<span>{{template "tier-mark" (dict "Tier" .)}} {{.Label}}</span>{{end}}</div>
   <div class="graph">
     <div class="graph-axis" aria-hidden="true">{{range $h.Ticks}}<span data-height="{{.Height}}">{{.Label}}</span>{{end}}</div>
@@ -199,6 +195,7 @@
       </div>
     </div>
   </div>
+</div>
 </section>
 {{end}}
 
@@ -217,12 +214,13 @@
         </span></span>{{end}}
 
 {{/* What a list of a kit's parts lacks, onto the shopping list: dict "KitID"
-     "Halfway" "0" or "1" (which list) "Lines" []KitLine "Listed" (what is on
+     "Halfway" "0" or "1" (which list) "Of" its card's title, which tells the
+     page's buttons apart for a screen reader, "Lines" []KitLine "Listed" (what is on
      the shopping list already); once all of it is, a link there. */}}
 {{define "kit-shortfall"}}{{with toList .Lines .Listed}}
     <form class="inline-form" method="post" action="/kits/{{$.KitID}}/shortfall">
       <input type="hidden" name="halfway" value="{{$.Halfway}}">
-      {{$h := about "Put the missing parts on the shopping list"}}<button class="btn btn-sm" type="submit" {{$h.Attrs}}>{{icon "shopping-cart"}} Add {{.}} missing</button>{{template "hint" $h}}
+      {{$h := about "Put the missing parts on the shopping list"}}<button class="btn btn-sm" type="submit" aria-label="Add to shopping list: {{$.Of}}" {{$h.Attrs}}>{{icon "shopping-cart"}} Add to shopping list</button>{{template "hint" $h}}
     </form>
     {{else}}{{$h := about "Everything missing is on the shopping list"}}<a class="badge badge-accent" href="/shopping" {{$h.Attrs}}>{{icon "shopping-cart"}} On shopping list</a>{{template "hint" $h}}
     {{end}}{{end}}
@@ -366,21 +364,21 @@
      column sorted by says aria-sort. */}}
 {{define "sort-th"}}<th{{if .Num}} class="num"{{end}}{{if ne .Sort "none"}} aria-sort="{{.Sort}}"{{end}}>{{if .Href}}{{$h := about (print .Title)}}<a class="sort-link{{if ne .Sort "none"}} sorted{{end}}" href="{{.Href}}" {{$h.Attrs}}>{{.Label}}{{if eq .Sort "ascending"}}{{icon "arrow-up"}}{{else if eq .Sort "descending"}}{{icon "arrow-down"}}{{else}}{{icon "arrow-up-down"}}{{end}}</a>{{template "hint" $h}}{{else}}{{.Label}}{{end}}</th>{{end}}
 
-{{/* Movement history table: dict "Movements" []Movement "ShowItem" bool
+{{/* The table of stock changes (Activity): dict "Movements" []Movement "ShowItem" bool
      "Sort" sortHeads "Working" (the vehicle worked on's id, or nil): while
      one is, another vehicle's service is named, not linked (it is out of
      view, working.go). */}}
 {{define "movement-table"}}{{$h := .Sort}}
 <div class="table-wrap">
-<table class="table">
-  <thead><tr>{{template "sort-th" ($h.Col "date" "Date" false)}}{{if .ShowItem}}{{template "sort-th" ($h.Col "item" "Item" false)}}{{end}}{{template "sort-th" ($h.Col "kind" "Type" false)}}{{template "sort-th" ($h.Col "change" "Change" true)}}{{template "sort-th" ($h.Col "price" "Price" true)}}<th>Note</th><th><span class="sr-only">Actions</span></th></tr></thead>
+<table class="table changes{{if .ShowItem}} items{{end}}">
+  <thead><tr>{{template "sort-th" ($h.Col "date" "Date" false)}}{{if .ShowItem}}{{template "sort-th" ($h.Col "item" "Item" false)}}{{end}}{{template "sort-th" ($h.Col "kind" "Type" false)}}{{template "sort-th" ($h.Col "change" "Change" true)}}{{template "sort-th" ($h.Col "price" "Price" true)}}<th class="rest">Note</th><th><span class="sr-only">Actions</span></th></tr></thead>
   <tbody>
   {{range .Movements}}
     <tr>
       <td class="nowrap">{{date .OccurredOn}}</td>
       {{if $.ShowItem}}<td><a href="/items/{{.ItemID}}">{{.ItemName}}</a></td>{{end}}
       {{$link := or (not $.Working) (eq .ServiceVehicleID $.Working)}}
-      <td class="nowrap">{{if .ServiceRecordID}}{{if $link}}<a href="/services/{{.ServiceRecordID}}">{{icon "wrench"}} {{.ServiceTitle}}</a>{{else}}{{icon "wrench"}} {{.ServiceTitle}}{{end}}{{else}}{{.Kind.Label}}{{with .Supplier}} <span class="muted small">· {{.}}</span>{{end}}{{end}}</td>
+      <td class="type">{{if .ServiceRecordID}}{{if $link}}<a href="/services/{{.ServiceRecordID}}">{{icon "wrench"}} {{.ServiceTitle}}</a>{{else}}{{icon "wrench"}} {{.ServiceTitle}}{{end}}{{else}}{{.Kind.Label}}{{with .Supplier}} <span class="muted small">· {{.}}</span>{{end}}{{end}}</td>
       <td class="num {{if lt .Delta 0.0}}delta-neg{{else}}delta-pos{{end}}">{{.DeltaText}}</td>
       <td class="num">{{with .TotalPrice}}{{money .}}{{end}}</td>
       <td class="muted small">{{if .ServiceRecordID}}Used in this service{{else}}{{.Note}}{{end}}</td>
@@ -459,7 +457,7 @@
       <input class="input" name="{{.Prefix}}_qty" value="{{$row.Qty}}" placeholder="e.g. 2" aria-label="Quantity" data-part-qty>
       {{template "unit-select" (dict "Name" (print .Prefix "_unit") "Label" "Unit" "Units" subUnits "Value" $row.Unit "Part" true "Placeholder" true)}}
     </div>
-    <button class="icon-btn row-remove" type="button" data-remove-row aria-label="Remove row">{{icon "x"}}</button>
+    {{$h := hint "Remove"}}<button class="icon-btn row-remove" type="button" data-remove-row aria-label="Remove row" {{$h.Attrs}}>{{icon "x"}}</button>{{template "hint" $h}}
   </div>
 </div>
 {{end}}
@@ -477,10 +475,9 @@
 {{define "service-row"}}{{$s := .S}}
   <li class="service">
     <span class="grow">
-      <a class="title" href="/services/{{$s.ID}}">{{$s.Title}}</a>
+      <span class="title-row"><a class="title" href="/services/{{$s.ID}}">{{$s.Title}}</a>{{if ne $s.VehicleID .Here}}{{template "chip" $s.VehicleChip}}{{end}}</span>
       <span class="meta">{{date $s.PerformedOn}} · {{distance $s.Odometer $s.VehicleDistanceUnit}}{{with $s.Workshop}} · {{.}}{{end}}{{if $s.PartCount}} · {{plural $s.PartCount "part"}}{{end}}{{with $s.LaborCost}} · {{money .}} labour{{end}}</span>
     </span>
-    {{if ne $s.VehicleID .Here}}{{template "chip" $s.VehicleChip}}{{end}}
   </li>
 {{end}}
 
@@ -489,9 +486,9 @@
      A visit of one service is its row; of several, a row that opens to
      them (closed at first), saying what was done, the day, the highest
      reading, the workshop and the labour; its services, a line each on a
-     tree under it, say only what is their own after a " · ". The count
-     and its chevron end the line, so the chip keeps the row's end, in line
-     with the others'. */}}
+     tree under it, say only what is their own after a " · ". The vehicle's
+     chip is beside the title and the chevron at the row's end, as in a
+     kit's row. */}}
 {{define "visit-list"}}{{$here := or .Here 0}}
 <ul class="list">
 {{range .Visits}}{{$f := .First}}
@@ -501,10 +498,10 @@
     <details>
       <summary>
         <span class="grow">
-          <span class="title">{{.Titles}}</span>
-          <span class="meta">{{date $f.PerformedOn}} · {{distance .Odometer $f.VehicleDistanceUnit}}{{with $f.Workshop}} · {{.}}{{end}}{{with .Labor}} · {{money .}} labour{{end}} · <span class="visit-count">{{plural (len .Services) "service"}} {{icon "chevron-right"}}</span></span>
+          <span class="title-row"><span class="title">{{.Titles}}</span>{{if ne $f.VehicleID $here}}{{template "chip" $f.VehicleChip}}{{end}}</span>
+          <span class="meta">{{date $f.PerformedOn}} · {{distance .Odometer $f.VehicleDistanceUnit}}{{with $f.Workshop}} · {{.}}{{end}}{{with .Labor}} · {{money .}} labour{{end}} · {{plural (len .Services) "service"}}</span>
         </span>
-        {{if ne $f.VehicleID $here}}{{template "chip" $f.VehicleChip}}{{end}}
+        {{icon "chevron-right" "go"}}
       </summary>
       <ul class="list">
       {{range .Services}}
@@ -523,14 +520,14 @@
      bought), which a page shows only when there are any, under the
      other. Both look and work alike. dict "Book" bool, "Visits" []Visit
      (visit-list) or "Services" []ServiceRecord (service-list), "Here"
-     (service-list), "More" an address for "All services →" in the head,
+     (service-list), "More" an address for "All services" in the head,
      else "Meta" (e.g. how many), "Empty" the text without services, or
      "EmptyBox" a dict for the "empty" partial, "Prev" and "Next" the
      pager's addresses, "Labor" float64: the labour of all of them, not
      just those listed. */}}
 {{define "services-card"}}
 <section class="card">
-  <div class="card-head"><h2>{{if .Book}}{{icon "book-open"}} Previous owners{{else}}{{icon "wrench"}} Service history{{end}}</h2>{{with .More}}<a class="more" href="{{.}}">All services →</a>{{else}}{{with .Meta}}<span class="meta">{{.}}</span>{{end}}{{end}}</div>
+  <div class="card-head"><h2>{{if .Book}}{{icon "book-open"}} Previous owners{{else}}{{icon "wrench"}} Service history{{end}}</h2>{{with .More}}<a class="more" href="{{.}}">All services {{icon "chevron-right"}}</a>{{else}}{{with .Meta}}<span class="meta">{{.}}</span>{{end}}{{end}}</div>
   {{if .Visits}}{{template "visit-list" (dict "Visits" .Visits "Here" .Here)}}
   {{else if .Services}}{{template "service-list" (dict "Services" .Services "Here" .Here)}}
   {{else if .EmptyBox}}{{template "empty" .EmptyBox}}
@@ -568,12 +565,12 @@
      the page came from, carried back (its part offers only the items that
      fit it, matchRows). Each shows its vehicles as a stock row does. */}}
 {{define "shopping-matches"}}{{$entry := .EntryID}}{{$version := .Version}}{{$v := .V}}{{$vs := .Vehicles}}
-<div class="card card-body">
-  <p><strong>Already have it?</strong> Add this purchase to the item instead of creating a new one.</p>
+<div class="card">
+  <div class="card-body"><p><strong>Already have it?</strong> Add this purchase to the item instead of creating a new one.</p></div>
   <ul class="list">
     {{range .Matches}}
     <li>
-      <span class="grow"><span class="title-row"><a class="title" href="/items/{{.ID}}">{{.DisplayName}}</a>{{if .Chips}}{{template "vehicle-chips" (dict "IDs" .VehicleIDs "Vehicles" $vs "Link" false)}}{{end}}</span><span class="stock-line">{{template "stock-badge" (stockBadge .Item true)}}</span>{{if .Archived}}<span class="meta">Archived</span>{{end}}</span>
+      <span class="grow"><span class="title-row"><a class="title" href="/items/{{.ID}}">{{.DisplayName}}</a>{{if .Chips}}{{template "vehicle-chips" (dict "IDs" .VehicleIDs "Vehicles" $vs "Link" false)}}{{end}}</span><span class="stock-line">{{template "stock-badge" (stockBadge .Item true)}}{{if .Archived}}<span class="badge badge-muted">{{icon "archive"}} Archived</span>{{end}}</span></span>
       <form class="inline-form" method="post" action="/shopping/{{$entry}}/link"><input type="hidden" name="item_id" value="{{.ID}}"><input type="hidden" name="version" value="{{$version}}">{{with $v}}<input type="hidden" name="v" value="{{.}}">{{end}}<button class="btn btn-sm btn-primary" type="submit">{{icon "package-plus"}} {{if .Archived}}Restore and add to it{{else}}Add to this item{{end}}</button></form>
     </li>
     {{end}}

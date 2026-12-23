@@ -639,7 +639,7 @@ type itemPage struct {
 	History           sortHeads
 }
 
-// AllEntriesQuery is the query string of the item's full history on the
+// AllEntriesQuery is the query string of all of the item's changes on the
 // Activity page, in the same order.
 func (p itemPage) AllEntriesQuery() string {
 	q := p.History.Order.Values()

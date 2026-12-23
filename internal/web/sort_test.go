@@ -61,16 +61,16 @@ func TestSortHeads(t *testing.T) {
 		t.Errorf("ascending price: %+v", c)
 	}
 
-	// An item's history has no item column, and comes back to the table.
+	// An item's activity has no item column, and comes back to the table.
 	hist := sortHeads{Order: historySorts.parse(url.Values{"sort": {"item"}}), Path: "/items/7", Anchor: "history"}
 	if hist.Order.Key != "date" || !hist.Order.Desc {
-		t.Errorf("sort=item on an item's history: %+v", hist.Order)
+		t.Errorf("sort=item on an item's activity: %+v", hist.Order)
 	}
 	if c := hist.Col("item", "Item", false); c.Href != "" {
-		t.Errorf("item column on an item's history: %+v", c)
+		t.Errorf("item column on an item's activity: %+v", c)
 	}
 	if c := hist.Col("date", "Date", false); c.Sort != "descending" || c.Href != "/items/7?dir=asc#history" {
-		t.Errorf("date on an item's history: %+v", c)
+		t.Errorf("date on an item's activity: %+v", c)
 	}
 
 	// Unknown values fall back to the default and never come out again.
@@ -210,7 +210,7 @@ func TestItemHistorySort(t *testing.T) {
 		`<th aria-sort="descending"><a class="sort-link sorted" href="`+path+`?dir=asc#history"`,
 		`<th class="num"><a class="sort-link" href="`+path+`?sort=price#history"`)
 	if strings.Contains(rec.Body.String(), "sort=item") {
-		t.Error("an item's history offers to sort by item")
+		t.Error("an item's activity offers to sort by item")
 	}
 	if strings.Contains(rec.Body.String(), "Reset order") {
 		t.Error(`"Reset order" on an item's default history order`)

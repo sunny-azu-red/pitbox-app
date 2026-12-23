@@ -43,8 +43,9 @@ func (d Due) Time() *Limit {
 	return &Limit{State: d.TimeState, Used: used(*d.DaysLeft, d.IntervalDays), Left: *d.DaysLeft, DueDate: *d.DueDate}
 }
 
-// Lead is the limit the pages' sentence is about: the one that makes the
-// kit overdue or due soon (450 km left, not the 5 months that are a little
+// Lead is the limit the pages speak of, its share in the circle and what is
+// left of it in the sentence: the one that makes the kit overdue or due soon
+// (450 km left, gone in a day or two, not the 36 days that are a little
 // further along), else the one further along, the distance when they are
 // level. Nil without an interval.
 func (d Due) Lead() *Limit {
@@ -74,16 +75,13 @@ func (d Due) Other() *Limit {
 	return t
 }
 
-// Used is the share used of the limit further along, -1 without an
-// interval.
+// Used is the share used of the Lead, so the circle and the sentence are
+// about the same limit; -1 without an interval.
 func (d Due) Used() int {
-	u := -1
-	for _, l := range []*Limit{d.Distance(), d.Time()} {
-		if l != nil {
-			u = max(u, l.Used)
-		}
+	if l := d.Lead(); l != nil {
+		return l.Used
 	}
-	return u
+	return -1
 }
 
 // used is the share of an interval used with left to go (Limit.Used).

@@ -27,12 +27,11 @@ func (b stockBadge) Class() string {
 	}
 }
 
-// Icon is the badge's icon, if it has one.
+// Icon is the badge's icon, if it has one: never an ×, which removes or
+// clears.
 func (b stockBadge) Icon() string {
 	switch b.Level {
-	case stock.LevelShort:
-		return "x"
-	case stock.LevelLow:
+	case stock.LevelShort, stock.LevelLow:
 		return "triangle-alert"
 	default:
 		return ""

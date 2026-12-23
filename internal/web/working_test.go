@@ -183,7 +183,7 @@ func TestWorkingOnPages(t *testing.T) {
 	t.Run("the bar wins over the address", func(t *testing.T) {
 		// Whatever else an address asks for (an old bookmark, a link from
 		// before), a page with the bar shows the vehicle with General,
-		// keeping the rest of the address. An item's history is a record.
+		// keeping the rest of the address. An item's activity is a record.
 		k := itoa(k1290)
 		for path, want := range map[string]string{
 			"/stock?v=all":                        "/stock?general=1&v=" + w,
@@ -212,18 +212,18 @@ func TestWorkingOnPages(t *testing.T) {
 		if rec := a.do(req); rec.Header().Get("HX-Redirect") != "/stock?general=1&v="+w {
 			t.Errorf("htmx filter: HX-Redirect %q", rec.Header().Get("HX-Redirect"))
 		}
-		expect(t, a.getWorking("/activity?item="+itoa(itemID(t, a.store, "Hiflofiltro")), w), http.StatusOK, "History of")
+		expect(t, a.getWorking("/activity?item="+itoa(itemID(t, a.store, "Hiflofiltro")), w), http.StatusOK, " activity</h1>")
 	})
 	t.Run("links to another vehicle's list are hidden", func(t *testing.T) {
 		// They would show the worked-on vehicle's list instead. (Another
 		// vehicle's page is out of view meanwhile; its own links to them.)
-		expect(t, a.getWorking("/vehicles/"+w, w), http.StatusOK, "Stock list →", `href="/services?v=`+w+`"`)
-		expect(t, a.get("/vehicles/"+itoa(k1290)), http.StatusOK, "Stock list →")
-		// The dashboard leaves out its Vehicles panel (and its Stock →).
+		expect(t, a.getWorking("/vehicles/"+w, w), http.StatusOK, "Stock list <svg", `href="/services?v=`+w+`"`)
+		expect(t, a.get("/vehicles/"+itoa(k1290)), http.StatusOK, "Stock list <svg")
+		// The dashboard leaves out its Vehicles panel (and its Stock link).
 		dash := a.getWorking("/?v="+w, w)
 		expect(t, dash, http.StatusOK)
-		expectNot(t, dash, `All vehicles →`, `">Stock →`)
-		expect(t, a.get("/"), http.StatusOK, `All vehicles →`, `href="/stock?v=`+w+`">Stock →`, `href="/stock?v=`+itoa(k1290)+`">Stock →`)
+		expectNot(t, dash, `All vehicles <svg`, `">Stock <svg`)
+		expect(t, a.get("/"), http.StatusOK, `All vehicles <svg`, `href="/stock?v=`+w+`">Stock <svg`, `href="/stock?v=`+itoa(k1290)+`">Stock <svg`)
 		// Stock rows' vehicle chips are labels, also after a quick +/-.
 		list := a.getWorking("/stock?general=1&v="+w+"&view=list", w)
 		expect(t, list, http.StatusOK, `<span class="dot"></span>KTM 1290</span>`)
@@ -648,7 +648,7 @@ func TestWorkingOnShopping(t *testing.T) {
 		expect(t, a.getWorking("/?v="+w, w), http.StatusOK,
 			`href="`+strings.ReplaceAll(alpha, "&", "&amp;")+`"><span class="label">`, `Shopping list</span><span class="value">3</span>`,
 			// The filter, and the lube: 2 ml listed of the 100 ml it needs.
-			`2 suggested →`)
+			`2 suggested <svg`)
 	})
 	t.Run("a kit's shortfall stays once added", func(t *testing.T) {
 		rec := a.postWorking("/shopping/suggestions", url.Values{"item_id": {itoa(filter)}, "qty": {"1"}, "note": {"Short for the Air Filter kit"}}, w)

@@ -31,7 +31,7 @@
 <div class="split">
   <div class="stack">
     <section class="card">
-      <div class="card-head"><h2>{{icon "wrench"}} Upcoming service</h2><a class="more" href="{{$d.Link "/services" ""}}">All services →</a></div>
+      <div class="card-head"><h2>{{icon "wrench"}} Upcoming service</h2><a class="more" href="{{$d.Link "/services" ""}}">All services {{icon "chevron-right"}}</a></div>
       {{if $d.Upcoming}}
         {{range $i, $k := $d.Upcoming}}{{if lt $i 6}}{{template "kit-row" $k}}{{end}}{{end}}
       {{else if $d.KitCount}}
@@ -42,7 +42,7 @@
     </section>
 
     <section class="card">
-      <div class="card-head"><h2>{{icon "history"}} Recent activity</h2><a class="more" href="{{$d.Link "/activity" ""}}">All activity →</a></div>
+      <div class="card-head"><h2>{{icon "activity"}} Recent activity</h2><a class="more" href="{{$d.Link "/activity" ""}}">All activity {{icon "chevron-right"}}</a></div>
       {{if $d.Recent}}{{template "activity-list" $d.Recent}}
       {{else}}<div class="card-body muted small">What you buy, use and adjust, and the parts of your services, will show up here.</div>{{end}}
     </section>
@@ -53,7 +53,7 @@
          the nav's Vehicle and the Work on list lead to the others. */}}
     {{if not .WorkingOn}}
     <section class="card">
-      <div class="card-head"><h2>{{icon "warehouse"}} Vehicles</h2><a class="more" href="/vehicles">All vehicles →</a></div>
+      <div class="card-head"><h2>{{icon "warehouse"}} Vehicles</h2><a class="more" href="/vehicles">All vehicles {{icon "chevron-right"}}</a></div>
       {{if $d.Vehicles}}
       <ul class="list">
         {{range $d.Vehicles}}
@@ -62,7 +62,7 @@
             <a class="title vehicle-title" href="/vehicles/{{.ID}}" style="{{chipStyle .Color}}">{{icon .Kind.Icon}} <span>{{.Name}}</span></a>
             <span class="meta">{{plural .ItemCount "item"}} · {{distance .Odometer .DistanceUnit}}{{with (.Warranty $.Today).State.Label}} · {{.}}{{end}}</span>
           </span>
-          <a class="btn btn-sm btn-ghost" href="/stock?v={{.ID}}">Stock →</a>
+          <a class="btn btn-sm btn-ghost" href="/stock?v={{.ID}}">Stock {{icon "chevron-right"}}</a>
         </li>
         {{end}}
       </ul>
@@ -71,7 +71,7 @@
     {{end}}
 
     <section class="card">
-      <div class="card-head"><h2>{{icon "triangle-alert"}} Low stock</h2>{{if $d.SuggestionCount}}<a class="more" href="{{$d.Link "/shopping" ""}}">{{$d.SuggestionCount}} suggested →</a>{{end}}</div>
+      <div class="card-head"><h2>{{icon "triangle-alert"}} Low stock</h2>{{if $d.SuggestionCount}}<a class="more" href="{{$d.Link "/shopping" ""}}">{{$d.SuggestionCount}} suggested {{icon "chevron-right"}}</a>{{end}}</div>
       {{if $d.LowItems}}
       <ul class="list">
         {{range $d.LowItems}}
@@ -83,7 +83,7 @@
 
     {{if $d.Expiring}}
     <section class="card">
-      <div class="card-head"><h2>{{icon "hourglass"}} Expiring</h2><a class="more" href="{{$d.Link "/stock" "exp=1"}}">All expiring →</a></div>
+      <div class="card-head"><h2>{{icon "hourglass"}} Expiring</h2><a class="more" href="{{$d.Link "/stock" "exp=1"}}">All expiring {{icon "chevron-right"}}</a></div>
       <ul class="list">
         {{range $d.Expiring}}
         <li><span class="grow"><a class="title" href="/items/{{.ID}}">{{.DisplayName}}</a><span class="meta">{{.Qty .Quantity}}</span></span><span class="end">{{template "expiry-badge" .}}</span></li>

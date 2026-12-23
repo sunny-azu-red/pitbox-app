@@ -29,10 +29,10 @@
   {{end}}
 </div>
 {{else if $d.ShowArchived}}
-<div class="card card-body muted">No archived vehicles. <a href="/vehicles">Back to active vehicles</a></div>
+<div class="card card-body muted">No archived vehicles.</div>
 {{else}}
 <div class="card">{{template "empty" (dict "Icon" "warehouse" "Title" "No vehicles yet" "Text" "Add your motorcycles and cars, then tag stock items with the vehicles they fit." "Href" "/vehicles/new" "Action" "Add vehicle")}}</div>
 {{end}}
-{{if $d.ShowArchived}}<p class="mt flex"><a class="btn btn-ghost" href="/vehicles">{{icon "arrow-left"}} Active vehicles</a></p>
-{{else if $d.Archived}}<p class="mt flex"><a class="btn btn-ghost" href="/vehicles?archived=1">{{icon "archive"}} {{plural $d.Archived "archived vehicle"}}</a></p>{{end}}
+{{if $d.ShowArchived}}<p class="mt flex"><a class="btn btn-ghost" href="/vehicles">{{icon "chevron-left"}} Active vehicles</a></p>
+{{else if $d.Archived}}<p class="mt flex"><a class="btn btn-ghost" href="/vehicles?archived=1">{{plural $d.Archived "archived vehicle"}} {{icon "chevron-right"}}</a></p>{{end}}
 {{end}}

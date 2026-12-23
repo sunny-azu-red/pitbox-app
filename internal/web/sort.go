@@ -212,7 +212,7 @@ var (
 		{Key: store.MoveSortChange, Desc: true},
 		{Key: store.MoveSortPrice, Desc: true},
 	}}
-	// An item's history has no item column.
+	// An item's activity has no item column.
 	historySorts = &sortSpec{Default: store.MoveSortDate, Keys: slices.DeleteFunc(slices.Clone(activitySorts.Keys), func(k sortKey) bool { return k.Key == store.MoveSortItem })}
 	// A kit's lines default to the kit's own order (the order they were
 	// added in), which Reset order goes back to.

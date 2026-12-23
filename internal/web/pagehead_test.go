@@ -92,7 +92,7 @@ func TestHeadActions(t *testing.T) {
 			}
 			return tag
 		})
-		if strings.Contains(src, "btn-ghost") || strings.Contains(src, `"arrow-left"`) {
+		if strings.Contains(src, "btn-ghost") || strings.Contains(src, `"chevron-left"`) {
 			t.Errorf("%s: a back button in the header: the nav and the line's chips lead up, the browser's Back goes back", p)
 		}
 		buttons := button.FindAllString(src, -1)

@@ -554,7 +554,7 @@ func TestBreakInWindow(t *testing.T) {
 	if !light.NextIsBreakIn(900, d(2025, 10, 7)) {
 		t.Error("900 km on 7 Oct: want the break-in")
 	}
-	if due := light.Due(900, d(2025, 10, 7)); due.Summary() != "in 100 km · in 86 days" {
+	if due := light.Due(900, d(2025, 10, 7)); due.Summary() != "in 100 km · in 3 months" {
 		t.Errorf("summary = %q", due.Summary())
 	}
 	// Logged at 1 000 on 2 Nov: also the first Full. Next the halfway service

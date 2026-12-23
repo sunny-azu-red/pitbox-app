@@ -42,7 +42,7 @@
            away, on that page (working.go). */}}
       {{with .WorkingOn}}<a class="nav-vehicle" href="/vehicles/{{.ID}}" {{if eq $.Nav "vehicles"}}aria-current="page" {{end}}style="{{chipStyle .Color}}">{{icon .Kind.Icon}}Vehicle</a>
       {{else}}{{template "nav-link" (dict "Href" "/vehicles" "Icon" "warehouse" "Label" "Vehicles" "Active" (eq .Nav "vehicles"))}}{{end}}
-      {{template "nav-link" (dict "Href" "/activity" "Icon" "history" "Label" "Activity" "Active" (eq .Nav "activity"))}}
+      {{template "nav-link" (dict "Href" "/activity" "Icon" "activity" "Label" "Activity" "Active" (eq .Nav "activity"))}}
       {{if .TrashCount}}{{template "nav-link" (dict "Href" "/trash" "Icon" "trash-2" "Label" "Trash" "Active" (eq .Nav "trash") "Count" .TrashCount "Muted" true)}}{{end}}
     </nav>
     {{if gt (len .NavVehicles) 1}}
@@ -118,7 +118,7 @@
     {{/* A phone's: Appearance is the More sheet there. Focus moves to it as
          Appearance opens (the palette button goes out of sight with the
          sheet), and back to the palette button as it closes (app.js). */}}
-    {{$back := hint "Back to More"}}<button class="icon-btn appearance-btn appearance-back" type="button" popovertarget="appearance" popovertargetaction="hide" {{$back.Attrs}} aria-label="Back to More" autofocus>{{icon "arrow-left"}}</button>{{template "hint" $back}}
+    {{$back := hint "Back to More"}}<button class="icon-btn appearance-btn appearance-back" type="button" popovertarget="appearance" popovertargetaction="hide" {{$back.Attrs}} aria-label="Back to More" autofocus>{{icon "chevron-left"}}</button>{{template "hint" $back}}
     <h2 id="appearance-title">Appearance</h2>
   </div>
   <form class="theme-pick" method="post" action="/theme">

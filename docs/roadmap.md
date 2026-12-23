@@ -29,6 +29,16 @@ Ideas to come back to, with why they were left for later. Nothing here is decide
 - **Units.** Each vehicle's unit is set on its form to the unit the dongle reads (the number the companion shows), whatever the dash displays. Getting it right is the owner's job here. Nothing converts a reading: a wrong unit is a 422.
 - **The same rules as the box.** `SetOdometer` refuses a reading below the purchase reading or the highest logged service (a 422), and an unchanged one changes nothing. It leaves the vehicle's version alone, so an open edit form stays good. The vehicle page could show when the last reading came from the dongle.
 
+## The vehicle page's top card
+
+**Now:** a vehicle's page starts with its facts as a grid of labels and values, two or three across (Make, Model, Year, Plate, VIN, Distance unit, Purchased, First registered, Warranty), and its notes under a line in the same card. Every fact weighs the same, so nothing stands out and it is hard to read; beside a kit's page since its redesign it looks dated.
+
+**Wanted (the owner, 2026-12-23):** a top card for the vehicle as a kit's page has one ([design.md](design.md#kits), `.kit-hero`): what matters first and large, the rest quieter, easy to take in at a glance.
+
+- **It starts with design options, not code**, as the kits did: an artifact with several quite different top cards side by side (Current beside them), drawn with the app's real tokens, light theme, at laptop and phone width, for the owner to pick from and combine, then changed as they comment. Nothing is built before a pick.
+- **To decide in it:** which facts lead (the reading, the warranty and what is due next, or make, model and plate), which are looked up now and then (VIN, distance unit, first registered) and could be small or folded away, whether the Odometer box belongs in the card, and what becomes of long notes, which people fill with specifications (torque, tyre sizes and pressures).
+- **Every state:** new and used, no plate or VIN or notes, warranty running, ending, ended and lost, archived, km and mi, a long model name.
+
 ## Small things
 
 - **A purchase dated tomorrow.** Activity lists it at once, while "Spent in YEAR" counts it only from its date (`store.GetVehicleStats` stops at today). That is meant, but the two can disagree for a day. Either leave it, or keep tomorrow's purchases out of the Spent link's list too.
@@ -52,4 +62,4 @@ Pitbox targets current Chrome ([AGENTS.md](../AGENTS.md#browser-support-and-the-
 - **Toasts as popovers.** A `popover="manual"` toast would sit in the top layer above the sheets, but a live region that is shown rather than changed isn't announced reliably by screen readers. They stay a plain `role="status"` box.
 - **Focus on the first error from the server.** An `autofocus` on the first invalid field would need every form's handler to know its field order; two lines of `app.js` do it now.
 - **Capitals trimmed with `text-box`.** `text-box: trim-both cap alphabetic` would centre text in its box at any font size, but its boxes are a fraction of a pixel tall (.735em), which the whole-pixel rule forbids. The type scale uses the sizes Chrome centres instead ([design.md](design.md#text-centred-in-its-box)).
-- **Tables as cards on a phone.** Activity and a kit's parts keep their columns at 640px and scroll inside their card on a narrow screen. A card per row would read better on a phone; it needs its own markup for the same data, so it waits until the tables are used more there.
+- **Tables as cards on a phone.** Activity keeps its columns at 640px and scrolls inside its card on a narrow screen (a kit's parts fit). A card per row would read better on a phone; it needs its own markup for the same data, so it waits until the tables are used more there.

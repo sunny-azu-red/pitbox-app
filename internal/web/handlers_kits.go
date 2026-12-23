@@ -689,6 +689,18 @@ type kitPage struct {
 	HistoryView  string         // how this device shows it (historyViewFrom)
 }
 
+// Schedules counts the kinds of service the kit has now, each with its
+// interval, for the Schedule's heading.
+func (p kitPage) Schedules() int {
+	n := 0
+	for _, r := range p.Schedule {
+		if r.Months != nil || r.Distance != nil {
+			n++
+		}
+	}
+	return n
+}
+
 func (s *Server) kitShow(w http.ResponseWriter, r *http.Request) error {
 	id, err := pathID(r, "id")
 	if err != nil {
@@ -774,6 +786,13 @@ func (s *Server) kitShortfall(w http.ResponseWriter, r *http.Request) error {
 	if k.Archived() {
 		// Archived in another tab: no new work for it, its parts included.
 		s.setFlash(w, "error", "This kit is archived; restore it first.")
+		s.redirect(w, r, kitPath(id), "")
+		return nil
+	}
+	if v, err := s.store.GetVehicle(ctx, k.VehicleID); err != nil {
+		return err
+	} else if v.Archived() {
+		s.setFlash(w, "error", v.Name+" is archived; restore it first.")
 		s.redirect(w, r, kitPath(id), "")
 		return nil
 	}

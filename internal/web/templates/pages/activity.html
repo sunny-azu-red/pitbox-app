@@ -1,5 +1,5 @@
 {{/* The page header (layout.html writes it from these). */}}
-{{define "head-title"}}{{$d := .Data}}{{with $d.Item}}History of {{.DisplayName}}{{else}}{{with $d.TitleName}}{{.}} activity{{else}}{{if and $d.General (not $d.VehicleName)}}General activity{{else}}Activity{{end}}{{end}}{{end}}{{end}}
+{{define "head-title"}}{{$d := .Data}}{{with $d.Item}}{{.DisplayName}} activity{{else}}{{with $d.TitleName}}{{.}} activity{{else}}{{if and $d.General (not $d.VehicleName)}}General activity{{else}}Activity{{end}}{{end}}{{end}}{{end}}
 {{define "head-line"}}{{$d := .Data}}<span>{{if $d.Item}}Every change to this item's stock{{else if and $d.VehicleName $d.General}}Every change to the stock that fits {{$d.VehicleName}} (General too), except parts other vehicles' services took{{else if $d.VehicleName}}Every change to the items tagged with {{$d.VehicleName}} (shared ones too), except parts other vehicles' services took{{else if $d.General}}Every change to the stock that fits no vehicle{{else}}Every change to your stock{{end}}{{with $d.Year}} in {{.}}{{end}}, {{$d.SortNote}}{{if not $d.Heads.Custom}}.{{end}}</span>{{if $d.Heads.Custom}}<span>·</span>{{$h := about "Show the newest changes first"}}<a class="reset-link" href="{{$d.Heads.ResetHref}}" {{$h.Attrs}}>Reset order {{icon "x"}}</a>{{template "hint" $h}}{{end}}{{end}}
 {{define "head-actions"}}{{$d := .Data}}
 {{/* Only with something to export (a page past the end has: the earlier ones). */}}
@@ -17,8 +17,8 @@
 {{end}}
 <div class="filters-row mb">
   <div class="chips" role="group" aria-label="Type">
-    <a class="chip chip-toggle{{if not $d.Kind}} active{{end}}" href="{{withQuery "/activity" ($d.KindQuery "")}}">All types</a>
-    {{range $d.Kinds}}<a class="chip chip-toggle{{if eq (print .) $d.Kind}} active{{end}}" href="{{withQuery "/activity" ($d.KindQuery (print .))}}">{{.Label}}</a>{{end}}
+    {{template "filter-chip" (dict "Href" (withQuery "/activity" ($d.KindQuery "")) "Active" (not $d.Kind) "Label" "All types")}}
+    {{range $d.Kinds}}{{template "filter-chip" (dict "Href" (withQuery "/activity" ($d.KindQuery (print .))) "Active" (eq (print .) $d.Kind) "Label" .Label)}}{{end}}
   </div>
   {{if $d.Years}}<form class="sort-by" method="get" action="/activity">
     {{range $d.YearFields}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
@@ -31,9 +31,9 @@
 </div>
 <section class="card">
   {{if $d.Movements}}{{template "movement-table" (dict "Movements" $d.Movements "ShowItem" (not $d.Item) "Sort" $d.Heads "Working" (and $.WorkingOn $.WorkingOn.ID))}}
-  {{else if gt $d.Page 1}}{{template "empty" (dict "Icon" "history" "Title" "Nothing on this page" "Text" "There are no older stock changes." "Href" (withQuery "/activity" ($d.PageQuery 1)) "Action" "Back to the newest" "ActionIcon" "arrow-left")}}
-  {{else if or $d.Kind $d.Year}}{{template "empty" (dict "Icon" "history" "Title" "Nothing matches these filters" "Href" (withQuery "/activity" $d.AllQuery) "Action" "Clear filters" "ActionIcon" "x")}}
-  {{else}}{{template "empty" (dict "Icon" "history" "Title" "No activity yet")}}{{end}}
+  {{else if gt $d.Page 1}}{{template "empty" (dict "Icon" "activity" "Title" "Nothing on this page" "Text" "There are no older stock changes." "Href" (withQuery "/activity" ($d.PageQuery 1)) "Action" "Back to the newest" "ActionIcon" "chevron-left")}}
+  {{else if or $d.Kind $d.Year}}{{template "empty" (dict "Icon" "activity" "Title" "Nothing matches these filters" "Href" (withQuery "/activity" $d.AllQuery) "Action" "Clear filters" "ActionIcon" "x")}}
+  {{else}}{{template "empty" (dict "Icon" "activity" "Title" "No activity yet")}}{{end}}
   {{if and $d.Movements (or $d.More (gt $d.Page 1))}}
   {{template "pager" (dict "Prev" (and (gt $d.Page 1) (withQuery "/activity" ($d.PageQuery (add $d.Page -1)))) "Next" (and $d.More (withQuery "/activity" ($d.PageQuery (add $d.Page 1)))))}}
   {{end}}

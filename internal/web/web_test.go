@@ -780,7 +780,7 @@ func TestPolish(t *testing.T) {
 
 	rec := a.post("/services", url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(k390)}, "title": {"Top up"}, "performed_on": {"2026-10-29"},
 		"part_item": {itoa(oil)}, "part_qty": {"25"}})
-	expect(t, a.get(rec.Header().Get("Location")), http.StatusOK, "<th>Item</th>")
+	expect(t, a.get(rec.Header().Get("Location")), http.StatusOK, ">Item</th>")
 }
 
 // Posts about things that changed meanwhile, say in another tab, end in

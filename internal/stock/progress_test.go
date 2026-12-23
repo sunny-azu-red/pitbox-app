@@ -28,7 +28,7 @@ func TestUsed(t *testing.T) {
 	}
 }
 
-// What a kit's next service says, by the limit further along.
+// What a kit's next service says, by the limit that leads (Due.Lead).
 func TestDueWords(t *testing.T) {
 	const sp = "\u202f"
 	today := date(2026, 12, 23)
@@ -49,8 +49,9 @@ func TestDueWords(t *testing.T) {
 		"both, the time further along": {kit(ptr(10000), ptr(12), date(2026, 1, 10), 10000), 12000, 95, DueSoon,
 			"Due in 18 days", "Halfway in 18 days", "10 Jan 2027 or 20" + sp + "000 km", "18 days to go", "in 18 days", DueOK, DueSoon},
 		// 450 km are left and 5 months: the distance is what makes it due soon,
-		// though the time is a little further along (79%).
-		"due soon by the limit less far along": {kit(ptr(2000), ptr(24), date(2025, 5, 20), 10000), 11550, 79, DueSoon,
+		// though the time is a little further along (79%): all of it is about
+		// the distance, its share too.
+		"due soon by the limit less far along": {kit(ptr(2000), ptr(24), date(2025, 5, 20), 10000), 11550, 77, DueSoon,
 			"Due in 450 km", "Halfway in 450 km", "12" + sp + "000 km or 20 May 2027", "450 km to go", "in 450 km", DueSoon, DueOK},
 		"distance only, just over": {kit(ptr(2000), nil, date(2026, 6, 23), 16000), 18001, 101, DueOverdue,
 			"Overdue by 1 km", "Halfway overdue by 1 km", "was due at 18" + sp + "000 km", "1 km overdue", "by 1 km", DueOverdue, DueNone},
@@ -73,6 +74,9 @@ func TestDueWords(t *testing.T) {
 			if w[0] != w[1] {
 				t.Errorf("%s: %q, want %q", name, w[0], w[1])
 			}
+		}
+		if d.Used() != l.Used || l.State != d.State {
+			t.Errorf("%s: %d%% %s, but its limit is %d%% %s", name, d.Used(), d.State, l.Used, l.State)
 		}
 		// Overdue exactly when over 100%.
 		if (d.Used() > 100) != (d.State == DueOverdue) {

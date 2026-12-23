@@ -113,7 +113,7 @@
       {{/* Not for a previous owner's service: its parts are bought on the
            invoice's day, not put on the shopping list. */}}
       {{if and $f.ShortParts (not $d.Book)}}
-      {{$h := about "Put the missing parts on the shopping list"}}<button class="btn btn-sm" type="submit" form="service-short-form" {{$h.Attrs}}>{{icon "shopping-cart"}} Add missing</button>{{template "hint" $h}}
+      {{$h := about "Put the missing parts on the shopping list"}}<button class="btn btn-sm" type="submit" form="service-short-form" {{$h.Attrs}}>{{icon "shopping-cart"}} Add to shopping list</button>{{template "hint" $h}}
       {{end}}
     </div>
     {{/* An inspection's note while Inspection is picked (CSS): its kit gives

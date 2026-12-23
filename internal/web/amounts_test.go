@@ -127,7 +127,7 @@ func TestNotEnoughStockNeverReadsTheSameAmountTwice(t *testing.T) {
 	rec = a.post("/services", url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(k390)}, "title": {"Chain"}, "performed_on": {"2026-10-20"},
 		"part_item": {itoa(grease)}, "part_qty": {"0.24"}, "part_unit": {"g"}})
 	expect(t, rec, http.StatusUnprocessableEntity,
-		`<span class="badge badge-danger" data-stock-level="short" data-hint="Need 0.24 g" aria-description="Need 0.24 g"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg> 0.23 g in stock</span>`)
+		`<span class="badge badge-danger" data-stock-level="short" data-hint="Need 0.24 g" aria-description="Need 0.24 g"><svg class="icon" aria-hidden="true"><use href="#i-triangle-alert"></use></svg> 0.23 g in stock</span>`)
 	if got := a.quantity(t, grease); got != 0.23 {
 		t.Errorf("grease = %v, want 0.23", got)
 	}

@@ -146,7 +146,7 @@ func TestChipAndBadgeLinks(t *testing.T) {
 			rec := a.get(c.path)
 			expect(t, rec, http.StatusOK)
 			actions := headActions(t, rec)
-			if strings.Contains(actions, "btn-ghost") || strings.Contains(actions, "#i-arrow-left") {
+			if strings.Contains(actions, "btn-ghost") || strings.Contains(actions, "#i-chevron-left") {
 				t.Errorf("%s: a back button in the header:\n%s", c.path, actions)
 			}
 			if head := pageHead(t, rec); !strings.Contains(head, c.up) {

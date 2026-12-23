@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 )
 
 // TestVocabulary keeps the words Pitbox settled on (docs/conventions.md,
@@ -24,8 +26,8 @@ func TestVocabulary(t *testing.T) {
 		{re: `\b(Correction|Counted)\b`, use: `"Adjusted" (the kind's label; "adjustment" in a sentence)`},
 		{re: `Initial stock`, use: `"Starting stock"`},
 		{re: `\b[1-9][0-9]*x\b`, use: `"N pcs" (FormatQuantity)`},
-		{re: `>\s*Everything\s*<|"Everything"|Everything →`, use: `"All types", "All activity →"`},
-		{re: `\bTo buy\b`, use: `"Shopping list", or "N suggested →"`},
+		{re: `>\s*Everything\s*<|"Everything"|Everything (→|›|\{\{icon)`, use: `"All types", "All activity ›"`},
+		{re: `\bTo buy\b`, use: `"Shopping list", or "N suggested ›"`},
 		{re: `\bNew (item|vehicle|service kit|kit)\b`, use: `"Add item", "Add vehicle", "Add kit"`},
 		{re: `Create a kit|Create a (<strong>)?service kit`, use: `"Add kit" ("Add a kit" in a sentence)`},
 		{re: `[Dd]o this service`, use: `"Log service" (the kit page's button too)`},
@@ -40,7 +42,7 @@ func TestVocabulary(t *testing.T) {
 		{re: `Activity log`, use: `"Activity"`},
 		{re: `Save changes`, use: `"Save <thing>"`},
 		{re: `\bparts? (is |are )?short\b|\b\d+ short\b|"part"\}\} short`, use: `"missing": "1 part missing", "2 parts are missing from stock" (only a shopping reason says "Short for the Air Filter kit")`},
-		{re: `Add missing to (the )?shopping list`, use: `"Add missing" (a parts card's button, and the service form's; the cart icon and its tooltip say where)`},
+		{re: `Add (\{\{\.\}\} |[0-9]+ )?missing\b`, use: `"Add to shopping list" (what is missing is said beside it)`},
 		{re: `\bWhat was done\b`, use: `"Work performed"`},
 		// "Has a warranty" is the vehicle form's box (one that has ended too).
 		{re: `\b([Ii]n|[Hh]as|[Oo]ut of) warranty\b|[Ww]arranty (expired|active|valid)\b`, use: `"Under warranty", "Warranty ends soon", "Warranty ended" (the warranty badge's words)`},
@@ -65,7 +67,9 @@ func TestVocabulary(t *testing.T) {
 		{re: `for="workshop">\s*(Shop|Done at|Location)\b|<dt>\s*Done at\s*</dt>`, use: `"Workshop" (who did a service)`, uiOnly: true},
 		{re: `Nothing logged yet`, use: `"No services yet"`},
 		{re: `\bCreated (kit|item|vehicle|service)\b|\bPhoto saved\b|Added to the shopping list`, use: `the verb, then the thing: "Added X", "Saved the photo of X", "Added X to the shopping list"`},
-		{re: `Manage →|All →`, use: `where the link goes: "All services →", "Full history →"`},
+		{re: `(Manage|All) (→|›|\{\{icon)`, use: `where the link goes: "All services ›", "All activity ›"`},
+		{re: `Full history|History of `, use: `"Activity": an item's stock changes too ("All activity ›", "X activity"); History is a kit's services`},
+		{re: `[→←]\s*<|>\s*[→←]`, use: `the chevron, as everywhere: {{icon "chevron-right"}}`, uiOnly: true},
 		{re: `>\s*Update( vehicle| odometer)?\s*<`, use: `"Save <thing>": "Save vehicle", "Save odometer"`, uiOnly: true},
 		{re: `>\s*(Home|Cart|Menu)\s*<`, use: `the tab bar's "Dash", "Shop", "More"`, uiOnly: true},
 		{re: `\b[0-9]+ (km|mi|days?) over\b`, use: `"overdue": "300 km overdue"`},
@@ -125,5 +129,39 @@ func TestVocabulary(t *testing.T) {
 				t.Errorf("%s:%d: %q: write \"Clear filters\"", f, strings.Count(text[:loc[0]], "\n")+1, text[loc[0]:loc[1]])
 			}
 		}
+	}
+}
+
+// An × removes, closes or clears: it is always in a button or a link, never
+// a sign beside words ("× 2 parts missing" read as a clear button).
+func TestCrossIsAnAction(t *testing.T) {
+	files, _ := filepath.Glob("templates/*/*.html")
+	open := regexp.MustCompile(`</?(button|a)\b`)
+	n := 0
+	for _, f := range append(files, "templates/layout.html") {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(b)
+		for i := 0; ; n++ {
+			at := strings.Index(text[i:], `{{icon "x"}}`)
+			if at < 0 {
+				break
+			}
+			i += at + 1
+			tags := open.FindAllString(text[:i], -1)
+			if len(tags) == 0 || strings.HasPrefix(tags[len(tags)-1], "</") {
+				t.Errorf("%s:%d: an × that isn't in a button or a link", f, strings.Count(text[:i], "\n")+1)
+			}
+		}
+	}
+	for _, level := range []stock.StockLevel{stock.LevelOut, stock.LevelShort, stock.LevelLow, stock.LevelOK} {
+		if (stockBadge{Level: level}).Icon() == "x" {
+			t.Errorf("the stock badge for %q has an ×", level)
+		}
+	}
+	if n == 0 {
+		t.Error("no × found: is the icon still \"x\"?")
 	}
 }

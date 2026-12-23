@@ -166,7 +166,7 @@
     <input class="input" name="sku_pack" value="{{if $r}}{{$r.Pack}}{{end}}" inputmode="decimal" placeholder="{{example "pack" .Unit (and $r $r.PackUnit)}}" data-examples="{{examples "pack"}}" aria-label="Pack size">
     {{template "unit-select" (dict "Name" "sku_pack_unit" "Label" "Pack unit" "Units" .SubUnits "Value" (and $r $r.PackUnit) "Sub" true)}}
   </div>
-  <button class="icon-btn row-remove" type="button" data-remove-row aria-label="Remove SKU">{{icon "x"}}</button>
+  {{$h := hint "Remove"}}<button class="icon-btn row-remove" type="button" data-remove-row aria-label="Remove SKU" {{$h.Attrs}}>{{icon "x"}}</button>{{template "hint" $h}}
   </div>
 </div>
 {{end}}

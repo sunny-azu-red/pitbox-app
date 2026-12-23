@@ -61,7 +61,7 @@ type HistoryTick struct {
 
 // Estimating where the next service lands (History.due): the slowest pace a
 // distance is counted at, in the vehicle's unit a day, and the furthest
-// ahead it is drawn, in days. The graph's shape, not settings: nothing
+// ahead one is drawn, in days (a date is drawn where it falls). The graph's shape, not settings: nothing
 // else reads them.
 const (
 	slowestPace  = .5
@@ -104,12 +104,12 @@ func (k Kit) History(services []ServiceRecord, due Due, next KitTier, currentOdo
 	if archived != nil {
 		now.On, now.Label = DateOnly(*archived), "Archived"
 	}
-	if last := marks[len(marks)-1].On; now.On.Before(last) {
-		now.On = last // never before the last service
-	}
 	marks = append(marks, now)
 	for i := range marks {
 		marks[i].Day = daysBetween(marks[0].On, marks[i].On)
+		if i > 0 { // now is drawn no earlier than a service dated tomorrow
+			marks[i].Day = max(marks[i].Day, marks[i-1].Day)
+		}
 		marks[i].Under = []string{FormatDate(marks[i].On), FormatDistance(marks[i].Odometer, h.Unit)}
 	}
 	h.Marks = marks
@@ -120,6 +120,18 @@ func (k Kit) History(services []ServiceRecord, due Due, next KitTier, currentOdo
 	}
 	h.scale()
 	return h
+}
+
+// Events counts what has happened on the graph: the purchase and the
+// services, not now or the next one.
+func (h *History) Events() int {
+	n := 0
+	for _, m := range h.Marks {
+		if m.Kind == MarkBought || m.Kind == MarkService {
+			n++
+		}
+	}
+	return n
 }
 
 // Tiers are the kinds of service on the graph, in the order its legend
@@ -190,7 +202,11 @@ func (h *History) lines(k Kit) {
 		var l HistoryLine
 		switch {
 		case m.Kind == MarkBought:
-			l = h.since(bought, now, ago, boughtToday)
+			// Its distance is Now's to say on the day itself: "300 km ago"
+			// is no time.
+			if l = (HistoryLine{Rest: boughtToday}); now.Day > bought.Day {
+				l = h.since(bought, now, ago, boughtToday)
+			}
 		case m.Kind == MarkNow && before == nil:
 			l = h.since(bought, now, "since you bought it", newToday)
 		case m.Kind == MarkNow:
@@ -218,6 +234,7 @@ func (h *History) lines(k Kit) {
 // due places the next service on the line, where the first of its limits
 // is reached: once it has passed, between the marks before and after that
 // moment; until then, ahead of now, at the pace since the last service.
+// It is named by that limit, or by the only one due soon (Due.Lead).
 func (h *History) due(due Due, next KitTier) {
 	m := HistoryMark{Kind: MarkDue, Tier: next}
 	dist, tm := due.Distance(), due.Time()
@@ -236,16 +253,20 @@ func (h *History) due(due Due, next KitTier) {
 	if tm != nil {
 		byTime = float64(tm.Left)
 	}
-	first, other := dist, tm
+	first, other, days := dist, tm, min(furthestDays, byDistance)
 	if byTime < byDistance {
-		first, other = tm, dist
+		first, other, days = tm, dist, byTime
 	}
+	// The one due soon is named, as in the kit's sentence, even where the
+	// other may come first at this pace.
+	if lead := due.Lead(); lead.State == DueSoon && first.State != DueSoon {
+		first, other = other, first
+	}
+	m.Day = now.Day + days
 	if first.ByDistance {
-		m.Day = now.Day + min(furthestDays, byDistance)
 		m.Odometer = first.DueOdometer
 	} else {
-		m.Day = now.Day + byTime
-		m.Odometer = now.Odometer + int(math.Round(pace*byTime))
+		m.Odometer = now.Odometer + int(math.Round(pace*days))
 	}
 	m.Under = []string{first.At()}
 	m.Lines = []HistoryLine{first.line()}
@@ -269,6 +290,15 @@ func (l Limit) line() HistoryLine {
 		return HistoryLine{Figure: l.now()}
 	}
 	return HistoryLine{Figure: l.amount(), Rest: "to go"}
+}
+
+// notUntil is when a limit that hasn't passed does, beside the one that has:
+// "not until 14 May 2027", or "due today".
+func (l Limit) notUntil() string {
+	if l.Left == 0 {
+		return l.now()
+	}
+	return "not until " + l.At()
 }
 
 // passed places an overdue service m where the first of its limits passed.
@@ -310,16 +340,16 @@ func (h *History) passed(m HistoryMark, dist, tm *Limit) {
 		}
 		put(i, a.Day+share*(b.Day-a.Day), max(dist.DueOdometer, a.Odometer))
 	}
-	for _, l := range []*Limit{dist, tm} {
+	for _, l := range []*Limit{tm, dist} {
 		if l != nil && l.Overdue() {
 			m.Lines = append(m.Lines, l.line())
 		}
 	}
 	switch {
 	case dist != nil && !dist.Overdue():
-		m.Lines = append(m.Lines, HistoryLine{Rest: "by distance, not until " + dist.At()})
+		m.Lines = append(m.Lines, HistoryLine{Rest: "by distance, " + dist.notUntil()})
 	case tm != nil && !tm.Overdue():
-		m.Lines = append(m.Lines, HistoryLine{Rest: "by date, not until " + tm.At()})
+		m.Lines = append(m.Lines, HistoryLine{Rest: "by date, " + tm.notUntil()})
 	}
 	h.Marks = slices.Insert(h.Marks, place, m)
 }

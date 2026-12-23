@@ -28,7 +28,7 @@ func (a *testApp) newItem(in stock.ItemInput) int64 {
 // in stock.
 func shortBadge(have, need string) string {
 	return `<span class="badge badge-danger" data-stock-level="short" data-hint="Need ` + need + `" aria-description="Need ` + need +
-		`"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg> ` + have + ` in stock</span>`
+		`"><svg class="icon" aria-hidden="true"><use href="#i-triangle-alert"></use></svg> ` + have + ` in stock</span>`
 }
 
 // haveBadge is the badge of an item with enough in stock, where the badge

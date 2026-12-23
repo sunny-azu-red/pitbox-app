@@ -37,6 +37,18 @@ To experiment without touching even that, run with a throwaway schema:
 DB_SCHEMA=e2e_playground PORT=8090 go run ./cmd/pitbox
 ```
 
+### Leftover schemas
+
+A test run that is killed leaves its `test_*` schemas behind, and the e2e tests, playgrounds and worktrees leave their `e2e_*` ones. Anything but Postgres's own schemas (`pg_*`, `information_schema`), `dev` and `public` may be dropped, by anyone, once nothing uses it: no test run or server on it, here or in another session. To see what is there, and drop what the tests left (with the credentials from `.env`):
+
+```bash
+set -a; . ./.env; set +a; export PGPASSWORD="$DB_PASSWORD"
+db() { psql -X -h "$DB_HOST" -p "${DB_PORT:-5432}" -U "$DB_USERNAME" "$DB_DATABASE" "$@"; }
+db -c "SELECT nspname FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname NOT IN ('information_schema', 'dev', 'public') ORDER BY 1"
+db -c "SELECT pid, state, left(query, 80) FROM pg_stat_activity WHERE usename = current_user AND pid <> pg_backend_pid()"
+db -c 'DROP SCHEMA "test_0123456789ab" CASCADE'   # one at a time, by its name
+```
+
 ## Tests
 
 | Layer | Where | Needs DB | Run |
@@ -54,7 +66,7 @@ DB_SCHEMA=e2e_playground PORT=8090 go run ./cmd/pitbox
 
 - Tests live next to the code they test, one file per feature (`items_test.go`, `trash_test.go`, …), as is usual in Go; shared helpers are in `store_test.go` and `web_test.go`. The store's are in the package `store_test` (they use only what the package exports); the web tests are in `web` itself.
 - Each DB test gets a fresh, migrated schema `test_<random>` that is dropped when the test ends. Without `DB_HOST` (and no `.env`) these tests are skipped.
-- The e2e suite runs three Playwright projects in Chrome, each with its own server and schema: `desktop` (2560×1440, `e2e_desktop`), `laptop` (1360×900, the window Pitbox is mostly used in, `e2e_laptop`) and `mobile` (a Pixel 9 Pro, `e2e_mobile`). The schemas are reset at the start of each run and left in place afterwards so you can inspect them. Run one with `--project=laptop`. A test has 30 s locally and 60 s in CI (`CI` set), whose runner takes two to three times as long: a test that nears 30 s here is one to make faster (the sweeps of every form split their extra widths, 1100px on `desktop` and 900px on `laptop`, rather than both checking both).
+- The e2e suite runs three Playwright projects in Chrome, each with its own server and schema: `desktop` (2560×1440, `e2e_desktop`), `laptop` (1360×900, the window Pitbox is mostly used in, `e2e_laptop`) and `mobile` (a Pixel 9 Pro, `e2e_mobile`). The schemas are reset at the start of each run and left in place afterwards so you can inspect them ([Leftover schemas](#leftover-schemas)). Run one with `--project=laptop`. A test has 30 s locally and 60 s in CI (`CI` set), whose runner takes two to three times as long: a test that nears 30 s here is one to make faster (the sweeps of every form split their extra widths, 1100px on `desktop` and 900px on `laptop`, rather than both checking both).
 - **Measure what moves until it holds, never once.** A popup, hint or menu can turn visible a frame before its box can be read, or still be sliding in, and CI's slower runner hits that gap where a development machine doesn't. Keep every check as exact as it is; only wait for it: a block of checks on a popup goes in `await expect(async () => { … }).toPass({ timeout: 5_000 })`, which runs them all again until they hold, and one number in `expect.poll`. `expect.poll` calls its function outside its retry, so the function must not throw: return `NaN` while a box is `null` (never `boundingBox())!` there). A fixed `waitForTimeout` is only for checking that something does *not* happen (a hint stays hidden, a page doesn't scroll).
 - The e2e tests use a pinned `@playwright/test` (Dependabot proposes updates). After each upgrade is merged, run `cd e2e && npm ci && npx playwright install chromium`, as the first time: CI installs the version `package-lock.json` pins, so a stale `node_modules` tests in an older Chrome than CI's, and a test can pass here and fail there (Chrome 159 re-placing a popup on scroll did).
 - `scripts/check.sh` checks formatting, `go mod tidy` and `go mod verify`, vet, lint (golangci-lint, or staticcheck without it), and runs the tests with `-race` (when gcc is there) and coverage (`coverage.out`; `go tool cover -html=coverage.out` shows it). CI runs it and the rest ([below](#ci)).

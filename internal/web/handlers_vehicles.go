@@ -619,8 +619,15 @@ func (s *Server) kitViews(kits []stock.Kit, vehicles []stock.Vehicle) []kitView 
 			Warranty:         k.Warranty(odo, today),
 		}
 	}
+	urgency := func(v kitView) stock.Due {
+		if !v.Reminds() { // an archived vehicle's shows no state
+			return stock.Due{State: stock.DueNone}
+		}
+		return v.Due
+	}
 	slices.SortStableFunc(out, func(a, b kitView) int {
-		return cmp.Or(cmp.Compare(a.Due.State.Rank(), b.Due.State.Rank()), cmp.Compare(b.Due.Used(), a.Due.Used()))
+		x, y := urgency(a), urgency(b)
+		return cmp.Or(cmp.Compare(x.State.Rank(), y.State.Rank()), cmp.Compare(y.Used(), x.Used()))
 	})
 	return out
 }

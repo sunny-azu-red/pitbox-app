@@ -107,7 +107,7 @@
     --warn-soft:     light-dark(oklch(95% .03 75),    oklch(32.5% .035 70));
     --danger:        light-dark(oklch(56% .11 22),    oklch(72% .09 20));
     --danger-soft:   light-dark(oklch(95% .02 20),    oklch(32.5% .04 20));
-    /* Info (dates, expiry, what comes next): a sky blue of its own. The
+    /* Info (dates, expiry): a sky blue of its own. The
        preset accents keep 30° from it (TestAccentPresets), so it never
        reads as a button. */
     --info:          light-dark(oklch(55% .08 235), oklch(74% .06 235));
@@ -123,8 +123,8 @@
     --badge-info:        light-dark(oklch(55% .108 235),   oklch(74% .081 235));
     --badge-info-soft:   light-dark(oklch(95% .027 235),   oklch(31.5% .047 235));
     /* How much of a kit's interval is used (.ring, the History graph's
-       line): brighter than the status colours, as nothing is written in
-       them but the overdue sentence. */
+       line): brighter than the status colours, as only what is overdue is
+       written in them: the percentage, the sentence, by how much. */
     --ring-ok:       light-dark(oklch(65% .125 155), oklch(70% .11 155));
     --ring-soon:     light-dark(oklch(73% .15 62),   oklch(77% .125 70));
     --ring-overdue:  light-dark(oklch(60% .165 23),  oklch(68% .14 22));
@@ -151,6 +151,7 @@
     --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
     --text-xs: .65rem;    /* badges, chips, table headers, counts, keys, tab labels */
     --text-sm: .84rem;    /* body, fields, buttons, toggles, labels, nav, meta */
+    --text-hero: 2.0625rem; /* the one thing a page is about: an item's quantity, a kit's circle and sentence */
     --lh: 1.45;
 
     /* Shape and size. Controls 36px, small ones 30px, chips and badges
@@ -214,7 +215,9 @@
   h3 { font-size: 1rem; font-weight: 600; }
   p { margin-bottom: 12px; text-wrap: pretty; }
   strong, b { font-weight: 600; }
-  code, .mono { font-family: var(--mono); font-size: .92em; font-weight: 400; }
+  /* A code (SKU, VIN, plate): a font whose 0 is no O and 1 no l, in the
+     size and weight of the text around it. */
+  .mono, .sku-link { font-family: var(--mono); }
   hr { border: 0; border-top: 1px solid var(--border); margin: var(--gap) 0; }
   input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
   fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
@@ -222,6 +225,7 @@
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   .icon { width: round(1.15em, 2px); height: round(1.15em, 2px); flex: none; vertical-align: -.2em; }
+  symbol { stroke-width: var(--icon-line, 2); }
   /* The skip link: out of sight until the keyboard reaches it. */
   .skip-link {
     position: fixed; z-index: 100; top: 8px; left: 8px; padding: 9px 14px; border-radius: var(--radius-sm);
@@ -250,7 +254,7 @@
   .flex { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .between { justify-content: space-between; }
   .grow { flex: 1; min-width: 0; }
-  .notes { white-space: pre-wrap; }
+  .notes { white-space: pre-wrap; overflow-wrap: anywhere; /* a long link */ }
 }
 
 /* ======================================================================
@@ -477,7 +481,7 @@
   .card {
     container-type: inline-size;
     background: var(--surface); border-radius: var(--radius); overflow: clip;
-    outline: 1px solid transparent;
+    &:not(:focus-visible) { outline: 1px solid transparent; }
   }
   .card + .card, .stack > * + * { margin-top: var(--gap); }
   .card-pad {
@@ -497,7 +501,7 @@
     & h2 { display: flex; align-items: center; gap: 8px; }
     & h2 .icon { color: var(--muted); }
     & .meta { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--muted); font-weight: 500; }
-    & a.more { font-size: var(--text-sm); font-weight: 500; color: var(--muted); &:hover { color: var(--accent-strong); } }
+    & a.more { display: inline-flex; align-items: center; gap: 2px; font-size: var(--text-sm); font-weight: 500; color: var(--muted); &:hover { color: var(--accent-strong); } }
   }
   .reset-link, .card-head a.sort-reset {
     display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-weight: 600;
@@ -509,7 +513,7 @@
   button.reset-link { padding: 0; border: 0; background: none; cursor: pointer; }
 
   /* A card's footer: a total under its list, the list's pager, or what you
-     do with the list (Add kit, Add 2 missing, Add all), from the left. */
+     do with the list (Add kit, Add to shopping list, Add all), from the left. */
   .card-foot {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px;
     min-height: 47px; padding: 8px var(--inset); border-top: 1px solid var(--border);
@@ -543,14 +547,16 @@
   .grid-3 { grid-template-columns: repeat(auto-fill, minmax(min(clamp(340px, 24%, 420px), 100%), 1fr)); }
   :is(.grid, .tiles, .split) > .card + .card { margin-top: 0; }
   /* The page's main column and a side column of details: the side one
-     stays 300-480px, wide enough for a kit row's sentence on one line
-     while the main column keeps its tables' 660px on a laptop window;
-     under 680px of content, one column. A kit's Schedule needs 340px. */
+     stays 300-480px, so the main column keeps its tables' 660px on a
+     laptop window; under 680px of content, one column. A kit's page: .schedule, below. */
   .split {
     --side-min: 300px;
-    &:has(.schedule) { --side-min: 340px; }
     display: grid; grid-template-columns: minmax(0, 1fr) clamp(var(--side-min), round(38%, 1px), 480px); gap: var(--gap); align-items: start;
+    /* A kit's Schedule and its parts fit at full size in 384px each: with
+       less, one would scroll, in smaller text than the cards beside it. */
+    &:has(.schedule) { --side-min: 384px; }
     @container main (width < 680px) { grid-template-columns: minmax(0, 1fr); }
+    @container main (width < 780px) { &:has(.schedule) { grid-template-columns: minmax(0, 1fr); } }
   }
 
   /* ---- Dashboard figures ------------------------------------------- */
@@ -930,7 +936,7 @@
        error), 17px to the next (a heading to what follows it, a note to
        its fields, a field to the next). Under a heading comes text (a
        note, a label, a legend): 8px. A heading with a button beside it
-       (Parts used, Add missing) is a row as tall as the heading, the
+       (Parts used, Add to shopping list) is a row as tall as the heading, the
        button hanging over its edges. */
     & :is(h2, h3) { margin-bottom: 8px; }
     & > .flex:has(> :is(h2, h3)) {
@@ -1037,67 +1043,70 @@
     &:hover { color: var(--accent-strong); }
   }
   .tip:has(.float:popover-open) .tip-btn { color: var(--accent-strong); }
-  /* The hint, anchored to its "?", as wide as its text up to 340px, and
-     staggered over the field under it: 4px down into the box (7px under
-     the "?"), starting 10px left of the "?" so a 16 x 10px point on its
-     top edge rises to 2px under it. Where that runs past the card it ends
-     4px inside the fields' right edge (the card's edge less --inset, the
-     same 4px), the point still under the "?"; in a column too narrow for
-     either (under about 404px) it narrows to the space between the two
-     4px steps, its text wrapping. With no room under it between the bars
-     it opens the same way over the "?", the point on its bottom edge (an
-     anchored query, so the point follows the placement the hint got). Its
-     edges land on none of the box's: flush, or 3px off, it read as a
-     field out of place. Washed in the accent, like its open "?", with a
-     faint accent edge; the tint sets it apart, so no shadow. */
-  .card { anchor-name: --card; anchor-scope: --card; }
-  .tip-text {
-    --tip-bg: color-mix(in oklab, var(--accent-soft) 75%, var(--surface));
-    inset: 0 calc(anchor(--card right, var(--page)) + var(--inset) + 4px) var(--bar-bottom) 0; margin: 7px 0 0 -10px; width: max-content; max-width: 340px;
-    position-area: bottom span-right;
-    position-try-fallbacks: --tip-end, --tip-fit, --tip-above, --tip-above-end, --tip-above-fit;
+  /* One look for all that says more about something: a "?" hint, a
+     button's or badge's hint, and the card of a mark on a kit's History
+     graph. The page's colours turned round, small corners, and a 12 x 6px
+     point to what it is about, --away from it, on whichever side it opened
+     (each kind says when its --point is down). */
+  :is(.tip-text, .hint-text, .graph-card) {
+    --away: 8px;
     container-type: anchored;
-    padding: 10px 12px; border: 1px solid alpha(from var(--accent) / 30%); border-radius: var(--radius);
-    background: var(--tip-bg);
-    color: var(--text); font-size: var(--text-sm); font-weight: 500; --lh: 1.5; letter-spacing: 0; text-transform: none;
-    /* The point: its edge (::before) and, 1px inside it, its fill (::after),
-       over the hint's own edge where they meet. */
-    &::before, &::after {
-      content: ""; position: fixed; position-anchor: inherit; width: 16px; height: 10px;
-      left: calc(anchor(center) - 8px); top: calc(anchor(bottom) - 2px);
-    }
-    &::before { background: alpha(from var(--accent) / 30%); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-    &::after { background: var(--tip-bg); clip-path: polygon(50% 1.6px, calc(100% - 1.3px) 100%, 1.3px 100%); }
-    @container anchored(fallback: --tip-above) or anchored(fallback: --tip-above-end) or anchored(fallback: --tip-above-fit) {
-      &::before, &::after { top: auto; bottom: calc(anchor(top) - 2px); }
-      &::before { clip-path: polygon(0 0, 100% 0, 50% 100%); }
-      &::after { clip-path: polygon(1.3px 0, calc(100% - 1.3px) 0, 50% calc(100% - 1.6px)); }
+    width: max-content; border-radius: var(--radius-sm); background: var(--text); color: alpha(from var(--surface) / 78%);
+    font-size: var(--text-sm); font-weight: 500; --lh: 1.5; letter-spacing: 0; text-transform: none;
+    & b { color: var(--surface); font-weight: 650; }
+    /* A pixel under its edge, so no line shows between the two. */
+    &::after {
+      --point: up;
+      content: ""; position: fixed; position-anchor: inherit; width: 12px; height: 7px; background: var(--text);
+      left: calc(anchor(center) - 6px);
+      top: if(style(--point: up): calc(anchor(bottom) + var(--away) - 6px); else: auto);
+      bottom: if(style(--point: up): auto; else: calc(anchor(top) + var(--away) - 6px));
+      clip-path: if(style(--point: up): polygon(50% 0, 100% 6px, 100% 100%, 0 100%, 0 6px); else: polygon(0 0, 100% 0, 100% 1px, 50% 100%, 0 1px));
     }
   }
+  /* The "?" hint, as wide as its text up to 340px, and staggered over the
+     field under it: 4px down into the box (7px under the "?"), starting
+     10px left of the "?", its point under it. Where that runs past the card
+     it ends 4px inside the fields' right edge (the card's edge less
+     --inset, the same 4px), the point still under the "?"; in a column too
+     narrow for either (under about 404px) it narrows to the space between
+     the two 4px steps, its text wrapping. With no room under it between the
+     bars it opens the same way over the "?". Its edges land on none of the
+     box's: flush, or 3px off, it read as a field out of place. */
+  .card { anchor-name: --card; anchor-scope: --card; }
+  .tip-text {
+    --away: 7px;
+    inset: 0 calc(anchor(--card right, var(--page)) + var(--inset) + 4px) var(--bar-bottom) 0; margin: 7px 0 0 -10px; max-width: 340px;
+    position-area: bottom span-right;
+    position-try-fallbacks: --tip-end, --tip-fit, --tip-above, --tip-above-end, --tip-above-fit;
+    padding: 9px 13px;
+    @container anchored(fallback: --tip-above) or anchored(fallback: --tip-above-end) or anchored(fallback: --tip-above-fit) { &::after { --point: down; } }
+  }
   /* Every other hint (the hint partial, and data-hint, app.js): a control's
-     name, or what a button, link, badge or date means. The "?" hints' look,
-     compact: a name on one 26px line, with the key that does the same; a
-     description (.about) at the text's weight, wrapping at 340px. Shown
-     after .4s of hover (a passing pointer shows nothing), on keyboard focus
-     and on a long press, centred 6px under what it is about, kept 8px
-     inside the screen; on a touch screen over it, clear of the finger; and
-     the other way when there is no room between the bars. A focus that the
-     keyboard didn't give and the pointer isn't on (a dialog's autofocus,
-     the focus back on a button after its dialog) shows nothing. */
+     name, or what a button, link, badge or date means. A name is on one
+     26px line, with the key that does the same; a description (.about)
+     reads as a "?" hint does, wrapping at 340px. Shown after .4s of hover
+     (a passing pointer shows nothing), on keyboard focus and on a long
+     press, centred 8px under what it is about, kept 8px inside the screen;
+     on a touch screen over it, clear of the finger; and the other way when
+     there is no room between the bars. A focus that the keyboard didn't
+     give and the pointer isn't on (a dialog's autofocus, the focus back on
+     a button after its dialog) shows nothing. */
   :is(button, a)[interestfor]:not(.tip-btn, .graph-mark) { interest-delay: .4s .1s; }
   .hint-text {
-    inset: 0 auto var(--bar-bottom); margin: 6px 8px 0;
+    inset: 0 auto var(--bar-bottom); margin: 8px 8px 0;
     position-area: bottom span-all; justify-self: anchor-center;
-    position-try-fallbacks: --tip-above-centre;
-    display: inline-flex; align-items: center; gap: 6px; width: max-content; max-width: min(340px, calc(100vw - 16px));
-    padding: 4px 9px; border: 1px solid alpha(from var(--accent) / 30%); border-radius: var(--radius-sm);
-    background: color-mix(in oklab, var(--accent-soft) 75%, var(--surface));
-    color: var(--text); font-size: .82rem; font-weight: 600; --lh: 1.25; letter-spacing: 0; text-transform: none;
-    &.about { padding: 6px 10px; font-weight: 500; --lh: 1.5; }
-    & .kbd { height: 20px; min-width: 20px; padding: 0 4px; --lh: 1.6; color: inherit; border-color: alpha(from currentColor / 30%); background: transparent; }
+    position-try-fallbacks: --hint-above;
+    display: inline-flex; align-items: center; gap: 6px; max-width: min(340px, calc(100vw - 16px));
+    padding: 5px 10px; color: var(--surface); font-size: .82rem; font-weight: 600; --lh: 1.25;
+    &.about { padding: 9px 13px; color: alpha(from var(--surface) / 78%); font-size: var(--text-sm); font-weight: 500; --lh: 1.5; }
+    & .kbd { height: 20px; min-width: 20px; margin-block: -2px; padding: 0 4px; --lh: 1.6; color: inherit; border-color: alpha(from currentColor / 40%); background: transparent; }
+    @container anchored(fallback: --hint-above) { &::after { --point: down; } }
     @media (pointer: coarse) {
-      inset: var(--bar-top) auto 0; margin: 0 8px 6px; position-area: top span-all;
-      position-try-fallbacks: --tip-centre;
+      inset: var(--bar-top) auto 0; margin: 0 8px 8px; position-area: top span-all;
+      position-try-fallbacks: --hint-below;
+      &::after { --point: down; }
+      @container anchored(fallback: --hint-below) { &::after { --point: up; } }
     }
   }
   :focus:not(:focus-visible, :hover, :active) + .float:has(> .hint-text), .float:has(> .hint-text):has(+ :focus:not(:focus-visible, :hover, :active)) { visibility: hidden; }
@@ -1236,8 +1245,8 @@
   @position-try --combo-below { position-area: bottom span-right; max-height: stretch; }
   @position-try --graph-above { position-area: top span-all; inset: var(--bar-top) auto 0; margin: 0 8px 16px; }
   @position-try --graph-below { position-area: bottom span-all; inset: 0 auto var(--bar-bottom); margin: 16px 8px 0; }
-  @position-try --tip-centre { position-area: bottom span-all; justify-self: anchor-center; inset: 0 auto var(--bar-bottom); margin: 6px 8px 0; }
-  @position-try --tip-above-centre { position-area: top span-all; justify-self: anchor-center; inset: var(--bar-top) auto 0; margin: 0 8px 6px; }
+  @position-try --hint-below { position-area: bottom span-all; justify-self: anchor-center; inset: 0 auto var(--bar-bottom); margin: 8px 8px 0; }
+  @position-try --hint-above { position-area: top span-all; justify-self: anchor-center; inset: var(--bar-top) auto 0; margin: 0 8px 8px; }
   /* A "?" hint's placements, 4px inside its card's fields (.tip-text). */
   @position-try --tip-end { position-area: bottom span-all; justify-self: end; inset: 0 calc(anchor(--card right, var(--page)) + var(--inset) + 4px) var(--bar-bottom) calc(anchor(--card left, var(--page)) + var(--inset) + 4px); margin: 7px 0 0; }
   @position-try --tip-fit { position-area: bottom span-all; inset: 0 calc(anchor(--card right, var(--page)) + var(--inset) + 4px) var(--bar-bottom) calc(anchor(--card left, var(--page)) + var(--inset) + 4px); margin: 7px 0 0; width: stretch; }
@@ -1277,12 +1286,13 @@
   /* Pick one: one joined control, 36px on a form (Type, Counted in,
      Schedule, the adjustment); 30px in a bar (Fits any/all, sort direction,
      Grouped/List), at its natural size.
-     The options are radio labels, or links where the choice is in the
-     address (aria-current). -of-type: the sort direction starts with
+     The options are radio labels, links where the choice is in the
+     address (aria-current), or buttons where it is the device's
+     (aria-pressed: a kit's History). -of-type: the sort direction starts with
      hidden inputs. */
   .segmented {
     display: inline-flex; max-width: 100%;
-    & :is(label, a) {
+    & :is(label, a, button) {
       display: inline-flex; align-items: center; gap: 6px; cursor: pointer; padding: 9px 14px; --lh: 1.25;
       border: 1px solid var(--field-border); border-radius: 0; font-size: var(--text-sm); font-weight: 600; background: var(--surface);
       color: inherit; text-decoration: none; white-space: nowrap;
@@ -1294,7 +1304,7 @@
       &:last-of-type { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
       &:not(:first-of-type) { margin-left: -1px; }
       &:hover { background: var(--surface-2); }
-      &:has(input:checked), &[aria-current="page"] {
+      &:has(input:checked), &[aria-current="page"], &[aria-pressed="true"] {
         position: relative; z-index: 1;
         border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong);
       }
@@ -1302,7 +1312,7 @@
     }
     & .icon { width: 16px; height: 16px; }
     & input { position: absolute; margin: 0; opacity: 0; pointer-events: none; }
-    :is(.filters-row, .results-head) & :is(label, a) { padding: 6px 11px; }
+    :is(.filters-row, .results-head) & :is(label, a, button) { padding: 6px 11px; }
     /* On a form it is a field: it fills its field like an input, the
        options sized to their labels. A long one spans two columns
        (.span-2, at .form-grid). The options are grid columns, which grow
@@ -1313,11 +1323,11 @@
        pixels wide, so each option is too. */
     .field > & {
       display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, auto);
-      & :is(label, a) { width: auto; min-width: 0; justify-content: center; }
+      & :is(label, a, button) { width: auto; min-width: 0; justify-content: center; }
     }
     & .seg-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; width: calc-size(fit-content, round(up, size, 1px)); }
     /* Apart from the actions beside it: 12px with the bar's 8px gap. */
-    .results-head & { margin-right: 4px; }
+    .results-head &:not(:last-child) { margin-right: 4px; }
   }
 
   /* Pick one of many that wrap: a kit's Inspection every, a chip per step
@@ -1373,6 +1383,9 @@
      then app.js's), not :placeholder-shown: spaces are nothing typed, as
      when saving. */
   .rows > .row-line:last-child[data-blank] .row-remove { visibility: hidden; }
+  /* Rows stand so close that its hint lies over the next row's ×: the
+     pointer goes through it. */
+  .row-remove + .float > .hint-text { pointer-events: none; }
   /* Under four fields a row, the form's two columns, at its gap: a SKU is
      Code · Type and its × over Brand · Pack size; a part is its item and
      its × (the whole line) over its quantity, as wide as the item's box.
@@ -1433,6 +1446,7 @@
   .chip-toggle {
     font-size: var(--text-sm); --lh: 1.25; padding: 6px 12px; gap: 8px;
     position: relative; cursor: pointer; border-radius: var(--radius-sm);
+    max-width: 100%; white-space: normal; overflow-wrap: anywhere; /* a very long name wraps in it */
     background: var(--surface); color: var(--text); border-color: var(--field-border);
     &:hover { border-color: var(--chip); background: var(--surface-2); }
     & input { position: absolute; margin: 0; opacity: 0; pointer-events: none; }
@@ -1461,15 +1475,11 @@
     &.badge-muted:hover { background: var(--surface-3); color: var(--text); }
     &.badge-accent:hover { background: var(--accent); color: var(--on-accent); }
   }
+  /* Longer than its whole row (a vehicle's name can have 80 letters), one
+     wraps in itself instead of running out of the row. */
+  :is(.page-head .sub, .kit-row .title-row, .list .title-row, .chips, .item-meta) > :is(.chip, .badge) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
   /* A badge in a heading bar hangs into its padding. */
   .card-head .badge { margin-block: -2px; }
-
-  /* ---- Status discs ----------------------------------------------- */
-  .status-icon { width: 28px; height: 28px; border-radius: 50%; corner-shape: round; display: grid; place-items: center; flex: none; & .icon { width: 14px; height: 14px; } }
-  .status-ok { background: var(--ok-soft); color: var(--ok); }
-  .status-short { background: var(--danger-soft); color: var(--danger); }
-  .status-listed { background: var(--accent-soft); color: var(--accent-strong); }
-  .status-muted { background: var(--surface-2); color: var(--muted); }
 
   /* ---- Working on a vehicle (working.go) --------------------------- */
   /* The bar at the top of every page while a vehicle is worked on, washed
@@ -1629,7 +1639,6 @@
   }
   .item-meta {
     display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-top: 4px; color: var(--muted); font-size: .75rem;
-    & .sku { font-family: var(--mono); }
   }
   .item-actions { display: flex; gap: 4px; align-items: center; }
   .thumb { width: 32px; height: 32px; border-radius: var(--radius-sm); object-fit: cover; }
@@ -1639,19 +1648,22 @@
      card, rather than squeezing names to a word a line. */
   .table-wrap {
     overflow-x: auto; position: relative;
-    @container (width < 660px) { & > table.table { min-width: 640px; } }
+    @container (width < 660px) { & > table.table:not(.kit-lines) { min-width: 640px; } }
   }
   /* Separate: collapsed, a cell owns half of each border, and rows end on
-     half pixels. 24px between columns, the card's inset at its edges.
+     half pixels. 20px between columns, the card's inset at its edges:
+     each takes what it needs and one, .rest (a name or a note), what is
+     left, or the spare width would open gaps between all of them.
      The header's line is a border, not an inset shadow: drawn inside, it
      left 31px above it, and the labels sat half a pixel low. */
   table.table {
     width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--text-sm);
     & th {
       text-align: left; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 650;
-      padding: 8px 12px; white-space: nowrap; background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 8px 10px; white-space: nowrap; background: var(--surface); border-bottom: 1px solid var(--border);
     }
-    & td { padding: 10px 12px; border-top: 1px solid var(--border); vertical-align: middle; }
+    & td { padding: 10px; border-top: 1px solid var(--border); vertical-align: middle; }
+    & .rest { width: 100%; min-width: 90px; }
     & tbody tr:first-child td { border-top: 0; }
     & :is(th, td):first-child { padding-left: var(--inset); }
     & :is(th, td):last-child { padding-right: var(--inset); }
@@ -1659,8 +1671,38 @@
     & tbody tr:hover { background: color-mix(in oklab, var(--surface-2) 50%, var(--surface)); }
     & .num { text-align: right; white-space: nowrap; }
     & .nowrap { white-space: nowrap; }
+    & .small { font-size: inherit; } /* a phone's step down too */
     & a:not([class]) { font-weight: 600; &:hover { color: var(--accent-strong); } }
     & .qty-col { width: 104px; }
+  }
+  /* Stock changes and an item's SKUs: grids, as a table's own columns can't
+     do this: an item's name and a type (a service's title, a supplier) on
+     one line up to a width, wrapping before the table would scroll, and the
+     note what is left; a part number on one line while its card has the
+     room. On paper tables again, whose headings Chrome repeats on every
+     sheet. */
+  @media screen {
+    table.table:is(.changes, .skus) {
+      display: grid;
+      & :is(thead, tbody, tr) { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
+      & td { align-content: center; overflow-wrap: break-word; }
+    }
+    table.table.skus { grid-template-columns: auto 1fr auto; & .sku-link { overflow-wrap: anywhere; } }
+    table.table.changes {
+      --type: fit-content(260px);
+      grid-template-columns: auto var(--type) auto auto minmax(110px, 1fr) auto;
+      &.items { grid-template-columns: auto fit-content(380px) var(--type) auto auto minmax(110px, 1fr) auto; }
+      &.items td:nth-child(2) { min-width: 120px; }
+      /* On a narrow card it scrolls anyway: a type stays on its line. */
+      @container (width < 660px) { --type: auto; & .type { white-space: nowrap; } }
+    }
+  }
+  /* A phone under 412px: smaller text, in every table alike; the
+     Schedule's, which holds no names, is tighter too. By the page's width,
+     not the card's, so no table is ever small beside others. */
+  @container main (width < 384px) {
+    table.table, .schedule { font-size: .75rem; }
+    .schedule { letter-spacing: -.01em; word-spacing: 0; }
   }
   /* Sortable column headers (the "sort-th" partial): the arrows show the
      order and stay faint on the other columns. Baseline, not centre, so
@@ -1694,7 +1736,7 @@
     /* A row with one destination is wholly its link, as a kit row is: its
        title's link stretches over the row (still one link, so the keyboard,
        middle-click and a new tab work), and turns purple anywhere on it.
-       What else in it can be clicked or shows a hint (Bought, ×, Stock →,
+       What else in it can be clicked or shows a hint (Bought, ×, Stock,
        a badge, Warranty lost's "Done at") sits above it. */
     & > li:not(.visit):has(a.title) {
       position: relative;
@@ -1707,6 +1749,14 @@
     /* A service's title stays on one line, cut with …, as a visit's does;
        its meta wraps, so all of it shows in a narrow column. */
     & > li.service .title { white-space: nowrap; }
+    /* The vehicle's chip beside it, whole, as in a kit's row; a very long
+       name wraps in it, leaving the title a quarter. */
+    & > :is(li.service, li.visit) .title-row {
+      flex-wrap: nowrap;
+      & .title { min-width: 0; }
+      & .chip { flex: none; max-width: 75%; white-space: normal; overflow-wrap: anywhere; }
+      & + .meta { margin-top: 2px; }
+    }
     & a.title:hover { color: var(--accent-strong); }
     & .title.vehicle-title {
       display: flex; align-items: center; gap: 8px;
@@ -1714,13 +1764,13 @@
       &:hover { color: var(--chip, var(--accent)); }
       & span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     }
-    & .meta { color: var(--muted); font-size: .75rem; margin-top: 2px; }
+    & .meta { color: var(--muted); font-size: .75rem; margin-top: 2px; overflow-wrap: anywhere; /* a note's long link */ }
     /* A list row's stock badge, on its own line under the title. */
     & .stock-line { display: flex; margin-block: 4px; }
     & .end { text-align: right; white-space: nowrap; font-weight: 600; }
     /* A visit ("visit-list"): a row that opens to its services, closed at
-       first. The whole row is the toggle; its count and chevron end the
-       meta, so its chip keeps the row's end, in line with the others'. */
+       first. The whole row is the toggle, a kit row's chevron at its end
+       turning down. */
     & > li.visit {
       display: block; padding: 0;
       & > details > summary {
@@ -1728,14 +1778,12 @@
         list-style: none; cursor: pointer; transition: background-color .15s;
         &::-webkit-details-marker { display: none; }
         &:hover { background: color-mix(in oklab, var(--surface-2) 50%, var(--surface)); }
-        &:hover .title { color: var(--accent-strong); }
+        &:hover :is(.title, .go) { color: var(--accent-strong); }
         &:focus-visible { outline-offset: -2px; }
         & .title { white-space: nowrap; }
       }
-      /* The chevron centred on the count's text, a space after it. */
-      & .visit-count { display: inline-flex; align-items: center; gap: .3em; white-space: nowrap; }
-      & .visit-count .icon { vertical-align: 0; transition: rotate .15s; }
-      & > details[open] .visit-count .icon { rotate: 90deg; }
+      & .go { width: 16px; height: 16px; flex: none; color: var(--muted); transition: rotate .15s; }
+      & > details[open] .go { rotate: 90deg; }
       /* Its services, a line each, on a tree under the visit's title: a
          rail with a branch to each, its last turning into it. The branch
          meets a line's middle, half of an even height. */
@@ -1747,7 +1795,7 @@
             content: ""; position: absolute; left: 4px; top: 0; height: 50%; width: 12px;
             border-left: 2px solid var(--border); border-bottom: 2px solid var(--border); border-bottom-left-radius: 6px; corner-shape: round;
           }
-          &:not(:last-child)::after { content: ""; position: absolute; left: 4px; top: 50%; bottom: 0; border-left: 2px solid var(--border); }
+          &:not(:last-child)::after { content: ""; position: absolute; left: 4px; top: 0; bottom: 0; border-left: 2px solid var(--border); }
         }
         & .title { display: inline; font-weight: 500; }
         & .meta { margin: 0; }
@@ -1765,8 +1813,8 @@
     & b { position: relative; font-weight: 650; font-size: 1rem; --lh: 1.25; letter-spacing: -.03em; word-spacing: 0; }
     & .icon { width: 18px; height: 18px; color: var(--muted); }
     &.overdue b { color: var(--ring-overdue); font-size: .875rem; }
-    &.long b { font-size: .75rem; }
-    &.ring-lg { width: 188px; height: 188px; & b { font-size: 2.875rem; --lh: 1.1; } &.long b { font-size: 2.375rem; } }
+    &.long b { font-size: .72rem; }
+    &.ring-lg { width: 188px; height: 188px; & b { font-size: var(--text-hero); --lh: 1.1; } }
   }
   .ring-track { stroke: var(--surface-3); &.none { stroke-dasharray: 4 5; } }
   .ring-fill { stroke: var(--ring-ok); &.soon { stroke: var(--ring-soon); } }
@@ -1777,18 +1825,18 @@
     display: flex; align-items: center; gap: 14px; padding: 12px var(--inset); border-top: 1px solid var(--border);
     transition: background-color .15s;
     &:first-child, .card-head + & { border-top: 0; }
-    &:is(a):hover { background: color-mix(in oklab, var(--surface-2) 50%, var(--surface)); }
-    & .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
-    & .title { font-weight: 600; color: var(--muted); }
+    &:hover { background: color-mix(in oklab, var(--surface-2) 50%, var(--surface)); }
+    &:focus-visible { outline-offset: -2px; }
+    & .grow { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    & .title { font-weight: 600; color: var(--muted); overflow-wrap: anywhere; }
     &:is(a):hover .title { color: var(--accent-strong); }
     & .title-row { gap: 4px 8px; & + .meta { margin-top: 0; } }
-    & .meta { color: var(--muted); display: flex; gap: 2px 10px; flex-wrap: wrap; align-items: center; }
+    & .meta { color: var(--muted); font-size: .75rem; }
     & > .go { width: 16px; height: 16px; flex: none; color: var(--muted); }
+    &:is(a):hover > .go { color: var(--accent-strong); }
   }
-  .kit-next { font-size: 1rem; font-weight: 650; --lh: 1.45; letter-spacing: -.01em; &.overdue { color: var(--ring-overdue); } }
-  .kit-missing, .kit-ready { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; & .icon { width: 14px; height: 14px; } }
-  .kit-missing { color: var(--danger); }
-  .kit-ready .icon { color: var(--ring-ok); }
+  .kit-next.overdue { color: var(--ring-overdue); }
+  .kit-missing { color: var(--danger); white-space: nowrap; }
 
   /* The top of a kit's page: its circle, its sentence, and its two limits. */
   .kit-top { margin-bottom: var(--gap); }
@@ -1797,38 +1845,50 @@
     @container main (width < 560px) { justify-content: center; padding-block: 20px; }
   }
   .kit-hero-text { flex: 1 1 300px; min-width: 0; display: grid; gap: 18px; & p { margin: -10px 0 0; } }
-  .kit-hero-next { font-size: clamp(1.75rem, 4.6cqw, 2.75rem); font-weight: 700; --lh: 1.1; letter-spacing: -.035em; &.overdue { color: var(--ring-overdue); } }
+  .kit-hero-next { font-size: var(--text-hero); font-weight: 650; --lh: 1.1; letter-spacing: -.03em; &.overdue { color: var(--ring-overdue); } }
   .kit-limits { display: flex; flex-wrap: wrap; gap: 14px 36px; }
   .kit-limit {
     display: flex; align-items: center; gap: 12px;
-    & > .icon { width: 20px; height: 20px; color: var(--muted); }
+    /* As tall as its two lines, its lines no heavier than their letters. */
+    & > .icon { --icon-line: 1.5; width: 40px; height: 40px; color: var(--muted); }
     & > span:last-child { display: grid; }
-    & strong { font-size: 1.0625rem; font-weight: 650; --lh: 1.3; }
+    & strong { font-size: 1rem; font-weight: 650; --lh: 1.3; }
     & .overdue { color: var(--ring-overdue); font-weight: 600; }
   }
-  .kit-parts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: var(--control-sm); font-size: .9rem; }
+  .kit-parts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: var(--control-sm); font-size: var(--text-sm); }
+  /* Whether the next service's parts are there: the Parts card's icon, in
+     the colour of the answer. Never an ×, which removes or closes. */
+  .kit-state {
+    display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--muted);
+    & .icon { width: 16px; height: 16px; }
+    &.missing { color: var(--danger); }
+    &.ready { color: var(--text); & .icon { color: var(--ring-ok); } }
+  }
 
   /* A kit's kinds of service: each one's time over its distance. */
+  /* Fits from 360px on; under that, or with the browser's text made larger,
+     it scrolls in its card. */
+  .schedule-scroll { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
   .schedule {
     width: 100%; border-collapse: separate; border-spacing: 0; text-align: left;
-    & th, & td { padding: 10px 8px; vertical-align: top; font-weight: 600; white-space: nowrap; }
+    & th, & td { padding: 10px 8px; vertical-align: middle; font-weight: 600; white-space: nowrap; }
     & :is(th, td):first-child { padding-left: var(--inset); }
     & :is(th, td):last-child { padding-right: var(--inset); }
-    & thead th { padding-bottom: 6px; font-size: .73rem; font-weight: 500; color: var(--muted); }
-    & tbody tr > * { border-top: 1px solid var(--border); }
+    & thead th { padding-block: 8px; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 650; }
+    /* A row lights as every table's does, the next one over its tint. */
+    & tbody tr { --row: var(--surface); }
+    & tbody tr > * { border-top: 1px solid var(--border); background: var(--row); transition: background-color .15s; }
+    & tbody tr:hover > * { background: color-mix(in oklab, var(--surface-2) 50%, var(--row)); }
     & td span { display: block; color: var(--muted); font-weight: 500; }
     & a { text-decoration: underline; text-decoration-color: alpha(from currentColor / 40%); text-underline-offset: 3px; &:hover { color: var(--accent-strong); } }
-    & .next > * { background: color-mix(in oklab, var(--ring-ok) 9%, var(--surface)); }
-    & .next.soon > * { background: color-mix(in oklab, var(--ring-soon) 14%, var(--surface)); }
-    & .next.overdue > * { background: color-mix(in oklab, var(--ring-overdue) 9%, var(--surface)); }
+    & .next { --row: color-mix(in oklab, var(--ring-ok) 9%, var(--surface)); }
+    & .next.soon { --row: color-mix(in oklab, var(--ring-soon) 14%, var(--surface)); }
+    & .next.overdue { --row: color-mix(in oklab, var(--ring-overdue) 9%, var(--surface)); }
     @container (width < 440px) { & th, & td { padding-inline: 6px; } }
-    @container (width < 410px) {
-      font-size: .75rem; letter-spacing: -.01em; word-spacing: 0;
-      & th, & td { padding-inline: 4px; }
-    }
+    @container (width < 410px) { & th, & td { padding-inline: 4px; } }
   }
-  .schedule-kind { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; }
-  .schedule-warranty { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding: 10px var(--inset); border-top: 1px solid var(--border); color: var(--muted); }
+  .schedule-kind { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+  .schedule-warranty { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px var(--inset); border-top: 1px solid var(--border); color: var(--muted); & > :is(.icon, .badge) { flex: none; } }
   .schedule-notes { border-top: 1px solid var(--border); }
 
   /* A service's mark, a shape and a colour for each kind: 16px, a
@@ -1857,18 +1917,6 @@
     &.bought { width: 20px; height: 20px; & svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; } }
   }
 
-  /* A small choice in a heading bar: two words in one grey box, the picked
-     one raised. */
-  .view-switch {
-    display: flex; gap: 2px; flex: none; margin: -3px 0; padding: 2px; border-radius: 9px; background: var(--surface-2);
-    & button {
-      padding: 4px 11px; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer;
-      font-size: .82rem; font-weight: 600; --lh: 1.35; white-space: nowrap; transition: background-color .15s, color .15s;
-      &:hover { color: var(--text); }
-      &[aria-pressed="true"] { background: var(--surface); color: var(--text); }
-    }
-  }
-
   /* A kit's History graph (the "history-card" partial). app.js (layGraph)
      sets where each mark is and how wide the graph is; its height and
      everything else are here. Marks are laid out once shown (.laid). */
@@ -1876,13 +1924,13 @@
   .graph-legend {
     display: none; flex-wrap: wrap; gap: 6px 16px; padding: 12px var(--inset) 0; color: var(--muted);
     & > span { display: flex; align-items: center; gap: 6px; }
-    [data-view="distance"] > & { display: flex; }
+    [data-view="distance"] & { display: flex; }
   }
   .graph {
     --graph-h: 190px;
     display: flex; padding: 8px 0 14px;
-    [data-view="distance"] > & { --graph-h: 300px; }
-    @container (width < 520px) { [data-view="distance"] > & { --graph-h: 250px; } }
+    [data-view="distance"] & { --graph-h: 300px; }
+    @container (width < 520px) { [data-view="distance"] & { --graph-h: 250px; } }
   }
   .graph-axis {
     display: none; position: relative; flex: none; width: calc(var(--inset) + 42px); height: var(--graph-h);
@@ -1893,10 +1941,13 @@
      there is more past it. */
   .graph-scroll {
     flex: 1; min-width: 0; padding-inline: var(--inset); overflow-x: auto; overscroll-behavior-x: contain;
+    scroll-padding-inline: 44px; /* a mark reached with Tab stops clear of the fade */
     scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent;
     mask-image: linear-gradient(90deg, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
     animation: graph-fade linear both; animation-timeline: scroll(self inline);
     [data-view="distance"] & { padding-left: 8px; }
+    /* With nothing to scroll the last frame would stay. */
+    &.fits { animation: none; }
   }
   @keyframes graph-fade { 0% { --fade-start: 0px; --fade-end: 36px; } 8% { --fade-start: 36px; } 92% { --fade-end: 36px; } 100% { --fade-start: 36px; --fade-end: 0px; } }
   .graph-plot { position: relative; height: var(--graph-h); visibility: hidden; .laid & { visibility: visible; } }
@@ -1916,18 +1967,25 @@
     &.service { cursor: pointer; }
     &:active { scale: none; }
     &:focus-visible { outline: none; & .graph-dot { outline: 2px solid var(--accent); outline-offset: 2px; } }
-    &.book :is(.tier-mark, .graph-label span) { opacity: .5; }
+    /* A previous owner's: half strength, its mark still over the line. */
+    &.book .graph-label span { opacity: .5; }
+    &.book .tier-mark > * { color: color-mix(in oklab, currentColor 50%, var(--surface)); }
     /* A finger's room round a 20px mark. */
     @media (pointer: coarse) { &::after { content: ""; position: absolute; inset: -5px; } }
   }
   /* The mark, and round it while its card shows a soft halo. */
   .graph-dot {
+    --clear: var(--surface);
     position: relative; display: block; border-radius: 50%; corner-shape: round;
     &::before { content: ""; position: absolute; inset: -4px; border-radius: inherit; corner-shape: round; background: var(--halo); opacity: 0; transition: opacity .15s; }
     :is(.now, .bought) > &::before { inset: -6px; }
     .graph-mark:has(+ .float:popover-open) > &::before { opacity: 1; }
     & > * { position: relative; }
-    [data-view="distance"] & > * { border-radius: 50%; background-color: var(--surface); box-shadow: 0 0 0 2px var(--surface); }
+    /* By distance the line ends just short of a mark, at a disc in the
+       card's colour (--clear); it fades as the halo shows, so that is
+       whole, as on the timeline. */
+    .graph-mark:has(+ .float:popover-open) > & { --clear: transparent; }
+    [data-view="distance"] & > * { border-radius: 50%; background-color: var(--clear); box-shadow: 0 0 0 2px var(--clear); transition: background-color .15s, box-shadow .15s; }
     [data-view="distance"] & > .own-mark { background-color: var(--chip); }
     [data-view="distance"] & > .tier-mark { box-shadow: none; }
   }
@@ -1935,8 +1993,8 @@
      turns, on a short stem. */
   .graph-label {
     position: absolute; left: 50%; translate: -50%; width: calc-size(fit-content, round(up, size, 2px)); padding: 0 3px;
-    display: grid; font-size: .8rem; --lh: 1.45; color: var(--muted); white-space: nowrap;
-    & b { font-size: .86rem; font-weight: 650; color: var(--text); }
+    display: grid; font-size: .75rem; --lh: 1.55; color: var(--muted); white-space: nowrap;
+    & b { font-size: var(--text-sm); --lh: 1.45; font-weight: 600; color: var(--text); }
     [data-side="below"] > & { bottom: calc(50% + 24px); }
     [data-side="above"] > & { top: calc(50% + 24px); }
     &::before { content: ""; position: absolute; left: calc(50% - 1px); width: 1px; height: 10px; background: var(--field-border); }
@@ -1946,26 +2004,24 @@
     [data-view="distance"] & { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
   }
   .graph-name {
-    position: absolute; display: none; font-size: .82rem; --lh: 1.35; font-weight: 650; white-space: nowrap; bottom: calc(100% + 4px);
+    position: absolute; display: none; font-size: var(--text-sm); --lh: 1.35; font-weight: 600; white-space: nowrap; bottom: calc(100% + 4px);
+    -webkit-text-stroke: 4px var(--surface); paint-order: stroke fill; /* clear of the grid's lines */
     [data-view="distance"] & { display: block; }
-    .due[data-side="above"] > & { bottom: auto; top: calc(100% + 4px); }
+    [data-side="above"] > & { bottom: auto; top: calc(100% + 4px); }
   }
-  /* A mark's card, on the side its name isn't: dark, with a point to its
-     mark, and it stays while the pointer moves into it. */
+  /* A mark's card, on the side its name isn't: in the page's colours
+     turned round, with a point to its mark, and it stays while the pointer moves into it. */
   .graph-card {
+    --away: 16px;
     inset: var(--bar-top) auto 0; margin: 0 8px 16px; position-area: top span-all; justify-self: anchor-center; position-try-fallbacks: --graph-below;
-    container-type: anchored;
-    display: block; width: max-content; max-width: calc(100vw - 16px); border-radius: var(--radius-sm); background: var(--text); color: alpha(from var(--surface) / 78%);
-    font-size: var(--text-sm); text-align: center; white-space: nowrap;
-    & b { color: var(--surface); font-weight: 650; }
-    [data-side="below"] + .float > & { inset: 0 auto var(--bar-bottom); margin: 16px 8px 0; position-area: bottom span-all; position-try-fallbacks: --graph-above; }
-    &::after {
-      content: ""; position: fixed; position-anchor: inherit; width: 12px; height: 6px; background: var(--text);
-      left: calc(anchor(center) - 6px); bottom: calc(anchor(top) + 10px); clip-path: polygon(0 0, 100% 0, 50% 100%);
+    display: block; max-width: calc(100vw - 16px); text-align: center; white-space: nowrap;
+    &::after { --point: down; }
+    @container anchored(fallback: --graph-below) { &::after { --point: up; } }
+    [data-side="below"] + .float > & {
+      inset: 0 auto var(--bar-bottom); margin: 16px 8px 0; position-area: bottom span-all; position-try-fallbacks: --graph-above;
+      &::after { --point: up; }
+      @container anchored(fallback: --graph-above) { &::after { --point: down; } }
     }
-    [data-side="below"] + .float > &::after { bottom: auto; top: calc(anchor(bottom) + 10px); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-    @container anchored(fallback: --graph-below) { &::after { bottom: auto; top: calc(anchor(bottom) + 10px); clip-path: polygon(50% 0, 100% 100%, 0 100%); } }
-    @container anchored(fallback: --graph-above) { [data-side="below"] + .float > &::after { top: auto; bottom: calc(anchor(top) + 10px); clip-path: polygon(0 0, 100% 0, 50% 100%); } }
     /* What the timeline writes beside every mark. By distance only now has
        it all there, the next one and an archived vehicle's last day their
        name; the card says the rest (.unnamed). Without room on the other
@@ -1975,7 +2031,7 @@
     @container anchored(fallback: --graph-below) { .beside { display: inline; } }
     @container anchored(fallback: --graph-above) { .beside { display: inline; } }
   }
-  .graph-card-text { display: grid; padding: 9px 13px; & > .graph-card-lines { display: grid; } }
+  .graph-card-text { display: grid; padding: 9px 13px; white-space: normal; text-wrap: balance; /* a phone's width can be too little for one line */ & > .graph-card-lines { display: grid; } }
   .graph-open {
     display: flex; align-items: center; justify-content: center; gap: 2px; padding: 7px 13px; border-top: 1px solid alpha(from var(--surface) / 18%);
     color: var(--surface); font-weight: 600; border-radius: 0 0 var(--radius-sm) var(--radius-sm);
@@ -1983,8 +2039,17 @@
   }
 
   .title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; & + .meta { margin-top: 4px; } }
-  .kit-lines .status-col { width: 40px; }
-  .kit-lines .status-icon { margin: 0; }
+  /* A kit's parts: four short columns fit a phone's card too, so no least
+     width; the figures take what they need, the name the rest, and
+     its bar is as wide as that: all alike, so how full each is can be
+     compared. */
+  .table.kit-lines {
+    & th:first-child { width: 100%; }
+    & td:first-child { overflow-wrap: anywhere; }
+    @container (width < 440px) { & :is(th, td):not(:first-child) { padding-left: 5px; } & :is(th, td):not(:last-child) { padding-right: 5px; } }
+    /* On a small phone only the column sorted by has its arrow. */
+    @container (width < 384px) { & .sort-link:not(.sorted) .icon { display: none; } }
+  }
   /* A kit part's <meter>: in stock against what the kit needs, green, red
      when short, styled through Chrome's meter pseudo-elements. */
   .meter {
@@ -2050,9 +2115,12 @@
        cursor 70%, a little under the edge light's brightest (75%). */
     & .card-foot {
       margin-top: auto; flex-wrap: nowrap; justify-content: flex-start; gap: 8px;
-      /* The kit's name is cut with …, never which service or how far off. */
-      & :is(.which, .when) { flex: none; margin-left: -4px; color: var(--muted); white-space: nowrap; }
       border-top-color: color-mix(in oklab, var(--chip) 20%, var(--border)); transition: border-color .3s;
+      /* The kit's name is cut with … first, down to a few letters, then how
+         far off; never which service. */
+      & .what { flex: 0 99999 auto; min-width: 4ch; }
+      & :is(.which, .when) { flex: none; margin-left: -4px; color: var(--muted); white-space: nowrap; }
+      & .when { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     }
     &:is(:hover, .touched) .card-foot { border-top-color: alpha(from var(--chip) / 70%); }
     & .go { margin-left: auto; color: var(--chip); opacity: 0; translate: -4px 0; transition: opacity .3s, translate .3s; }
@@ -2060,12 +2128,14 @@
     &:is(:hover, .touched)::after { opacity: 1; }
     &:hover .avatar { background: color-mix(in oklab, var(--chip) 22%, var(--surface)); }
     &:hover .go { opacity: 1; translate: 0 0; }
-    @container (width < 340px) { & .stats { margin-left: 0; } }
+    /* On the narrowest phones the foot's words need the ›'s place. */
+    @container (width < 340px) { & .stats { margin-left: 0; } & .go { display: none; } }
   }
 
   /* Facts: a record's figures in label / value pairs. */
   .facts {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px 16px; margin: 0;
+    /* 138px holds a VIN on one line. */
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); gap: 12px 16px; margin: 0;
     & dt { color: var(--muted); font-size: .75rem; font-weight: 500; }
     & dd { font-weight: 600; overflow-wrap: anywhere; margin-top: 1px; }
     & dd .lost { color: var(--danger); }
@@ -2098,14 +2168,13 @@
     &:focus-visible { outline-offset: -2px; }
   }
   .big-qty {
-    font-size: 2.125rem; font-weight: 650; letter-spacing: -.03em; --lh: 1.1;
+    font-size: var(--text-hero); font-weight: 650; letter-spacing: -.03em; --lh: 1.1;
     &.zero { color: var(--danger); }
     &.low { color: var(--warn); }
   }
-  .sku-table td:first-child { font-family: var(--mono); }
   /* Part numbers, and only they, have the dotted underline. */
   .sku-link, .table a.sku-link {
-    font-family: var(--mono); font-weight: 500; text-decoration: underline dotted; text-underline-offset: 3px;
+    font-weight: 500; text-decoration: underline dotted; text-underline-offset: 3px;
     &:hover { color: var(--accent-strong); text-decoration-style: solid; }
   }
   .sku-more { color: var(--muted); font-weight: 600; white-space: nowrap; &:hover { color: var(--accent-strong); } }
@@ -2245,19 +2314,34 @@
 }
 
 /* ======================================================================
-   print: the records, without what you click (a kit's graph is laid out
-   for the screen's width, and its services are listed under it)
+   print: the records, without what you click, in the light colours
    ====================================================================== */
 @media print {
   @layer pages {
-    .sidebar, .tabbar, .working-on, .page-head .actions, .filters, .item-actions, .results-head .btn, .results-head .segmented, .history, .kit-parts .inline-form, .card-actions, .flash, .toasts, .reset-link, .sort-reset, .appearance { display: none; }
+    :root, :root[data-theme] { color-scheme: light; }
+    .sidebar, .tabbar, .working-on, .page-head .actions, .filters, .item-actions, .results-head .btn, .results-head .segmented, .kit-parts .inline-form, .card-actions, .flash, .toasts, .reset-link, .sort-reset, .appearance, .float { display: none; }
+    .float { transition: none; } /* gone at once, not after its fade */
     .shell { display: block; }
     .card { break-inside: avoid; box-shadow: none; border: 1px solid var(--border); }
+    .results-head { break-after: avoid; }
+    .kit-row, .list > li { break-inside: avoid; }
+    .main { padding-bottom: 0; } /* or it alone takes one more sheet */
+    /* Paper doesn't scroll: a table is as wide as it, in one column. */
+    .split:has(.table-wrap, .schedule) { grid-template-columns: minmax(0, 1fr); }
+    /* An item's photo as wide as beside the table, no box without one. */
+    .photo-card { max-width: 340px; &:not(:has(img)) { display: none; } }
+    .table-wrap { overflow: visible; & > table.table { min-width: 0; } }
+    table.table { & tr { break-inside: avoid; } &:is(.changes, .skus) .rest { width: auto; } }
+    /* A kit's graph, all of it: app.js lays it out --print-w wide, which
+       is scaled to the paper. Colours that say something are kept. */
+    .graph { width: calc(var(--print-w, 640) * 1px); zoom: calc(100cqw / (var(--print-w, 640) * 1px)); }
+    .graph-scroll { overflow: visible; mask-image: none; animation: none; }
+    .own-mark, .graph-name { print-color-adjust: exact; } /* a name's clear edge isn't darkened for paper */
     /* A visit prints open, so a printout lists every service with its own
        parts and labour, as it did before visits. */
     .list > li.visit > details {
       &::details-content { content-visibility: visible; }
-      & .visit-count .icon { rotate: 90deg; }
+      & .go { rotate: 90deg; }
     }
   }
 }

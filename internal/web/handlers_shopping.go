@@ -345,7 +345,7 @@ func (s *Server) shoppingAddSuggestions(w http.ResponseWriter, r *http.Request) 
 		return err
 	}
 	ids, qtys, notes := r.PostForm["item_id"], r.PostForm["qty"], r.PostForm["note"]
-	n := 0
+	n, gone := 0, 0
 	for i, raw := range ids {
 		id, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil || i >= len(qtys) {
@@ -364,6 +364,9 @@ func (s *Server) shoppingAddSuggestions(w http.ResponseWriter, r *http.Request) 
 		changed, err := s.store.EnsureShopping(r.Context(), id, q, note)
 		var invalid stock.Errors
 		if errors.Is(err, store.ErrNotFound) || errors.As(err, &invalid) {
+			if errors.Is(err, store.ErrNotFound) {
+				gone++
+			}
 			continue // deleted or archived in the meantime, or a forged amount
 		}
 		if err != nil {
@@ -373,18 +376,24 @@ func (s *Server) shoppingAddSuggestions(w http.ResponseWriter, r *http.Request) 
 			n++
 		}
 	}
-	msg := "Added " + plural(n, "item") + " to the shopping list"
-	if n == 0 {
+	kind, msg := "success", "Added "+plural(n, "item")+" to the shopping list"
+	switch {
+	case n == 0 && gone > 0:
+		kind, msg = "error", "Added nothing: an item was deleted or archived meanwhile"
+	case n == 0 && isHTMX(r):
+		msg = "Everything missing is already on the shopping list"
+	case n == 0:
 		msg = "Everything suggested is already on the shopping list"
 	}
 	// The service form's short parts button posts with htmx: the form stays,
 	// with what was typed, and the message comes as a toast.
 	if isHTMX(r) {
-		toast(w, "success", msg)
+		toast(w, kind, msg)
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
-	s.redirect(w, r, shoppingListPath(r), msg)
+	s.setFlash(w, kind, msg)
+	s.redirect(w, r, shoppingListPath(r), "")
 	return nil
 }
 

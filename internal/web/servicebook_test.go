@@ -378,7 +378,7 @@ func TestServiceBookEditKeepsLabour(t *testing.T) {
 // parts: they are bought on the invoice's day first, so none is taken from
 // the user's stock by accident. The kit's rows stay in the form's templates
 // for when the date moves after the purchase (app.js), on a kit with one
-// tier too, and a shortage offers no Add missing.
+// tier too, and a shortage offers no Add to shopping list.
 func TestServiceBookStartsEmpty(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
 	rec := a.post("/vehicles", url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
@@ -430,18 +430,18 @@ func TestServiceBookStartsEmpty(t *testing.T) {
 	}
 
 	// Short of the filter: a previous owner's service keeps its row, says
-	// so, and offers no Add missing; the user's own offers it.
+	// so, and offers no Add to shopping list; the user's own offers it.
 	svc := url.Values{"vehicle_id": {id}, "title": {"Oil change"}, "performed_on": {"2022-03-02"}, "odometer": {"980"},
 		"part_item": {filter}, "part_qty": {"1"}}
 	form := a.post("/services", svc)
 	expect(t, form, http.StatusUnprocessableEntity, `<span data-own-line hidden>`)
-	expectNot(t, form, "Add missing", "service-short-form")
+	expectNot(t, form, "Add to shopping list", "service-short-form")
 	if !strings.Contains(rows(form), row) {
 		t.Error("the previous owner's service lost its row on the error")
 	}
 	svc.Set("performed_on", "2024-08-06")
 	svc.Set("odometer", "2500")
-	expect(t, a.post("/services", svc), http.StatusUnprocessableEntity, "Add missing</button>", `id="service-short-form"`)
+	expect(t, a.post("/services", svc), http.StatusUnprocessableEntity, "Add to shopping list</button>", `id="service-short-form"`)
 }
 
 // The previous owners' card on the services page has pages of its own
@@ -481,7 +481,7 @@ func TestServiceBookPaging(t *testing.T) {
 	vehicle := a.get(vPath)
 	expect(t, vehicle, http.StatusOK, "Stamp 100", "Stamp 91")
 	expectNot(t, vehicle, "Stamp 90<")
-	if n := strings.Count(vehicle.Body.String(), `href="`+q+`">All services →</a>`); n != 2 {
+	if n := strings.Count(vehicle.Body.String(), `href="`+q+`">All services <svg`); n != 2 {
 		t.Errorf("vehicle page: %d links to all services, want 2 (each card)", n)
 	}
 }

@@ -39,7 +39,7 @@ func TestServiceVisits(t *testing.T) {
 	// The visit's row: what was done, then the day, the reading, the
 	// workshop, the labour and how many.
 	visitTitle := `<span class="title">Oil and filter change, Coolant change</span>`
-	visit := `<span class="meta">20 Oct 2026 · 15` + "\u202f" + `300 km · Moto24 · 170.00 EUR labour · <span class="visit-count">2 services`
+	visit := `<span class="meta">20 Oct 2026 · 15` + "\u202f" + `300 km · Moto24 · 170.00 EUR labour · 2 services</span>`
 	book := `<span class="title">Book oil change, Air filter check</span>`
 	child := `<a class="title" href="/services/`
 	absent := func(t *testing.T, body string, out ...string) {

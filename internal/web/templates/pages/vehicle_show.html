@@ -36,7 +36,7 @@
       <h2>{{icon "package"}} Stock for {{$v.Name}} <span class="muted small">· {{plural $d.ItemCount "item"}}</span></h2>
       <div class="flex">
         <a class="btn btn-sm" href="{{withQuery "/stock/export.txt" $d.StockQuery}}" data-copy-url="{{withQuery "/stock/export.txt" $d.StockQuery}}">{{icon "copy"}} Copy as text</a>
-        <a class="btn btn-sm" href="{{withQuery "/stock" $d.StockQuery}}">Stock list →</a>
+        <a class="btn btn-sm" href="{{withQuery "/stock" $d.StockQuery}}">Stock list {{icon "chevron-right"}}</a>
       </div>
     </div>
     {{if $d.Sections}}
@@ -93,7 +93,7 @@
         <div><dt>Make</dt><dd>{{or $v.Make "—"}}</dd></div>
         <div><dt>Model</dt><dd>{{or $v.Model "—"}}</dd></div>
         <div><dt>Year</dt><dd>{{with $v.Year}}{{.}}{{else}}—{{end}}</dd></div>
-        <div><dt>Plate</dt><dd>{{or $v.Plate "—"}}</dd></div>
+        <div><dt>Plate</dt><dd{{if $v.Plate}} class="mono"{{end}}>{{or $v.Plate "—"}}</dd></div>
         <div><dt>VIN</dt><dd{{if $v.VIN}} class="mono"{{end}}>{{or $v.VIN "—"}}</dd></div>
         <div><dt>Distance unit</dt><dd>{{$v.DistanceUnit}}</dd></div>
         {{/* Bought new: its purchase is its first registration, at 0. */}}

@@ -142,7 +142,7 @@ type activityPage struct {
 	Kinds     []stock.MovementKind
 	Year      int         // 0 for every year
 	Years     []int       // newest first, for the year picker
-	Item      *stock.Item // set when showing one item's history
+	Item      *stock.Item // set when showing one item's activity
 	Page      int         // 1 is the newest
 	More      bool        // there are older entries
 	Sort      sortOrder
@@ -358,7 +358,7 @@ func (s *Server) activity(w http.ResponseWriter, r *http.Request) error {
 	}
 	title := "Activity"
 	if item != nil {
-		title = "History of " + item.DisplayName()
+		title = item.DisplayName() + " activity"
 	} else if c.name != "" {
 		if vid != c.working {
 			p.TitleName = c.name
@@ -397,7 +397,7 @@ func (s *Server) activityExportCSV(w http.ResponseWriter, r *http.Request) error
 	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Disposition", `attachment; filename="history-`+s.now().Format("2006-01-02")+`.csv"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="activity-`+s.now().Format("2006-01-02")+`.csv"`)
 	_, err = buf.WriteTo(w)
 	return err
 }

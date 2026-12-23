@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -84,6 +85,18 @@ func kitWords(rec *httptest.ResponseRecorder) string {
 		wordsOf(strings.ReplaceAll(part(rec, `<table class="schedule">`, "</table>"), "<tr", " | <tr"))
 }
 
+// kitHeads checks what the headings over the graph and the Schedule say, the
+// table's rows after them ("| ").
+func kitHeads(t *testing.T, rec *httptest.ResponseRecorder, want ...string) {
+	t.Helper()
+	got := wordsOf(strings.ReplaceAll(rec.Body.String(), "<tr", "| <tr"))
+	for _, w := range want {
+		if !strings.Contains(got, w) {
+			t.Errorf("the kit page has no heading %q", w)
+		}
+	}
+}
+
 // graphWords is a kit's History graph in words: each mark's name and what is
 // under it, then its card.
 func graphWords(rec *httptest.ResponseRecorder) string {
@@ -142,7 +155,7 @@ func TestKitPageSaysWhatIsNext(t *testing.T) {
 	log("halfway", "2026-01-20", "8150")
 	full := log("full", "2026-05-14", "12400")
 	page = a.get(kit)
-	kitSays(t, page, "[61% of the interval used] 61% Halfway in 5 months", "19 900 km 7 500 km to go", "14 May 2027 5 months to go", "1 part missing", "Add 1 missing",
+	kitSays(t, page, "[61% of the interval used] 61% Halfway in 5 months", "19 900 km 7 500 km to go", "14 May 2027 5 months to go", "1 part missing", "Add to shopping list",
 		"| Full 12 months 15 000 km 14 May 2026 12 400 km 14 May 2028 27 400 km", "| Halfway (next) 12 months 7 500 km 20 Jan 2026 8 150 km 14 May 2027 19 900 km")
 	g := graphWords(page)
 	at := -1
@@ -156,7 +169,8 @@ func TestKitPageSaysWhatIsNext(t *testing.T) {
 		at = i
 	}
 	expect(t, page, http.StatusOK, `<b class="beside">Halfway due</b><span class="beside unnamed">14 May 2027</span>`, `<b class="beside">Now</b><span class="beside">`, `<b class="beside unnamed">Full</b><span class="beside unnamed">14 May 2026 · 12`+"\u202f"+`400 km</span>`,
-		`class="graph-mark service" href="`+full+`"`, `<section class="card history" data-view="timeline" data-state="ok" style="--chip:#3a8f8a">`)
+		`class="graph-mark service" href="`+full+`"`, `<section class="history" data-view="timeline" data-state="ok" style="--chip:#3a8f8a">`)
+	kitHeads(t, page, "History · 3 events", "Schedule 2 schedules")
 
 	// Deleted, the one before it counts; Undo brings it back.
 	rec = a.postV(full+"/delete", nil)
@@ -175,14 +189,23 @@ func TestKitPageSaysWhatIsNext(t *testing.T) {
 	kitSays(t, page, "[125% of the interval used] 125% Halfway overdue by 1 875 km", "19 900 km 1 875 km overdue", "[61% of the time used] 61% 14 May 2027 5 months to go")
 	expect(t, page, http.StatusOK, `data-state="overdue"`, `class="ring ring-lg overdue"`, `<tr class="next overdue">`)
 	for _, list := range []string{"/", "/services", bike, "/items/" + filter} {
-		if got, want := kitRow(t, a.get(list), kit), "[125% of the interval used] 125% Oil Service Halfway overdue by 1 875 km was due at 19 900 km 1 part missing"; got != want {
+		if got, want := kitRow(t, a.get(list), kit), "[125% of the interval used] 125% Oil Service Halfway overdue by 1 875 km was due at 19 900 km · 1 part missing"; got != want {
 			t.Errorf("%s: row %q, want %q", list, got, want)
 		}
 	}
 	expect(t, a.get("/vehicles"), http.StatusOK, `Overdue</span><span class="what">Oil Service</span> <span class="which">(Halfway)</span><span class="when">· by 1`)
 
+	// The database's clock isn't the test's.
+	archivedNow := func(table string) {
+		t.Helper()
+		if _, err := a.pool.Exec(context.Background(), `UPDATE `+table+` SET archived_at = $1 WHERE archived_at IS NOT NULL`, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	// Archived, its page has no reminder: its services and their graph stay.
 	expect(t, a.postV(kit+"/archive", nil), http.StatusSeeOther)
+	archivedNow("service_kits")
 	page = a.get(kit)
 	expect(t, page, http.StatusOK, "Archived 23 Dec 2026")
 	expectNot(t, page, "kit-hero", "overdue", `data-state="overdue"`, "Halfway due")
@@ -194,6 +217,7 @@ func TestKitPageSaysWhatIsNext(t *testing.T) {
 
 	// A vehicle no longer kept: the line ends the day it was archived.
 	expect(t, a.postV(bike+"/archive", nil), http.StatusSeeOther)
+	archivedNow("vehicles")
 	now = now.AddDate(1, 0, 0)
 	page = a.get(kit)
 	expectNot(t, page, "kit-hero", "Halfway overdue", `/shortfall"`)
@@ -223,6 +247,7 @@ func TestKitPageLimits(t *testing.T) {
 	pads := kitWith("Brake Pads", url.Values{})
 	page := a.get(pads)
 	kitSays(t, page, "[No interval] – Whenever it needs it Not done yet No parts yet", "| Full No interval Never —")
+	kitHeads(t, page, "Schedule | ")
 	expectNot(t, page, "graph-plot") // nothing to draw yet
 	expect(t, a.post("/services", url.Values{"vehicle_id": {bike}, "kit_id": {itoa(mustID(t, pads))}, "kit_tier": {"full"}, "title": {"Brake Pads"},
 		"performed_on": {"2026-10-03"}, "odometer": {"15200"}}), http.StatusSeeOther)
@@ -258,6 +283,143 @@ func TestKitPageLimits(t *testing.T) {
 	}
 }
 
+// Whatever their percentages, overdue comes first, then due soon, then on
+// track, in the lists and as a vehicle card's next kit, which is never an
+// archived one.
+func TestKitOrderIsByState(t *testing.T) {
+	a := newAppAt(t, func() time.Time { return time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC) })
+	rec := a.post("/vehicles", url.Values{"name": {"Plover"}, "kind": {"motorcycle"}, "color": {"#5c8f3a"}, "odometer": {"45000"}, "purchased_on": {"2025-05-20"}, "odometer_at_purchase": {"43000"}})
+	expect(t, rec, http.StatusSeeOther)
+	bike := rec.Header().Get("Location")
+	kitWith := func(name, every string) string {
+		t.Helper()
+		rec := a.post("/kits", url.Values{"vehicle_id": {itoa(mustID(t, bike))}, "name": {name}, "interval_distance": {every}})
+		expect(t, rec, http.StatusSeeOther)
+		return rec.Header().Get("Location")
+	}
+	onTrack, soon, late := kitWith("Air Filter", "53000"), kitWith("Chain Kit", "2000"), kitWith("Valve Check", "300")
+	for k, odo := range map[string]string{soon: "43400", late: "44600"} {
+		expect(t, a.post("/services", url.Values{"vehicle_id": {itoa(mustID(t, bike))}, "kit_id": {itoa(mustID(t, k))}, "kit_tier": {"full"}, "title": {"Work"},
+			"performed_on": {"2025-06-01"}, "odometer": {odo}}), http.StatusSeeOther)
+	}
+	order := func(path string, want ...string) {
+		t.Helper()
+		body, at := strings.ReplaceAll(a.get(path).Body.String(), `class="kit-row muted"`, `class="kit-row"`), -1
+		for _, k := range want {
+			i := strings.Index(body, `class="kit-row" href="`+k+`"`)
+			if i <= at {
+				t.Errorf("%s: %s isn't in its place", path, k)
+			}
+			at = i
+		}
+	}
+	kitSays(t, a.get(onTrack), "] 84% Due in 8 000 km")
+	kitSays(t, a.get(soon), "] 80% Due in 400 km")
+	kitSays(t, a.get(late), "] 134% Overdue by 100 km")
+	order("/services", late, soon, onTrack)
+	order(bike, late, soon, onTrack)
+	order("/", late, soon)
+	expect(t, a.get("/vehicles"), http.StatusOK, `Overdue</span><span class="what">Valve Check</span>`)
+	expect(t, a.postV(late+"/archive", nil), http.StatusSeeOther)
+	expect(t, a.get("/vehicles"), http.StatusOK, `Due soon</span><span class="what">Chain Kit</span>`)
+	order(bike+"?archived=1", soon, onTrack, late)
+
+	// On an item's page an archived vehicle's kit, however late, comes after
+	// those still in use.
+	rec = a.post("/items", url.Values{"name": {"Chain Lube"}, "unit": {"piece"}, "quantity": {"1"}})
+	expect(t, rec, http.StatusSeeOther)
+	lube := rec.Header().Get("Location")
+	uses := func(name, on, every string) string {
+		t.Helper()
+		rec := a.post("/kits", url.Values{"vehicle_id": {itoa(mustID(t, on))}, "name": {name}, "interval_distance": {every}, "line_item": {itoa(mustID(t, lube))}, "line_qty": {"1"}})
+		expect(t, rec, http.StatusSeeOther)
+		return rec.Header().Get("Location")
+	}
+	kept := uses("Kept Kit", bike, "53000")
+	rec = a.post("/vehicles", url.Values{"name": {"Dunlin"}, "kind": {"motorcycle"}, "color": {"#8f3a6d"}, "odometer": {"5700"}, "purchased_on": {"2025-05-20"}, "odometer_at_purchase": {"0"}})
+	expect(t, rec, http.StatusSeeOther)
+	old := rec.Header().Get("Location")
+	gone := uses("Gone Kit", old, "3000")
+	order(lube, gone, kept)
+	expect(t, a.postV(old+"/archive", nil), http.StatusSeeOther)
+	order(lube, kept, gone)
+}
+
+// What a kit's page shows beside its words: a mark for each kind of service,
+// the next one's with a dashed edge, a legend of them, what its icons and red
+// stand for, a link to each kind's last service, and its notes; and neither
+// its page nor its row counts an archived part, nor an archived kit's parts.
+func TestKitPageMarksAndColours(t *testing.T) {
+	a := newAppAt(t, func() time.Time { return time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC) })
+	rec := a.post("/vehicles", url.Values{"name": {"Siskin"}, "kind": {"motorcycle"}, "color": {"#5c8f3a"}, "odometer": {"7000"}, "purchased_on": {"2025-05-20"}, "odometer_at_purchase": {"0"}})
+	expect(t, rec, http.StatusSeeOther)
+	bike := itoa(mustID(t, rec.Header().Get("Location")))
+	item := func(name string) string {
+		t.Helper()
+		rec := a.post("/items", url.Values{"name": {name}, "unit": {"piece"}, "quantity": {"0"}})
+		expect(t, rec, http.StatusSeeOther)
+		return rec.Header().Get("Location")
+	}
+	filter, plug := item("Oil Filter"), item("Drain Plug")
+	kitWith := func(form url.Values) string {
+		t.Helper()
+		form.Set("vehicle_id", bike)
+		rec := a.post("/kits", form)
+		expect(t, rec, http.StatusSeeOther)
+		return rec.Header().Get("Location")
+	}
+	oil := kitWith(url.Values{"name": {"Oil Service"}, "interval_distance": {"6000"}, "between": {"inspections"}, "inspections": {"1"}, "break_in_at": {"1000"},
+		"notes": {"Warm the engine up first."}, "line_item": {itoa(mustID(t, filter)), itoa(mustID(t, plug))}, "line_qty": {"1", "2"}})
+	log := func(tier, on, odo string) string {
+		t.Helper()
+		rec := a.post("/services", url.Values{"vehicle_id": {bike}, "kit_id": {itoa(mustID(t, oil))}, "kit_tier": {tier}, "title": {"Oil Service"}, "performed_on": {on}, "odometer": {odo}})
+		expect(t, rec, http.StatusSeeOther)
+		return rec.Header().Get("Location")
+	}
+	log("break_in", "2025-06-10", "900")
+	log("inspection", "2025-12-01", "2000")
+	full := log("full", "2026-03-01", "2600")
+
+	// The inspection was due at 5 600 km: overdue, in red wherever it says so.
+	page := a.get(oil)
+	kitSays(t, page, "Inspection overdue by 1 400 km", "No parts needed")
+	expect(t, page, http.StatusOK, `<h2 class="kit-hero-next overdue">`, `<span class="overdue">1`, `<use href="#i-gauge"></use></svg><span><strong>5`,
+		`<td><a href="`+full+`">1 Mar 2026</a>`, `<p class="notes">Warm the engine up first.</p>`)
+	legend := wordsOf(part(page, `<div class="graph-legend">`, "</div>"))
+	if legend != "Bought Break-in Full Inspection" {
+		t.Errorf("legend %q", legend)
+	}
+	graph := part(page, `<div class="graph-plot"`, "</section>")
+	for tier, shape := range map[string]string{"break_in": `<path class="shape"`, "inspection": `<rect class="shape"`, "full": `<circle class="shape" r="7"/></svg>`} {
+		if !regexp.MustCompile(`(?s)class="tier-mark tier-` + tier + `" [^>]*>.{0,120}?` + regexp.QuoteMeta(shape)).MatchString(graph) {
+			t.Errorf("no %s mark of its own shape", tier)
+		}
+	}
+	if n := strings.Count(graph, `class="tier-mark tier-inspection due"`); n != 1 {
+		t.Errorf("%d marks with the next one's dashed edge, want 1", n)
+	}
+	expect(t, a.get("/services"), http.StatusOK, `<span class="kit-next overdue">Inspection overdue`)
+
+	// Missing parts are red; an archived one isn't counted, nor said short.
+	spring := kitWith(url.Values{"name": {"Spring Service"}, "interval_months": {"24"}, "line_item": {itoa(mustID(t, filter)), itoa(mustID(t, plug))}, "line_qty": {"1", "2"}})
+	expect(t, a.get(spring), http.StatusOK, `<span class="kit-state missing">`, `<use href="#i-calendar"></use></svg><span><strong>20 May 2027`)
+	expect(t, a.get("/services"), http.StatusOK, ` · <span class="kit-missing">2 parts missing</span>`)
+	expect(t, a.postV(filter+"/archive", nil), http.StatusSeeOther)
+	page = a.get(spring)
+	kitSays(t, page, "1 part missing")
+	if n := strings.Count(page.Body.String(), `<span class="delta-neg">`); n != 1 {
+		t.Errorf("%d parts said missing, want 1: the archived one isn't", n)
+	}
+
+	// Once archived itself, its row says nothing of parts.
+	expect(t, a.post("/services", url.Values{"vehicle_id": {bike}, "kit_id": {itoa(mustID(t, spring))}, "kit_tier": {"full"}, "title": {"Spring Service"},
+		"performed_on": {"2026-12-01"}, "odometer": {"7000"}}), http.StatusSeeOther)
+	expect(t, a.postV(spring+"/archive", nil), http.StatusSeeOther)
+	if got, want := kitRow(t, a.get("/services?archived=1"), spring), "[Archived] Spring Service Archived Last done 1 Dec 2026"; strings.Replace(got, " Siskin", "", 1) != want {
+		t.Errorf("archived row %q, want %q", got, want)
+	}
+}
+
 // The Schedule keeps saying a break-in was missed once a full service stands
 // in for it, unless one was done in the break-in's time, and shows the kit's
 // latest service when it is of a kind the kit no longer has.
@@ -275,7 +437,7 @@ func TestKitScheduleKeepsWhatWasDone(t *testing.T) {
 	rec = a.post("/kits", url.Values{"vehicle_id": {bike}, "name": {"Oil Service"}, "interval_distance": {"12000"}, "interval_months": {"24"}, "break_in_at": {"1000"}})
 	expect(t, rec, http.StatusSeeOther)
 	oil := rec.Header().Get("Location")
-	kitSays(t, a.get(oil), "The break-in was missed", "| Break-in 24 months 1 000 km Missed —")
+	kitSays(t, a.get(oil), "Full overdue by 8 000 km The break-in was missed", "| Break-in 24 months 1 000 km Missed —")
 	log(oil, "full", "2026-09-01", "7000")
 	kitSays(t, a.get(oil), "| Full (next) 24 months 12 000 km 1 Sep 2026 7 000 km", "| Break-in 24 months 1 000 km Missed —")
 	kitSaysNot(t, a.get(oil), "The break-in was missed")
@@ -301,6 +463,49 @@ func TestKitScheduleKeepsWhatWasDone(t *testing.T) {
 	page := a.get(air)
 	kitNext(t, page, "Inspection (next) 1 year 6 000 km Never", "1 Feb 2027 12 000 km")
 	kitSays(t, page, "| Halfway — 1 Feb 2026 6 000 km —")
+	kitHeads(t, page, "Schedule 2 schedules") // not the one it no longer has
+	kitSays(t, page, "| Type Every Last done Due | Full")
+}
+
+// The circle, its colour and the sentence are about one limit: the one that
+// is due soon (400 km, 80%), though the time is further along (90%).
+func TestKitDueSoonLeads(t *testing.T) {
+	a := newAppAt(t, func() time.Time { return time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC) })
+	rec := a.post("/vehicles", url.Values{"name": {"Dipper"}, "kind": {"motorcycle"}, "color": {"#3a6d8f"}, "odometer": {"9600"}, "purchased_on": {"2025-05-20"}, "odometer_at_purchase": {"0"}})
+	expect(t, rec, http.StatusSeeOther)
+	bike := rec.Header().Get("Location")
+	rec = a.post("/kits", url.Values{"vehicle_id": {itoa(mustID(t, bike))}, "name": {"Chain Kit"}, "interval_distance": {"2000"}, "interval_months": {"12"}})
+	expect(t, rec, http.StatusSeeOther)
+	kit := rec.Header().Get("Location")
+	expect(t, a.post("/services", url.Values{"vehicle_id": {itoa(mustID(t, bike))}, "kit_id": {itoa(mustID(t, kit))}, "kit_tier": {"full"}, "title": {"Chain Kit"},
+		"performed_on": {"2026-01-28"}, "odometer": {"8000"}}), http.StatusSeeOther)
+	page := a.get(kit)
+	kitSays(t, page, "[80% of the interval used] 80% Due in 400 km", "[80% of the distance used] 80% 10 000 km 400 km to go", "[90% of the time used] 90% 28 Jan 2027 36 days to go")
+	kitHeads(t, page, "History · 2 events", "Schedule 1 schedule | ")
+	if n := strings.Count(page.Body.String(), `class="ring-fill soon"`); n != 2 {
+		t.Errorf("%d amber circles, want the big one and the distance's", n)
+	}
+	if g := graphWords(page); !strings.Contains(g, "Full due 10 000 km Full due 400 km to go or by 28 Jan 2027, 36 days to go") {
+		t.Errorf("graph: %s", g)
+	}
+	for _, list := range []string{"/", "/services", bike} {
+		if got, want := kitRow(t, a.get(list), kit), "[80% of the interval used] 80% Chain Kit Due in 400 km 10 000 km or 28 Jan 2027"; !strings.HasPrefix(strings.Replace(got, " Dipper", "", 1), want) {
+			t.Errorf("%s: row %q, want %q", list, got, want)
+		}
+	}
+	expect(t, a.get("/vehicles"), http.StatusOK, `Due soon</span><span class="what">Chain Kit</span><span class="when">· in 400`)
+
+	// Activity (stock changes, an item's too) and History (a kit's services)
+	// are told apart by their icons.
+	rec = a.post("/items", url.Values{"name": {"Chain Lube"}, "unit": {"piece"}, "quantity": {"1"}})
+	expect(t, rec, http.StatusSeeOther)
+	for path, icon := range map[string]string{
+		rec.Header().Get("Location"): `<use href="#i-activity"></use></svg> Activity</h2>`,
+		"/activity":                  `href="/activity" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-activity">`, "/": `<use href="#i-activity"></use></svg> Recent activity`, kit: `<use href="#i-history"></use></svg> History`} {
+		if body := a.get(path).Body.String(); !strings.Contains(strings.Join(strings.Fields(body), " "), icon) {
+			t.Errorf("%s: no %s", path, icon)
+		}
+	}
 }
 
 // A used vehicle's graph starts with its service book, said to be a previous
@@ -388,5 +593,17 @@ func TestRing(t *testing.T) {
 	// Its round ends reach where the share does, not past it.
 	if got := *(ring{Used: 50}).Fill(); got != (ringArc{Dash: "46.07 200", Offset: "-1.97", Turn: "-90", Round: true}) {
 		t.Errorf("50%%: %+v", got)
+	}
+	// Too little for its round ends to fit is a dot, never a negative dash;
+	// and past the limit green starts under the red's end.
+	if got := (ring{Used: 1}).Fill(); got.Dash != "0.01 200" {
+		t.Errorf("1%%: %+v", *got)
+	}
+	if got := (ring{Used: 150}).Fill(); got.Dash != "57.87 200" || got.Turn != "75.84" {
+		t.Errorf("150%%: green %+v", *got)
+	}
+	// Red covers only what is past the limit.
+	if over, half := *(ring{Used: 150}).Over(), *(ring{Used: 50}).Fill(); over != half {
+		t.Errorf("150%%: red %+v, want half the circle %+v", over, half)
 	}
 }

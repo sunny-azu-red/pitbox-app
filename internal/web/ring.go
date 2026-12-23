@@ -20,8 +20,8 @@ type ring struct {
 	Icon  string // shown in it instead of a percentage
 }
 
-// dueRing is the circle of a kit's next service: the share of the limit
-// further along, in the colour of its state.
+// dueRing is the circle of a kit's next service: the share used
+// of the limit its sentence is about, in the colour of its state.
 func dueRing(d stock.Due) ring { return ring{Used: d.Used(), State: d.State} }
 
 // limitRing is the circle of one of its limits.

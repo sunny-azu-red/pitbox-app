@@ -447,13 +447,13 @@ test("quick adjust and record a purchase", async ({ page }) => {
   await bought.getByLabel("Shop").fill("Moto shop");
   await bought.getByRole("button", { name: "Add to stock" }).click();
   await expect(page.locator("#item-qty")).toHaveText("1\u202f525 ml");
-  await expect(page.locator("section").filter({ hasText: "History" }).locator("table")).toContainText("Moto shop");
+  await expect(page.locator("#history").locator("table")).toContainText("Moto shop");
 });
 
 test("fix a wrong price in the history", async ({ page }) => {
   await page.goto("/stock");
   await row(page, "15W50 PRO 4 XP").getByRole("link").first().click();
-  const history = page.locator("section").filter({ hasText: "History" });
+  const history = page.locator("#history");
   await history.locator("tr").filter({ hasText: "Moto shop" }).getByRole("link", { name: /Edit the purchase/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Edit purchase");
   await expect(field(page, "Total price (EUR)")).toHaveValue("18.50");
@@ -502,10 +502,22 @@ test("plan an oil service, shop for what is missing and log it", async ({ page }
   await page.screenshot({ path: testInfo.outputPath("kit-short.png"), fullPage: true });
 
   // Offered at the top, beside what is missing, and under the parts.
-  await expect(page.getByRole("button", { name: "Add 1 missing" })).toHaveCount(2);
-  await top.getByRole("button", { name: "Add 1 missing" }).click();
+  await expect(page.getByRole("button", { name: "Add to shopping list" })).toHaveCount(2);
+  await top.getByRole("button", { name: "Add to shopping list" }).click();
   await expect(page.locator(".flash-success")).toContainText("missing");
-  await expect(page.locator(".card-actions").getByRole("link", { name: "On shopping list" })).toBeVisible();
+  // Both buttons are gone: the top and the part's own row say so.
+  await expect(page.getByRole("button", { name: "Add to shopping list" })).toHaveCount(0);
+  await expect(top.getByRole("link", { name: "On shopping list" })).toBeVisible();
+  await expect(page.locator(".kit-lines tr", { hasText: "Silkolene" }).getByRole("link", { name: "On shopping list" })).toBeVisible();
+  // The badge is the table's widest word: it still fits every phone.
+  if (phone(testInfo)) {
+    const size = page.viewportSize()!;
+    for (const width of [400, 393, 384, 375, 368, 360]) {
+      await page.setViewportSize({ width, height: size.height });
+      expect(await page.locator(".table-wrap:has(.kit-lines)").first().evaluate((w) => w.scrollWidth - w.clientWidth), `the parts at ${width}px`).toBe(0);
+    }
+    await page.setViewportSize(size);
+  }
   await page.goto("/shopping");
   const entry = page.locator(".list li").filter({ hasText: "Silkolene" }).first();
   await expect(entry).toContainText("175 ml");
@@ -817,9 +829,9 @@ test("a permanent delete asks in a dialog first", async ({ page }, testInfo) => 
     expect(h!.x >= 8 && h!.x + h!.width <= vw - 8, `hint ${JSON.stringify(h)} 8px inside ${vw}px`).toBe(true);
     expect(h!.x < b!.x + b!.width && h!.x + h!.width > b!.x, "the hint over or under its button").toBe(true);
     const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
-    expect(coarse ? Math.round(b!.y - (h!.y + h!.height)) : Math.round(h!.y - (b!.y + b!.height)), gap).toBe(6);
+    expect(coarse ? Math.round(b!.y - (h!.y + h!.height)) : Math.round(h!.y - (b!.y + b!.height)), gap).toBe(8);
   }).toPass({ timeout: 5_000 });
-  await placed("6px from its button");
+  await placed("8px from its button");
   await page.mouse.move(5, 5);
   await expect(name).toBeHidden();
   if (phone(testInfo)) {
@@ -828,7 +840,7 @@ test("a permanent delete asks in a dialog first", async ({ page }, testInfo) => 
     const b = (await ask.boundingBox())!;
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] });
     await expect(name).toBeVisible();
-    await placed("6px over its button");
+    await placed("8px over its button");
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await expect(name).toBeHidden();
     if (await dialog.isVisible()) await page.keyboard.press("Escape");
@@ -968,7 +980,7 @@ test("part rows show the item's stock badge, red when the rows ask for more", as
   await expect(badge(0)).toHaveAttribute("data-stock-level", /^(ok|low)$/);
 });
 
-test("typing in the last row adds the next, and emptying it takes that one away", async ({ page }) => {
+test("typing in the last row adds the next, and emptying it takes that one away", async ({ page }, testInfo) => {
   // The item form's SKUs: the code is what counts, not the rest of the row.
   await page.goto("/items/new");
   await expect(page.getByRole("button", { name: "Add SKU" })).toHaveCount(0);
@@ -1009,6 +1021,16 @@ test("typing in the last row adds the next, and emptying it takes that one away"
   await expect(remove(2)).toBeHidden();
   await expect(remove(1)).toBeVisible();
   await code(1).fill("B2");
+  // Each row's × has its own hint, 8px from it, also in a row added here,
+  // and one row's never keeps the pointer from the next row's ×.
+  if (!phone(testInfo)) {
+    for (const i of [0, 1, 0]) {
+      await remove(i).hover();
+      const hint = page.locator(".float:popover-open > .hint-text");
+      await expect(hint).toHaveText("Remove");
+      await expect.poll(async () => { const h = await hint.boundingBox(), r = await remove(i).boundingBox(); return h && r ? Math.round(h.y - r.y - r.height) : null; }).toBe(8);
+    }
+  }
   // × keeps an empty row at the end, even when it removes the last one.
   await remove(0).click();
   await expect(skus).toHaveCount(2);
@@ -1152,7 +1174,7 @@ test("a form's hints hang from their question mark, over the field's box and ins
       await expect(hint).toBeVisible();
       const m = await help.evaluate((e, id) => {
         const r = (b: DOMRect) => ({ left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width });
-        const box = document.querySelector(`#${id} .float-box`)!, point = getComputedStyle(box, "::before");
+        const box = document.querySelector(`#${id} .float-box`)!, point = getComputedStyle(box, "::after");
         const input = e.closest(".field")?.querySelector(".input");
         return {
           q: r(e.getBoundingClientRect()), icon: r(e.querySelector("svg")!.getBoundingClientRect()), h: r(box.getBoundingClientRect()),
@@ -1172,20 +1194,20 @@ test("a form's hints hang from their question mark, over the field's box and ins
       expect(m.h.left, `${what} 4px or more inside the fields' left edge`).toBeGreaterThanOrEqual(m.card.left + m.inset + 4 - .5);
       const start = round(m.h.left) === round(m.q.left - 10), end = round(m.h.right) === round(limit);
       expect(start || end, `${what} 10px left of its "?" (${m.h.left - m.q.left}), or at the fields' edge`).toBe(true);
-      // Its point, 16 × 10px, centred under (or over) the "?", its tip 2px
-      // from the "?" and its base on the hint's edge.
-      expect([m.point.width, m.point.height], `${what}'s point's size`).toEqual([16, 10]);
-      expect(round(m.point.left + 8), `${what}'s point under its "?"`).toBe(round((m.q.left + m.q.right) / 2));
+      // Its point, 12 × 6px and a pixel into the hint, centred under (or
+      // over) the "?", its tip 5px from the "?".
+      expect([m.point.width, m.point.height], `${what}'s point's size`).toEqual([12, 7]);
+      expect(round(m.point.left + 6), `${what}'s point under its "?"`).toBe(round((m.q.left + m.q.right) / 2));
       const under = round(m.h.top - m.q.bottom), over = round(m.q.top - m.h.bottom);
       if (under === 7) {
         // Under it: 4px down into the field's box, staggered over it.
         if (m.input) expect(round(m.h.top - m.input.top), `${what} 4px into the box`).toBe(4);
-        expect(round(m.point.top - m.icon.bottom), `${what}'s point 2px under the "?"`).toBe(2);
+        expect(round(m.point.top - m.icon.bottom), `${what}'s point 5px under the "?"`).toBe(5);
         expect(round(m.point.top + m.point.height - m.h.top), `${what}'s point on its top edge`).toBe(1);
       } else {
         expect(over, `${what} 7px under or over its "?" (${under}, ${over})`).toBe(7);
         // Over it, the point turned down, its tip its bottom.
-        expect(round(m.icon.top - m.point.bottom), `${what}'s point 2px over the "?"`).toBe(2);
+        expect(round(m.icon.top - m.point.bottom), `${what}'s point 5px over the "?"`).toBe(5);
         expect(round(m.h.bottom - (m.point.bottom - m.point.height)), `${what}'s point on its bottom edge`).toBe(1);
       }
       // Off its "?", which would show it again on hover.
@@ -1920,7 +1942,7 @@ test("a phone's More sheet greys the page, and Appearance takes its place", asyn
   await expect(sheet).toBeHidden();
   await expect(page).toHaveURL(/\/shopping\?v=\d+$/);
   await expect(page.locator(".working-on")).toBeVisible();
-  // Back to More, by ←, by the tab bar's More (a tap or a key) and by Esc: the sheet again,
+  // Back to More, by ‹, by the tab bar's More (a tap or a key) and by Esc: the sheet again,
   // and its grey. The two swap at once: nothing of Appearance lingers in
   // or out (a fade shows the page through it; its grey left on More's is
   // twice as dark).
@@ -1934,7 +1956,7 @@ test("a phone's More sheet greys the page, and Appearance takes its place", asyn
   ]) {
     await sheet.getByRole("button", { name: "Appearance" }).click();
     expect(await lingers(), "Appearance fading in").toEqual([]);
-    // Focus goes to ← (the palette button is out of sight with the sheet).
+    // Focus goes to ‹ (the palette button is out of sight with the sheet).
     await expect(panel.getByRole("button", { name: "Back to More" })).toBeFocused();
     await back();
     expect(await lingers(), "Appearance fading out").toEqual([]);
@@ -1942,7 +1964,7 @@ test("a phone's More sheet greys the page, and Appearance takes its place", asyn
     await expect(sheet.locator(".nav")).toBeVisible();
     expect(await grey(sheet), "More's grey again").toBe(scrim);
   }
-  // From ←, focus is back on the palette button.
+  // From ‹, focus is back on the palette button.
   await sheet.getByRole("button", { name: "Appearance" }).click();
   await panel.getByRole("button", { name: "Back to More" }).click();
   await expect(sheet.getByRole("button", { name: "Appearance" })).toBeFocused();
@@ -2408,7 +2430,7 @@ async function misaligned(page: Page) {
     };
     // A kit start's status stands on the button name's baseline instead,
     // on purpose (docs/design.md, Status & State Badges).
-    for (const el of document.querySelectorAll(".btn, .chip, .badge:not(.kit-start .badge), .nav a, .toggle, .segmented :is(label, a), .kbd, .count, .flash, .sort-link, .tile .label, .table th")) {
+    for (const el of document.querySelectorAll(".btn, .chip, .badge:not(.kit-start .badge), .nav a, .toggle, .segmented :is(label, a, button), .kbd, .count, .flash, .sort-link, .tile .label, :is(.table, .schedule) thead th, .ring b")) {
       const t = ownText(el)[0];
       if (!vis(el) || !t || mono(el) || lines(el) !== 1) continue;
       const d = caps(t) - middle(el);
@@ -2844,7 +2866,7 @@ test("every page's spacing follows the scale", async ({ page }, testInfo) => {
   // docs/design.md#5-spacing. The page had twice the space under it as
   // above (and a section's margin on top of that), stock sections were 20px
   // apart and tiles 12px while other cards were 16px, card parts sat 18 or
-  // 19px in (13px for a phone's stock rows), the item's History table was
+  // 19px in (13px for a phone's stock rows), the item's Activity table was
   // wider than its card, and a heading bar grew with a button or shrank
   // without chips. "desktop" is the sidebar's shell (desktop and laptop).
   const desktop = !phone(testInfo);
@@ -2952,10 +2974,11 @@ test("every page's spacing follows the scale", async ({ page }, testInfo) => {
       for (const table of document.querySelectorAll(".card :is(.table, .schedule)")) {
         const card = table.closest(".card")!;
         const wrap = table.closest(".table-wrap") ?? table;
-        // A table fits a card 660px wide or more; a narrower one keeps it
-        // 640px and scrolls it inside (design.md#6-layout).
+        // A table fits a card 660px wide or more; in a narrower one
+        // Activity's keeps 640px and scrolls inside (design.md#6-layout), a
+        // kit's parts always fit.
         const rc = card.getBoundingClientRect();
-        if (rc.width >= 660 && wrap.scrollWidth > wrap.clientWidth) out.push(`a table is ${wrap.scrollWidth - wrap.clientWidth}px wider than its ${Math.round(rc.width)}px card`);
+        if ((rc.width >= 660 || table.matches(".kit-lines")) && wrap.scrollWidth > wrap.clientWidth) out.push(`a table is ${wrap.scrollWidth - wrap.clientWidth}px wider than its ${Math.round(rc.width)}px card`);
         for (const row of table.querySelectorAll("tr")) {
           const cells = [...row.children];
           if (cells.length === 0) continue;
@@ -4018,11 +4041,12 @@ test("a visit's services are one row that opens to them", async ({ page }) => {
     expect(heights[0]).toBe(heights[1]); // one line each, with or without its facts
     await expect(rows.first().locator("a.title")).toHaveAttribute("href", /^\/services\/\d+$/);
     expect([...(await offGrid(page)), ...(await misaligned(page))]).toEqual([]);
-    // Every vehicle's: the visit's chip ends the row, in line with the
-    // single services' chips.
+    // Every vehicle's: each row's chip is 8px after its title, a visit's as
+    // a single service's.
     if (where === "/services") {
-      const ends = await history.locator(".list .chip").evaluateAll((cs) => [...new Set(cs.filter((c) => c.getBoundingClientRect().height).map((c) => Math.round(c.getBoundingClientRect().right)))]);
-      expect(ends).toHaveLength(1);
+      const gaps = await history.locator(".list .title-row:has(.chip)").evaluateAll((rs) => rs.map((r) => Math.round(r.querySelector(".chip")!.getBoundingClientRect().left - r.querySelector(".title")!.getBoundingClientRect().right)));
+      expect(gaps.length).toBeGreaterThan(1);
+      expect([...new Set(gaps)]).toEqual([8]);
     } else {
       await expect(visit.locator(".chip")).toHaveCount(0);
     }
@@ -4064,12 +4088,22 @@ test("a list's rows fit their card, light under the pointer and open from anywhe
     // Every row ends inside the card: the visit's title ends in …, its
     // meta wraps and its count shows.
     const visit = history.locator("li.visit").filter({ hasText: valves });
-    await expect(visit.locator(".visit-count")).toContainText("3 services");
+    await expect(visit.locator("summary .meta")).toContainText("3 services");
     const card = (await history.boundingBox())!;
     const rights = await history.locator(".list > li, .list > li .meta").evaluateAll((es) => es.map((e) => e.getBoundingClientRect().right));
     expect(rights.filter((r) => r > card.x + card.width + 0.5)).toEqual([]);
-    const count = (await visit.locator(".visit-count").boundingBox())!;
-    expect(count.x + count.width).toBeLessThanOrEqual(card.x + card.width);
+    // Its chevron is where a kit's is, 16px in its card's inset, and turns
+    // down when open; the vehicle's chip, on Services, is by the title.
+    const go = (await visit.locator("summary > .go").boundingBox())!;
+    const inset = await visit.locator("summary").evaluate((s) => parseFloat(getComputedStyle(s).paddingRight));
+    expect(Math.abs(go.x + go.width - (card.x + card.width - inset))).toBeLessThanOrEqual(0.5);
+    for (const row of [visit, history.locator("li.service").first()]) {
+      if (where === vehicle) { await expect(row.locator(".chip")).toHaveCount(0); continue; }
+      const title = (await row.locator(".title-row .title").boundingBox())!, chip = (await row.locator(".title-row .chip").boundingBox())!;
+      expect(Math.round(chip.x - title.x - title.width)).toBe(8);
+      expect(Math.abs(chip.y + chip.height / 2 - title.y - title.height / 2)).toBeLessThanOrEqual(1);
+      expect(chip.x + chip.width).toBeLessThanOrEqual(card.x + card.width - inset + 0.5);
+    }
     if (where === vehicle || phone(test.info())) { // a narrow column
       expect(await visit.locator("summary .title").evaluate((t) => t.scrollWidth > t.clientWidth)).toBe(true);
     }
@@ -4108,6 +4142,7 @@ test("a list's rows fit their card, light under the pointer and open from anywhe
   const visit = history.locator("li.visit").first();
   await visit.locator("summary .meta").hover();
   await expect.poll(() => color(visit.locator("summary .title"))).toBe(accent);
+  expect(await color(visit.locator("summary > .go")), "its chevron").toBe(accent);
   // Open, each of its services opens from anywhere on its line.
   await visit.locator("summary").click();
   const line = visit.locator("details > .list > li").first();
@@ -4122,10 +4157,11 @@ test("a list's rows fit their card, light under the pointer and open from anywhe
   const kit = page.locator("a.kit-row").first();
   await kit.locator(".meta").hover();
   await expect.poll(() => color(kit.locator(".title"))).toBe(accent);
+  expect(await color(kit.locator(".go")), "its chevron").toBe(accent);
 
   // A row with a button of its own: the dashboard's vehicle. The row opens
   // the vehicle (its title in the vehicle's colour, as its icon), and its
-  // Stock → stays its own link.
+  // Stock stays its own link.
   await page.goto("/");
   const row = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "Vehicles" }) }).locator(".list > li").filter({ hasText: "KTM 1290" });
   const name = row.locator("a.title");
@@ -4141,7 +4177,7 @@ test("a list's rows fit their card, light under the pointer and open from anywhe
     probe.remove();
     return same;
   }, chip)).toBe(true);
-  await row.getByRole("link", { name: "Stock →" }).click();
+  await row.getByRole("link", { name: "Stock", exact: true }).click();
   await expect(page).toHaveURL(/\/stock\?v=\d+$/);
   await page.goto("/");
   await row.click(spot);
@@ -4225,7 +4261,7 @@ test("htmx's answers: a toast, never an error page, the focus kept and Back", as
   await expect(page.locator("#results .item-row")).toHaveCount(all);
   await expect(page.locator("#q")).toHaveValue("");
 
-  // The service form's Add missing (a post with no swap) takes one tap at
+  // The service form's Add to shopping list (a post with no swap) takes one tap at
   // a time too: a second while the first is on its way isn't sent.
   await page.goto("/services/new");
   await pickVehicle(page, "KTM 390");
@@ -4235,7 +4271,7 @@ test("htmx's answers: a toast, never an error page, the focus kept and Back", as
   await pickPart(page.locator('input[name="part_item_text"]').first(), "Silkolene 15W50 PRO 4 XP");
   await page.locator('input[name="part_qty"]').first().fill("100");
   await page.getByRole("button", { name: "Save service" }).click();
-  const missing = page.getByRole("button", { name: "Add missing" });
+  const missing = page.getByRole("button", { name: "Add to shopping list" });
   await expect(missing).toBeVisible();
   let posts = 0;
   await page.route("**/shopping/suggestions", async (r) => {
@@ -4630,30 +4666,75 @@ test("a kit's history graph keeps its marks apart and its choice", async ({ page
     await expect(graph).toHaveAttribute("data-view", view);
     await expect(graph).toHaveClass(/\blaid\b/);
     const got = await graph.evaluate((card) => {
+      const byDistance = (card as HTMLElement).dataset.view === "distance";
       const scroll = card.querySelector(".graph-scroll")!.getBoundingClientRect();
       const marks = [...card.querySelectorAll<HTMLElement>(".graph-mark")].map((m) => {
         const dot = m.querySelector(".graph-dot")!.firstElementChild!.getBoundingClientRect();
-        return { kind: m.className, x: dot.x + dot.width / 2, y: dot.y + dot.height / 2, r: +m.dataset.radius! };
+        return { kind: m.className, x: dot.x + dot.width / 2, y: dot.y + dot.height / 2, r: +m.dataset.radius!, height: +m.dataset.height! };
       });
+      const readings = [...card.querySelectorAll<HTMLElement>(".graph-axis > span")].map((t) => ({ y: t.getBoundingClientRect().y, height: +t.dataset.height! }));
+      // Of two at different readings, the higher one is drawn higher.
+      const climbs = (at: { y: number; height: number }[]) => at.every((a) => at.every((b) => a.height <= b.height + .02 || a.y < b.y));
       const now = marks.find((m) => m.kind.includes("now"))!;
       return {
         marks: marks.length,
         gap: Math.min(...marks.slice(1).map((m, i) => Math.hypot(m.x - marks[i].x, m.y - marks[i].y) - m.r - marks[i].r)),
-        ordered: marks.every((m, i) => !i || m.x > marks[i - 1].x || m.y !== marks[i - 1].y),
+        // Oldest on the left: by distance two of nearly the same day may be
+        // one over the other.
+        ordered: marks.every((m, i) => !i || (byDistance ? m.x >= marks[i - 1].x - .5 : m.x > marks[i - 1].x)),
+        climbs: !byDistance || climbs(marks) && readings.length > 1 && climbs(readings),
+        lines: [...card.querySelectorAll<SVGPathElement>(".graph-lines path")].some((p) => p.getTotalLength() > 100),
         nowInView: now.x > scroll.left && now.x < scroll.right,
         sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     });
     expect(got.marks, view).toBe(7); // bought, four services, due and now
     expect(got.gap, view + ": the line left between two marks").toBeGreaterThanOrEqual(3.5);
-    expect({ ordered: got.ordered, nowInView: got.nowInView, sideways: got.sideways }, view).toEqual({ ordered: true, nowInView: true, sideways: 0 });
+    expect({ ordered: got.ordered, climbs: got.climbs, lines: got.lines, nowInView: got.nowInView, sideways: got.sideways }, view).toEqual({ ordered: true, climbs: true, lines: true, nowInView: true, sideways: 0 });
+  };
+  // The choice is saved before the page is loaded again.
+  const show = async (view: string) => {
+    const saved = page.waitForResponse((r) => r.url().endsWith("/history-view"));
+    await graph.getByRole("button", { name: view }).click();
+    await saved;
   };
   await check("timeline");
-  await graph.getByRole("button", { name: "Distance" }).click();
+  await show("Distance");
   await check("distance");
+
+  // The two names never run into each other or the other's mark, however
+  // steeply the line climbs to the next one: [day, height] of now and of it.
+  for (const [now, due] of [[[2123, .6], [2152, .84]], [[2123, .66], [2137, .84]], [[2123, .73], [2139, .93]], [[2123, .5], [2130, .62]], [[2123, .5], [2600, .52]]]) {
+    await graph.evaluate((card, [now, due]) => {
+      (card as HTMLElement).dataset.state = "ok"; // not overdue, when it is always under
+      for (const [m, at] of [[".now", now], [".due", due]] as const) Object.assign(card.querySelector<HTMLElement>(".graph-mark" + m)!.dataset, { day: at[0], height: at[1] });
+      // In order of day, whatever the seed's kit was: now, then the next one.
+      card.querySelector(".graph-mark.now + .float")!.after(card.querySelector(".graph-mark.due")!, card.querySelector(".graph-mark.due + .float")!);
+    }, [now, due]);
+    await show("Timeline");
+    await show("Distance");
+    const meet = await graph.evaluate((card) => {
+      const box = (s: string) => card.querySelector(s)!.getBoundingClientRect();
+      const hit = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      const now = box(".now .graph-name"), due = box(".due .graph-name");
+      return { names: hit(now, due), nowOnDue: hit(now, box(".due .tier-mark .shape")), dueOnNow: hit(due, box(".now .own-mark")) };
+    });
+    expect(meet, `now ${now}, next ${due}`).toEqual({ names: false, nowOnDue: false, dueOnNow: false });
+  }
   await page.reload();
   await check("distance");
-  await graph.getByRole("button", { name: "Timeline" }).click();
+
+  // While a mark's card shows, its halo is whole, as on the timeline: the
+  // disc that keeps the line off a mark is out of its way.
+  const service = graph.locator(".graph-mark.service").last();
+  const disc = () => service.locator(".tier-mark").evaluate((m) => getComputedStyle(m).backgroundColor);
+  await expect.poll(disc).not.toBe("rgba(0, 0, 0, 0)");
+  if (phone(testInfo)) await service.locator(".graph-dot").tap();
+  else await service.locator(".graph-dot").hover();
+  await expect.poll(disc).toMatch(/^(rgba\(0, 0, 0, 0\)|transparent|.*\/ 0\))$/);
+  await page.reload();
+  await check("distance");
+  await show("Timeline");
   await check("timeline");
   await page.reload();
   await check("timeline");
@@ -4668,7 +4749,7 @@ test("a kit's history graph keeps its marks apart and its choice", async ({ page
     await page.reload();
     await expect(graph).toHaveClass(/\blaid\b/);
     await now.evaluate((m, [place, bars]) => {
-      document.querySelector("main")!.style.paddingBlock = "900px";
+      document.querySelector("main")!.style.paddingBlock = "100vh";
       const box = m.getBoundingClientRect();
       scrollBy({ top: box.y - (place === "top" ? 25 + bars : innerHeight - 45 - bars), behavior: "instant" });
     }, [place, phone(testInfo) ? 45 : 0] as const);
@@ -4706,6 +4787,96 @@ test("a kit's history graph keeps its marks apart and its choice", async ({ page
   await expect(page.locator("main")).toContainText("21\u202f000 km");
 });
 
+// A vehicle's name can have 80 letters, and a note can hold a link without
+// a break in it: both wrap inside what they are in.
+test("a long name or link never runs out of its row, and a tile shows its focus", async ({ page }, testInfo) => {
+  const long = "The Long Distance Expedition Motorhome Of The Whole Family And Its Dog For Winter";
+  const size = page.viewportSize()!;
+  await page.goto("/services");
+  const service = (await page.locator('.list a.title[href^="/services/"]').first().getAttribute("href"))!;
+  for (const width of phone(testInfo) ? [size.width, 360] : [size.width, 1024, 820]) {
+    await page.setViewportSize({ width, height: size.height });
+    await page.goto("/services");
+    const chips = await page.locator(".kit-row .chip, li:is(.service, .visit) > :not(.list) .title-row > .chip").evaluateAll((all, long) => all.map((chip) => {
+      const before = chip.getBoundingClientRect().height;
+      chip.lastChild!.textContent = long;
+      return { before, past: Math.max(0, Math.round(chip.getBoundingClientRect().right - chip.closest(".grow")!.getBoundingClientRect().right)) };
+    }), long);
+    expect(chips.length).toBeGreaterThan(0);
+    for (const chip of chips) expect(chip, `a chip at ${width}px`).toEqual({ before: 24, past: 0 });
+    // On the shopping list, before the amount and the buttons.
+    await page.goto("/shopping");
+    const past = await page.locator("main .list > li .grow").first().evaluate((entry, long) => {
+      const note = document.createElement("span"), chip = document.createElement("span");
+      [note.className, note.textContent] = ["meta", "https://example.com/" + "manual".repeat(20)];
+      [chip.className, chip.textContent] = ["chip", long];
+      entry.append(note);
+      entry.querySelector(".title-row")!.append(chip);
+      const words = document.createRange();
+      words.selectNodeContents(note);
+      return [chip, words].map((c) => Math.max(0, Math.round(c.getBoundingClientRect().right - entry.getBoundingClientRect().right)));
+    }, long);
+    expect(past, `the shopping list at ${width}px`).toEqual([0, 0]);
+    // A filter never makes the page scroll, nor does an item's long name the
+    // Activity table, on a card its columns fit.
+    await page.goto("/activity");
+    const over = await page.evaluate((long) => {
+      const chips = document.querySelectorAll(".chip-toggle"), names = document.querySelectorAll("table.changes td:nth-child(2) a");
+      const before = [...chips].map((c) => c.getBoundingClientRect().height).filter((h) => h !== 30);
+      chips[1].lastChild!.textContent = names[0].textContent = long;
+      // And a long type beside it, a supplier's or a service's title.
+      names[0].closest("td")!.nextElementSibling!.textContent = long;
+      const wrap = document.querySelector(".table-wrap")!;
+      return { before, page: document.documentElement.scrollWidth - document.documentElement.clientWidth, table: wrap.clientWidth >= 760 ? wrap.scrollWidth - wrap.clientWidth : 0 };
+    }, long);
+    expect(over, `Activity at ${width}px`).toEqual({ before: [], page: 0, table: 0 });
+    // The chips and the category of an item's page and of a stock row.
+    for (const url of [(await page.locator("table.changes td:nth-child(2) a").first().getAttribute("href"))!, "/stock?view=list"]) {
+      await page.goto(url);
+      const wide = await page.locator(":is(.chips, .item-meta, .page-head .sub) > :is(.chip, .badge):not(.chip-toggle)").evaluateAll((all, long) => {
+        for (const chip of all) chip.lastChild!.textContent = long;
+        const past = all.map((c) => Math.round(c.getBoundingClientRect().right - c.closest(".card, .page-head, .sidebar")!.getBoundingClientRect().right));
+        return Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth, ...past);
+      }, long);
+      expect(wide, `${url} at ${width}px`).toBe(0);
+    }
+    // A vehicle's card cuts the kit's name, never how far off it is.
+    await page.goto("/vehicles");
+    const cut = await page.locator(".card-foot:has(> .what):has(> .when)").evaluateAll((feet, long) => feet.map((foot) => {
+      foot.querySelector(".what")!.textContent = long;
+      const when = foot.querySelector(".when")!, words = document.createRange();
+      words.selectNodeContents(when);
+      return words.getBoundingClientRect().width - when.getBoundingClientRect().width;
+    }).filter((w) => w > .02), long);
+    expect(cut, `a vehicle's card at ${width}px`).toEqual([]);
+    await page.goto(service);
+    const got = await page.evaluate((long) => {
+      document.querySelector(".page-head .sub > :is(.chip, .badge)")!.lastChild!.textContent = long;
+      const notes = document.createElement("p");
+      notes.className = "notes";
+      notes.textContent = "https://example.com/" + "manual".repeat(20);
+      document.querySelector("main .card")!.append(notes);
+      return [document.documentElement.scrollWidth - document.documentElement.clientWidth, notes.scrollWidth - notes.clientWidth];
+    }, long);
+    expect(got, `a service at ${width}px`).toEqual([0, 0]);
+  }
+  await page.setViewportSize(size);
+  // On paper Activity is a real table, whose headings Chrome repeats on
+  // every sheet.
+  await page.goto("/activity");
+  await page.emulateMedia({ media: "print" });
+  expect(await page.locator("table.changes, table.changes thead").evaluateAll((all) => all.map((t) => getComputedStyle(t).display))).toEqual(["table", "table-header-group"]);
+  // And no row is cut between two sheets.
+  expect(await page.locator("table.changes tbody tr").first().evaluate((row) => getComputedStyle(row).breakInside)).toBe("avoid");
+  await page.emulateMedia({ media: "screen" });
+  // A card that is a link has the buttons' ring from the keyboard.
+  if (phone(testInfo)) return;
+  await page.goto("/");
+  await page.locator("a.tile").first().focus();
+  await page.keyboard.press("Tab");
+  expect(await page.locator("a.tile").nth(1).evaluate((t) => [t.matches(":focus-visible"), getComputedStyle(t).outlineWidth])).toEqual([true, "2px"]);
+});
+
 // Whatever a device asks for (less motion once left the graph blank), the
 // graph is drawn; and the Schedule fits its card in every column it can be in.
 test("a kit's page fits and draws its graph at every width", async ({ browser, baseURL }, testInfo) => {
@@ -4716,14 +4887,382 @@ test("a kit's page fits and draws its graph at every width", async ({ browser, b
   // The widest Schedule, with inspections, and the graph with the most on it.
   for (const name of ["Air Filter", "Graph kit"]) {
     const kit = (await page.locator("a.kit-row").filter({ hasText: name }).first().getAttribute("href"))!;
-    for (const width of phone(testInfo) ? [viewport!.width, 360] : [viewport!.width, 1340, 1140, 960, 820, 700]) {
+    for (const width of phone(testInfo) ? [viewport!.width, 393, 360] : [viewport!.width, 1340, 1140, 1040, 1020, 960, 820, 700]) {
       await page.setViewportSize({ width, height: viewport!.height });
       await page.goto(kit);
       const over = await page.locator(".schedule").evaluate((t) => t.getBoundingClientRect().width - t.parentElement!.clientWidth);
       expect(over, `${kit} at ${width}px: the Schedule is wider than its card`).toBeLessThanOrEqual(0);
+      // None in smaller text than the one beside it, and full size in any
+      // window from 412px on.
+      const sizes = await page.locator(".schedule, .kit-lines").evaluateAll((all) => [...new Set(all.map((t) => getComputedStyle(t).fontSize))]);
+      expect(sizes, `${kit} at ${width}px`).toEqual([width < 412 ? "12px" : "13.44px"]);
+      const wraps = await page.locator(".schedule-scroll, .table-wrap").evaluateAll((all) => all.map((w) => w.scrollWidth - w.clientWidth));
+      expect(Math.max(...wraps), `${kit} at ${width}px: a table scrolls`).toBe(0);
       await expect(page.locator(".history"), `${kit} at ${width}px`).toHaveClass(/\blaid\b/);
     }
     await page.goto("/services");
   }
   await context.close();
+});
+
+// All that says more about something has one look: a button's hint, a
+// badge's (app.js), a "?" and the card of a mark on the graph.
+test("every hint has one look, its point on what it is about", async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/services");
+  const kit = (await page.locator("a.kit-row").filter({ hasText: "Graph kit" }).first().getAttribute("href"))!;
+  const looks: Record<string, unknown> = {};
+  const look = async (name: string, about: Locator, box: Locator) => {
+    // Keyboard focus shows one on every device; a badge, which takes none,
+    // is hovered, and pressed on a phone.
+    await expect(box).toBeVisible();
+    await expect(async () => {
+      const got = await box.evaluate((e) => {
+        const s = getComputedStyle(e), p = getComputedStyle(e, "::after"), b = e.getBoundingClientRect();
+        const left = parseFloat(p.left), top = parseFloat(p.top);
+        return {
+          look: { background: s.backgroundColor, radius: s.borderRadius, border: s.borderTopWidth, shadow: s.boxShadow, point: [p.width, p.height, p.backgroundColor] },
+          box: { left: b.left, right: b.right, top: b.top, bottom: b.bottom }, point: { left, right: left + 12, middle: left + 6, top, bottom: top + 7 }, vw: innerWidth,
+        };
+      });
+      const a = (await about.boundingBox())!;
+      expect(Math.abs(got.point.middle - (a.x + a.width / 2)), `${name}'s point is on its middle`).toBeLessThanOrEqual(1);
+      expect(got.point.left >= got.box.left + 5 && got.point.right <= got.box.right - 5, `${name}'s point is clear of the corners`).toBe(true);
+      expect(got.box.left >= 7.5 && got.box.right <= got.vw - 7.5, `${name} is inside the screen`).toBe(true);
+      const under = got.box.top > a.y;
+      expect(Math.round(under ? got.point.bottom - got.box.top : got.box.bottom - got.point.top), `${name}'s point is joined to it`).toBe(1);
+      looks[name] = got.look;
+    }).toPass({ timeout: 5_000 });
+    await page.keyboard.press("Escape");
+  };
+  const float = async (el: Locator, attr: string) => page.locator(`[id="${await el.getAttribute(attr)}"] .float-box`);
+
+  await page.goto(kit);
+  await expect(page.locator(".history")).toHaveClass(/\blaid\b/);
+  const mark = page.locator("a.graph-mark").last();
+  if (phone(testInfo)) await mark.locator(".graph-dot").tap();
+  else await mark.locator(".graph-dot").hover();
+  await look("the graph's card", mark.locator(".graph-dot"), await float(mark, "interestfor"));
+  await page.mouse.move(1, 1);
+
+  await page.goto("/settings");
+  const tip = page.locator(".tip-btn:visible").first();
+  await tip.click();
+  await look('a "?" hint', tip, await float(tip, "popovertarget"));
+
+  if (!phone(testInfo)) {
+    await page.goto(kit);
+    const archive = page.locator(".page-head").getByRole("button", { name: "Archive" });
+    await archive.hover();
+    await look("a button's hint", archive, await float(archive, "interestfor"));
+    await page.mouse.move(1, 1);
+    const badge = page.locator(".schedule .tier-mark").first();
+    await badge.evaluate((e) => e.setAttribute("data-hint", "What app.js shows for anything that can't open a hint"));
+    await badge.hover();
+    await look("a badge's hint", badge, page.locator("#page-hint .float-box"));
+    // Straight on to another one, its hint comes too.
+    const next = page.locator(".schedule .tier-mark").last();
+    await next.evaluate((e) => e.setAttribute("data-hint", "The next one's"));
+    await badge.evaluate((e) => e.setAttribute("data-hint", "The first one's"));
+    await page.mouse.move(1, 1);
+    await page.waitForTimeout(200); // the one Esc closed is let go .1s after
+    await badge.hover();
+    await expect(page.locator("#page-hint")).toBeVisible();
+    await expect(page.locator("#page-hint")).toHaveText("The first one's");
+    await next.hover();
+    await expect(page.locator("#page-hint")).toHaveText("The next one's");
+    await expect(page.locator("#page-hint")).toBeVisible();
+
+    // A long graph brings the mark reached with Tab wholly into view, clear
+    // of the fade at its edge.
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 380, height: size.height });
+    for (const view of ["Timeline", "Distance"]) {
+      await page.locator(".history").getByRole("button", { name: view }).click();
+      await page.locator(".history").getByRole("button", { name: "Distance" }).focus();
+      const scroll = page.locator(".graph-scroll"), marks = await page.locator("a.graph-mark, button.graph-mark").count();
+      expect(await scroll.evaluate((s) => s.scrollWidth > s.clientWidth), `${view} scrolls`).toBe(true);
+      for (let i = 0, tabs = 0; i < marks; i++) {
+        do { // past the open card's Open service
+          await page.keyboard.press("Tab");
+          expect(++tabs).toBeLessThan(marks * 3);
+        } while (!await page.evaluate(() => document.activeElement!.matches(".graph-mark")));
+        const [left, right, more] = await scroll.evaluate((s) => {
+          const dot = document.activeElement!.querySelector(".graph-dot")!.getBoundingClientRect(), r = s.getBoundingClientRect();
+          return [dot.left - r.left, r.right - dot.right, s.scrollWidth - s.clientWidth - s.scrollLeft];
+        });
+        expect(left, `mark ${i}, ${view}`).toBeGreaterThanOrEqual(0);
+        expect(right, `mark ${i}, ${view}`).toBeGreaterThanOrEqual(more > 1 ? 36 : 0);
+      }
+    }
+    await page.locator(".history").getByRole("button", { name: "Timeline" }).click();
+    await page.setViewportSize(size);
+  }
+  const all = Object.entries(looks);
+  expect(all.length).toBe(phone(testInfo) ? 2 : 4);
+  for (const [name, one] of all) expect(one, `${name} looks as ${all[0][0]}`).toEqual(all[0][1]);
+});
+
+test("the History switch is the Stock page's, over its card, and Schedule's rows are centred", async ({ page }) => {
+  const shape = (group: Locator) => group.evaluate((g) => {
+    const of = (e: Element) => { const s = getComputedStyle(e); return [e.getBoundingClientRect().height, s.backgroundColor, s.color, s.borderTopColor, s.fontSize, s.fontWeight, s.paddingLeft]; };
+    return { first: of(g.children[0]), last: of(g.children[g.children.length - 1]), radius: getComputedStyle(g.children[0]).borderRadius };
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" }); // no colour halfway to its own
+  await page.goto("/stock");
+  const stock = await shape(page.locator(".results-head .segmented"));
+  await page.goto("/services");
+  const head = (table: string) => page.locator(`${table} thead th`).first().evaluate((th) => { const s = getComputedStyle(th); return [s.fontSize, s.fontWeight, s.textTransform, s.letterSpacing, s.color]; });
+  await page.goto((await page.locator("a.kit-row").filter({ hasText: "Oil Service" }).first().getAttribute("href"))!);
+  const parts = await head(".kit-lines");
+  // One hero size: the circle's figure and the sentence are an item's quantity.
+  const big = (sel: string) => page.locator(sel).first().evaluate((e) => { const s = getComputedStyle(e); return [s.fontSize, s.fontWeight, s.letterSpacing, s.lineHeight]; });
+  const heroes = [await big(".ring-lg b"), await big(".kit-hero-next")];
+  await page.goto("/stock");
+  await page.goto((await page.locator('a[href^="/items/"]:not([href="/items/new"])').first().getAttribute("href"))!);
+  for (const hero of heroes) expect(hero).toEqual(await big(".big-qty"));
+  await page.goto("/services");
+  for (const name of ["Graph kit", "Air Filter"]) {
+    await page.goto((await page.locator("a.kit-row").filter({ hasText: name }).first().getAttribute("href"))!);
+    const view = page.locator(".history .results-head .segmented");
+    await expect(view).toBeVisible();
+    await view.getByRole("button", { name: "Timeline" }).click();
+    await expect(page.locator(".history")).toHaveAttribute("data-view", "timeline");
+    await page.mouse.move(1, 1);
+    await expect.poll(() => shape(view)).toEqual(stock);
+    // Over 999% is centred in its circle too, the big one and the small.
+    const rings = await page.locator(".ring").evaluateAll((all) => all.map((r) => { const was = [r.className, r.innerHTML]; r.classList.add("long", "overdue"); r.querySelector("b")!.textContent = ">999%"; return was; }));
+    expect(await misaligned(page)).toEqual([]);
+    await page.locator(".ring").evaluateAll((all, was) => all.forEach((r, i) => { r.className = was[i][0]; r.innerHTML = was[i][1]; }), rings);
+    // The icon of a kit with one limit, where two have circles, is as tall
+    // as the two lines beside it.
+    expect(await page.locator(".kit-limit").first().evaluate((l) => {
+      const ring = l.querySelector(".ring");
+      const icon = ring ? document.querySelector(".history .results-head h2 .icon")!.cloneNode(true) as Element : l.querySelector(".icon")!;
+      ring?.replaceWith(icon);
+      const got = [icon.getBoundingClientRect().height, l.querySelector("span:last-child")!.getBoundingClientRect().height];
+      if (ring) icon.replaceWith(ring);
+      return got;
+    })).toEqual([40, 40]);
+    // What acts on a card is never in its heading bar, which stays 45px.
+    await expect(page.locator(".card-head :is(button, form, .btn, .segmented)")).toHaveCount(0);
+    for (const h of await page.locator(".card-head").evaluateAll((hs) => hs.map((h) => h.getBoundingClientRect().height))) expect(h).toBe(45);
+    const off = await page.locator(".schedule tbody tr").evaluateAll((rows) => rows.flatMap((row) => {
+      const r = row.getBoundingClientRect(), line = parseFloat(getComputedStyle(row.children[0]).borderTopWidth);
+      return [...row.children].map((cell) => {
+        const seen = [...cell.querySelectorAll(".sr-only")].map((e) => [e, e.nextSibling, e.parentNode] as const);
+        seen.forEach(([e]) => e.remove()); // only what is seen
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        const c = range.getBoundingClientRect();
+        seen.forEach(([e, next, parent]) => parent!.insertBefore(e, next));
+        return Math.abs((c.top + c.bottom) / 2 - (r.top + line + r.bottom) / 2);
+      });
+    }));
+    expect(off.length).toBeGreaterThan(0);
+    expect(Math.max(...off), "how far a cell's content is off its row's middle").toBeLessThanOrEqual(1);
+    // Its headers are the parts table's, and its rows light as every table's.
+    expect(await head(".schedule")).toEqual(parts);
+    const row = page.locator(".schedule tbody tr").first(), fill = () => row.evaluate((r) => [...r.children].map((c) => getComputedStyle(c).backgroundColor).join());
+    const rest = await fill();
+    await row.hover();
+    await expect.poll(fill).not.toBe(rest);
+    await page.goto("/services");
+  }
+  // A kit's row lights the same with a link and without one (a kit of another
+  // vehicle than the one worked on), and its focus ring is inside the card.
+  await page.locator("a.kit-row").first().evaluate((a) => { const div = document.createElement("div"); div.className = "kit-row"; div.append(...[...a.cloneNode(true).childNodes]); a.after(div); });
+  for (const row of [page.locator("a.kit-row").first(), page.locator("div.kit-row").first()]) {
+    await page.mouse.move(1, 1);
+    const fill = () => row.evaluate((r) => getComputedStyle(r).backgroundColor), rest = await fill();
+    await row.hover();
+    await expect.poll(fill).not.toBe(rest);
+  }
+  await page.keyboard.press("Tab");
+  await page.locator("a.kit-row").first().focus();
+  expect(await page.locator("a.kit-row").first().evaluate((a) => getComputedStyle(a).outlineOffset)).toBe("-2px");
+});
+
+// The names are placed by their width, which changes when their font comes
+// after the graph was laid out (a first visit).
+test("the History graph's names keep their place when the font comes late", async ({ browser, baseURL, page }) => {
+  await page.goto("/services");
+  const kit = (await page.locator("a.kit-row").filter({ hasText: "Graph kit" }).first().getAttribute("href"))!;
+  const context = await browser.newContext({ baseURL, viewport: page.viewportSize() });
+  await context.addCookies([{ name: "history_view", value: "distance", url: baseURL! }]);
+  const fresh = await context.newPage();
+  let arrive = () => {};
+  const held = new Promise<void>((done) => { arrive = done; });
+  await fresh.route(/\.woff2/, async (route) => { await held; await route.continue(); });
+  await fresh.goto(kit, { waitUntil: "domcontentloaded" });
+  await expect(fresh.locator(".history")).toHaveClass(/\blaid\b/);
+  arrive();
+  const places = () => fresh.locator(".graph-name:visible").evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().left)));
+  await expect.poll(() => fresh.evaluate(() => document.fonts.status)).toBe("loaded");
+  await fresh.waitForTimeout(100);
+  const got = await places();
+  expect(got.length).toBeGreaterThan(0);
+  await fresh.locator(".history").getByRole("button", { name: "Distance" }).click(); // lays it out again
+  expect(await places()).toEqual(got);
+  await context.close();
+});
+
+// On paper nothing scrolls: the whole graph and every column are on it, in
+// the light colours, and the page is as it was afterwards.
+test("a kit's page prints whole", async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: "theme", value: "dark", url: baseURL! }]);
+  await page.goto("/services");
+  const kits = await Promise.all(["Graph kit", "Oil Service"].map(async (name) => (await page.locator("a.kit-row").filter({ hasText: name }).first().getAttribute("href"))!));
+  for (const kit of kits) for (const view of ["Timeline", "Distance"]) {
+    await page.goto(kit);
+    const graph = page.locator(".history");
+    const drawn = await graph.count() > 0;
+    if (drawn) await graph.getByRole("button", { name: view }).click();
+    const place = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".graph-mark")].map((m) => m.style.left + " " + m.style.top).join() + document.querySelector(".graph-scroll")?.scrollLeft);
+    const before = await place();
+    const size = page.viewportSize()!;
+    // A mark's card is open when Ctrl+P is pressed with the mouse on it.
+    if (drawn) await page.locator(".graph-mark + .float").first().evaluate((f: HTMLElement) => f.showPopover());
+    // As the browser does: laid out for the paper (A4 with its margins), told
+    // so first.
+    await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
+    await page.emulateMedia({ media: "print" });
+    await page.setViewportSize({ width: 718, height: 1047 });
+    const out = await page.evaluate(() => {
+      const inside = (sel: string) => [...document.querySelectorAll(sel)].filter((e) => {
+        const card = e.closest(".card")!.getBoundingClientRect(), b = e.getBoundingClientRect();
+        return b.width === 0 || b.left < card.left - .5 || b.right > card.right + .5 || b.right > innerWidth;
+      }).map((e) => e.textContent!.trim());
+      const lines = document.querySelector(".graph-lines")?.getBoundingClientRect(), card = document.querySelector(".graph")?.closest(".card")!.getBoundingClientRect();
+      return {
+        marks: inside(".graph-mark .graph-dot"), names: inside(document.querySelector('[data-view="distance"]') ? ".graph-name" : ".graph-label"), cells: inside("table :is(th, td)"),
+        fills: lines ? lines.width / card!.width : 1, light: getComputedStyle(document.documentElement).colorScheme, wide: document.documentElement.scrollWidth,
+        clear: [...document.querySelectorAll(".graph-name")].filter((n) => getComputedStyle(n).printColorAdjust !== "exact").length,
+        shown: [...document.querySelectorAll(".view-switch, .sidebar, .tabbar, .float")].filter((e) => e.getClientRects().length).length,
+      };
+    });
+    expect({ ...out, fills: out.fills > .75 && out.fills <= 1 }, `${kit}, ${view}`).toEqual({ marks: [], names: [], cells: [], fills: true, light: "light", wide: 718, clear: 0, shown: 0 });
+    await page.emulateMedia({ media: "screen" });
+    await page.setViewportSize(size);
+    await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+    await expect.poll(place, { message: "the marks after printing" }).toBe(before);
+  }
+  // One column only where a table needs the paper's width, and nothing after
+  // the last card that could take one more sheet.
+  await page.emulateMedia({ media: "print" });
+  await page.setViewportSize({ width: 718, height: 1047 });
+  const columns = () => page.locator(".split").first().evaluate((s) => getComputedStyle(s).gridTemplateColumns.split(" ").length);
+  await page.goto(kits[1]);
+  expect(await columns(), "a kit's page").toBe(1);
+  // An item without a photo prints no empty box for one.
+  await page.goto("/stock");
+  await page.goto((await page.locator('a[href^="/items/"]:not([href="/items/new"])').first().getAttribute("href"))!);
+  expect(await columns(), "an item's page").toBe(1);
+  await expect(page.locator(".photo-card:not(:has(img))")).toBeHidden();
+  await page.goto("/services");
+  expect(await columns(), "Services").toBe(2);
+  expect(await page.locator("a.kit-row").first().evaluate((r) => [getComputedStyle(r).breakInside, getComputedStyle(document.querySelector(".list > li.service")!).breakInside, getComputedStyle(document.querySelector(".main")!).paddingBottom])).toEqual(["avoid", "avoid", "0px"]);
+  await context.clearCookies({ name: "theme" });
+});
+
+test("a code has the size and weight of the text around it", async ({ page }) => {
+  await page.goto("/vehicles/new");
+  await field(page, "Name").fill("Code bike");
+  await page.locator("#odometer").fill("100");
+  await page.locator("label", { hasText: exact("New") }).click();
+  await page.locator("#purchased_on").fill("2026-03-01");
+  await page.locator("#plate").fill("B 100 ODO");
+  await page.locator("#vin").fill("VBK00000WMWMWM000"); // the widest letters: a mono font doesn't care
+  const type = (l: Locator) => l.evaluate((e) => { const s = getComputedStyle(e); return [s.fontSize, s.fontWeight]; });
+  const mono = (l: Locator) => l.evaluate((e) => getComputedStyle(e).fontFamily.includes("monospace"));
+  const name = await type(page.locator("#name"));
+  for (const box of ["#plate", "#vin"]) {
+    expect(await type(page.locator(box)), box).toEqual(name);
+    expect(await mono(page.locator(box)), box).toBe(true);
+  }
+  await page.getByRole("button", { name: "Save vehicle" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Code bike");
+  const facts = page.locator(".facts dd");
+  const plain = await type(facts.filter({ hasText: exact("km") }));
+  for (const code of ["B 100 ODO", "VBK00000WMWMWM000"]) {
+    const dd = facts.filter({ hasText: exact(code) });
+    expect(await type(dd), code).toEqual(plain);
+    expect(await mono(dd), code).toBe(true);
+    // On one line, also in the narrowest column (138px).
+    expect(await dd.evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects().length; }), code).toBe(1);
+  }
+  await (await headAction(page, "button", "Delete")).click();
+  await expect(page.locator(".flash-success")).toContainText("Deleted");
+
+  await page.goto("/items/new");
+  expect(await type(page.locator('#sku-rows [name="sku_code"]').first())).toEqual(await type(page.locator('#sku-rows [name="sku_brand"]').first()));
+  await page.goto("/stock");
+  const sku = page.locator(".sku-link").first();
+  expect(await type(sku)).toEqual(await type(sku.locator("xpath=..")));
+  expect(await mono(sku)).toBe(true);
+});
+
+test("the History graph's edge fades only while there is more past it", async ({ page }, testInfo) => {
+  test.skip(phone(testInfo), "a phone's window isn't resized");
+  await page.goto("/services");
+  await page.goto((await page.locator("a.kit-row").filter({ hasText: "Graph kit" }).first().getAttribute("href"))!);
+  const scroll = page.locator(".graph-scroll");
+  const fade = () => scroll.evaluate((s) => [s.scrollWidth > s.clientWidth, parseFloat(getComputedStyle(s).getPropertyValue("--fade-start")) > 0]);
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 360, height: size.height });
+  await expect.poll(fade).toEqual([true, true]); // at now, near the end
+  await page.setViewportSize({ width: 1360, height: size.height });
+  await expect.poll(fade).toEqual([false, false]);
+});
+
+test("a table's columns stand 20px apart, the rest goes to one", async ({ page }, testInfo) => {
+  await page.goto("/services");
+  const kit = (await page.locator("a.kit-row").filter({ hasText: "Oil Service" }).first().getAttribute("href"))!;
+  await page.goto("/stock");
+  const item = (await page.locator('a[href^="/items/"]:not([href="/items/new"])').first().getAttribute("href"))!;
+  for (const url of [kit, item, "/activity"]) {
+    await page.goto(url);
+    const got = await page.locator(".card table.table").first().evaluate((table: HTMLTableElement) => {
+      const heads = [...table.tHead!.rows[0].cells], css = (c: Element) => getComputedStyle(c);
+      const widths = () => heads.map((h) => h.getBoundingClientRect().width);
+      table.style.width = "1600px"; // room for every name on one line
+      const before = widths();
+      table.style.width = "1800px";
+      const grew = widths().map((w, i) => Math.round(w - before[i]));
+      table.style.width = "";
+      return { between: [...new Set(heads.slice(1).map((h, i) => parseFloat(css(heads[i]).paddingRight) + parseFloat(css(h).paddingLeft)))], grew: grew.filter((g) => g !== 0) };
+    });
+    expect(got, url).toEqual({ between: [phone(testInfo) && url === kit ? 10 : 20], grew: [200] });
+  }
+  // No table is in smaller text than the one beside it, however narrow its
+  // card, nor a note than its row: an item's Activity and SKUs.
+  await page.goto("/stock");
+  const coded = (await page.locator("li, tr, article").filter({ has: page.locator(".sku-link") }).locator('a[href^="/items/"]').first().getAttribute("href"))!;
+  await page.goto(coded);
+  const size = page.viewportSize()!;
+  for (const width of phone(testInfo) ? [size.width, 360] : [size.width, 1260, 1100, 960]) {
+    await page.setViewportSize({ width, height: size.height });
+    const sizes = await page.locator(".card table.table").evaluateAll((all) => all.map((t) => [...new Set([t, ...t.querySelectorAll("td, td .small")].map((c) => getComputedStyle(c).fontSize))].join()));
+    expect(sizes, `${coded} at ${width}px`).toEqual([width < 412 ? "12px" : "13.44px", width < 412 ? "12px" : "13.44px"]);
+    // A part number with hyphens stays on one line while there is room
+    // beside it; one longer than the card wraps in it.
+    const [lines, over] = await page.locator("table.skus").evaluate((table) => {
+      const code = table.querySelector(".sku-link")!;
+      code.textContent = "S41-0250-GRY-008";
+      const lines = code.getClientRects().length;
+      code.textContent = "X".repeat(60);
+      return [lines, table.scrollWidth - table.clientWidth];
+    });
+    if (width === size.width) expect(lines, `${coded}'s part number at ${width}px`).toBe(1);
+    expect(over, `${coded}'s long part number at ${width}px`).toBe(0);
+  }
+  await page.setViewportSize(size);
+  // The parts' bars fill their column, whatever the names over them.
+  await page.goto(kit);
+  for (const [bar, room] of await page.locator("meter.meter").evaluateAll((all) => all.map((m) => { const td = m.closest("td")!, s = getComputedStyle(td); return [m.getBoundingClientRect().width, td.getBoundingClientRect().width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)]; }))) expect(bar).toBeCloseTo(room, 1);
+  if (!phone(testInfo)) return;
+  for (const width of [412, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await page.locator(".table-wrap").first().evaluate((w) => w.scrollWidth - w.clientWidth), `${width}px`).toBe(0);
+  }
 });

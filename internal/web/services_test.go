@@ -243,17 +243,17 @@ func TestArchiveKitFlow(t *testing.T) {
 	expect(t, page, http.StatusOK, "Archived", `action="`+kit+`/restore"`)
 	expectNot(t, page, `href="/services/new?kit=`)
 	expect(t, a.get("/vehicles/"+itoa(k390)), http.StatusOK, "Oil service", "badge badge-muted", `class="kit-row muted"`)
-	expect(t, a.get("/services"), http.StatusOK, "1 archived kit →")
-	expect(t, a.get("/services?archived=1"), http.StatusOK, "Oil service", "← Active kits")
+	expect(t, a.get("/services"), http.StatusOK, "1 archived kit <svg")
+	expect(t, a.get("/services?archived=1"), http.StatusOK, "Oil service", `#i-chevron-left"></use></svg> Active kits`)
 	// Archiving the vehicle hides its kits from the all-vehicles services page,
 	// but keeps them visible when filtered to that vehicle.
 	expect(t, a.postV("/vehicles/"+itoa(k390)+"/archive", nil), http.StatusSeeOther)
-	expectNot(t, a.get("/services"), "archived kit →")
-	expect(t, a.get("/services?v="+itoa(k390)), http.StatusOK, "1 archived kit →")
+	expectNot(t, a.get("/services"), "archived kit <svg")
+	expect(t, a.get("/services?v="+itoa(k390)), http.StatusOK, "1 archived kit <svg")
 	expect(t, a.postV("/vehicles/"+itoa(k390)+"/restore", nil), http.StatusSeeOther)
-	expect(t, a.get("/services"), http.StatusOK, "1 archived kit →")
+	expect(t, a.get("/services"), http.StatusOK, "1 archived kit <svg")
 	expect(t, a.postV(kit+"/restore", nil), http.StatusSeeOther)
-	expectNot(t, a.get("/services"), "archived kit →")
+	expectNot(t, a.get("/services"), "archived kit <svg")
 }
 
 // A service's parts go and come back with it over HTTP: deleted, undone,
@@ -345,7 +345,7 @@ func TestKitAndServiceSuggestions(t *testing.T) {
 }
 
 // What a kit's rows and page say of its parts: nothing in a list unless
-// some are missing; its page always, with an icon for each part.
+// some are missing; its page always.
 func TestKitPartsShown(t *testing.T) {
 	a := newApp(t)
 	k390, _ := a.seed()
@@ -378,11 +378,10 @@ func TestKitPartsShown(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	shortPath := rec.Header().Get("Location")
 
-	row(shortPath, "[No interval] – Brake kit KTM 390 Not done yet 1 part missing")
-	kitSays(t, a.get(shortPath), "1 part missing Add 1 missing")
-	expect(t, a.get(shortPath), http.StatusOK,
-		`<td class="status-col"><span class="status-icon status-short" role="img" data-hint="`,
-	)
+	row(shortPath, "[No interval] – Brake kit KTM 390 Not done yet · 1 part missing")
+	kitSays(t, a.get(shortPath), "1 part missing Add to shopping list")
+	expect(t, a.get(shortPath), http.StatusOK, `<meter class="meter short"`, `<span class="delta-neg">`)
+	expectNot(t, a.get(shortPath), "On shopping list", `<use href="#i-x"></use></svg> 1 part`)
 
 	// 3. Kit with ready parts.
 	rec = a.post("/kits", url.Values{
@@ -397,7 +396,7 @@ func TestKitPartsShown(t *testing.T) {
 	row(readyPath, "[No interval] – Oil service KTM 390 Not done yet")
 	kitSays(t, a.get(readyPath), "Parts ready")
 	expect(t, a.get(readyPath), http.StatusOK,
-		`<td class="status-col"><span class="status-icon status-ok" role="img" data-hint="Enough in stock" aria-label="Enough in stock"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span></td>`,
+		`<meter class="meter"`,
 		`<h2><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg> Parts</h2>`,
 	)
 
@@ -405,7 +404,7 @@ func TestKitPartsShown(t *testing.T) {
 	// Archive the item used in the ready kit.
 	expect(t, a.postV(fmt.Sprintf("/items/%d/archive", oil), nil), http.StatusSeeOther)
 	expect(t, a.get(readyPath), http.StatusOK,
-		`<td class="status-col"><span class="status-icon status-muted" role="img" data-hint="Archived item" aria-label="Archived item"><svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg></span></td>`,
+		`</svg> Archived</span>`, "Only archived parts",
 	)
 
 	// 5. Item detail page: "Service kits" shows archived badge inline.
@@ -526,7 +525,7 @@ func TestKitHalfwayShortfallAndItemSuggestion(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	kitURL := rec.Header().Get("Location")
 
-	// The Halfway parts card offers Add missing, as it is short.
+	// The Halfway parts card offers Add to shopping list, as it is short.
 	expect(t, a.get(kitURL), http.StatusOK, `action="`+kitURL+`/shortfall"`)
 
 	// Clicking "Add to shopping list" on the washer's item page suggests the 2 pcs needed by the halfway tier.
@@ -552,7 +551,7 @@ func TestServiceShortPartsShoppingForm(t *testing.T) {
 	expect(t, rec, http.StatusUnprocessableEntity,
 		shortBadge("525 ml", "1.7 L"),
 		`form="service-short-form"`,
-		"Add missing</button>",
+		"Add to shopping list</button>",
 		`id="service-short-form"`,
 		`value="`+itoa(oil)+`"`,
 		`value="1175"`,
@@ -580,6 +579,22 @@ func TestServiceShortPartsShoppingForm(t *testing.T) {
 	}
 	if trig := rec.Header().Get("HX-Trigger"); !strings.Contains(trig, "Added 1 item to the shopping list") {
 		t.Errorf("HX-Trigger = %q", trig)
+	}
+	// Again: it is missing, not suggested, as the kit page's button says it.
+	rec = a.post("/shopping/suggestions", url.Values{"item_id": {itoa(oil)}, "qty": {"1500"}}, "HX-Request", "true")
+	if trig := rec.Header().Get("HX-Trigger"); !strings.Contains(trig, "Everything missing is already on the shopping list") {
+		t.Errorf("listed already: HX-Trigger = %q", trig)
+	}
+	// Deleted in another tab since: not said to be on the list.
+	spare := itoa(itemID(t, a.store, "O-Ring"))
+	expect(t, a.postV("/items/"+spare+"/delete", nil), http.StatusSeeOther)
+	gone := url.Values{"item_id": {spare}, "qty": {"1"}}
+	rec = a.post("/shopping/suggestions", gone, "HX-Request", "true")
+	if trig := rec.Header().Get("HX-Trigger"); !strings.Contains(trig, "Added nothing: an item was deleted or archived meanwhile") || !strings.Contains(trig, `"error"`) {
+		t.Errorf("deleted meanwhile: HX-Trigger = %q", trig)
+	}
+	if f := flashOf(t, a.post("/shopping/suggestions", gone)); f.Kind != "error" || !strings.HasPrefix(f.Message, "Added nothing") {
+		t.Errorf("deleted meanwhile: %+v", f)
 	}
 	list, err := a.store.ListShopping(context.Background())
 	if err != nil {
@@ -670,9 +685,9 @@ func TestKitPerTierShortfall(t *testing.T) {
 	}
 }
 
-// A kit's Add missing is at the top, beside what its next service misses,
-// and in the foot of each parts card. The button counts what isn't
-// on the shopping list yet, and once all is, the card says so instead.
+// A kit's Add to shopping list is at the top, beside what its next service misses,
+// and in the foot of each parts card. The button adds what isn't
+// on the shopping list yet, and once all is, it is gone and the badge says so.
 func TestKitAddMissingInPartsCard(t *testing.T) {
 	a := newApp(t)
 	a.seed()
@@ -688,19 +703,19 @@ func TestKitAddMissingInPartsCard(t *testing.T) {
 	kitURL := rec.Header().Get("Location")
 	shortfallForms := func(page *httptest.ResponseRecorder) int { return strings.Count(page.Body.String(), `/shortfall"`) }
 	listedRows := func(page *httptest.ResponseRecorder) int {
-		return strings.Count(page.Body.String(), `status-listed`)
+		return strings.Count(part(page, `<tbody>`, "</tbody>"), "On shopping list</a>")
 	}
 
 	page := a.get(kitURL)
-	expect(t, page, http.StatusOK, `<input type="hidden" name="halfway" value="0">`, "Add 2 missing</button>",
-		"data-hint=\"1\u202f175 ml missing\"", `data-hint="2 pcs missing"`, `aria-label="2 pcs missing"`)
-	kitSays(t, page, "2 parts missing Add 2 missing")
+	expect(t, page, http.StatusOK, `<input type="hidden" name="halfway" value="0">`, "Add to shopping list</button>",
+		"<span class=\"delta-neg\">1\u202f175 ml</span>", `<span class="delta-neg">2 pcs</span>`)
+	kitSays(t, page, "2 parts missing Add to shopping list")
 	if n := shortfallForms(page); n != 2 {
-		t.Errorf("the kit page has %d Add missing forms, want the top's and the Parts card's", n)
+		t.Errorf("the kit page has %d Add to shopping list forms, want the top's and the Parts card's", n)
 	}
 	// The card's is under the parts, in its footer, not in its heading.
 	if !strings.Contains(part(page, `<div class="card-foot card-actions">`, "</div>"), `/shortfall"`) {
-		t.Errorf("Add missing isn't in the card's footer")
+		t.Errorf("Add to shopping list isn't in the card's footer")
 	}
 
 	// The oil is listed already: only the pads are left to add.
@@ -708,12 +723,12 @@ func TestKitAddMissingInPartsCard(t *testing.T) {
 		t.Fatal(err)
 	}
 	page = a.get(kitURL)
-	expect(t, page, http.StatusOK, "Add 1 missing</button>")
+	expect(t, page, http.StatusOK, "Add to shopping list</button>")
 	if n := listedRows(page); n != 1 {
 		t.Errorf("%d rows marked as listed, want the oil's", n)
 	}
 	if f := flashOf(t, a.post(kitURL+"/shortfall", url.Values{"halfway": {"0"}})); f.Message != "Added 1 missing part to the shopping list" {
-		t.Errorf("Add missing: flash = %+v", f)
+		t.Errorf("Add to shopping list: flash = %+v", f)
 	}
 
 	// All listed: the card links to the list, and both rows say so.
@@ -721,7 +736,7 @@ func TestKitAddMissingInPartsCard(t *testing.T) {
 	kitSays(t, page, "2 parts missing On shopping list")
 	expect(t, page, http.StatusOK, `<a class="badge badge-accent" href="/shopping"`, "On shopping list</a>")
 	if n := shortfallForms(page); n != 0 {
-		t.Errorf("Add missing still offered with everything listed")
+		t.Errorf("Add to shopping list still offered with everything listed")
 	}
 	if n := listedRows(page); n != 2 {
 		t.Errorf("%d rows marked as listed, want 2", n)
@@ -740,13 +755,13 @@ func TestKitAddMissingInPartsCard(t *testing.T) {
 	// Never done, no warranty: the halfway one is next (by distance
 	// only: the seed's vehicle was bought in 2020, so a year's months would
 	// make the full one overdue, and it would take over).
-	kitSays(t, page, "Halfway in 5 000 km", "1 part missing Add 1 missing")
+	kitSays(t, page, "Halfway in 5 000 km", "1 part missing Add to shopping list")
 	if top := part(page, `<section class="card kit-hero">`, "</section>"); !strings.Contains(top, `name="halfway" value="1"`) {
 		t.Errorf("the top adds another schedule's parts:\n%s", top)
 	}
 }
 
-// A kit page in each state Add missing can meet: an entry without an
+// A kit page in each state Add to shopping list can meet: an entry without an
 // amount or with less than the kit misses, while working on the vehicle,
 // a kit with two schedules, an archived kit, a kit of an archived vehicle.
 func TestKitMissingStates(t *testing.T) {
@@ -777,20 +792,20 @@ func TestKitMissingStates(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := a.get(kitURL)
-	expect(t, page, http.StatusOK, "Add 2 missing</button>")
-	if n := count(page, "status-listed"); n != 0 {
+	expect(t, page, http.StatusOK, "Add to shopping list</button>")
+	if n := count(page, "On shopping list</a>"); n != 0 {
 		t.Errorf("%d rows listed, want none", n)
 	}
 	if f := flashOf(t, a.post(kitURL+"/shortfall", url.Values{"halfway": {"0"}})); f.Message != "Added 2 missing parts to the shopping list" {
-		t.Errorf("Add missing: flash = %+v", f)
+		t.Errorf("Add to shopping list: flash = %+v", f)
 	}
 
 	// Working on the vehicle: the badge's list is its part, with both.
 	cookie := itoa(k390)
 	page = a.getWorking(kitURL, cookie)
 	expect(t, page, http.StatusOK, `<a class="badge badge-accent" href="/shopping"`)
-	if n := count(page, "status-listed"); n != 2 {
-		t.Errorf("%d rows listed, want 2", n)
+	if n := count(page, "On shopping list</a>"); n != 3 {
+		t.Errorf("%d On shopping list, want the top's and 2 rows'", n)
 	}
 	rec = a.getWorking("/shopping", cookie)
 	expect(t, rec, http.StatusSeeOther)
@@ -803,8 +818,8 @@ func TestKitMissingStates(t *testing.T) {
 		"between":   {"halfway"},
 		"line_item": {itoa(oil)}, "line_qty": {"100 ml"}, "halfway_line_item": {itoa(pads)}, "halfway_line_qty": {"4"}})
 	page = a.get(halfwayURL)
-	expect(t, page, http.StatusOK, "1 part · all in stock", "Add 1 missing</button>", `name="halfway" value="1"`)
-	kitSays(t, page, "Halfway in ", "1 part missing Add 1 missing", "| Halfway (next)")
+	expect(t, page, http.StatusOK, "1 part · all in stock", "Add to shopping list</button>", `name="halfway" value="1"`)
+	kitSays(t, page, "Halfway in ", "1 part missing Add to shopping list", "| Halfway (next)")
 
 	// Archived: nothing to add, the count says what is missing, the rows
 	// still what is listed.
@@ -817,8 +832,8 @@ func TestKitMissingStates(t *testing.T) {
 	}
 	page = a.get(kitURL)
 	expect(t, page, http.StatusOK, "2 parts · 2 missing")
-	expectNot(t, page, `/shortfall"`, `badge badge-accent" href="/shopping"`)
-	if n := count(page, "status-listed"); n != 2 {
+	expectNot(t, page, `/shortfall"`, `<section class="card kit-hero">`)
+	if n := count(page, "On shopping list</a>"); n != 2 {
 		t.Errorf("archived kit: %d rows listed, want 2", n)
 	}
 
@@ -840,6 +855,10 @@ func TestKitMissingStates(t *testing.T) {
 	}
 	page = a.get(otherURL)
 	expect(t, page, http.StatusOK, "1 part · 1 missing", `<a class="chip" href="/vehicles/`+itoa(k1290)+`"`, "Restore KTM 1290 to log this service.")
+	// From a page opened before: refused, as for an archived kit.
+	if f := flashOf(t, a.post(otherURL+"/shortfall", url.Values{"halfway": {"0"}})); f.Kind != "error" || f.Message != "KTM 1290 is archived; restore it first." {
+		t.Errorf("an archived vehicle's kit: flash = %+v", f)
+	}
 	expectNot(t, page, `/shortfall"`)
 	// No reminders: its schedule is there, with nothing next or due.
 	page = a.get(twoURL)
@@ -871,11 +890,11 @@ func TestKitShortfallDoesNotFallBackWhenListed(t *testing.T) {
 	// Never done, no warranty: the first halfway service is next; its
 	// plugs go on the list.
 	if f := flashOf(t, a.post(kitURL+"/shortfall", nil)); f.Message != "Added 1 missing part to the shopping list" {
-		t.Fatalf("first Add missing: flash = %+v", f)
+		t.Fatalf("first Add to shopping list: flash = %+v", f)
 	}
 	// Again: the plugs are listed already, and the oil stays off the list.
 	if f := flashOf(t, a.post(kitURL+"/shortfall", nil)); f.Message != "Everything missing is already on the shopping list" {
-		t.Errorf("second Add missing: flash = %+v", f)
+		t.Errorf("second Add to shopping list: flash = %+v", f)
 	}
 	list, err := a.store.ListShopping(context.Background())
 	if err != nil {
@@ -1138,7 +1157,7 @@ func TestServiceFormWhenItsKitIsDeleted(t *testing.T) {
 }
 
 // Smaller holes: the kit form drops the halfway service's parts when
-// Halfway isn't picked, even if they still come; "Add missing" from
+// Halfway isn't picked, even if they still come; "Add to shopping list" from
 // a tab opened before the kit was archived does nothing; a vehicle bought
 // before 1990 can say so, but not one bought in the future.
 func TestKitAndVehicleFormEdges(t *testing.T) {
@@ -1165,10 +1184,10 @@ func TestKitAndVehicleFormEdges(t *testing.T) {
 		"performed_on": {"2026-10-20"}, "odometer": {"10000"}}), http.StatusSeeOther)
 	expect(t, a.postV(kitURL+"/archive", nil), http.StatusSeeOther)
 	if f := flashOf(t, a.post(kitURL+"/shortfall", nil)); f.Kind != "error" || !strings.Contains(f.Message, "archived") {
-		t.Errorf("Add missing on an archived kit: flash = %+v", f)
+		t.Errorf("Add to shopping list on an archived kit: flash = %+v", f)
 	}
 	if list, err := a.store.ListShopping(context.Background()); err != nil || len(list) != 0 {
-		t.Errorf("Add missing on an archived kit listed %+v (%v)", list, err)
+		t.Errorf("Add to shopping list on an archived kit listed %+v (%v)", list, err)
 	}
 
 	expect(t, a.post("/vehicles", url.Values{"name": {"Old Car"}, "kind": {"car"}, "purchased_on": {"1987-05-01"}}), http.StatusSeeOther)
@@ -1192,7 +1211,7 @@ func TestServiceButtonsSayWhatHappensToParts(t *testing.T) {
 		t.Errorf("flash = %+v", f)
 	}
 	expect(t, a.get(rec.Header().Get("Location")), http.StatusOK,
-		`">Its parts go back in stock. You can undo it.</span>`, `"><svg class="icon" aria-hidden="true"><use href="#i-trash-2"></use></svg> Delete</button>`)
+		`">Its parts go back in stock, and you can undo it</span>`, `"><svg class="icon" aria-hidden="true"><use href="#i-trash-2"></use></svg> Delete</button>`)
 
 	rec = a.post("/services", url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(k390)}, "title": {"Chain check"}, "performed_on": {"2026-10-29"},
 		"part_item": {""}, "part_qty": {""}})
@@ -1200,7 +1219,7 @@ func TestServiceButtonsSayWhatHappensToParts(t *testing.T) {
 	if f := flashOf(t, rec); f.Message != "Logged Chain check" {
 		t.Errorf("flash = %+v", f)
 	}
-	expect(t, a.get(rec.Header().Get("Location")), http.StatusOK, `">You can undo it.</span>`)
+	expect(t, a.get(rec.Header().Get("Location")), http.StatusOK, `">You can undo it</span>`)
 }
 
 func TestZeroLabourIsNoLabour(t *testing.T) {

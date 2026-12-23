@@ -197,8 +197,24 @@
     rows.appendChild(tpl.content.cloneNode(true));
     syncUnits(rows.closest("form"));
     var added = rows.lastElementChild;
+    if (added) ownHints(added);
     if (added) added.querySelectorAll('input[list]:not([type="color"])').forEach(enhanceCombo);
     return added;
+  }
+  // ownHints gives the hints of a row copied from its template ids of their
+  // own: with the template's, every added row's would open the first one's.
+  var hintCopies = 0;
+  function ownHints(row) {
+    row.querySelectorAll("[interestfor]").forEach(function (control) {
+      var old = control.getAttribute("interestfor");
+      var hint = row.querySelector("#" + CSS.escape(old));
+      if (!hint) return;
+      var id = old + "-" + ++hintCopies;
+      hint.id = id;
+      control.setAttribute("interestfor", id);
+      if (control.hasAttribute("aria-describedby")) control.setAttribute("aria-describedby", id);
+      control.dataset.anchor = hint.firstElementChild.dataset.anchor = "--" + id;
+    });
   }
   // visibleRows are the rows of a list, without its heading and the rows
   // put aside for another vehicle (followVehicle).
@@ -1718,7 +1734,7 @@
     document.querySelectorAll("#more:popover-open, #head-more:popover-open").forEach(function (p) { p.hidePopover(); });
   });
   // While Appearance is in the More sheet's place, the tab bar's More goes
-  // back to More, as ← does. A tap there is outside Appearance, which closes
+  // back to More, as ‹ does. A tap there is outside Appearance, which closes
   // it (light dismiss, on pointerup); the click that follows would then
   // toggle More shut too, so it is cancelled. Whether Appearance was open
   // is noted as the tap starts; a key (a click without a pointer, detail 0)
@@ -1736,9 +1752,9 @@
       e.preventDefault();
       if (open) appearancePanel.hidePopover();
     });
-    // Back in More (by ← or Esc), focus returns to the palette button. The
+    // Back in More (by ‹ or Esc), focus returns to the palette button. The
     // browser tries as Appearance closes, while the button is still out of
-    // sight with the sheet under it, and leaves focus on the hidden ←.
+    // sight with the sheet under it, and leaves focus on the hidden ‹.
     var palette = document.querySelector('.sidebar-head [popovertarget="appearance"]:not(.appearance-back)');
     appearancePanel.addEventListener("toggle", function (e) {
       var more = document.getElementById("more");
@@ -1981,7 +1997,7 @@
 
   // ---- Hints of what can't open one (data-hint) ---------------------------
   // A button or link shows its hint itself (interestfor, the hint partial).
-  // A badge, a date, a disc or a label says what it means in data-hint, and
+  // A badge, a date or a label says what it means in data-hint, and
   // the page's one hint (#page-hint, app.css .float) shows it the same way:
   // after .4s of hover, going .1s after the pointer leaves (not while it is
   // on the hint), and on a touch screen while it is pressed for .5s and
@@ -2016,18 +2032,22 @@
       el.style.anchorName = (own && own !== "none" ? own + ", " : "") + "--page-hint";
       if (!pageHint.matches(":popover-open")) pageHint.showPopover();
     };
+    // The one showing goes; the one the pointer went on to still comes.
+    var closeHint = function () {
+      hintFor = null;
+      if (pageHint.matches(":popover-open")) pageHint.hidePopover();
+    };
     var hideHint = function () {
       clearTimeout(showWait);
       hintNext = null;
-      hintFor = null;
-      if (pageHint.matches(":popover-open")) pageHint.hidePopover();
+      closeHint();
     };
     document.addEventListener("pointerover", function (e) {
       if (e.pointerType === "touch") return;
       if (pageHint.contains(e.target)) { clearTimeout(hideWait); return; }
       var el = hintOf(e.target, false);
       if (el && el === hintFor) { clearTimeout(hideWait); clearTimeout(showWait); hintNext = null; return; }
-      if (hintFor) { clearTimeout(hideWait); hideWait = setTimeout(hideHint, 100); }
+      if (hintFor) { clearTimeout(hideWait); hideWait = setTimeout(closeHint, 100); }
       if (el === hintNext) return;
       clearTimeout(showWait);
       hintNext = el;
@@ -2065,13 +2085,13 @@
   // they are: a gap only grows where two marks would touch (4px of line
   // stay between them) or, on the timeline, two names on the same side
   // would. The graph fits the card while it can keep the days' proportions
-  // so, or a year keeps 120px; else it takes that much a year at least and
+  // so, or a year keeps 120px, and every mark has 36px; else it takes that much a year at least and
   // scrolls sideways, now in view.
   var GRAPH_GAP = 4, GRAPH_NAMES = 108, GRAPH_YEAR = 120;
   // spreadDays gives each mark (day) its x for a width, near(a, b) being
   // the least distance between two next to each other and names between one
   // and the one after next.
-  function spreadDays(marks, width, near, names) {
+  function spreadDays(marks, width, near, names, whole) {
     var n = marks.length, days = Math.max(1, marks[n - 1].day);
     var at = function (perDay) {
       var x = [0];
@@ -2086,7 +2106,7 @@
       var mid = (lo + hi) / 2;
       if (at(mid)[n - 1] > width) hi = mid; else lo = mid;
     }
-    var fits = (lo >= .8 * natural || lo * 365 >= GRAPH_YEAR) && width >= 36 * (n - 1);
+    var fits = whole || (lo >= .8 * natural || lo * 365 >= GRAPH_YEAR) && width >= 36 * (n - 1);
     var perDay = fits ? lo : Math.max(natural, GRAPH_YEAR / 365);
     var xs = at(perDay);
     marks.forEach(function (m, i) { m.x = Math.round(xs[i]); });
@@ -2108,10 +2128,25 @@
     if (kind) p.setAttribute("class", kind);
     return p;
   }
-  function layGraph(card, toNow) {
+  // graphNamesMeet reports whether, by distance, the names of now and the
+  // next one (places in marks) would run into each other or the next one's
+  // over another mark: now's ends over its mark, the next one's starts over
+  // its own. Two on one line keep 30px between them, to read as two.
+  function graphNamesMeet(marks, now, due, under) {
+    var box = function (m, under, left, right) {
+      return { left: m.x + left, right: m.x + right, top: under ? m.y + m.r + 4 : m.y - m.r - 22, bottom: under ? m.y + m.r + 22 : m.y - m.r - 4 };
+    };
+    var mark = function (m) { return { left: m.x - m.r, right: m.x + m.r, top: m.y - m.r, bottom: m.y + m.r }; };
+    var meet = function (a, b, gap) { return a.right + gap > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top; };
+    var a = box(marks[now], under.includes(now), -120, 8), b = box(marks[due], under.includes(due), -9, 80);
+    return meet(a, b, 30) || meet(a, mark(marks[due]), 2) || marks.some(function (m, i) { return i !== due && meet(mark(m), b, 2); });
+  }
+  // With a width to print on, all of it is laid out on that, or on the least
+  // its marks take; returned is what it takes.
+  function layGraph(card, toNow, paper) {
     var scroll = card.querySelector(".graph-scroll"), plot = card.querySelector(".graph-plot");
     var style = getComputedStyle(scroll);
-    var width = Math.floor(scroll.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
+    var width = Math.floor((paper || scroll.clientWidth) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
     if (width <= 0) return;
     var distance = card.dataset.view === "distance", state = card.dataset.state;
     var marks = Array.prototype.map.call(plot.querySelectorAll(".graph-mark"), function (el) {
@@ -2134,11 +2169,11 @@
       perDay = spreadDays(marks, width - start - room, function (a, b) {
         var apart = a.r + b.r + 4 + GRAPH_GAP; // each has 2px of the card's colour round it
         return Math.ceil(Math.sqrt(Math.max(0, apart * apart - (a.y - b.y) * (a.y - b.y))));
-      }, 0);
+      }, 0, !!paper);
     } else {
       start = 46; room = 50;
       marks.forEach(function (m) { m.y = 98; });
-      perDay = spreadDays(marks, width - start - room, function (a, b) { return a.r + b.r + GRAPH_GAP; }, GRAPH_NAMES);
+      perDay = spreadDays(marks, width - start - room, function (a, b) { return a.r + b.r + GRAPH_GAP; }, GRAPH_NAMES, !!paper);
     }
     marks.forEach(function (m) { m.x += start; });
     var end = marks[marks.length - 1].x + room;
@@ -2168,14 +2203,19 @@
     var svg = plot.querySelector(".graph-lines");
     svg.replaceChildren.apply(svg, lines);
 
-    // By distance the next one's name goes over it, or under it when that
-    // is where now's is; on the timeline the names take turns.
-    var close = due >= 0 && (overdue || marks[due].x - marks[now].x < 48);
+    // By distance now's name and the next one's go over them, or where
+    // they would meet, the next one's under it, or now's; once overdue the
+    // next one's goes under first, clear of the red line. On the timeline
+    // the names take turns.
+    var under = [];
+    if (distance && due >= 0) {
+      under = (overdue ? [[due], []] : [[], [due], [now]]).find(function (u) { return !graphNamesMeet(marks, now, due, u); }) || [due];
+    }
     marks.forEach(function (m, i) {
       m.el.style.left = m.x + "px";
       m.el.style.top = m.y + "px";
       m.el.dataset.side = !distance ? (i % 2 ? "above" : "below") :
-        i === now || (i === due && !close) ? "below" : "above";
+        (i === now || i === due) && !under.includes(i) ? "below" : "above";
       var name = m.el.querySelector(".graph-name");
       if (!name || !distance) return;
       var w = name.offsetWidth, x = i === now ? m.x + 8 - w : m.x - 9;
@@ -2183,13 +2223,15 @@
       name.style.left = Math.round(x - m.x + m.el.offsetWidth / 2) + "px";
     });
     card.classList.add("laid");
+    scroll.classList.toggle("fits", end <= width); // or its edge stays faded
     if (toNow) scroll.scrollLeft = Math.min(end - width, marks[now].x - 60);
+    return end + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
   }
   // graphDates writes the years under the distance graph, and the months
   // between them where there is room.
   function graphDates(plot, marks, perDay, end) {
     var first = new Date(plot.dataset.from + "T00:00:00Z");
-    var months = perDay * 365 > 300 ? 3 : perDay * 365 > 140 ? 6 : 12;
+    var months = perDay * 365 > 900 ? 1 : perDay * 365 > 300 ? 3 : perDay * 365 > 140 ? 6 : 12;
     for (var m = 0, before = -99; m < 1200; m += months) {
       var d = new Date(Date.UTC(first.getUTCFullYear(), m, 1));
       var x = Math.round(dayX(marks, (d - first) / 864e5, perDay));
@@ -2217,11 +2259,31 @@
     // The scroller's width, not the card's: it may still be 0 when the
     // card has its own.
     var scroll = card.querySelector(".graph-scroll"), width = 0;
+    // Printed, the whole graph is on the paper, scaled to it (app.css): it
+    // is laid out 640px wide, or as wide as its marks need, then put back.
+    var graph = card.querySelector(".graph"), printing = false, left = 0;
+    addEventListener("beforeprint", function () {
+      if (!scroll.clientWidth) return;
+      printing = true;
+      left = scroll.scrollLeft;
+      var beside = graph.clientWidth - scroll.offsetWidth; // the distances
+      graph.style.setProperty("--graph-h", card.querySelector(".graph-plot").clientHeight + "px");
+      graph.style.setProperty("--print-w", beside + layGraph(card, false, 640 - beside));
+    });
+    addEventListener("afterprint", function () {
+      if (!printing) return;
+      printing = false;
+      graph.removeAttribute("style");
+      layGraph(card, false);
+      scroll.scrollLeft = left;
+    });
     new ResizeObserver(function () {
-      if (scroll.clientWidth === width) return;
+      if (printing || scroll.clientWidth === width) return;
       width = scroll.clientWidth;
       layGraph(card, true);
     }).observe(scroll);
+    // The names' widths change once their font is in, the scroller's doesn't.
+    document.fonts.ready.then(function () { if (!printing && scroll.clientWidth) layGraph(card, false); });
     card.querySelector(".view-switch").addEventListener("submit", function (e) {
       if (!e.submitter) return;
       e.preventDefault();

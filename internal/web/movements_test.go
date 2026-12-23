@@ -72,6 +72,9 @@ func TestActivityExportCSV(t *testing.T) {
 	expect(t, a.get("/activity?kind=bought"), http.StatusOK, `href="/activity/export.csv?kind=bought"`)
 
 	rec := a.get("/activity/export.csv?kind=bought")
+	if got := rec.Header().Get("Content-Disposition"); !strings.Contains(got, `filename="activity-`) {
+		t.Errorf("the CSV's name: %s", got)
+	}
 	expect(t, rec, http.StatusOK, "date,item_id,item,kind,change", "Silkolene 15W50 PRO 4 XP,bought,1000,'+1 L,ml,19.90,19.90,L,Moto shop")
 	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/csv") {
 		t.Errorf("Content-Type = %q", ct)
@@ -190,9 +193,9 @@ func TestActivityPagesAndItemHistory(t *testing.T) {
 		}
 	}
 	item := "/items/" + itoa(pads)
-	expect(t, a.get(item), http.StatusOK, `href="/activity?item=`+itoa(pads)+`">Full history →</a>`)
+	expect(t, a.get(item), http.StatusOK, `href="/activity?item=`+itoa(pads)+`">All activity <svg`)
 	page := a.get("/activity?item=" + itoa(pads))
-	expect(t, page, http.StatusOK, "History of OEM Rear Brake Pads", `href="/activity?item=`+itoa(pads)+`&amp;page=2"`,
+	expect(t, page, http.StatusOK, "OEM Rear Brake Pads activity", `href="/activity?item=`+itoa(pads)+`&amp;page=2"`,
 		`href="/activity/export.csv?item=`+itoa(pads)+`"`)
 	expectNot(t, page, "Newer")
 	expect(t, a.get("/activity?item="+itoa(pads)+"&page=2"), http.StatusOK, "Newer")
@@ -235,7 +238,7 @@ func TestActivityYearFilter(t *testing.T) {
 	for _, q := range []string{"year=", "year=nope"} {
 		expect(t, a.get("/activity?kind=bought&"+q), http.StatusOK, "New Year&#39;s Eve", "New Year&#39;s Day", `<option value="2026">2026</option>`)
 	}
-	// An item's history offers that item's years: the pads have none in 2025.
+	// An item's activity offers that item's years: the pads have none in 2025.
 	pads := a.get("/activity?item=" + itoa(itemID(t, a.store, "Rear Brake")))
 	expect(t, pads, http.StatusOK, `<option value="2026">2026</option>`)
 	expectNot(t, pads, `<option value="2025">`)
