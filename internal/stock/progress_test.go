@@ -106,11 +106,67 @@ func TestBreakInUsed(t *testing.T) {
 	}
 }
 
-func TestFormatSpan(t *testing.T) {
-	for days, want := range map[int]string{0: "0 days", 1: "1 day", 59: "59 days", 60: "2 months", 142: "5 months", 365: "12 months", 699: "23 months",
-		700: "1.9 years", 730: "2 years", 1169: "3.2 years", 3653: "10 years"} {
-		if got := FormatSpan(days); got != want {
-			t.Errorf("FormatSpan(%d) = %q, want %q", days, got, want)
+// Whole years always read as years; other times in months up to the
+// "“Months” up to" setting, longer ones in years. A set time is never
+// rounded: one that isn't a whole tenth of a year stays in months.
+func TestFormatMonths(t *testing.T) {
+	for _, tt := range []struct {
+		upTo int
+		want map[int]string
+	}{
+		{23, map[int]string{0: "0 months", 1: "1 month", 6: "6 months", 12: "1 year", 13: "13 months", 18: "18 months", 23: "23 months",
+			24: "2 years", 25: "25 months", 27: "27 months", 30: "2.5 years", 36: "3 years", 42: "3.5 years", 240: "20 years"}},
+		{11, map[int]string{6: "6 months", 11: "11 months", 12: "1 year", 13: "13 months", 18: "1.5 years", 24: "2 years"}},
+		{12, map[int]string{12: "1 year", 18: "1.5 years"}},
+		{30, map[int]string{24: "2 years", 30: "30 months", 42: "3.5 years"}},
+		{36, map[int]string{30: "30 months", 36: "3 years", 42: "3.5 years"}},
+		{240, map[int]string{12: "1 year", 18: "18 months", 234: "234 months", 240: "20 years"}},
+	} {
+		useMonths(t, tt.upTo)
+		for m, want := range tt.want {
+			if got := FormatMonths(m); got != want {
+				t.Errorf("up to %d: FormatMonths(%d) = %q, want %q", tt.upTo, m, got, want)
+			}
 		}
 	}
+}
+
+// A counted time reads the same way, rounded to its nearest month or, over
+// the setting, a tenth of a year.
+func TestFormatSpan(t *testing.T) {
+	for _, tt := range []struct {
+		upTo int
+		want map[int]string
+	}{
+		{23, map[int]string{0: "0 days", 1: "1 day", 59: "59 days", 60: "2 months", 142: "5 months", 349: "11 months", 351: "1 year", 365: "1 year", 380: "1 year",
+			381: "13 months", 699: "23 months", 715: "23 months", 716: "2 years", 730: "2 years", 760: "2.1 years", 1096: "3 years", 1169: "3.2 years", 3653: "10 years"}},
+		{12, map[int]string{334: "11 months", 365: "1 year", 383: "1 year", 400: "1.1 years", 548: "1.5 years", 730: "2 years"}},
+		{36, map[int]string{365: "1 year", 730: "2 years", 760: "25 months", 1065: "35 months", 1096: "3 years", 1169: "3.2 years"}},
+	} {
+		useMonths(t, tt.upTo)
+		for days, want := range tt.want {
+			if got := FormatSpan(days); got != want {
+				t.Errorf("up to %d: FormatSpan(%d) = %q, want %q", tt.upTo, days, got, want)
+			}
+		}
+	}
+	// The decimal mark in use.
+	s := DefaultSettings()
+	s.NumberFormat = NumberDotComma
+	Use(s)
+	if got := FormatSpan(1169); got != "3,2 years" {
+		t.Errorf("decimal comma: %q", got)
+	}
+	if got := FormatMonths(30); got != "2,5 years" {
+		t.Errorf("decimal comma: %q", got)
+	}
+}
+
+// useMonths makes n the "“Months” up to" setting for the test.
+func useMonths(t *testing.T, n int) {
+	t.Helper()
+	s := DefaultSettings()
+	s.MonthsUpTo = n
+	Use(s)
+	t.Cleanup(func() { Use(DefaultSettings()) })
 }

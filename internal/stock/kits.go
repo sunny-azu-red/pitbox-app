@@ -499,6 +499,20 @@ func (k Kit) FullDue(currentOdo int, today time.Time) Due {
 	return dueFrom(last, k.start(), distance, months, currentOdo, today)
 }
 
+// FullMonths is the longest time from one full service to the next, as the
+// Schedule shows it: the kit's months where FullDue counts its own interval
+// (under warranty, waiting for the break-in, without a halfway service), two
+// steps where services take turns, the halfway one between them. Its distance
+// is the kit's either way, as a halfway step is half of it.
+func (k Kit) FullMonths(currentOdo int, today time.Time) *int {
+	k.ArchivedAt = nil // archiving it changes nothing about its interval
+	step := k.HalfwayMonths()
+	if !k.Halfway || step == nil || k.breakInPending(currentOdo) || k.UnderWarranty(currentOdo, today) {
+		return k.IntervalMonths
+	}
+	return ptrTo(2 * *step)
+}
+
 func ptrTo(n int) *int { return &n }
 
 // NextIsBreakIn reports whether the kit's next service is a new vehicle's
@@ -977,20 +991,6 @@ func FormatDistance(n int, u DistanceUnit) string {
 		return FormatInt(n)
 	}
 	return FormatInt(n) + " " + string(u)
-}
-
-// FormatStepMonths renders an inspection step's months in years when they
-// are whole ("1 year", "2 years"), else in months ("18 months", "6 months"):
-// how a manual writes a check's interval. The kit form's chips (app.js
-// writes the same) and its page.
-func FormatStepMonths(m int) string {
-	switch {
-	case m == 12:
-		return "1 year"
-	case m > 0 && m%12 == 0:
-		return strconv.Itoa(m/12) + " years"
-	}
-	return plural(m, "month")
 }
 
 // FormatInt renders an integer with the thousands separator in use

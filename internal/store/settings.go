@@ -16,7 +16,7 @@ const WhatSettings = "settings"
 // scanSettings reads them (TestSettingsComplete compares them with the
 // table).
 var SettingsColumns = []string{
-	"currency", "number_format", "date_format", "days_ago", "dashboard_recent",
+	"currency", "number_format", "date_format", "days_ago", "months_up_to", "dashboard_recent",
 	"item_history", "services_page_size", "vehicle_services", "activity_page_size",
 	"sku_search_url", "sku_search_prefix", "expiring_days", "categories",
 	"quick_step_piece", "quick_step_ml", "quick_step_g", "quick_step_fl_oz", "quick_step_oz",
@@ -24,7 +24,7 @@ var SettingsColumns = []string{
 	"warranty_soon_km", "warranty_soon_mi", "warranty_soon_days", "warranty_grace_percent", "warranty_grace_cap_days",
 }
 
-const settingsSelect = `version, currency, number_format, date_format, days_ago, dashboard_recent,
+const settingsSelect = `version, currency, number_format, date_format, days_ago, months_up_to, dashboard_recent,
 	item_history, services_page_size, vehicle_services, activity_page_size,
 	sku_search_url, sku_search_prefix, expiring_days, categories,
 	quick_step_piece, quick_step_ml, quick_step_g, quick_step_fl_oz, quick_step_oz,
@@ -33,7 +33,7 @@ const settingsSelect = `version, currency, number_format, date_format, days_ago,
 
 func scanSettings(row pgx.Row) (stock.Settings, error) {
 	var s stock.Settings
-	err := row.Scan(&s.Version, &s.Currency, &s.NumberFormat, &s.DateFormat, &s.DaysAgo, &s.DashboardRecent,
+	err := row.Scan(&s.Version, &s.Currency, &s.NumberFormat, &s.DateFormat, &s.DaysAgo, &s.MonthsUpTo, &s.DashboardRecent,
 		&s.ItemHistory, &s.ServicesPageSize, &s.VehicleServices, &s.ActivityPageSize,
 		&s.SKUSearchURL, &s.SKUSearchPrefix, &s.ExpiringDays, &s.Categories,
 		&s.StepPiece, &s.StepML, &s.StepGram, &s.StepFlOz, &s.StepOz,
@@ -76,17 +76,17 @@ func writeSettings(ctx context.Context, tx pgx.Tx, set stock.Settings) (stock.Se
 	// The page shows every setting: a save moves the version on.
 	return scanSettings(tx.QueryRow(ctx, `
 		UPDATE settings SET version = version + 1,
-		       currency = $1, number_format = $2, date_format = $3, days_ago = $4, dashboard_recent = $5,
-		       item_history = $6, services_page_size = $7, vehicle_services = $8, activity_page_size = $9,
-		       sku_search_url = $10, sku_search_prefix = $11, expiring_days = $12, categories = $13,
-		       quick_step_piece = $14, quick_step_ml = $15, quick_step_g = $16, quick_step_fl_oz = $17, quick_step_oz = $18,
-		       due_soon_days = $19, due_soon_percent = $20, due_soon_min_km = $21, due_soon_min_mi = $22, work_names = $23,
-		       warranty_soon_km = $24, warranty_soon_mi = $25, warranty_soon_days = $26, warranty_grace_percent = $27,
-		       warranty_grace_cap_days = $28,
+		       currency = $1, number_format = $2, date_format = $3, days_ago = $4, months_up_to = $5, dashboard_recent = $6,
+		       item_history = $7, services_page_size = $8, vehicle_services = $9, activity_page_size = $10,
+		       sku_search_url = $11, sku_search_prefix = $12, expiring_days = $13, categories = $14,
+		       quick_step_piece = $15, quick_step_ml = $16, quick_step_g = $17, quick_step_fl_oz = $18, quick_step_oz = $19,
+		       due_soon_days = $20, due_soon_percent = $21, due_soon_min_km = $22, due_soon_min_mi = $23, work_names = $24,
+		       warranty_soon_km = $25, warranty_soon_mi = $26, warranty_soon_days = $27, warranty_grace_percent = $28,
+		       warranty_grace_cap_days = $29,
 		       updated_at = now()
 		 WHERE id = 1
 		 RETURNING `+settingsSelect,
-		set.Currency, set.NumberFormat, set.DateFormat, set.DaysAgo, set.DashboardRecent,
+		set.Currency, set.NumberFormat, set.DateFormat, set.DaysAgo, set.MonthsUpTo, set.DashboardRecent,
 		set.ItemHistory, set.ServicesPageSize, set.VehicleServices, set.ActivityPageSize,
 		set.SKUSearchURL, set.SKUSearchPrefix, set.ExpiringDays, nonNil(set.Categories),
 		set.StepPiece, set.StepML, set.StepGram, set.StepFlOz, set.StepOz,

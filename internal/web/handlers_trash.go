@@ -108,7 +108,8 @@ func (s *Server) trashRestore(w http.ResponseWriter, r *http.Request) error {
 		var short *store.InsufficientStockError
 		switch {
 		case errors.Is(err, store.ErrNotFound):
-			s.setFlash(w, "error", "That was restored or permanently deleted already")
+			s.redirectInfo(w, r, s.back(r, "/trash"), "That was restored or permanently deleted already")
+			return nil
 		case errors.As(err, &conflict):
 			s.setFlash(w, "error", "Can't restore: "+conflict.Message)
 		case errors.As(err, &short):
@@ -164,8 +165,7 @@ func (s *Server) trashPurge(w http.ResponseWriter, r *http.Request) error {
 	_, name, _ := strings.Cut(label, ": ")
 	others, err := s.store.PurgeTrash(r.Context(), id)
 	if errors.Is(err, store.ErrNotFound) {
-		s.setFlash(w, "error", "That was restored or permanently deleted already")
-		s.redirect(w, r, s.back(r, "/trash"), "")
+		s.redirectInfo(w, r, s.back(r, "/trash"), "That was restored or permanently deleted already")
 		return nil
 	} else if err != nil {
 		return err

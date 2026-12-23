@@ -416,7 +416,7 @@ func (s *Server) savedAlready(w http.ResponseWriter, r *http.Request, err error,
 		if page != nil && saved.ID != 0 {
 			to = page(saved.ID)
 		}
-		s.redirect(w, r, to, savedAlreadyMsg)
+		s.redirectInfo(w, r, to, savedAlreadyMsg)
 	}
 	return true
 }

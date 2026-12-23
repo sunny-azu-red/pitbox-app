@@ -381,9 +381,9 @@ func (s *Server) shoppingAddSuggestions(w http.ResponseWriter, r *http.Request) 
 	case n == 0 && gone > 0:
 		kind, msg = "error", "Added nothing: an item was deleted or archived meanwhile"
 	case n == 0 && isHTMX(r):
-		msg = "Everything missing is already on the shopping list"
+		kind, msg = "info", "Everything missing is already on the shopping list"
 	case n == 0:
-		msg = "Everything suggested is already on the shopping list"
+		kind, msg = "info", "Everything suggested is already on the shopping list"
 	}
 	// The service form's short parts button posts with htmx: the form stays,
 	// with what was typed, and the message comes as a toast.
@@ -492,8 +492,7 @@ func (s *Server) shoppingLink(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	if errors.Is(err, store.ErrNotFound) {
-		s.setFlash(w, "error", "That entry is no longer on the shopping list")
-		s.redirect(w, r, shoppingListPath(r), "")
+		s.shoppingGone(w, r, "nothing was linked")
 		return nil
 	}
 	if s.staleButton(w, r, err, boughtPath(r, id), shoppingListPath(r)) {
@@ -525,9 +524,13 @@ func (s *Server) shoppingBought(w http.ResponseWriter, r *http.Request) error {
 	if done, err := s.savedBefore(w, r, parseFormKey(r), "", nil, shoppingListPath(r)); done || err != nil {
 		return err
 	}
+	lost := "" // what a purchase would lose; ticking off loses nothing
+	if r.PostForm.Has("amount") {
+		lost = "the purchase wasn't saved"
+	}
 	e, err := s.store.GetShopping(r.Context(), id)
 	if errors.Is(err, store.ErrNotFound) {
-		s.shoppingGone(w, r)
+		s.shoppingGone(w, r, lost)
 		return nil
 	} else if err != nil {
 		return err
@@ -542,7 +545,7 @@ func (s *Server) shoppingBought(w http.ResponseWriter, r *http.Request) error {
 	if e.ItemID == nil {
 		_, trashID, err := s.store.MarkBought(r.Context(), id, parseVersion(r), nil)
 		if errors.Is(err, store.ErrNotFound) {
-			s.shoppingGone(w, r)
+			s.shoppingGone(w, r, lost)
 			return nil
 		} else if s.staleButton(w, r, err, page, shoppingListPath(r)) {
 			return nil
@@ -592,7 +595,7 @@ func (s *Server) shoppingBought(w http.ResponseWriter, r *http.Request) error {
 		} else if s.savedAlready(w, r, err, nil, shoppingListPath(r)) {
 			return nil
 		} else if errors.Is(err, store.ErrNotFound) {
-			s.shoppingGone(w, r)
+			s.shoppingGone(w, r, lost)
 			return nil
 		} else if f.Stale = staleForm(err, page); f.Stale == nil && !formConflict(f.Errors, err) {
 			return err
@@ -617,14 +620,14 @@ func (s *Server) shoppingDelete(w http.ResponseWriter, r *http.Request) error {
 	}
 	e, err := s.store.GetShopping(r.Context(), id) // for the message
 	if errors.Is(err, store.ErrNotFound) {
-		s.shoppingGone(w, r)
+		s.shoppingGone(w, r, "")
 		return nil
 	} else if err != nil {
 		return err
 	}
 	trashID, err := s.store.DeleteShopping(r.Context(), id, parseVersion(r))
 	if errors.Is(err, store.ErrNotFound) {
-		s.shoppingGone(w, r)
+		s.shoppingGone(w, r, "")
 		return nil
 	} else if s.staleButton(w, r, err, shoppingListPath(r), shoppingListPath(r)) {
 		return nil
@@ -637,8 +640,15 @@ func (s *Server) shoppingDelete(w http.ResponseWriter, r *http.Request) error {
 
 // shoppingGone answers a post about an entry that was ticked off or
 // removed meanwhile, say in another tab, with a message instead of a 404.
-func (s *Server) shoppingGone(w http.ResponseWriter, r *http.Request) {
-	s.setFlash(w, "error", "That entry is no longer on the shopping list")
+// lost says what wasn't done for it, when there was more to do than taking
+// it off the list ("" when not, so nothing needs doing).
+func (s *Server) shoppingGone(w http.ResponseWriter, r *http.Request, lost string) {
+	const gone = "That entry is no longer on the shopping list"
+	if lost == "" {
+		s.redirectInfo(w, r, shoppingListPath(r), gone)
+		return
+	}
+	s.setFlash(w, "error", gone+", so "+lost)
 	s.redirect(w, r, shoppingListPath(r), "")
 }
 

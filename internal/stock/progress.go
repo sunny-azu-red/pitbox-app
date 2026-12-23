@@ -200,25 +200,44 @@ func (d Due) Targets() string {
 	return l.At()
 }
 
-// Bounds of FormatSpan: days to two months, months to nearly two years. How
-// a time reads beside its date, not a setting: nothing is due by them.
-const (
-	spanDays   = 60
-	spanMonths = 700
-)
+// spanDays is where FormatSpan starts to count in months. How a time reads
+// beside its date, not a setting: nothing is due by it.
+const spanDays = 60
 
-// FormatSpan writes a number of days as you would say it, beside the day
-// itself: days under two months ("33 days"), then months ("5 months"),
-// then years ("3.2 years").
+// FormatSpan writes a counted number of days (left, over, passed) as you
+// would say it, beside the day itself: days under two months ("33 days"),
+// then the nearest month, as FormatMonths writes it ("5 months", "1 year").
+// Only here a time over Settings.MonthsUpTo is rounded, to a tenth of a year
+// ("3.2 years").
 func FormatSpan(days int) string {
-	switch {
-	case days < spanDays:
+	if days < spanDays {
 		return plural(days, "day")
-	case days < spanMonths:
-		return plural(int(math.Round(float64(days)/30.44)), "month")
 	}
-	years := math.Round(float64(days)/365.25*10) / 10
-	return grouped(strconv.FormatFloat(years, 'f', -1, 64), Current().NumberFormat) + " years"
+	if months := int(math.Round(float64(days) / 30.44)); months%12 == 0 || months <= cur().MonthsUpTo {
+		return FormatMonths(months)
+	}
+	return formatYears(int(math.Round(float64(days) / 36.525)))
+}
+
+// FormatMonths writes a set time, such as a kit's interval: whole years as
+// years ("1 year", "2 years"), others in months up to Settings.MonthsUpTo
+// ("18 months"), and longer ones in years ("2.5 years"). It is never
+// rounded: 25 months, no tenth of a year, stay months. The forms take
+// months whatever it is. app.js (monthsText) writes the kit form's
+// inspection steps the same.
+func FormatMonths(m int) string {
+	if m == 0 || m%12 != 0 && (m <= cur().MonthsUpTo || m*10%12 != 0) {
+		return plural(m, "month")
+	}
+	return formatYears(m * 10 / 12)
+}
+
+// formatYears writes tenths of a year: "1 year", "2.5 years".
+func formatYears(tenths int) string {
+	if tenths == 10 {
+		return "1 year"
+	}
+	return grouped(strconv.FormatFloat(float64(tenths)/10, 'f', -1, 64), cur().NumberFormat) + " years"
 }
 
 // NextTier is which of the kit's services is next (Due).

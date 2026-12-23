@@ -34,7 +34,7 @@ func (k Kit) Schedule(services []ServiceRecord, currentOdo int, today time.Time,
 			firstFull = &ref
 		}
 	}
-	rows := []ScheduleRow{{Tier: TierFull, Distance: k.IntervalDistance, Months: k.IntervalMonths, Due: k.FullDue(currentOdo, today)}}
+	rows := []ScheduleRow{{Tier: TierFull, Distance: k.IntervalDistance, Months: k.FullMonths(currentOdo, today), Due: k.FullDue(currentOdo, today)}}
 	if k.Halfway {
 		rows = append(rows, ScheduleRow{Tier: TierHalfway, Distance: k.HalfwayStep(), Months: k.HalfwayMonths()})
 	}

@@ -136,7 +136,7 @@ func (s *Server) itemPhotoDelete(w http.ResponseWriter, r *http.Request) error {
 		if _, err := s.store.GetItem(r.Context(), id); err != nil {
 			return s.gone(r, err, store.WhatItem, id)
 		}
-		s.redirect(w, r, itemPath(id), "There was no photo to remove")
+		s.redirectInfo(w, r, itemPath(id), "There was no photo to remove")
 		return nil
 	}
 	if err != nil {

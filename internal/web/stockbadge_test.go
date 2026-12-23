@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -148,6 +149,24 @@ func TestServiceFormStockBadges(t *testing.T) {
 	expectNot(t, rec, "Only 525 ml in stock", "Only 0 pcs in stock")
 	if n := strings.Count(rec.Body.String(), `has-error" data-short`); n != 2 {
 		t.Errorf("%d rows marked short, want 2", n)
+	}
+	// The amount is what to correct: app.js starts there. So it is when it
+	// can't be read, but not when the item is what is wrong.
+	wrongQty := regexp.MustCompile(`name="part_qty" value="([^"]*)"[^>]* aria-invalid="true"`)
+	marked := func(rec *httptest.ResponseRecorder) (out []string) {
+		for _, m := range wrongQty.FindAllStringSubmatch(rec.Body.String(), -1) {
+			out = append(out, m[1])
+		}
+		return out
+	}
+	if got := marked(rec); !slices.Equal(got, []string{"1", "1.7 L"}) {
+		t.Errorf("short amounts marked: %q", got)
+	}
+	rec = a.post("/services", url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(k390)}, "title": {"Oil service"}, "performed_on": {"2026-10-20"},
+		"part_item": {itoa(ring), itoa(oil), "0"}, "part_item_text": {"", "", "No such part"}, "part_qty": {"2", "lots", "3"}})
+	expect(t, rec, http.StatusUnprocessableEntity, "Check the highlighted rows")
+	if got := marked(rec); !slices.Equal(got, []string{"lots"}) {
+		t.Errorf("unreadable amounts marked: %q", got)
 	}
 }
 

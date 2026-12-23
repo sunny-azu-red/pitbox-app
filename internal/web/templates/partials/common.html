@@ -454,7 +454,7 @@
   </div>
   <div class="row-end">
     <div class="qty-input">
-      <input class="input" name="{{.Prefix}}_qty" value="{{$row.Qty}}" placeholder="e.g. 2" aria-label="Quantity" data-part-qty>
+      <input class="input" name="{{.Prefix}}_qty" value="{{$row.Qty}}" placeholder="e.g. 2" aria-label="Quantity"{{if $row.WrongQty}} aria-invalid="true"{{end}} data-part-qty>
       {{template "unit-select" (dict "Name" (print .Prefix "_unit") "Label" "Unit" "Units" subUnits "Value" $row.Unit "Part" true "Placeholder" true)}}
     </div>
     {{$h := hint "Remove"}}<button class="icon-btn row-remove" type="button" data-remove-row aria-label="Remove row" {{$h.Attrs}}>{{icon "x"}}</button>{{template "hint" $h}}

@@ -170,7 +170,7 @@
     if (container && visibleRows(container).length <= 1) {
       row.classList.remove("has-error");
       row.setAttribute("data-blank", "");
-      row.querySelectorAll("input").forEach(function (i) { i.value = ""; });
+      row.querySelectorAll("input").forEach(function (i) { i.value = ""; i.removeAttribute("aria-invalid"); });
       row.querySelectorAll("select").forEach(function (s) { s.selectedIndex = 0; delete s.dataset.before; delete s.dataset.picked; });
       row.querySelectorAll("[data-stock-badge]").forEach(function (n) { n.textContent = ""; });
       row.querySelectorAll(".has-error").forEach(function (el) { el.classList.remove("has-error"); });
@@ -502,13 +502,13 @@
   // checks again: whole steps of at least data-min-km (data-min-mi for a
   // vehicle in mi) and data-min-months apart, up to data-max inspections,
   // the fewest first; each the distance in the vehicle's unit over the time
-  // (stock.FormatStepMonths). Rebuilt as the interval is typed or the
-  // vehicle changes; the step picked stays picked while it is offered. The
-  // legend counts the inspections picked.
-  function stepMonths(m) {
-    if (m === 12) return "1 year";
-    if (m % 12 === 0) return m / 12 + " years";
-    return m === 1 ? "1 month" : m + " months";
+  // (as stock.FormatMonths writes it, data-months-up-to its setting).
+  // Rebuilt as the interval is typed or the vehicle changes; the step picked
+  // stays picked while it is offered. The legend counts the inspections
+  // picked.
+  function monthsText(m, upTo) {
+    if (m % 12 && (m <= upTo || m * 10 % 12)) return m === 1 ? "1 month" : m + " months";
+    return m === 12 ? "1 year" : String(m / 12).replace(".", stockConfig().dec) + " years";
   }
   // wholeText is the whole number typed in a box, plain, or null when it
   // isn't one or has to wait: "10 000", "10k" and "2*7500" (stock.ParseWhole),
@@ -586,7 +586,7 @@
       }
       if (m) {
         if (m % (n + 1) || m / (n + 1) < minM) continue;
-        lines.push(stepMonths(m / (n + 1)));
+        lines.push(monthsText(m / (n + 1), +field.getAttribute("data-months-up-to")));
       }
       var label = document.createElement("label");
       var input = document.createElement("input");
@@ -1135,6 +1135,7 @@
       if (p.row.hasAttribute("data-short") && !short && !p.row.querySelector(".field-error")) {
         p.row.classList.remove("has-error");
         p.row.removeAttribute("data-short");
+        p.row.querySelector("[data-part-qty]").removeAttribute("aria-invalid");
       }
     });
   }
@@ -1564,11 +1565,6 @@
     selectTab(next);
     next.focus();
   });
-
-  // After a form error, start at the first field to fix rather than the
-  // autofocused one.
-  var firstError = document.querySelector(".has-error input:not([type=hidden]), .has-error select, .has-error textarea");
-  if (firstError) firstError.focus();
 
   // ---- Appearance: theme and accent (theme.go) ---------------------------
   // Both forms work without this (they post and come back); here a change
@@ -2444,6 +2440,12 @@
   }
   document.addEventListener("DOMContentLoaded", function () {
     init(document);
+    // After a form error, start at the first field to fix rather than the
+    // autofocused one: once init has moved the fields with suggestions into
+    // their boxes, which takes the focus from them. In a part's row that is
+    // the amount when it is what is wrong.
+    var first = document.querySelector(".has-error input:not([type=hidden]), .has-error select, .has-error textarea");
+    if (first) (first.closest(".has-error").querySelector('[aria-invalid="true"]') || first).focus();
     if (window.location.hash === "#search" && focusSearch()) {
       history.replaceState(null, "", window.location.pathname + window.location.search);
     }

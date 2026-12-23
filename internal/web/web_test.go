@@ -746,7 +746,7 @@ func TestFlashesCountRealChanges(t *testing.T) {
 	if f := flashOf(t, a.post("/shopping/suggestions", add)); f.Message != "Added 1 item to the shopping list" {
 		t.Errorf("first add: %+v", f)
 	}
-	if f := flashOf(t, a.post("/shopping/suggestions", add)); !strings.Contains(f.Message, "already on the shopping list") {
+	if f := flashOf(t, a.post("/shopping/suggestions", add)); f.Kind != "info" || f.Message != "Everything suggested is already on the shopping list" {
 		t.Errorf("second add: %+v", f)
 	}
 }
@@ -762,7 +762,7 @@ func TestPolish(t *testing.T) {
 			t.Errorf("%s Cache-Control = %q", path, cc)
 		}
 	}
-	if f := flashOf(t, a.post(item+"/photo/delete", nil)); f.Message != "There was no photo to remove" {
+	if f := flashOf(t, a.post(item+"/photo/delete", nil)); f.Kind != "info" || f.Message != "There was no photo to remove" {
 		t.Errorf("photo delete flash = %+v", f)
 	}
 	// An item that is gone: a message, not a Not found page.
@@ -808,11 +808,22 @@ func TestRacesEndInMessages(t *testing.T) {
 	// Bought, ticked off or removed twice.
 	entry, _ := a.store.AddShopping(ctx, stock.ShoppingInput{FreeText: "Zip ties"})
 	expect(t, a.postV("/shopping/"+itoa(entry)+"/delete", nil), http.StatusSeeOther)
-	for _, p := range []string{"/delete", "/bought"} {
-		rec = a.post("/shopping/"+itoa(entry)+p, url.Values{"amount": {"1"}})
+	// Nothing is lost, unless a purchase or a link was to be saved.
+	const gone = "That entry is no longer on the shopping list"
+	for _, tt := range []struct {
+		to   string
+		form url.Values
+		want Flash
+	}{
+		{"/delete", nil, Flash{Kind: "info", Message: gone}},
+		{"/bought", nil, Flash{Kind: "info", Message: gone}},
+		{"/bought", url.Values{"amount": {"1"}}, Flash{Kind: "error", Message: gone + ", so the purchase wasn't saved"}},
+		{"/link", url.Values{"item_id": {itoa(pads)}}, Flash{Kind: "error", Message: gone + ", so nothing was linked"}},
+	} {
+		rec = a.post("/shopping/"+itoa(entry)+tt.to, tt.form)
 		expect(t, rec, http.StatusSeeOther)
-		if f := flashOf(t, rec); f.Kind != "error" || f.Message != "That entry is no longer on the shopping list" {
-			t.Errorf("%s: flash = %+v", p, f)
+		if f := flashOf(t, rec); f != tt.want {
+			t.Errorf("%s %v: flash = %+v, want %+v", tt.to, tt.form, f, tt.want)
 		}
 	}
 
@@ -892,12 +903,50 @@ func TestAccessibilityDetails(t *testing.T) {
 	// A filter that is a link says which one is shown.
 	expect(t, a.get("/services?v="+itoa(k390)), http.StatusOK, `class="chip chip-toggle active" href="/services?v=`+itoa(k390)+`" aria-current="page"`)
 
-	// Error messages are announced at once.
-	page := httptest.NewRequest(http.MethodGet, "/trash", nil)
-	for _, c := range a.post("/trash/999/restore", nil).Result().Cookies() {
-		page.AddCookie(c)
+	// An error is announced at once; one that nothing was done (blue, with
+	// its own icon) waits its turn, as a success does.
+	k390Page := vehiclePath(k390)
+	for path, want := range map[string]string{
+		k390Page + "/odometer": `class="flash flash-error" role="alert"><svg class="icon" aria-hidden="true"><use href="#i-triangle-alert"></use></svg><span>Enter the odometer`,
+		"/trash/999/restore":   `class="flash flash-info" role="status"><svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg><span>That was restored or permanently deleted already</span>`,
+	} {
+		page := httptest.NewRequest(http.MethodGet, "/trash", nil)
+		for _, c := range a.post(path, nil).Result().Cookies() {
+			page.AddCookie(c)
+		}
+		expect(t, a.do(page), http.StatusOK, want, `<symbol id="i-info"`)
 	}
-	expect(t, a.do(page), http.StatusOK, `class="flash flash-error" role="alert"`)
+}
+
+// Nothing was done, and nothing needs doing: neither a tick nor an error.
+// The others are in the tests of their flows.
+func TestNothingDoneIsInfo(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	pads := itemPath(itemID(t, a.store, "Rear Brake"))
+	set := func(amount string) Flash {
+		return flashOf(t, a.post(pads+"/movements", url.Values{"kind": {"adjusted"}, "amount": {amount}}))
+	}
+	if f := set("7"); f.Kind != "success" || !strings.Contains(f.Message, "7 pcs in stock") {
+		t.Fatalf("adjusted: %+v", f)
+	}
+	if f := set("7"); f != (Flash{Kind: "info", Message: "Stock already matches that amount"}) {
+		t.Errorf("the amount it has: %+v", f)
+	}
+	rec := a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Pads"}, "line_item": {itoa(mustID(t, pads))}, "line_qty": {"1"}})
+	expect(t, rec, http.StatusSeeOther)
+	if f := flashOf(t, a.post(rec.Header().Get("Location")+"/shortfall", nil)); f != (Flash{Kind: "info", Message: "Nothing is missing for this kit"}) {
+		t.Errorf("nothing missing: %+v", f)
+	}
+	// Deleted for good twice.
+	undo := flashOf(t, a.postV(rec.Header().Get("Location")+"/delete", nil)).Undo
+	purge := "/trash/" + itoa(undo) + "/purge"
+	if f := flashOf(t, a.post(purge, nil)); f.Kind != "success" {
+		t.Errorf("purged: %+v", f)
+	}
+	if f := flashOf(t, a.post(purge, nil)); f != (Flash{Kind: "info", Message: "That was restored or permanently deleted already"}) {
+		t.Errorf("purged again: %+v", f)
+	}
 }
 
 func TestKitHalfwayWebFlow(t *testing.T) {
@@ -945,7 +994,7 @@ func TestKitHalfwayWebFlow(t *testing.T) {
 		`<meter class="meter" min="0" max="3600" value="`,
 	)
 
-	kitSays(t, a.get(kitPath), "| Full (next) 12 months 4 000 km Never", "| Halfway 12 months 2 000 km Never —")
+	kitSays(t, a.get(kitPath), "| Full (next) 1 year 4 000 km Never", "| Halfway 1 year 2 000 km Never —")
 
 	// New service from kit pre-selects Full schedule and pre-fills Full parts.
 	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK,
@@ -971,7 +1020,7 @@ func TestKitHalfwayWebFlow(t *testing.T) {
 
 	// Now the kit page automatically advances to the halfway service (due at 12,000 km) and still shows Full due (14,000 km or 10 Jan 2027).
 	kitNext(t, a.get(kitPath), "Halfway", "10 Jan 2027 12 000 km")
-	kitSays(t, a.get(kitPath), "| Full 12 months 4 000 km 10 Jan 2026 10 000 km 10 Jan 2027 14 000 km")
+	kitSays(t, a.get(kitPath), "| Full 1 year 4 000 km 10 Jan 2026 10 000 km 10 Jan 2027 14 000 km")
 
 	// New service from kit now pre-selects Halfway and pre-fills Halfway parts & title.
 	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK,
@@ -1000,5 +1049,5 @@ func TestKitHalfwayWebFlow(t *testing.T) {
 	// (Done on time, the halfway service would give the same without the warranty: see
 	// TestWarrantyDecidesKitSchedule for one that moves it.)
 	kitNext(t, a.get(kitPath), "Full", "10 Jan 2027 14 000 km")
-	kitSays(t, a.get(kitPath), "| Halfway 12 months 2 000 km 10 Jun 2026 12 000 km —")
+	kitSays(t, a.get(kitPath), "| Halfway 1 year 2 000 km 10 Jun 2026 12 000 km —")
 }

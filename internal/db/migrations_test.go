@@ -590,3 +590,40 @@ func TestMigrationsBreakInBy(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// 00009: “Months” up to starts at what the app did, months to nearly two
+// years; the version moves on, so a Settings form opened before is stale.
+func TestMonthsUpToMigration(t *testing.T) {
+	pool, provider := migrationDB(t)
+	ctx := context.Background()
+	if _, err := provider.UpTo(ctx, 8); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE settings SET days_ago = 14, dashboard_recent = 5, version = 4 WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(ctx, 9); err != nil {
+		t.Fatal(err)
+	}
+	var days, months, recent, version int
+	if err := pool.QueryRow(ctx, `SELECT days_ago, months_up_to, dashboard_recent, version FROM settings WHERE id = 1`).Scan(&days, &months, &recent, &version); err != nil {
+		t.Fatal(err)
+	}
+	if days != 14 || months != 23 || recent != 5 || version != 5 {
+		t.Errorf("after 00009: days %d, months %d, recent %d, version %d; want 14, 23, 5, 5", days, months, recent, version)
+	}
+	for _, n := range []int{10, 241} {
+		if _, err := pool.Exec(ctx, `UPDATE settings SET months_up_to = $1`, n); err == nil {
+			t.Errorf("months_up_to %d was taken", n)
+		}
+	}
+	if _, err := provider.DownTo(ctx, 8); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT days_ago, dashboard_recent, version FROM settings WHERE id = 1`).Scan(&days, &recent, &version); err != nil {
+		t.Fatal(err)
+	}
+	if days != 14 || recent != 5 || version != 6 {
+		t.Errorf("after 00009's Down: days %d, recent %d, version %d; want 14, 5, 6", days, recent, version)
+	}
+}

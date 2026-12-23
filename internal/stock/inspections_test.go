@@ -352,7 +352,7 @@ func TestInspectionStepKeepsTheFullsDay(t *testing.T) {
 
 // The steps the kit form offers (InspectionChoices): whole steps of at
 // least 1 000 km (600 mi) and 6 months, up to 20 steps, as Validate
-// accepts them; and how a step's months read (FormatStepMonths).
+// accepts them.
 func TestInspectionSteps(t *testing.T) {
 	counts := func(cs []InspectionChoice) []int {
 		var out []int
@@ -386,11 +386,6 @@ func TestInspectionSteps(t *testing.T) {
 				}
 			}
 		})
-	}
-	for m, want := range map[int]string{12: "1 year", 24: "2 years", 240: "20 years", 18: "18 months", 6: "6 months", 1: "1 month"} {
-		if got := FormatStepMonths(m); got != want {
-			t.Errorf("FormatStepMonths(%d) = %q, want %q", m, got, want)
-		}
 	}
 }
 

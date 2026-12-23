@@ -146,7 +146,7 @@ func TestKitPageSaysWhatIsNext(t *testing.T) {
 	// turns, the halfway one first.
 	page := a.get(kit)
 	kitSays(t, page, "[160% of the interval used] 160% Halfway overdue by 7 months", "[9% of the distance used] 9% 7 500 km 6 800 km to go", "20 May 2026 7 months overdue", "1 part missing",
-		"| Full 12 months 15 000 km Never 20 May 2027 15 000 km", "| Halfway (next) 12 months 7 500 km Never 20 May 2026 7 500 km")
+		"| Full 2 years 15 000 km Never 20 May 2027 15 000 km", "| Halfway (next) 1 year 7 500 km Never 20 May 2026 7 500 km")
 	if g := graphWords(page); !strings.Contains(g, "Halfway overdue 20 May 2026 Halfway overdue 7 months overdue by distance, not until 7 500 km") {
 		t.Errorf("graph: %s", g)
 	}
@@ -156,7 +156,7 @@ func TestKitPageSaysWhatIsNext(t *testing.T) {
 	full := log("full", "2026-05-14", "12400")
 	page = a.get(kit)
 	kitSays(t, page, "[61% of the interval used] 61% Halfway in 5 months", "19 900 km 7 500 km to go", "14 May 2027 5 months to go", "1 part missing", "Add to shopping list",
-		"| Full 12 months 15 000 km 14 May 2026 12 400 km 14 May 2028 27 400 km", "| Halfway (next) 12 months 7 500 km 20 Jan 2026 8 150 km 14 May 2027 19 900 km")
+		"| Full 2 years 15 000 km 14 May 2026 12 400 km 14 May 2028 27 400 km", "| Halfway (next) 1 year 7 500 km 20 Jan 2026 8 150 km 14 May 2027 19 900 km")
 	g := graphWords(page)
 	at := -1
 	for _, w := range []string{"Bought 20 May 2025 0 km", "Halfway 20 Jan 2026 8 150 km", "8 150 km and 8 months after you bought it Open service",
@@ -176,7 +176,7 @@ func TestKitPageSaysWhatIsNext(t *testing.T) {
 	rec = a.postV(full+"/delete", nil)
 	expect(t, rec, http.StatusSeeOther)
 	page = a.get(kit)
-	kitSays(t, page, "[92% of the interval used] 92% Full in 28 days", "Parts ready", "| Full (next) 12 months 15 000 km Never 20 Jan 2027 15 650 km", "| Halfway 12 months 7 500 km 20 Jan 2026 8 150 km —")
+	kitSays(t, page, "[92% of the interval used] 92% Full in 28 days", "Parts ready", "| Full (next) 2 years 15 000 km Never 20 Jan 2027 15 650 km", "| Halfway 1 year 7 500 km 20 Jan 2026 8 150 km —")
 	if strings.Contains(graphWords(page), "14 May 2026 12 400 km") {
 		t.Error("the deleted service is still on the graph")
 	}
@@ -209,7 +209,7 @@ func TestKitPageSaysWhatIsNext(t *testing.T) {
 	page = a.get(kit)
 	expect(t, page, http.StatusOK, "Archived 23 Dec 2026")
 	expectNot(t, page, "kit-hero", "overdue", `data-state="overdue"`, "Halfway due")
-	kitSays(t, page, "| Full 12 months 15 000 km 14 May 2026 12 400 km — | Halfway 12 months 7 500 km 20 Jan 2026 8 150 km —")
+	kitSays(t, page, "| Full 2 years 15 000 km 14 May 2026 12 400 km — | Halfway 1 year 7 500 km 20 Jan 2026 8 150 km —")
 	if got, want := kitRow(t, a.get("/services?archived=1"), kit), "Oil Service Archived Last done 14 May 2026"; !strings.Contains(got, want) || strings.Contains(got, "%") {
 		t.Errorf("archived row %q, want %q", got, want)
 	}
@@ -267,7 +267,7 @@ func TestKitPageLimits(t *testing.T) {
 	expect(t, page, http.StatusOK, `class="ring-fill soon"`, `data-state="soon"`)
 
 	fluid := kitWith("Brake Fluid", url.Values{"interval_months": {"60"}})
-	kitSays(t, a.get(fluid), "Due in 3.4 years 20 May 2030 3.4 years to go", "| Full 60 months Never 20 May 2030")
+	kitSays(t, a.get(fluid), "Due in 3.4 years 20 May 2030 3.4 years to go", "| Full 5 years Never 20 May 2030")
 
 	// Most urgent first, the most used up first in each state: 35%
 	// before 32%, though its name comes last.
@@ -437,9 +437,9 @@ func TestKitScheduleKeepsWhatWasDone(t *testing.T) {
 	rec = a.post("/kits", url.Values{"vehicle_id": {bike}, "name": {"Oil Service"}, "interval_distance": {"12000"}, "interval_months": {"24"}, "break_in_at": {"1000"}})
 	expect(t, rec, http.StatusSeeOther)
 	oil := rec.Header().Get("Location")
-	kitSays(t, a.get(oil), "Full overdue by 8 000 km The break-in was missed", "| Break-in 24 months 1 000 km Missed —")
+	kitSays(t, a.get(oil), "Full overdue by 8 000 km The break-in was missed", "| Break-in 2 years 1 000 km Missed —")
 	log(oil, "full", "2026-09-01", "7000")
-	kitSays(t, a.get(oil), "| Full (next) 24 months 12 000 km 1 Sep 2026 7 000 km", "| Break-in 24 months 1 000 km Missed —")
+	kitSays(t, a.get(oil), "| Full (next) 2 years 12 000 km 1 Sep 2026 7 000 km", "| Break-in 2 years 1 000 km Missed —")
 	kitSaysNot(t, a.get(oil), "The break-in was missed")
 
 	// Done in the break-in's time, before the kit had one: it is the break-in.
@@ -450,7 +450,7 @@ func TestKitScheduleKeepsWhatWasDone(t *testing.T) {
 	log(chain, "full", "2025-06-20", "950")
 	form.Set("break_in_at", "1000")
 	expect(t, a.postV(chain, form), http.StatusSeeOther)
-	kitSays(t, a.get(chain), "| Break-in 24 months 1 000 km 20 Jun 2025 950 km —")
+	kitSays(t, a.get(chain), "| Break-in 2 years 1 000 km 20 Jun 2025 950 km —")
 
 	form = url.Values{"vehicle_id": {bike}, "name": {"Air Filter"}, "interval_distance": {"12000"}, "interval_months": {"24"}, "between": {"halfway"}}
 	rec = a.post("/kits", form)

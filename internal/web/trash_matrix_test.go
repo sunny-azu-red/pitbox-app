@@ -161,7 +161,7 @@ func TestTrashRoundTrip(t *testing.T) {
 					step("the purge", false)
 					expectNot(t, a.get("/trash"), `action="/trash/`+itoa(f.Undo)+`/`)
 					rec = a.post("/trash/"+itoa(f.Undo)+"/restore", nil)
-					if f := flashOf(t, rec); rec.Code != http.StatusSeeOther || !strings.Contains(f.Message, "permanently deleted already") {
+					if f := flashOf(t, rec); rec.Code != http.StatusSeeOther || f.Kind != "info" || !strings.Contains(f.Message, "permanently deleted already") {
 						t.Errorf("Undo after the purge: %d %+v", rec.Code, f)
 					}
 					step("an Undo after the purge", false)

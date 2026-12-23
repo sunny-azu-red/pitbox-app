@@ -91,7 +91,7 @@ func expectSavedAlready(t *testing.T, rec *httptest.ResponseRecorder, to string)
 	if got := rec.Header().Get("Location"); got != to {
 		t.Errorf("repeat went to %s, want %s", got, to)
 	}
-	if f := flashOf(t, rec); f.Message != savedAlreadyMsg {
+	if f := flashOf(t, rec); f.Kind != "info" || f.Message != savedAlreadyMsg {
 		t.Errorf("repeat flash = %+v, want saved already", f)
 	}
 }

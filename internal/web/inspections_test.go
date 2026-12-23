@@ -51,7 +51,7 @@ func TestInspectionsWebFlow(t *testing.T) {
 	expect(t, a.post("/services", url.Values{"vehicle_id": {itoa(k390)}, "kit_id": {itoa(kitID)}, "kit_tier": {"full"},
 		"title": {"Air Filter"}, "performed_on": {"2026-10-01"}, "odometer": {"10000"}}), http.StatusSeeOther)
 	page = a.get(kitURL)
-	kitSays(t, page, "Inspection in 11 months", "No parts needed", "| Full 36 months 60 000 km 1 Oct 2026 10 000 km 1 Oct 2029 70 000 km",
+	kitSays(t, page, "Inspection in 11 months", "No parts needed", "| Full 3 years 60 000 km 1 Oct 2026 10 000 km 1 Oct 2029 70 000 km",
 		"| Inspection (next) 1 year 20 000 km Never 1 Oct 2027 30 000 km")
 	kitSaysNot(t, page, "Halfway")
 
@@ -77,7 +77,7 @@ func TestInspectionsWebFlow(t *testing.T) {
 	// Parts card has them).
 	expect(t, a.post(itemPath(oil)+"/movements", url.Values{"kind": {"used"}, "amount": {"500"}, "amount_unit": {"ml"}}), http.StatusSeeOther)
 	expect(t, a.get(kitURL), http.StatusOK, "1 missing")
-	if row := kitRow(t, a.get("/vehicles/"+itoa(k390)), kitURL); !strings.Contains(row, "Inspection in 12 months") || strings.Contains(row, "missing") {
+	if row := kitRow(t, a.get("/vehicles/"+itoa(k390)), kitURL); !strings.Contains(row, "Inspection in 1 year") || strings.Contains(row, "missing") {
 		t.Errorf("the kit's row while an inspection is next: %s", row)
 	}
 
@@ -98,7 +98,7 @@ func TestInspectionsWebFlow(t *testing.T) {
 	page = a.get(kitURL)
 	expect(t, page, http.StatusOK, "Every")
 	// The inspection done before keeps its row, as the kit's latest service.
-	kitSays(t, page, "| Full (next) 36 months", "| Inspection — ")
+	kitSays(t, page, "| Full (next) 3 years", "| Inspection — ")
 	kitSaysNot(t, page, "Halfway")
 }
 
@@ -122,7 +122,7 @@ func TestInspectionStepsOverHTTP(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	kitURL := rec.Header().Get("Location")
 	expect(t, a.get(kitURL+"/edit"), http.StatusOK, `value="9" autocomplete="off" checked><span>2 years</span>`, " · 9 between full services")
-	kitSays(t, a.get(kitURL), "| Full 240 months", "| Inspection (next) 2 years Never")
+	kitSays(t, a.get(kitURL), "| Full 20 years", "| Inspection (next) 2 years Never")
 	expect(t, a.post("/services", url.Values{"vehicle_id": {k390}, "kit_id": {itoa(mustID(t, kitURL))}, "kit_tier": {"inspection"},
 		"title": {"Coolant (Inspection)"}, "performed_on": {"2026-10-20"}, "odometer": {"10100"}}), http.StatusSeeOther)
 	kitNext(t, a.get(kitURL), "Inspection (next) 2 years 20 Oct 2026 10 100 km", "20 Oct 2028")

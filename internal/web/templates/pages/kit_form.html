@@ -101,7 +101,7 @@
            its value the number of inspections; app.js rebuilds them as the
            interval or the vehicle changes, from the data- rules. */}}
       {{$picked := ""}}{{range $d.InspectionSteps}}{{if eq (print .Count) $f.Inspections}}{{$picked = $f.Inspections}}{{end}}{{end}}
-      <fieldset class="field span-all{{if index $e "inspections"}} has-error{{end}}" id="inspections-field" data-steps data-max="{{$d.Steps.Max}}" data-min-km="{{$d.Steps.MinKm}}" data-min-mi="{{$d.Steps.MinMi}}" data-min-months="{{$d.Steps.MinMonths}}"{{with index $e "inspections"}} aria-describedby="inspections-err"{{end}}>
+      <fieldset class="field span-all{{if index $e "inspections"}} has-error{{end}}" id="inspections-field" data-steps data-max="{{$d.Steps.Max}}" data-min-km="{{$d.Steps.MinKm}}" data-min-mi="{{$d.Steps.MinMi}}" data-min-months="{{$d.Steps.MinMonths}}" data-months-up-to="{{$d.Steps.MonthsUpTo}}"{{with index $e "inspections"}} aria-describedby="inspections-err"{{end}}>
         <legend>Inspection every<span class="muted" data-step-count>{{with $picked}} · {{.}} between full services{{end}}</span></legend>
         <span class="step-chips">{{range $d.InspectionSteps}}<label><input type="radio" name="inspections" value="{{.Count}}" autocomplete="off"{{if eq (print .Count) $picked}} checked{{end}}><span>{{.Top}}</span>{{with .Bottom}}<span class="step-time">{{.}}</span>{{end}}</label>{{end}}</span>
         <p class="muted small" data-steps-none{{if $d.InspectionSteps}} hidden{{end}}>Enter an interval that divides into equal steps: at least 1 000 km (600 mi) and 6 months apart.</p>

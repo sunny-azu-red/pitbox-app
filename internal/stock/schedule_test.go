@@ -61,8 +61,27 @@ func TestSchedule(t *testing.T) {
 		want     string
 	}{
 		"each kind's latest": {with(oil, serviced), 12400, done, false, `
-Full 15000/12 #3, 14 May 2028 or 27400 km
+Full 15000/24 #3, 14 May 2028 or 27400 km
 Halfway 7500/12 #2, 14 May 2027 or 19900 km next
+`},
+		// Under warranty the full service keeps its own year; once that is
+		// over, services take turns.
+		"under warranty": {with(oil, func(k *Kit) { serviced(k); k.VehicleWarrantyEndsOn = ptr(date(2027, 5, 20)) }), 12400, done, false, `
+Full 15000/12 #3, 14 May 2027 or 27400 km
+Halfway 7500/12 #2, 14 May 2027 or 19900 km next
+`},
+		"the warranty over": {with(oil, func(k *Kit) { serviced(k); k.VehicleWarrantyEndsOn = ptr(date(2026, 12, 1)) }), 12400, done, false, `
+Full 15000/24 #3, 14 May 2028 or 27400 km
+Halfway 7500/12 #2, 14 May 2027 or 19900 km next
+`},
+		// Its halfway service is at half the time already.
+		"a time only": {with(oil, func(k *Kit) { serviced(k); k.IntervalDistance, k.IntervalMonths = nil, ptr(48) }), 12400, done, false, `
+Full -/48 #3, 14 May 2030
+Halfway -/24 #2, 14 May 2028 next
+`},
+		"a distance only": {with(oil, func(k *Kit) { serviced(k); k.IntervalMonths = nil }), 12400, done, false, `
+Full 15000/- #3, 27400 km
+Halfway 7500/- #2, 19900 km next
 `},
 		// By reading, then by the order they were logged.
 		"two on one day": {with(oil, func(k *Kit) { k.Halfway = false; k.FirstService, k.LastService, k.LastFullService = first, full, full }), 12400,
@@ -70,12 +89,17 @@ Halfway 7500/12 #2, 14 May 2027 or 19900 km next
 Full 15000/12 #9, 14 May 2027 or 27400 km
 `},
 		"its vehicle archived": {with(oil, serviced), 12400, done, true, `
-Full 15000/12 #3, -
+Full 15000/24 #3, -
 Halfway 7500/12 #2, -
 `},
 		"archived": {with(oil, func(k *Kit) { serviced(k); k.ArchivedAt = &today }), 12400, done, false, `
-Full 15000/12 #3, -
+Full 15000/24 #3, -
 Halfway 7500/12 #2, -
+`},
+		"archived while the break-in was waited for": {with(oil, func(k *Kit) { k.BreakInAt, k.VehiclePurchasedOn, k.ArchivedAt = ptr(1000), date(2026, 12, 1), &today }), 300, nil, false, `
+Full 15000/12 never, -
+Halfway 7500/12 never, -
+Break-in 1000/12 never, -
 `},
 		"no interval": {Kit{VehiclePurchasedOn: date(2025, 5, 20)}, 12400, nil, false, `
 Full -/- never, -
@@ -91,7 +115,7 @@ Halfway 7500/12 never, -
 Break-in 1000/12 missed, -
 `},
 		"the break-in missed, a full service done": {with(oil, func(k *Kit) { serviced(k); k.BreakInAt = ptr(1000) }), 12400, done, false, `
-Full 15000/12 #3, 14 May 2028 or 27400 km
+Full 15000/24 #3, 14 May 2028 or 27400 km
 Halfway 7500/12 #2, 14 May 2027 or 19900 km next
 Break-in 1000/12 missed, -
 `},
@@ -101,7 +125,7 @@ Break-in 1000/12 missed, -
 			k.FirstService = ref(4, TierFull, date(2025, 6, 20), 950)
 			k.LastService, k.LastFullService = full, full
 		}), 12400, append([]ServiceRecord{rec(ref(4, TierFull, date(2025, 6, 20), 950))}, done...), false, `
-Full 15000/12 #3, 14 May 2028 or 27400 km
+Full 15000/24 #3, 14 May 2028 or 27400 km
 Halfway 7500/12 #2, 14 May 2027 or 19900 km next
 Break-in 1000/12 #4, -
 `},
@@ -111,7 +135,7 @@ Break-in 1000/12 #4, -
 			h := ref(5, TierHalfway, date(2026, 11, 10), 400)
 			k.FirstService, k.LastService, k.HalfwaySinceFull = h, h, true
 		}), 500, []ServiceRecord{rec(ref(5, TierHalfway, date(2026, 11, 10), 400))}, false, `
-Full 15000/12 never, 10 Nov 2027 or 7900 km next
+Full 15000/24 never, 10 Nov 2027 or 7900 km next
 Halfway 7500/12 #5, -
 Break-in 1000/12 never, -
 `},

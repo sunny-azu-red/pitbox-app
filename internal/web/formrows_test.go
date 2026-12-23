@@ -182,7 +182,7 @@ func TestLogServiceOffersTheVehiclesKits(t *testing.T) {
 	expect(t, page, http.StatusOK,
 		`">28 days overdue</span>`, `" href="/services/new?kit=`+brakes+`" data-kit-start>`,
 		`Brake fluid<span class="badge badge-danger">`,
-		`">in 1.9 years</span>`, `" href="/services/new?kit=`+coolant+`" data-kit-start>`, // due 2028-10-01
+		`">in 23 months</span>`, `" href="/services/new?kit=`+coolant+`" data-kit-start>`, // due 2028-10-01
 		`Coolant<span class="badge badge-ok">On track</span></a>`)
 	body := page.Body.String()
 	if strings.Index(body, "Brake fluid<span") > strings.Index(body, "Oil service<span") {

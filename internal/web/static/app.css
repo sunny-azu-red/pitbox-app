@@ -107,7 +107,7 @@
     --warn-soft:     light-dark(oklch(95% .03 75),    oklch(32.5% .035 70));
     --danger:        light-dark(oklch(56% .11 22),    oklch(72% .09 20));
     --danger-soft:   light-dark(oklch(95% .02 20),    oklch(32.5% .04 20));
-    /* Info (dates, expiry): a sky blue of its own. The
+    /* Info (best before, and messages that nothing was done): a sky blue of its own. The
        preset accents keep 30° from it (TestAccentPresets), so it never
        reads as a button. */
     --info:          light-dark(oklch(55% .08 235), oklch(74% .06 235));
@@ -566,17 +566,18 @@
      tile, only while they count something. */
   .tiles {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--gap); margin-bottom: var(--gap);
-    @container main (width < 520px) { grid-template-columns: 1fr 1fr; }
+    @container main (width < 520px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   .tile {
-    container-type: normal; box-shadow: none;
+    box-shadow: none;
     display: flex; flex-direction: column; gap: 6px; padding: 12px 14px;
     transition: background-color .15s;
     &:hover { background: color-mix(in oklab, var(--accent) 6%, var(--surface)); }
     & .label { display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
     & .label .icon { width: 14px; height: 14px; color: var(--accent); }
     & .value { margin-top: auto; font-size: 1.75rem; font-weight: 650; letter-spacing: -.02em; --lh: 1; white-space: nowrap; }
-    & .value.money { font-size: 1.3125rem; }
+    /* Of the tile, so six digits and a currency fit it in any window. */
+    & .value.money { font-size: min(1.3125rem, 14.5cqw); }
     &.warn { --t: var(--warn); --t-soft: var(--warn-soft); }
     &.danger { --t: var(--danger); --t-soft: var(--danger-soft); }
     &:is(.warn, .danger) {
@@ -1544,7 +1545,7 @@
     & .chip {
       /* The dot centred under the nav's 18px icons, the name where their
          labels start. */
-      justify-content: flex-start; gap: 10px; padding: 7px 9px; border-radius: var(--radius-sm);
+      justify-content: flex-start; text-align: left; gap: 10px; padding: 7px 9px; border-radius: var(--radius-sm);
       font-size: var(--text-sm); --lh: 1.45; font-weight: 500; color: var(--muted);
       background: transparent; border-color: transparent; box-shadow: none;
       &:hover { background: var(--surface-2); color: var(--text); border-color: transparent; }
@@ -1612,14 +1613,15 @@
      between rows, whichever are shown (also for .list). */
   .item-list { display: grid; row-gap: 1px; row-rule: 1px solid var(--border); margin: 0; }
   .item-row {
-    display: grid; grid-template-columns: 80px minmax(0, 1fr) auto; gap: 14px; align-items: center;
+    /* The amount's column is as wide as a long one needs ("250 000 pcs"). */
+    display: grid; grid-template-columns: minmax(80px, max-content) minmax(0, 1fr) auto; gap: 14px; align-items: center;
     padding: 10px var(--inset);
     transition: background-color .15s;
     &:hover { background: color-mix(in oklab, var(--surface-2) 50%, var(--surface)); }
     &.htmx-swapping { opacity: .5; transition: opacity .2s; }
     &.flash-ok { animation: row-flash 1s ease-out; }
     @container (width < 540px) {
-      grid-template-columns: 60px minmax(0, 1fr) auto; gap: 10px; padding-block: 9px;
+      grid-template-columns: minmax(60px, max-content) minmax(0, 1fr) auto; gap: 10px; padding-block: 9px;
       & .item-actions { gap: 4px; }
     }
   }
@@ -2266,6 +2268,7 @@
   }
   .flash-success { background: var(--ok-soft); color: var(--ok); }
   .flash-error { background: var(--danger-soft); color: var(--danger); }
+  .flash-info { background: var(--info-soft); color: var(--info); } /* nothing was done, nothing needs doing */
   .flash-undo { margin-left: auto; }
   @keyframes flash-in { from { opacity: 0; translate: 0 -4px; } }
 
@@ -2323,8 +2326,13 @@
     .float { transition: none; } /* gone at once, not after its fade */
     .shell { display: block; }
     .card { break-inside: avoid; box-shadow: none; border: 1px solid var(--border); }
-    .results-head { break-after: avoid; }
-    .kit-row, .list > li { break-inside: avoid; }
+    /* A card is kept whole, but one with many rows goes on over the next
+       sheet (or it would leave this one nearly empty), each row whole. A
+       short one isn't worth its heading alone at a sheet's foot: Chrome
+       breaks between a heading and a table, whatever .card-head says. */
+    .card:has(:is(li, tr, .kit-row):nth-of-type(8)) { break-inside: auto; }
+    .results-head, .card-head { break-after: avoid; }
+    .kit-row, .list > li, .item-list > li { break-inside: avoid; }
     .main { padding-bottom: 0; } /* or it alone takes one more sheet */
     /* Paper doesn't scroll: a table is as wide as it, in one column. */
     .split:has(.table-wrap, .schedule) { grid-template-columns: minmax(0, 1fr); }

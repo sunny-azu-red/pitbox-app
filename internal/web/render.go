@@ -96,7 +96,7 @@ func renderHead(t *template.Template, v View) (PageHead, error) {
 
 // Flash is a one-time message shown after a redirect.
 type Flash struct {
-	Kind    string `json:"k"` // "success" or "error"
+	Kind    string `json:"k"` // "success", "error" or "info" (nothing was done, nothing needs doing)
 	Message string `json:"m"`
 	Undo    int64  `json:"u,omitempty"` // trash id: the message offers to undo it
 }
@@ -164,10 +164,10 @@ func (s *Server) funcs() template.FuncMap {
 		},
 		// An item's amounts read in its own unit: its Qty method (and a
 		// record's: KitLine.Qty, Movement.DeltaText, …), not a bare func.
-		"num":        stock.FormatNumber,
-		"distance":   formatDistance,
-		"stepMonths": stock.FormatStepMonths,
-		"distNum":    stock.FormatInt, // a distance's figure, without its unit
+		"num":      stock.FormatNumber,
+		"distance": formatDistance,
+		"months":   stock.FormatMonths,
+		"distNum":  stock.FormatInt, // a distance's figure, without its unit
 		// perUnit picks a distance box's example for its vehicle's unit
 		// (a stock.DistanceUnit or its string): {{perUnit 12500 7800 $unit}}.
 		"perUnit": func(km, mi int, u any) int {
@@ -391,6 +391,13 @@ func (s *Server) popFlash(w http.ResponseWriter, r *http.Request) *Flash {
 // the deletion that went to trash entry trashID.
 func (s *Server) redirectUndo(w http.ResponseWriter, r *http.Request, url, msg string, trashID int64) {
 	s.writeFlash(w, Flash{Kind: "success", Message: msg, Undo: trashID})
+	s.redirect(w, r, url, "")
+}
+
+// redirectInfo is redirect with a message that nothing was done, and nothing
+// needs doing: neither a success nor an error.
+func (s *Server) redirectInfo(w http.ResponseWriter, r *http.Request, url, msg string) {
+	s.setFlash(w, "info", msg)
 	s.redirect(w, r, url, "")
 }
 

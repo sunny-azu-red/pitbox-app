@@ -146,7 +146,7 @@ Now @582 9000 | 6000 km & 16 months since the last service
 		"passed before the last service": {Kit{IntervalDistance: ptr(60000), Inspections: 2, VehicleDistanceUnit: UnitKm, VehiclePurchasedOn: date(2022, 12, 23)}, 62000,
 			[]ServiceRecord{did(TierInspection, date(2024, 1, 2), 20000), did(TierInspection, date(2026, 10, 23), 61000)}, `
 Bought @0 0 | 62000 km & 4 years ago
-Inspection @375 20000 | 20000 km & 12 months after you bought it
+Inspection @375 20000 | 20000 km & 1 year after you bought it
 Full overdue @1375 60000 [60000 km] | 2000 km overdue
 Inspection @1400 61000 | 41000 km & 2.8 years after the one before
 Now @1461 62000 | 1000 km & 2 months since the inspection
@@ -155,41 +155,41 @@ Now @1461 62000 | 1000 km & 2 months since the inspection
 		"odometer put back": {Kit{IntervalMonths: ptr(24), VehicleDistanceUnit: UnitKm, VehiclePurchasedOn: date(2025, 5, 20)}, 8500,
 			[]ServiceRecord{did(TierFull, date(2026, 5, 14), 9000)}, `
 Bought @0 0 | 8500 km & 19 months ago
-Full @359 9000 | 9000 km & 12 months after you bought it
+Full @359 9000 | 9000 km & 1 year after you bought it
 Now @582 8500 | 7 months since the last service
 Full due @1090 15919 [14 May 2028] | 17 months to go
 `},
 		// Dated tomorrow (a day ahead is allowed): now stays today, drawn at it.
 		"serviced tomorrow": {Kit{IntervalMonths: ptr(12), VehicleDistanceUnit: UnitKm, VehiclePurchasedOn: date(2025, 12, 23)}, 5000,
 			[]ServiceRecord{did(TierFull, date(2026, 12, 24), 5000)}, `
-Bought @0 0 | 5000 km & 12 months ago
-Full @366 5000 | 5000 km & 12 months after you bought it
+Bought @0 0 | 5000 km & 1 year ago
+Full @366 5000 | 5000 km & 1 year after you bought it
 Now @366 5000 | Serviced today
-Full due @732 10000 [24 Dec 2027] | 12 months to go
+Full due @732 10000 [24 Dec 2027] | 1 year to go
 `},
 		"in miles": {Kit{IntervalDistance: ptr(6000), VehicleDistanceUnit: UnitMi, VehiclePurchasedOn: date(2025, 12, 23)}, 3650, nil, `
-Bought @0 0 | 3650 mi & 12 months ago
-Now @365 3650 | 3650 mi & 12 months since you bought it
+Bought @0 0 | 3650 mi & 1 year ago
+Now @365 3650 | 3650 mi & 1 year since you bought it
 Full due @600 6000 [6000 mi] | 2350 mi to go
 `},
 		// Counted from its last step before the purchase, 6 000 km.
 		"never done": {filter, 13000, nil, `
-Bought @0 10000 | 3000 km & 12 months ago
+Bought @0 10000 | 3000 km & 1 year ago
 Full overdue @243 12000 [12000 km] | 1000 km overdue
-Now @365 13000 | 3000 km & 12 months since you bought it
+Now @365 13000 | 3000 km & 1 year since you bought it
 `},
 		"bought and serviced today": {Kit{IntervalMonths: ptr(12), VehicleDistanceUnit: UnitKm, VehiclePurchasedOn: today}, 0, []ServiceRecord{did(TierFull, today, 0)}, `
 Bought @0 0 | Today
 Full @0 0 | The day you bought it
 Now @0 0 | Serviced today
-Full due @365 0 [23 Dec 2027] | 12 months to go
+Full due @365 0 [23 Dec 2027] | 1 year to go
 `},
 		// The previous owner's come first, and an inspection is named.
 		"previous owner": {Kit{IntervalDistance: ptr(30000), IntervalMonths: ptr(24), Inspections: 1, VehicleDistanceUnit: UnitKm, VehiclePurchasedOn: date(2026, 1, 1), VehicleOdometerAtPurchase: 40000}, 52000,
 			[]ServiceRecord{did(TierFull, date(2025, 6, 1), 30000), did(TierInspection, date(2026, 6, 1), 45000), did(TierInspection, date(2026, 6, 1), 45000)}, `
 Full @0 30000 | The first one logged
-Bought @214 40000 | 12000 km & 12 months ago
-Inspection @365 45000 | 15000 km & 12 months after the full service
+Bought @214 40000 | 12000 km & 1 year ago
+Inspection @365 45000 | 15000 km & 1 year after the full service
 Inspection @365 45000 | The same day as the one before
 Now @570 52000 | 7000 km & 7 months since the inspection
 Full due @730 57463 [1 Jun 2027] | 5 months to go | or at 60000 km, 8000 km to go
@@ -198,7 +198,7 @@ Full due @730 57463 [1 Jun 2027] | 5 months to go | or at 60000 km, 8000 km to g
 		// long before the distance.
 		"a slow rider": {Kit{IntervalDistance: ptr(60000), IntervalMonths: ptr(36), VehicleDistanceUnit: UnitKm, VehiclePurchasedOn: date(2025, 12, 23)}, 3650,
 			[]ServiceRecord{did(TierFull, date(2026, 11, 20), 3300)}, `
-Bought @0 0 | 3650 km & 12 months ago
+Bought @0 0 | 3650 km & 1 year ago
 Full @332 3300 | 3300 km & 11 months after you bought it
 Now @365 3650 | 350 km & 33 days since the last service
 Full due @1428 14924 [20 Nov 2029] | 2.9 years to go | or at 63300 km, 59650 km to go
@@ -213,7 +213,7 @@ Full due @900 10000 [10000 km] | 9700 km to go
 		// than 900 days, at its own reading.
 		"further off than the line goes": {Kit{IntervalDistance: ptr(60000), VehicleDistanceUnit: UnitKm, VehiclePurchasedOn: date(2025, 12, 23)}, 3650,
 			[]ServiceRecord{did(TierFull, date(2026, 11, 20), 3300)}, `
-Bought @0 0 | 3650 km & 12 months ago
+Bought @0 0 | 3650 km & 1 year ago
 Full @332 3300 | 3300 km & 11 months after you bought it
 Now @365 3650 | 350 km & 33 days since the last service
 Full due @1265 63300 [63300 km] | 59650 km to go
@@ -227,7 +227,7 @@ Full due @1461 31867 [22 Dec 2030] | 4 years to go
 		"bought today": {Kit{IntervalMonths: ptr(12), VehicleDistanceUnit: UnitKm, VehiclePurchasedOn: today}, 0, nil, `
 Bought @0 0 | Today
 Now @0 0 | Bought today
-Full due @365 0 [23 Dec 2027] | 12 months to go
+Full due @365 0 [23 Dec 2027] | 1 year to go
 `},
 	} {
 		h := historyOf(c.kit, c.odo, today, c.done...)

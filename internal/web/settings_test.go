@@ -321,6 +321,45 @@ func TestDaysAgo(t *testing.T) {
 	}
 }
 
+// How long a time reads in months is a setting (stock.FormatMonths): saved
+// over HTTP, the kit's page, its lists and the kit form's inspection steps
+// follow it, while the form keeps the months typed. Without a warranty its
+// halfway and full services take turns, so a full one comes every two years.
+func TestMonthsUpTo(t *testing.T) {
+	a := newApp(t) // today 29 Oct 2026
+	keepSettings(t)
+	a.seed()
+	k390 := itoa(a.vehicle(t, "KTM 390"))
+	add := func(name, distance, months, between string) string {
+		rec := a.post("/kits", url.Values{"vehicle_id": {k390}, "name": {name}, "interval_months": {months}, "interval_distance": {distance},
+			"between": {between}, "inspections": {"1"}})
+		expect(t, rec, http.StatusSeeOther)
+		kit := rec.Header().Get("Location")
+		expect(t, a.post("/services", url.Values{"vehicle_id": {k390}, "kit_id": {itoa(mustID(t, kit))}, "kit_tier": {"full"},
+			"title": {name}, "performed_on": {"2026-10-29"}, "odometer": {"10000"}}), http.StatusSeeOther)
+		return kit
+	}
+	oil, belt := add("Oil Service", "20000", "18", "halfway"), add("Belt", "20000", "36", "inspections")
+	fluid := add("Brake Fluid", "", "18", "")
+	for _, tt := range []struct {
+		upTo int
+		half string
+	}{
+		{23, "18 months"},
+		{12, "1.5 years"},
+	} {
+		saveSettings(t, a, func(s *stock.Settings) { s.MonthsUpTo = tt.upTo })
+		kitSays(t, a.get(oil), "| Full 3 years 20 000 km", "| Halfway (next) "+tt.half+" 10 000 km", tt.half+" to go")
+		kitSays(t, a.get(belt), "| Full 3 years", "| Inspection (next) "+tt.half)
+		if row := kitRow(t, a.get("/vehicles/"+k390), fluid); !strings.Contains(row, "Due in "+tt.half) {
+			t.Errorf("up to %d: the vehicle's row %q, want in %s", tt.upTo, row, tt.half)
+		}
+		expect(t, a.get(belt+"/edit"), http.StatusOK, `data-months-up-to="`+itoa(int64(tt.upTo))+`"`, `<span class="step-time">`+tt.half+`</span>`,
+			`name="interval_months" value="36"`)
+	}
+	expect(t, a.get("/settings"), http.StatusOK, `name="months_up_to" value="12"`, "23 months")
+}
+
 // The quick + and − steps are settings, one for each base unit: saved over
 // HTTP, a stock row's buttons say and do the new step, US items theirs.
 func TestQuickStepSettings(t *testing.T) {

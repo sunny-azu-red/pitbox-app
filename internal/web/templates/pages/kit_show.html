@@ -105,7 +105,7 @@
     {{range $d.Schedule}}
     <tr{{if .Next}} class="next {{$d.View.Due.State}}"{{end}}>
       <th scope="row"><span class="schedule-kind">{{template "tier-mark" (dict "Tier" .Tier)}} {{.Tier.Label}}{{if .Next}}<span class="sr-only"> (next)</span>{{end}}</span></th>
-      <td>{{if .Months}}{{if eq .Tier "inspection"}}{{stepMonths .Months}}{{else}}{{plural .Months "month"}}{{end}}{{end}}{{with .Distance}}<span>{{distance . $unit}}</span>{{end}}{{if .Past}}—{{else if not (or .Months .Distance)}}No interval{{end}}</td>
+      <td>{{if .Months}}{{months .Months}}{{end}}{{with .Distance}}<span>{{distance . $unit}}</span>{{end}}{{if .Past}}—{{else if not (or .Months .Distance)}}No interval{{end}}</td>
       <td>{{with .Last}}<a href="/services/{{.ID}}">{{date .PerformedOn}}</a><span>{{distance .Odometer $unit}}</span>{{else}}{{if .Missed}}Missed{{else}}Never{{end}}{{end}}</td>
       <td>{{with .Due.DueDate}}{{date .}}{{end}}{{with .Due.DueOdometer}}<span>{{distance . $unit}}</span>{{end}}{{if not (or .Due.DueDate .Due.DueOdometer)}}—{{end}}</td>
     </tr>

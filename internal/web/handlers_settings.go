@@ -65,7 +65,7 @@ type settingSection struct {
 }
 
 var settingSections = []settingSection{
-	{Names: []string{"currency", "number_format", "date_format", "days_ago", "dashboard_recent"}},
+	{Names: []string{"currency", "number_format", "date_format", "days_ago", "months_up_to", "dashboard_recent"}},
 	{Title: "Lists", Note: "How many rows the longer lists show at once. Fewer loads faster on a phone.",
 		Names: []string{"item_history", "services_page_size", "vehicle_services", "activity_page_size"}},
 	{Title: "Stock", Note: "Part number links, best-before warnings and the categories the item form offers.",
@@ -114,6 +114,8 @@ func numberSetting(name, label, unit, tip, span string, p func(*stock.Settings) 
 			switch unit {
 			case "days":
 				return stock.FormatInt(n), plural(n, "day")
+			case "months":
+				return stock.FormatInt(n), plural(n, "month")
 			case "%":
 				return strconv.Itoa(n) + "%", strconv.Itoa(n) + "%"
 			case "km", "mi":
@@ -202,7 +204,10 @@ var settingDefs = []settingDef{
 		}).spanning("span-2"),
 	numberSetting("days_ago", "“Days ago” up to", "days",
 		"Dates this many days back or fewer read as “3 days ago”, today and yesterday as words. 0 shows every date in full.",
-		"span-2", func(s *stock.Settings) *int { return &s.DaysAgo }),
+		"", func(s *stock.Settings) *int { return &s.DaysAgo }),
+	numberSetting("months_up_to", "“Months” up to", "months",
+		"Times up to this long read in months (“18 months”), longer ones in years (“2.5 years”). Whole years always read as years. Forms take months either way.",
+		"", func(s *stock.Settings) *int { return &s.MonthsUpTo }),
 	numberSetting("dashboard_recent", "Recent changes on the dashboard", "",
 		"How many of the latest stock changes the dashboard shows, from 1 to 50.",
 		"span-2", func(s *stock.Settings) *int { return &s.DashboardRecent }),

@@ -822,7 +822,7 @@ func (s *Server) itemMovement(w http.ResponseWriter, r *http.Request) error {
 			var delta float64
 			delta, err = s.store.SetStock(r.Context(), id, amount, in.Note, *in.OccurredOn, f.FormKey)
 			if err == nil && delta == 0 {
-				s.redirect(w, r, itemPath(id), "Stock already matches that amount")
+				s.redirectInfo(w, r, itemPath(id), "Stock already matches that amount")
 				return nil
 			}
 		} else {

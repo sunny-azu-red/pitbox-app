@@ -24,7 +24,12 @@ type lineRow struct {
 	Badge  stockBadge // the chosen item's stock badge (describeRows)
 	Short  bool       // a save was refused because there wasn't enough
 	Error  string
+	// QtyError: Error is about the quantity, not the item.
+	QtyError bool
 }
+
+// WrongQty reports whether the quantity is what to correct.
+func (r lineRow) WrongQty() bool { return r.Short || r.QtyError }
 
 // withEmptyRow ends a repeating list of rows with one empty row to type
 // into, on add and edit forms alike; typing in it adds the next (app.js).
@@ -132,6 +137,7 @@ func parseLines(r *http.Request, prefix string, items map[int64]stock.Item, vehi
 			default:
 				lines = append(lines, stock.KitLineInput{ItemID: it.ID, Quantity: q, Unit: it.Unit})
 			}
+			row.QtyError = row.Error != ""
 		}
 		if row.Error != "" {
 			errField := "lines"
@@ -252,7 +258,7 @@ type inspectionStep struct {
 // same steps as the interval is typed: at most Max inspections, steps of
 // at least MinKm (MinMi) and MinMonths, whole. The model's shape, not
 // settings (stock.MaxInspections).
-type stepRules struct{ Max, MinKm, MinMi, MinMonths int }
+type stepRules struct{ Max, MinKm, MinMi, MinMonths, MonthsUpTo int }
 
 // inspectionSteps are the chips for an interval as the form holds it (text
 // that doesn't read as a number is no interval), in unit (km without a
@@ -270,7 +276,7 @@ func inspectionSteps(distance, months string, unit stock.DistanceUnit) []inspect
 			lines = append(lines, stock.FormatDistance(*c.Distance, unit))
 		}
 		if c.Months != nil {
-			lines = append(lines, stock.FormatStepMonths(*c.Months))
+			lines = append(lines, stock.FormatMonths(*c.Months))
 		}
 		step := inspectionStep{Count: c.Count, Top: lines[0]}
 		if len(lines) > 1 {
@@ -316,7 +322,8 @@ func (s *Server) renderKitForm(w http.ResponseWriter, r *http.Request, status in
 	}
 	p := kitFormPage{Form: f, IsNew: isNew, Vehicles: activeVehicles(vehicles, f.VehicleID), Picker: newItemPicker("part-items", items, vehicles, nil, true),
 		KitNames: names, Betweens: betweens,
-		Steps: stepRules{Max: stock.MaxInspections, MinKm: stock.MinInspectionKm, MinMi: stock.MinInspectionMi, MinMonths: stock.MinInspectionMonths}}
+		Steps: stepRules{Max: stock.MaxInspections, MinKm: stock.MinInspectionKm, MinMi: stock.MinInspectionMi, MinMonths: stock.MinInspectionMonths,
+			MonthsUpTo: stock.Current().MonthsUpTo}}
 	unit := stock.UnitKm
 	if v := findVehicle(vehicles, f.VehicleID); v != nil {
 		unit = v.DistanceUnit
@@ -839,13 +846,14 @@ func (s *Server) kitShortfall(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 	}
-	msg := "Nothing is missing for this kit"
-	if missing > 0 && n == 0 {
-		msg = "Everything missing is already on the shopping list"
+	back := s.back(r, kitPath(id))
+	switch {
+	case n > 0:
+		s.redirect(w, r, back, "Added "+plural(n, "missing part")+" to the shopping list")
+	case missing > 0:
+		s.redirectInfo(w, r, back, "Everything missing is already on the shopping list")
+	default:
+		s.redirectInfo(w, r, back, "Nothing is missing for this kit")
 	}
-	if n > 0 {
-		msg = "Added " + plural(n, "missing part") + " to the shopping list"
-	}
-	s.redirect(w, r, s.back(r, kitPath(id)), msg)
 	return nil
 }

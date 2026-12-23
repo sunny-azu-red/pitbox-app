@@ -339,7 +339,7 @@ func TestBreakIn(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	kit := rec.Header().Get("Location")
 	kitID := mustID(t, kit)
-	kitNext(t, a.get(kit), "Break-in (next) 12 months 1\u202f000 km Never", "1 Jun 2027 1\u202f000 km")
+	kitNext(t, a.get(kit), "Break-in (next) 1 year 1\u202f000 km Never", "1 Jun 2027 1\u202f000 km")
 	expect(t, a.get(kit+"/edit"), http.StatusOK, `name="break_in_at" value="1000"`)
 
 	// Log service from the kit: the break-in, its title, the full parts.
@@ -361,7 +361,7 @@ func TestBreakIn(t *testing.T) {
 	// purchase (4 000 km, or a year on); the full one, under warranty,
 	// 8 000 km or 1 Jun 2027, not 8 960.
 	kitNext(t, a.get(kit), "Halfway", "1 Jun 2027 4\u202f000 km")
-	kitSays(t, a.get(kit), "| Full 12 months 8\u202f000 km Never 1 Jun 2027 8\u202f000 km", "| Break-in 12 months 1\u202f000 km 20 Jun 2026 960 km —")
+	kitSays(t, a.get(kit), "| Full 1 year 8\u202f000 km Never 1 Jun 2027 8\u202f000 km", "| Break-in 1 year 1\u202f000 km 20 Jun 2026 960 km —")
 	// Log service no longer offers a break-in; a second one is refused:
 	// after it, as not the kit's first; before it, as a second.
 	expectNot(t, a.get("/services/new?kit="+itoa(kitID)), `value="break_in"`)
@@ -480,7 +480,7 @@ func TestBreakInLateRefused(t *testing.T) {
 	expect(t, a.post("/vehicles/"+id+"/odometer", url.Values{"odometer": {"1200"}}), http.StatusSeeOther)
 	kit := "/kits/" + kitID
 	kitNext(t, a.get(kit), "Full", "1 000 km")
-	kitSays(t, a.get(kit), "Full overdue by 200 km", "The break-in was missed", "| Break-in 12 months 1 000 km Missed —")
+	kitSays(t, a.get(kit), "Full overdue by 200 km", "The break-in was missed", "| Break-in 1 year 1 000 km Missed —")
 	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK, `value="full" autocomplete="off" data-kit-tier="full" data-kit-title="Oil Service" checked`,
 		`value="break_in"`)
 
@@ -689,7 +689,7 @@ func TestBreakInWindowOverHTTP(t *testing.T) {
 	// its date, and Log service starts as it, saying so.
 	kit, kitID = kitFor(url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"500"},
 		"purchased_on": {"2025-10-01"}, "odometer_at_purchase": {"0"}, "has_warranty": {"1"}, "warranty_ends_on": {"2029-09-30"}}, true)
-	kitSays(t, a.get(kit), "Full overdue by 53 days The break-in was missed, so the full service takes its place.", "| Full (next)", "| Break-in 12 months 1 000 km Missed —")
+	kitSays(t, a.get(kit), "Full overdue by 53 days The break-in was missed, so the full service takes its place.", "| Full (next)", "| Break-in 1 year 1 000 km Missed —")
 	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK, "In place of the break-in, missed on 1 Oct 2026.",
 		`value="full" autocomplete="off" data-kit-tier="full" data-kit-title="Oil Service" checked`)
 
@@ -959,8 +959,8 @@ func TestHalfwayByTime(t *testing.T) {
 	kit := rec.Header().Get("Location")
 	kitID := itoa(mustID(t, kit))
 	page := a.get(kit)
-	kitNext(t, page, "Halfway (next) 24 months Never", "1 Jan 2027")
-	kitSays(t, page, "| Full 48 months Never")
+	kitNext(t, page, "Halfway (next) 2 years Never", "1 Jan 2027")
+	kitSays(t, page, "| Full 4 years Never")
 	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK,
 		`value="halfway" autocomplete="off" data-kit-tier="halfway" data-kit-title="Coolant (Halfway)" checked`)
 
@@ -972,7 +972,7 @@ func TestHalfwayByTime(t *testing.T) {
 	// A distance added: halfway by distance, at the full time.
 	form.Set("interval_distance", "10000")
 	expect(t, a.postV(kit, form), http.StatusSeeOther)
-	kitSays(t, a.get(kit), "| Halfway 48 months 5 000 km")
+	kitSays(t, a.get(kit), "| Halfway 4 years 5 000 km")
 }
 
 // Break-in by over HTTP: the kit form saves it (its edit and Duplicate keep

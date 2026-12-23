@@ -3375,7 +3375,7 @@ test("a save that seems stuck can be tried again, and saves once", async ({ page
   release();
 
   await expect(form).toHaveURL(/\/services\/\d+$/);
-  await expect(form.locator(".flash-success")).toContainText("This was saved already");
+  await expect(form.locator(".flash-info")).toContainText("This was saved already");
   expect(posts).toBe(2);
   await context.unroute("**/services");
   await form.close();
@@ -3451,7 +3451,7 @@ test("a kit's Inspection every offers the steps its interval divides into", asyn
   await pickVehicle(page, "KTM 390");
   const chips = page.locator("#inspections-field .step-chips label");
   const read = () => chips.evaluateAll((ls) => ls.map((l) => `${(l.querySelector("input") as HTMLInputElement).value}: ${l.textContent}`));
-  const intervals: [string, string, number][] = [["", "240", 11], ["120000", "72", 6], ["40000", "", 7]];
+  const intervals: [string, string, number][] = [["", "240", 11], ["120000", "72", 6], ["40000", "", 7], ["", "90", 7]];
   for (const [distance, months, n] of intervals) {
     await page.locator("#interval_distance").fill(distance);
     await page.locator("#interval_months").fill(months);
@@ -3463,6 +3463,9 @@ test("a kit's Inspection every offers the steps its interval divides into", asyn
     await expect(page.locator("#name-err")).toBeVisible();
     expect(await read()).toEqual(typed);
   }
+  // A time over the "“Months” up to" setting reads in years, unless a tenth
+  // of a year isn't exact.
+  expect((await chips.allTextContents()).slice(0, 3)).toEqual(["45 months", "2.5 years", "18 months"]);
   // 240 months, every 2 years (9): picked, counted, and kept while the
   // interval still divides into 10 steps of 6 months or more.
   await page.locator("#interval_distance").fill("");
@@ -5162,6 +5165,21 @@ test("a kit's page prints whole", async ({ page, context, baseURL }) => {
   await page.goto("/services");
   expect(await columns(), "Services").toBe(2);
   expect(await page.locator("a.kit-row").first().evaluate((r) => [getComputedStyle(r).breakInside, getComputedStyle(document.querySelector(".list > li.service")!).breakInside, getComputedStyle(document.querySelector(".main")!).paddingBottom])).toEqual(["avoid", "avoid", "0px"]);
+  // A card with many rows goes on over the next sheet, each row whole; kept
+  // whole, it left the first sheet nearly empty. A short one is whole.
+  let longest = 0;
+  for (const [path, card, row] of [["/services", ".card:has(.list > li)", ".list > li"], ["/stock", ".card:has(.item-list)", ".item-list > li"], ["/activity", ".card:has(table)", "tbody tr"]]) {
+    await page.goto(path);
+    const got = await page.locator(card).evaluateAll((cards, row) => cards.map((c) => ({
+      // A visit's own services aren't the list's rows.
+      rows: Math.max(...[...c.querySelectorAll(row)].map((r) => r.parentElement!.children.length)), card: getComputedStyle(c).breakInside, row: getComputedStyle(c.querySelector(row)!).breakInside,
+    })), row);
+    longest = Math.max(longest, ...got.map((c) => c.rows));
+    for (const c of got) expect(c, path).toEqual({ rows: c.rows, card: c.rows >= 8 ? "auto" : "avoid", row: "avoid" });
+  }
+  expect(longest).toBeGreaterThanOrEqual(8);
+  await page.goto(kits[1]);
+  expect(await page.locator(".card:has(> .schedule-scroll)").evaluate((c) => getComputedStyle(c).breakInside), "Schedule").toBe("avoid");
   await context.clearCookies({ name: "theme" });
 });
 
@@ -5200,6 +5218,106 @@ test("a code has the size and weight of the text around it", async ({ page }) =>
   const sku = page.locator(".sku-link").first();
   expect(await type(sku)).toEqual(await type(sku.locator("xpath=..")));
   expect(await mono(sku)).toBe(true);
+});
+
+// Neither the green of a finished save nor an error's red.
+test("a message that nothing was done is blue", async ({ page }) => {
+  await page.goto("/trash");
+  await page.request.post("/trash/999999/restore", { maxRedirects: 0 }); // as Undo pressed in an old tab
+  await page.goto("/trash");
+  const flash = page.locator(".flash");
+  await expect(flash).toHaveText("That was restored or permanently deleted already");
+  await expect(flash).toHaveClass("flash flash-info");
+  await expect(flash.locator("use")).toHaveAttribute("href", "#i-info");
+  const drawn = await flash.evaluate((f) => {
+    const probe = document.body.appendChild(document.createElement("i"));
+    probe.style.cssText = "color: var(--info); background: var(--info-soft)";
+    const [want, got] = [probe, f].map((e) => { const s = getComputedStyle(e); return [s.color, s.backgroundColor]; });
+    probe.remove();
+    return { want, got, height: f.getBoundingClientRect().height };
+  });
+  expect(drawn.got).toEqual(drawn.want);
+  expect(drawn.height).toBe(42);
+});
+
+// The boxes with suggestions are rebuilt as the page loads, which took the
+// focus from the field to correct and gave it to the form's first.
+test("Log service sent back starts at the field to correct", async ({ page }) => {
+  await page.goto("/services/new");
+  await pickVehicle(page, "KTM 1290");
+  const title = field(page, "Work performed"), odometer = page.locator("#odometer");
+  const reading = await lastReading(odometer);
+  await title.fill("   ");
+  await odometer.fill(reading);
+  await page.getByRole("button", { name: "Save service" }).click();
+  await expect(page.locator(".error-summary")).toBeVisible();
+  await expect(title).toBeFocused();
+  await expect(page.getByRole("listbox")).toHaveCount(0); // its suggestions wait for a key
+  // A part's amount when that is what is wrong, not the part.
+  await title.fill("Chain clean");
+  const row = page.locator("#part-lines .part-line:not(.row-head)").first();
+  await pickPart(row.locator("input[data-item-pick]"), "KTM Spark Plug");
+  await row.locator("input[data-part-qty]").fill("lots");
+  await page.getByRole("button", { name: "Save service" }).click();
+  await expect(page.locator(".error-summary")).toBeVisible();
+  const wrong = page.locator("#part-lines .part-line.has-error").first();
+  await expect(wrong.locator("input[data-part-qty]")).toBeFocused();
+  // And the part, when it isn't one in stock.
+  await wrong.locator("input[data-item-pick]").fill("No such part");
+  await page.getByRole("button", { name: "Save service" }).click();
+  await expect(page.locator(".error-summary")).toBeVisible();
+  await expect(page.locator("#part-lines .part-line.has-error input[data-item-pick]").first()).toBeFocused();
+});
+
+test("a long amount and a long vehicle name keep to their place", async ({ page }, testInfo) => {
+  const size = page.viewportSize()!;
+  for (const width of phone(testInfo) ? [size.width, 360] : [size.width, 1200, 900]) {
+    await page.setViewportSize({ width, height: size.height });
+    // Six digits with cents and a currency, in every tile.
+    await page.goto("/");
+    const tiles = await page.locator(".tiles").evaluate((t) => {
+      t.querySelectorAll(".value.money").forEach((v) => (v.textContent = "888\u202f888.88 EUR"));
+      const main = document.querySelector(".main")!, right = main.getBoundingClientRect().right - parseFloat(getComputedStyle(main).paddingRight);
+      return {
+        money: t.querySelectorAll(".value.money").length, wide: document.documentElement.scrollWidth - innerWidth,
+        out: [...t.querySelectorAll(".tile")].filter((e) => e.getBoundingClientRect().right > right + .5).length,
+        cut: [...t.querySelectorAll(".value")].filter((v) => { const r = document.createRange(); r.selectNodeContents(v); return r.getBoundingClientRect().right > v.closest(".tile")!.getBoundingClientRect().right - 3; }).length,
+      };
+    });
+    expect(tiles.money).toBeGreaterThan(0);
+    expect({ ...tiles, money: 0 }, `the dashboard at ${width}px`).toEqual({ money: 0, wide: 0, out: 0, cut: 0 });
+    // A stock row's amount pushes its name aside instead of running into it.
+    await page.goto("/stock");
+    const [gap, wide, usual] = await page.locator(".item-row").first().evaluate((row) => {
+      const qty = row.querySelector(".qty")!, main = row.querySelector(".item-main")!, starts = () => main.getBoundingClientRect().left - row.getBoundingClientRect().left;
+      const was = qty.textContent;
+      qty.textContent = "1 pc";
+      const usual = starts();
+      qty.textContent = "250\u202f000 pcs";
+      const r = document.createRange();
+      r.selectNodeContents(qty);
+      const gap = main.getBoundingClientRect().left - r.getBoundingClientRect().right, wide = row.scrollWidth - row.clientWidth;
+      qty.textContent = was;
+      return [gap, wide, usual];
+    });
+    const narrow = await page.locator(".item-row").first().evaluate((r) => r.clientWidth < 540);
+    expect(gap, `a stock row at ${width}px`).toBeGreaterThanOrEqual(narrow ? 10 : 14);
+    expect(wide).toBe(0);
+    expect(usual).toBe(narrow ? 14 + 60 + 10 : 16 + 80 + 14); // every other name starts where it did
+  }
+  await page.setViewportSize(size);
+  // Three lines of a name in the sidebar (the phone's More), each from the left.
+  if (phone(testInfo)) await page.locator(".tabbar").getByRole("button", { name: "More" }).click();
+  const chip = page.locator(".sidebar .work-on .chip").first();
+  const lefts = await chip.evaluate((c) => {
+    const name = [...c.childNodes].reverse().find((n) => n.textContent!.trim())!;
+    name.textContent = "Grandfather's touring motorcycle with the long name that nobody ever says in full anywhere";
+    const r = document.createRange();
+    r.selectNodeContents(name);
+    return [...r.getClientRects()].map((l) => Math.round(l.left));
+  });
+  expect(lefts.length).toBeGreaterThan(1);
+  expect(new Set(lefts).size, `the lines start at ${lefts}`).toBe(1);
 });
 
 test("the History graph's edge fades only while there is more past it", async ({ page }, testInfo) => {

@@ -582,7 +582,7 @@ func TestServiceShortPartsShoppingForm(t *testing.T) {
 	}
 	// Again: it is missing, not suggested, as the kit page's button says it.
 	rec = a.post("/shopping/suggestions", url.Values{"item_id": {itoa(oil)}, "qty": {"1500"}}, "HX-Request", "true")
-	if trig := rec.Header().Get("HX-Trigger"); !strings.Contains(trig, "Everything missing is already on the shopping list") {
+	if trig := rec.Header().Get("HX-Trigger"); !strings.Contains(trig, "Everything missing is already on the shopping list") || !strings.Contains(trig, `"info"`) {
 		t.Errorf("listed already: HX-Trigger = %q", trig)
 	}
 	// Deleted in another tab since: not said to be on the list.
@@ -893,7 +893,7 @@ func TestKitShortfallDoesNotFallBackWhenListed(t *testing.T) {
 		t.Fatalf("first Add to shopping list: flash = %+v", f)
 	}
 	// Again: the plugs are listed already, and the oil stays off the list.
-	if f := flashOf(t, a.post(kitURL+"/shortfall", nil)); f.Message != "Everything missing is already on the shopping list" {
+	if f := flashOf(t, a.post(kitURL+"/shortfall", nil)); f.Kind != "info" || f.Message != "Everything missing is already on the shopping list" {
 		t.Errorf("second Add to shopping list: flash = %+v", f)
 	}
 	list, err := a.store.ListShopping(context.Background())
@@ -1122,7 +1122,7 @@ func TestServiceFormFromAKit(t *testing.T) {
 	})
 	expect(t, rec, http.StatusSeeOther)
 	svc := rec.Header().Get("Location")
-	kitSays(t, a.get(kitPath(kitID)), "| Halfway 12 months 7 500 km 20 Oct 2026 10 600 km —")
+	kitSays(t, a.get(kitPath(kitID)), "| Halfway 1 year 7 500 km 20 Oct 2026 10 600 km —")
 	edit := a.get(svc + "/edit")
 	expect(t, edit, http.StatusOK, `value="halfway" autocomplete="off" data-kit-tier="halfway" data-kit-title="Oil Service (Halfway)" checked`,
 		`<input type="hidden" name="kit_id" value="`+itoa(kitID)+`">`)
