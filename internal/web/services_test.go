@@ -81,7 +81,7 @@ func TestServiceDateIsChecked(t *testing.T) {
 	a := newApp(t)
 	k390, _ := a.seed()
 	expect(t, a.post("/services", url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(k390)}, "title": {"Chain clean"}, "performed_on": {"2026-12-01"}}),
-		http.StatusUnprocessableEntity, "Date cannot be in the future")
+		http.StatusUnprocessableEntity, "That is in the future")
 	expect(t, a.post("/services", url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(k390)}, "title": {"Chain clean"}, "performed_on": {"2026-10-29"}}),
 		http.StatusSeeOther)
 }
@@ -444,7 +444,7 @@ func TestVehiclePurchaseBaselineEnforcedAcrossServicesAndOdometer(t *testing.T) 
 	// SetOdometer below odometer_at_purchase is refused.
 	rec := a.post(vPath+"/odometer", url.Values{"odometer": {"800"}})
 	expect(t, rec, http.StatusSeeOther)
-	if f := flashOf(t, rec); f.Kind != "error" || !strings.Contains(f.Message, "purchase odometer") {
+	if f := flashOf(t, rec); f.Kind != "error" || !strings.Contains(f.Message, "than at purchase") {
 		t.Fatalf("SetOdometer below odometer_at_purchase: flash = %+v", f)
 	}
 
@@ -577,7 +577,7 @@ func TestServiceShortPartsShoppingForm(t *testing.T) {
 	if loc := rec.Header().Get("HX-Redirect") + rec.Header().Get("Location"); loc != "" {
 		t.Errorf("htmx short parts post redirected to %q", loc)
 	}
-	if trig := rec.Header().Get("HX-Trigger"); !strings.Contains(trig, "Added 1 item to the shopping list") {
+	if trig := rec.Header().Get("HX-Trigger"); !strings.Contains(trig, "Added Silkolene 15W50 PRO 4 XP to the shopping list") {
 		t.Errorf("HX-Trigger = %q", trig)
 	}
 	// Again: it is missing, not suggested, as the kit page's button says it.
@@ -727,7 +727,7 @@ func TestKitAddMissingInPartsCard(t *testing.T) {
 	if n := listedRows(page); n != 1 {
 		t.Errorf("%d rows marked as listed, want the oil's", n)
 	}
-	if f := flashOf(t, a.post(kitURL+"/shortfall", url.Values{"halfway": {"0"}})); f.Message != "Added 1 missing part to the shopping list" {
+	if f := flashOf(t, a.post(kitURL+"/shortfall", url.Values{"halfway": {"0"}})); f.Message != "Added Brake Pads to the shopping list" {
 		t.Errorf("Add to shopping list: flash = %+v", f)
 	}
 
@@ -889,7 +889,7 @@ func TestKitShortfallDoesNotFallBackWhenListed(t *testing.T) {
 
 	// Never done, no warranty: the first halfway service is next; its
 	// plugs go on the list.
-	if f := flashOf(t, a.post(kitURL+"/shortfall", nil)); f.Message != "Added 1 missing part to the shopping list" {
+	if f := flashOf(t, a.post(kitURL+"/shortfall", nil)); f.Message != "Added Spark Plug LMAR9AI-8 to the shopping list" {
 		t.Fatalf("first Add to shopping list: flash = %+v", f)
 	}
 	// Again: the plugs are listed already, and the oil stays off the list.
@@ -1192,7 +1192,7 @@ func TestKitAndVehicleFormEdges(t *testing.T) {
 
 	expect(t, a.post("/vehicles", url.Values{"name": {"Old Car"}, "kind": {"car"}, "purchased_on": {"1987-05-01"}}), http.StatusSeeOther)
 	expect(t, a.post("/vehicles", url.Values{"name": {"New Car"}, "kind": {"car"}, "purchased_on": {"2026-12-01"}}),
-		http.StatusUnprocessableEntity, "Date cannot be in the future")
+		http.StatusUnprocessableEntity, "That is in the future")
 }
 
 // A service's buttons are plain (Save service, Delete); what happens to its
@@ -1238,7 +1238,7 @@ func TestZeroLabourIsNoLabour(t *testing.T) {
 		t.Fatalf("labour 0 stored as %v, want none", *got.LaborCost)
 	}
 	expectNot(t, a.get("/services"), "labour")
-	expect(t, a.get(svc), http.StatusOK, "<dt>Labour</dt><dd>—</dd>")
+	expect(t, a.get(svc), http.StatusOK, "<dt>Labour cost</dt><dd>—</dd>")
 	expect(t, a.get(svc+"/edit"), http.StatusOK, `name="labor_cost" value=""`)
 	// Saving the edit keeps none; a real amount shows.
 	expect(t, a.postV(svc, url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(k390)}, "title": {"Chain clean"}, "performed_on": {"2026-10-20"}, "labor_cost": {""}}), http.StatusSeeOther)

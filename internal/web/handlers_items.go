@@ -529,14 +529,14 @@ func (s *Server) itemDelete(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	it, err := s.store.GetItem(r.Context(), id)
-	if s.staleButton(w, r, s.gone(r, err, store.WhatItem, id), itemPath(id), "/stock") {
+	if s.staleDelete(w, r, s.gone(r, err, store.WhatItem, id), itemPath(id), "/stock") {
 		return nil
 	} else if err != nil {
 		return err
 	}
 	var conflict *store.ConflictError
 	trashID, err := s.store.DeleteItem(r.Context(), id, parseVersion(r))
-	if s.staleButton(w, r, err, itemPath(id), "/stock") {
+	if s.staleDelete(w, r, err, itemPath(id), "/stock") {
 		return nil
 	} else if errors.As(err, &conflict) {
 		// Used since the page was opened: keep it and say why.
@@ -704,7 +704,7 @@ func (s *Server) loadItemPage(r *http.Request, id int64, move movementForm) (ite
 	if p.HistoryCapped {
 		p.Movements = moves[:itemHistory]
 	}
-	if price != nil {
+	if price != nil && !it.IsOut() {
 		v := *price * it.Quantity
 		p.StockValue = &v
 	}

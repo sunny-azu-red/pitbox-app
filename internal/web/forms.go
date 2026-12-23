@@ -347,6 +347,20 @@ func (s *Server) staleButton(w http.ResponseWriter, r *http.Request, err error, 
 	return true
 }
 
+// staleDelete is staleButton for a Delete: a record another tab deleted
+// already is what was asked for, so that is told as nothing to do.
+func (s *Server) staleDelete(w http.ResponseWriter, r *http.Request, err error, page, list string) bool {
+	var stale *store.StaleError
+	if !errors.As(err, &stale) || !stale.Gone {
+		return s.staleButton(w, r, err, page, list)
+	}
+	if stale.InTrash {
+		list = "/trash"
+	}
+	s.redirectInfo(w, r, list, stale.Error())
+	return true
+}
+
 // formKeyRe matches the one-time keys newFormKey makes.
 var formKeyRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 

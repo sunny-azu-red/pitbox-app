@@ -133,7 +133,7 @@ func parseLines(r *http.Request, prefix string, items map[int64]stock.Item, vehi
 			case err != nil:
 				row.Error = stock.Sentence(err.Error())
 			case q <= 0:
-				row.Error = "Quantity must be greater than zero"
+				row.Error = "Quantity must be more than 0"
 			default:
 				lines = append(lines, stock.KitLineInput{ItemID: it.ID, Quantity: q, Unit: it.Unit})
 			}
@@ -604,14 +604,14 @@ func (s *Server) kitDelete(w http.ResponseWriter, r *http.Request) error {
 	}
 	page := kitPath(id)
 	k, err := s.store.GetKit(r.Context(), id)
-	if s.staleButton(w, r, s.gone(r, err, store.WhatKit, id), page, "/services") {
+	if s.staleDelete(w, r, s.gone(r, err, store.WhatKit, id), page, "/services") {
 		return nil
 	} else if err != nil {
 		return err
 	}
 	var conflict *store.ConflictError
 	trashID, err := s.store.DeleteKit(r.Context(), id, parseVersion(r))
-	if s.staleButton(w, r, err, page, "/services") {
+	if s.staleDelete(w, r, err, page, "/services") {
 		return nil
 	} else if errors.As(err, &conflict) {
 		s.setFlash(w, "error", conflict.Message)
@@ -808,16 +808,17 @@ func (s *Server) kitShortfall(w http.ResponseWriter, r *http.Request) error {
 		s.redirect(w, r, kitPath(id), "")
 		return nil
 	}
-	n, missing := 0, 0
+	var added []string
+	missing := 0
 	addShort := func(lines []stock.KitLine) error {
 		for _, l := range lines {
 			if short := l.Short(); short > 0 && !l.Archived {
-				changed, err := s.store.EnsureShopping(ctx, l.ItemID, short, stock.ShortNote(k.Name, "kit")) // the note suggestions give
+				changed, err := s.store.EnsureShopping(ctx, l.ItemID, short, stock.ShortNote("kit", k.Name)) // the note suggestions give
 				if err != nil && !errors.Is(err, store.ErrNotFound) {
 					return err
 				}
 				if changed {
-					n++
+					added = append(added, l.ItemName)
 				}
 				missing++
 			}
@@ -853,8 +854,8 @@ func (s *Server) kitShortfall(w http.ResponseWriter, r *http.Request) error {
 	}
 	back := s.back(r, kitPath(id))
 	switch {
-	case n > 0:
-		s.redirect(w, r, back, "Added "+plural(n, "missing part")+" to the shopping list")
+	case len(added) > 0:
+		s.redirect(w, r, back, addedToShopping(added, "missing part"))
 	case missing > 0:
 		s.redirectInfo(w, r, back, "Everything missing is already on the shopping list")
 	default:

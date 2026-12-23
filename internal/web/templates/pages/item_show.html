@@ -42,7 +42,7 @@
       <div class="tabs" role="tablist">
         <button type="button" role="tab" id="tab-bought" aria-controls="panel-bought" aria-selected="{{if or (eq $m.Kind "bought") (eq $m.Kind "")}}true"{{else}}false" tabindex="-1"{{end}}>{{icon "package-plus"}} Bought</button>
         <button type="button" role="tab" id="tab-used" aria-controls="panel-used" aria-selected="{{if eq $m.Kind "used"}}true"{{else}}false" tabindex="-1"{{end}}>{{icon "minus"}} Used</button>
-        <button type="button" role="tab" id="tab-adjusted" aria-controls="panel-adjusted" aria-selected="{{if eq $m.Kind "adjusted"}}true"{{else}}false" tabindex="-1"{{end}}>{{icon "list-checks"}} Adjust</button>
+        <button type="button" role="tab" id="tab-adjusted" aria-controls="panel-adjusted" aria-selected="{{if eq $m.Kind "adjusted"}}true"{{else}}false" tabindex="-1"{{end}}>{{icon "sliders-horizontal"}} Adjust</button>
       </div>
       {{template "move-form" (dict "Kind" "bought" "Item" $it "Move" $m "Units" $d.SubUnits "Today" $d.Today "Currency" $.Currency "Suppliers" $d.Suppliers "Hidden" (and (ne $m.Kind "bought") (ne $m.Kind "")))}}
       {{template "move-form" (dict "Kind" "used" "Item" $it "Move" $m "Units" $d.SubUnits "Today" $d.Today "Currency" $.Currency "Hidden" (ne $m.Kind "used"))}}
@@ -55,7 +55,7 @@
         <h2>{{icon "activity"}} Activity</h2>
         <span class="meta">
           {{if $d.History.Custom}}{{$h := about "Show the newest changes first"}}<a class="more sort-reset" href="{{$d.History.ResetHref}}" {{$h.Attrs}}>{{icon "x"}} Reset order</a>{{template "hint" $h}}<span>·</span>{{end}}
-          {{if $d.HistoryCapped}}<a class="more" href="{{withQuery "/activity" $d.AllEntriesQuery}}">All activity {{icon "chevron-right"}}</a>{{else}}<span>{{plural (len $d.Movements) "entry"}}</span>{{end}}
+          {{if $d.HistoryCapped}}<a class="more" href="{{withQuery "/activity" $d.AllEntriesQuery}}">All activity {{icon "chevron-right"}}</a>{{else}}<span>{{plural (len $d.Movements) "change"}}</span>{{end}}
         </span>
       </div>
       {{if $d.Movements}}{{template "movement-table" (dict "Movements" $d.Movements "ShowItem" false "Sort" $d.History "Working" (and $.WorkingOn $.WorkingOn.ID))}}
@@ -94,12 +94,12 @@
     </section>
 
     <section class="card">
-      <div class="card-head"><h2>{{icon "tag"}} SKUs</h2>{{if $it.SKUs}}<span class="meta">{{len $it.SKUs}}</span>{{end}}</div>
+      <div class="card-head"><h2>{{icon "barcode"}} SKUs</h2>{{if $it.SKUs}}<span class="meta">{{plural (len $it.SKUs) "unit"}}</span>{{end}}</div>
       {{if $it.SKUs}}
       <table class="table skus">
         <thead><tr><th>Part number</th><th class="rest">Type</th><th class="num">Pack</th></tr></thead>
         <tbody>
-        {{range $it.DisplaySKUs}}<tr><td>{{$h := about (print skuSearchTitle)}}<a class="sku-link" href="{{skuSearch .Code .Brand}}" target="_blank" rel="noopener noreferrer" {{$h.Attrs}}>{{.Code}}</a>{{template "hint" $h}}</td><td>{{.Kind.Label}}{{with .Brand}} · {{.}}{{end}}</td><td class="num">{{.Pack $it.Unit}}</td></tr>{{end}}
+        {{range $it.DisplaySKUs}}<tr><td>{{$h := about (print skuSearchTitle)}}<a class="sku-link" href="{{skuSearch .Code .Brand}}" target="_blank" rel="noopener noreferrer" style="--n: {{len .Code}}" {{$h.Attrs}}>{{.Code}}</a>{{template "hint" $h}}</td><td>{{.Kind.Label}}{{with .Brand}} · {{.}}{{end}}</td><td class="num">{{.Pack $it.Unit}}</td></tr>{{end}}
         </tbody>
       </table>
       {{else}}<div class="card-body muted small">No part numbers yet. <a href="/items/{{$it.ID}}/edit">Add some</a> to find this item by SKU.</div>{{end}}

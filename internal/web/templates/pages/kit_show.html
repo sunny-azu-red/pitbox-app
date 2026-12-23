@@ -1,5 +1,5 @@
 {{define "kit-parts-table"}}
-<div class="table-wrap">
+<div class="scroll-x">
 <table class="table kit-lines">
   {{$h := .Sort}}<thead><tr>{{template "sort-th" ($h.Col "item" "Item" false)}}{{template "sort-th" ($h.Col "need" "Need" true)}}{{template "sort-th" ($h.Col "have" "In stock" true)}}{{template "sort-th" ($h.Col "missing" "Missing" true)}}</tr></thead>
   <tbody>
@@ -100,7 +100,7 @@
 {{define "kit-schedule"}}{{$d := .}}{{$k := .View.Kit}}{{$unit := $k.VehicleDistanceUnit}}
 <section class="card">
   <div class="card-head"><h2>{{icon "clock"}} Schedule</h2>{{with $d.Schedules}}<span class="meta">{{plural . "schedule"}}</span>{{end}}</div>
-  <div class="schedule-scroll"><table class="schedule">
+  <div class="scroll-x"><table class="schedule">
     <thead><tr><th>Type</th><th>Every</th><th>Last done</th><th>Due</th></tr></thead>
     <tbody>
     {{range $d.Schedule}}

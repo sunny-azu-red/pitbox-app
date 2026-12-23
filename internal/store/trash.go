@@ -495,15 +495,17 @@ func (s *Store) PurgeTrash(ctx context.Context, id int64) (others int, err error
 }
 
 // EmptyTrash deletes everything in the trash for good. It locks the rows
-// in id order first, like PurgeTrash.
-func (s *Store) EmptyTrash(ctx context.Context) error {
-	return s.inTx(ctx, func(tx pgx.Tx) error {
+// in id order first, like PurgeTrash. n is how many there were.
+func (s *Store) EmptyTrash(ctx context.Context) (n int64, err error) {
+	err = s.inTx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT id FROM trash ORDER BY id FOR UPDATE`); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `DELETE FROM trash`)
+		tag, err := tx.Exec(ctx, `DELETE FROM trash`)
+		n = tag.RowsAffected()
 		return err
 	})
+	return n, err
 }
 
 // Restored says what a restore brought back: its kind and the id of the

@@ -176,7 +176,7 @@ func (s *Store) SetOdometer(ctx context.Context, id int64, odo int) error {
 		}
 		if odo < purchasedOdo {
 			return &ConflictError{Field: "odometer", Message: fmt.Sprintf(
-				"Current odometer cannot be lower than purchase odometer (%s)", stock.FormatDistance(purchasedOdo, unit))}
+				"Odometer cannot be lower than at purchase (%s)", stock.FormatDistance(purchasedOdo, unit))}
 		}
 		if err := checkVehicleOdometer(ctx, tx, id, current, odo, unit); err != nil {
 			return err

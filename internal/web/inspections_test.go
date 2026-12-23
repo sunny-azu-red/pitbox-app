@@ -70,7 +70,7 @@ func TestInspectionsWebFlow(t *testing.T) {
 		"title": {"Air Filter (Inspection)"}, "performed_on": {"2026-10-20"}, "odometer": {"10100"}})
 	expect(t, rec, http.StatusSeeOther)
 	svcURL := rec.Header().Get("Location")
-	expect(t, a.get(svcURL), http.StatusOK, "Air Filter · Inspection")
+	expect(t, a.get(svcURL), http.StatusOK, `</svg> Air Filter</a>`)
 	kitNext(t, a.get(kitURL), "Inspection (next) 2 between fulls 1 year 20 000 km 20 Oct 2026 10 100 km", "20 Oct 2027 30 100 km")
 	// Its row on the vehicle page judges only the inspection, which takes
 	// no parts, also once the full service's are missing (the kit page's

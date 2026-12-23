@@ -823,6 +823,19 @@ func (r ServiceRecord) BeforePurchase() bool {
 	return DateOnly(r.PerformedOn).Before(DateOnly(r.VehiclePurchasedOn))
 }
 
+// KitLabel names the service's kit beside its title. Which kind of service
+// it was is in the title ("Oil Service (Break-in)"), so it is said here only
+// when the title typed leaves it out: the word in the kit's own name
+// ("Annual inspection") doesn't say it.
+func (r ServiceRecord) KitLabel() string {
+	kind := r.KitTier.Label()
+	rest := strings.Replace(strings.ToLower(r.Title), strings.ToLower(r.KitName), "", 1)
+	if r.KitTier == TierFull || strings.Contains(rest, strings.ToLower(kind)) {
+		return r.KitName
+	}
+	return r.KitName + " (" + kind + ")"
+}
+
 // VehicleChip returns a Vehicle value with the service's vehicle chip fields.
 func (r ServiceRecord) VehicleChip() Vehicle {
 	return Vehicle{ID: r.VehicleID, Name: r.VehicleName, Color: r.VehicleColor}

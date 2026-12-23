@@ -462,7 +462,7 @@ func serviceConflict(f *serviceForm, err error) bool {
 			}
 			needed := stock.RoundQty(short.Need - short.Have)
 			if needed > 0 {
-				note := stock.ShortNote(f.Title, "service")
+				note := stock.ShortNote("service", f.Title)
 				f.ShortParts = append(f.ShortParts, shortPart{
 					ItemID: short.ItemID,
 					Qty:    stock.FormatNumber(needed),
@@ -618,13 +618,13 @@ func (s *Server) serviceDelete(w http.ResponseWriter, r *http.Request) error {
 	}
 	page := servicePath(id)
 	rec, err := s.store.GetService(r.Context(), id)
-	if s.staleButton(w, r, s.gone(r, err, store.WhatService, id), page, "/services") {
+	if s.staleDelete(w, r, s.gone(r, err, store.WhatService, id), page, "/services") {
 		return nil
 	} else if err != nil {
 		return err
 	}
 	trashID, err := s.store.DeleteService(r.Context(), id, parseVersion(r))
-	if s.staleButton(w, r, err, page, "/services") {
+	if s.staleDelete(w, r, err, page, "/services") {
 		return nil
 	} else if err != nil {
 		return err

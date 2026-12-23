@@ -114,14 +114,14 @@ func parseVehicleForm(r *http.Request, now time.Time, isNew bool) (vehicleForm, 
 	if in.PurchasedOn, err = parseOptDate(f.PurchasedOn); err != nil {
 		f.Errors.Add("purchased_on", err.Error())
 	} else if in.PurchasedOn != nil && in.PurchasedOn.After(stock.DateOnly(now).AddDate(0, 0, 1)) {
-		f.Errors.Add("purchased_on", "Date cannot be in the future")
+		f.Errors.Add("purchased_on", "That is in the future")
 	}
 	if newOne {
 		in.FirstRegisteredOn = nil
 	} else if in.FirstRegisteredOn, err = parseOptDate(f.FirstRegisteredOn); err != nil {
 		f.Errors.Add("first_registered_on", err.Error())
 	} else if in.FirstRegisteredOn != nil && in.FirstRegisteredOn.After(stock.DateOnly(now).AddDate(0, 0, 1)) {
-		f.Errors.Add("first_registered_on", "Date cannot be in the future")
+		f.Errors.Add("first_registered_on", "That is in the future")
 	}
 	if f.ShowWarranty {
 		in.HasWarranty = true
@@ -331,14 +331,14 @@ func (s *Server) vehicleDelete(w http.ResponseWriter, r *http.Request) error {
 	}
 	page := vehiclePath(id)
 	v, err := s.store.GetVehicle(r.Context(), id)
-	if s.staleButton(w, r, s.gone(r, err, store.WhatVehicle, id), page, "/vehicles") {
+	if s.staleDelete(w, r, s.gone(r, err, store.WhatVehicle, id), page, "/vehicles") {
 		return nil
 	} else if err != nil {
 		return err
 	}
 	var conflict *store.ConflictError
 	trashID, err := s.store.DeleteVehicle(r.Context(), id, parseVersion(r))
-	if s.staleButton(w, r, err, page, "/vehicles") {
+	if s.staleDelete(w, r, err, page, "/vehicles") {
 		return nil
 	} else if errors.As(err, &conflict) {
 		s.setFlash(w, "error", conflict.Message)
@@ -420,6 +420,10 @@ func (s *Server) vehicleOdometer(w http.ResponseWriter, r *http.Request) error {
 	if err != nil || odo == nil || *odo < 0 || *odo > stock.MaxOdometer {
 		s.setFlash(w, "error", "Enter the odometer reading in "+string(v.DistanceUnit))
 		s.redirect(w, r, back, "")
+		return nil
+	}
+	if *odo == v.Odometer {
+		s.redirectInfo(w, r, back, v.Name+"'s odometer already reads "+stock.FormatDistance(*odo, v.DistanceUnit))
 		return nil
 	}
 	var conflict *store.ConflictError

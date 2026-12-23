@@ -62,7 +62,7 @@
             <a class="title vehicle-title" href="/vehicles/{{.ID}}" style="{{chipStyle .Color}}">{{icon .Kind.Icon}} <span>{{.Name}}</span></a>
             <span class="meta">{{plural .ItemCount "item"}} · {{distance .Odometer .DistanceUnit}}{{with (.Warranty $.Today).State.Label}} · {{.}}{{end}}</span>
           </span>
-          <a class="btn btn-sm btn-ghost" href="/stock?v={{.ID}}">Stock {{icon "chevron-right"}}</a>
+          <a class="btn btn-sm btn-ghost btn-more" href="/stock?v={{.ID}}">Stock {{icon "chevron-right"}}</a>
         </li>
         {{end}}
       </ul>
@@ -78,7 +78,7 @@
         <li><span class="grow"><a class="title" href="/items/{{.ID}}">{{.DisplayName}}</a><span class="meta">min {{.Qty (deref .MinQuantity)}}</span></span><span class="end qty {{if .IsOut}}zero{{else}}low{{end}}">{{.Qty .Quantity}}</span></li>
         {{end}}
       </ul>
-      {{else}}<div class="card-body muted small">Nothing is below its minimum. Set a minimum quantity on an item to get warned here.</div>{{end}}
+      {{else}}<div class="card-body muted small">Nothing is below its minimum. Fill in Keep at least on an item to get warned here.</div>{{end}}
     </section>
 
     {{if $d.Expiring}}

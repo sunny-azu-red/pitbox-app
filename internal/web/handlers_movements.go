@@ -226,13 +226,13 @@ func (s *Server) movementDelete(w http.ResponseWriter, r *http.Request) error {
 	if errors.Is(err, errMovementGone) {
 		err = s.store.Gone(r.Context(), store.WhatMovement, m.ID)
 	}
-	if s.staleButton(w, r, err, fmt.Sprintf("/movements/%d/edit", m.ID), back) {
+	if s.staleDelete(w, r, err, fmt.Sprintf("/movements/%d/edit", m.ID), back) {
 		return nil
 	} else if err != nil {
 		return err
 	}
 	deleted, trashID, err := s.store.DeleteMovement(r.Context(), m.ID, parseVersion(r))
-	if s.staleButton(w, r, err, fmt.Sprintf("/movements/%d/edit", m.ID), back) {
+	if s.staleDelete(w, r, err, fmt.Sprintf("/movements/%d/edit", m.ID), back) {
 		return nil
 	}
 	if err == nil {

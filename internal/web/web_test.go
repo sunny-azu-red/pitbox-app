@@ -743,7 +743,7 @@ func TestFlashesCountRealChanges(t *testing.T) {
 	a.seed()
 	pads := itemID(t, a.store, "Rear Brake")
 	add := url.Values{"item_id": {itoa(pads)}, "qty": {"2"}}
-	if f := flashOf(t, a.post("/shopping/suggestions", add)); f.Message != "Added 1 item to the shopping list" {
+	if f := flashOf(t, a.post("/shopping/suggestions", add)); f.Message != "Added OEM Rear Brake Pads to the shopping list" {
 		t.Errorf("first add: %+v", f)
 	}
 	if f := flashOf(t, a.post("/shopping/suggestions", add)); f.Kind != "info" || f.Message != "Everything suggested is already on the shopping list" {
@@ -854,7 +854,7 @@ func TestEmptyStatesFollowFilters(t *testing.T) {
 	expect(t, a.post("/services", url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(k390)}, "title": {"Chain"}, "performed_on": {"2026-10-29"}}),
 		http.StatusSeeOther)
 	expect(t, a.get("/services?page=9"), http.StatusOK, "Nothing on this page", `href="/services"`)
-	expect(t, a.get("/services?v="+itoa(k1290)), http.StatusOK, "No services for this vehicle yet",
+	expect(t, a.get("/services?v="+itoa(k1290)), http.StatusOK, "No services logged for this vehicle yet",
 		`href="/services/new?vehicle=`+itoa(k1290)+`"`)
 	expect(t, a.get("/activity?page=9"), http.StatusOK, "Nothing on this page", `href="/activity"`)
 	expect(t, a.get("/activity?kind=adjusted"), http.StatusOK, "Nothing matches these filters", "Clear filters")
@@ -946,6 +946,152 @@ func TestNothingDoneIsInfo(t *testing.T) {
 	}
 	if f := flashOf(t, a.post(purge, nil)); f != (Flash{Kind: "info", Message: "That was restored or permanently deleted already"}) {
 		t.Errorf("purged again: %+v", f)
+	}
+}
+
+// Nothing done is blue for the odometer saved as it was, and for a trash
+// another tab emptied already.
+func TestUnchangedOdometerAndEmptyTrash(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	flash := func(path string, form url.Values, kind, msg string) {
+		t.Helper()
+		if f := flashOf(t, a.post(path, form)); f.Kind != kind || f.Message != msg {
+			t.Errorf("%s: flash = %+v, want %s %q", path, f, kind, msg)
+		}
+	}
+	odo := "/vehicles/" + itoa(k390) + "/odometer"
+	flash(odo, url.Values{"odometer": {"10k"}}, "info", "KTM 390's odometer already reads 10\u202f000 km")
+	flash(odo, url.Values{"odometer": {"10001"}}, "success", "Set KTM 390's odometer to 10\u202f001 km")
+	flash("/trash/empty", nil, "info", "The trash was already empty")
+}
+
+// What was ticked off the shopping list is named after the list in the
+// trash, with Undo, apart from a purchase that was deleted: undoing one
+// takes stock out, restoring the other puts it in.
+func TestTrashTellsTickedOffFromDeleted(t *testing.T) {
+	a := newApp(t)
+	a.seed()
+	ctx := context.Background()
+	pads := itemID(t, a.store, "Rear Brake") // 1 pcs
+	entry, err := a.store.AddShopping(ctx, stock.ShoppingInput{ItemID: &pads, Quantity: ptr(2.0), Unit: stock.UnitPiece})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, a.postV("/shopping/"+itoa(entry)+"/bought", url.Values{"amount": {"2"}, "amount_unit": {"pcs"}}), http.StatusSeeOther)
+	moves, err := a.store.ListMovements(ctx, store.MovementFilter{ItemID: pads, Limit: 1})
+	if err != nil || len(moves) != 1 {
+		t.Fatalf("movements = %v, %v", moves, err)
+	}
+	page := a.get("/trash")
+	expect(t, page, http.StatusOK, `<span class="title">Shopping list: OEM Rear Brake Pads (bought)</span>`, `<span class="meta">Bought `, "</svg> Undo</button>")
+	expectNot(t, page, "Restore</button>", "Bought: ")
+	action := regexp.MustCompile(`/trash/\d+/restore`).FindString(page.Body.String())
+	// Refused, it is the undo that can't be done; used since, there is too
+	// little to take back.
+	if err := a.store.AddMovement(ctx, stock.MovementInput{ItemID: pads, Kind: stock.MoveUsed, Delta: -2}); err != nil {
+		t.Fatal(err)
+	}
+	if f := flashOf(t, a.post(action, nil)); f.Kind != "error" || f.Message != "Can't undo: only 1 pcs of OEM Rear Brake Pads in stock, and it needs 2 pcs" {
+		t.Errorf("undo with too little left: flash = %+v", f)
+	}
+	expect(t, a.get("/trash"), http.StatusOK, "It can&#39;t be undone after that.")
+	if err := a.store.AddMovement(ctx, stock.MovementInput{ItemID: pads, Kind: stock.MoveAdjusted, Delta: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if f := flashOf(t, a.post(action, nil)); f.Message != "Undid buying OEM Rear Brake Pads. It's back on the shopping list." {
+		t.Errorf("undo: flash = %+v", f)
+	}
+	expect(t, a.get(itemPath(pads)), http.StatusOK, `id="item-qty">1 pcs</div>`)
+
+	rec := a.post(itemPath(pads)+"/movements", url.Values{"kind": {"bought"}, "amount": {"3"}, "amount_unit": {"pcs"}, "occurred_on": {"2026-10-28"}})
+	expect(t, rec, http.StatusSeeOther)
+	if moves, err = a.store.ListMovements(ctx, store.MovementFilter{ItemID: pads, Kind: stock.MoveBought, Limit: 1}); err != nil || len(moves) != 1 {
+		t.Fatalf("movements = %v, %v", moves, err)
+	}
+	expect(t, a.postV("/movements/"+itoa(moves[0].ID)+"/delete", nil), http.StatusSeeOther)
+	page = a.get("/trash")
+	expect(t, page, http.StatusOK, `<span class="title">Bought: OEM Rear Brake Pads (&#43;3 pcs, 28 Oct 2026)</span>`, `<span class="meta">Deleted `, "</svg> Restore</button>")
+}
+
+// A part several kits need says so once, in a suggestion and in the note
+// saved with the entry, whichever button added it.
+func TestShortForSeveralKitsIsSaidOnce(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	pads := itemID(t, a.store, "Rear Brake") // 1 pcs
+	var kits []string
+	for i, name := range []string{"Brakes", "Pads and Discs", "Track Day"} {
+		rec := a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {name}, "line_item": {itoa(pads)}, "line_qty": {itoa(int64(i + 2))}})
+		expect(t, rec, http.StatusSeeOther)
+		kits = append(kits, rec.Header().Get("Location"))
+	}
+	const all = "Short for the Brakes, Pads and Discs and Track Day kits"
+	expect(t, a.get("/shopping"), http.StatusOK, `<span class="meta">`+all+`</span>`)
+	// From the kits' own pages, one after the other, each needing more.
+	for i, want := range []string{"Short for the Brakes kit", "Short for the Brakes and Pads and Discs kits", all} {
+		expect(t, a.post(kits[i]+"/shortfall", nil), http.StatusSeeOther)
+		list, err := a.store.ListShopping(context.Background())
+		if err != nil || len(list) != 1 || list[0].Note != want {
+			t.Fatalf("after %s: %+v, %v; want the note %q", kits[i], list, err, want)
+		}
+	}
+}
+
+// Stock says what it shows: one item matches, List isn't grouped, and an
+// item with none left is worth nothing to mention.
+func TestStockPageWords(t *testing.T) {
+	a := newApp(t)
+	a.seed()
+	expect(t, a.get("/stock?q=pads"), http.StatusOK, "<span>1 item matches</span>", "Everything on the shelf, grouped by the vehicles it fits.")
+	expect(t, a.get("/stock?q=filter"), http.StatusOK, "<span>2 items match</span>")
+	expect(t, a.get("/stock?view=list"), http.StatusOK, "<span>Everything on the shelf.</span>", "<span>6 items</span>")
+
+	pads := itemID(t, a.store, "Rear Brake")
+	page := itemPath(pads)
+	expect(t, a.post(page+"/movements", url.Values{"kind": {"bought"}, "amount": {"1"}, "amount_unit": {"pcs"}, "total_price": {"20"}}), http.StatusSeeOther)
+	expect(t, a.get(page), http.StatusOK, "worth about 40.00 EUR", "<span>2 changes</span>")
+	expect(t, a.post(page+"/movements", url.Values{"kind": {"used"}, "amount": {"2"}, "amount_unit": {"pcs"}}), http.StatusSeeOther)
+	expectNot(t, a.get(page), "worth about")
+
+	// An item's cards count what they are, with an icon of their own, and
+	// General has its dot on a chip too.
+	rec := a.post("/items", url.Values{"name": {"Rags"}, "unit": {"piece"}, "quantity": {"1"}, "sku_code": {"RG-1", "RG-2"},
+		"sku_kind": {"manufacturer", "manufacturer"}, "sku_brand": {"", ""}, "sku_pack": {"", ""}, "sku_pack_unit": {"", ""}})
+	expect(t, rec, http.StatusSeeOther)
+	expect(t, a.get(rec.Header().Get("Location")), http.StatusOK, `#i-barcode"></use></svg> SKUs</h2><span class="meta">2 units</span>`,
+		`#i-sliders-horizontal"></use></svg> Adjust</button>`, `<span class="chip"><span class="dot"></span>General</span>`, "<span>1 change</span>")
+	expect(t, a.get("/stock"), http.StatusOK, `<span class="dot"></span>General</label>`)
+}
+
+// A service's page names its kit once: the kind is in the title, or beside
+// the kit when the title typed leaves it out.
+func TestServicePageNamesTheKindOnce(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	rec := a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Oil Service"}, "interval_months": {"12"}, "between": {"halfway"}})
+	expect(t, rec, http.StatusSeeOther)
+	kit := itoa(mustID(t, rec.Header().Get("Location")))
+	for _, tt := range []struct{ tier, title, badge string }{
+		{"full", "Oil Service", "Oil Service"},
+		{"halfway", "Oil Service (Halfway)", "Oil Service"},
+		{"halfway", "Before the season", "Oil Service (Halfway)"},
+	} {
+		rec := a.post("/services", url.Values{"vehicle_id": {itoa(k390)}, "kit_id": {kit}, "kit_tier": {tt.tier}, "title": {tt.title},
+			"performed_on": {"2026-10-20"}, "odometer": {"10000"}})
+		expect(t, rec, http.StatusSeeOther)
+		// The form's names for its fields, on the page too.
+		expect(t, a.get(rec.Header().Get("Location")), http.StatusOK, "</svg> "+tt.badge+"</a>", "<dt>Done on</dt>", "<dt>Labour cost</dt>")
+	}
+	// The kind's word in the kit's own name doesn't say which kind it was.
+	of := func(title string) string {
+		return stock.ServiceRecord{KitName: "Annual inspection", KitTier: stock.TierInspection, Title: title}.KitLabel()
+	}
+	if got, want := of("Annual inspection"), "Annual inspection (Inspection)"; got != want {
+		t.Errorf("KitLabel = %q, want %q", got, want)
+	}
+	if got, want := of("Annual inspection (Inspection)"), "Annual inspection"; got != want {
+		t.Errorf("KitLabel = %q, want %q", got, want)
 	}
 }
 
@@ -1043,7 +1189,7 @@ func TestKitHalfwayWebFlow(t *testing.T) {
 	halfwaySvcPath := rec.Header().Get("Location")
 
 	// Service page badges it as Halfway.
-	expect(t, a.get(halfwaySvcPath), http.StatusOK, "Oil service · Halfway")
+	expect(t, a.get(halfwaySvcPath), http.StatusOK, `</svg> Oil service</a>`)
 
 	// The kit page now switches back to the full service, due at 14,000 km or 10 Jan 2027, from the last full service.
 	// (Done on time, the halfway service would give the same without the warranty: see

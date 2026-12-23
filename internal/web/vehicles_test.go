@@ -81,7 +81,7 @@ func TestVehicleEditFormHasNoOdometer(t *testing.T) {
 	}
 	// Back with an error, or stale, it still has none.
 	rec := a.postV(path, url.Values{"name": {"KTM 390"}, "kind": {"motorcycle"}, "purchased_on": {""}})
-	expect(t, rec, http.StatusUnprocessableEntity, "Purchase date is required", "<h2>Purchase</h2>")
+	expect(t, rec, http.StatusUnprocessableEntity, "Purchased on is required", "<h2>Purchase</h2>")
 	expectNot(t, rec, `name="odometer"`)
 	rec = a.post(path, url.Values{"name": {"KTM 390"}, "kind": {"motorcycle"}, "version": {version}})
 	expect(t, rec, http.StatusUnprocessableEntity, "changed since you opened it", "<h2>Purchase</h2>")
@@ -127,7 +127,7 @@ func TestVehicleDisplayFieldsAreOptional(t *testing.T) {
 	expect(t, form, http.StatusOK, `<label for="make">Make</label>`, `<label for="vin">VIN</label>`,
 		`<label for="odometer">Odometer<span class="label-unit"></span></label><span class="req"`, `<label for="purchased_on">Purchased on</label><span class="req"`)
 	expect(t, a.post("/vehicles", url.Values{"name": {"Pedal bike"}, "kind": {"other"}, "odometer": {""}, "purchased_on": {""}, "bought": {""}}),
-		http.StatusUnprocessableEntity, "Odometer is required", "Purchase date is required", "Choose New or Used or demo")
+		http.StatusUnprocessableEntity, "Odometer is required", "Purchased on is required", "Choose New or Used or demo")
 	// Bought used, what it was at and when it was first registered too.
 	expect(t, a.post("/vehicles", url.Values{"name": {"Pedal bike"}, "kind": {"other"}, "bought": {"used"},
 		"odometer_at_purchase": {""}, "first_registered_on": {""}}),
@@ -151,7 +151,7 @@ func TestZeroKilometres(t *testing.T) {
 	rec = a.post("/services", url.Values{"vehicle_id": {id}, "title": {"Chain clean"}, "performed_on": {"2026-10-29"}, "odometer": {"0"}})
 	expect(t, rec, http.StatusSeeOther)
 	expect(t, a.get(rec.Header().Get("Location")), http.StatusOK, "<dt>Odometer</dt><dd>0 km</dd>")
-	expect(t, a.get("/services"), http.StatusOK, "29 Oct 2026 · 0 km")
+	expect(t, a.get("/services"), http.StatusOK, "<span>29 Oct 2026</span> · <span>0 km</span>")
 }
 
 func TestVehicleMakeModelSuggestions(t *testing.T) {

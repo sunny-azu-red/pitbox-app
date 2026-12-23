@@ -134,15 +134,55 @@ func TestSuggestPurchasesForAVehicle(t *testing.T) {
 }
 
 func TestShortNote(t *testing.T) {
-	for _, tt := range []struct{ name, noun, want string }{
-		{"Air Filter", "kit", "Short for the Air Filter kit"},
-		{"Oil change", "service", "Short for the Oil change service"},
-		{"Oil Service", "service", "Short for the Oil Service"},
-		{"Winter kit", "kit", "Short for the Winter kit"},
-		{" ", "service", "Short for a service"},
+	for _, tt := range []struct {
+		noun  string
+		names []string
+		want  string
+	}{
+		{"kit", []string{"Air Filter"}, "Short for the Air Filter kit"},
+		{"service", []string{"Oil change"}, "Short for the Oil change service"},
+		{"service", []string{"Oil Service"}, "Short for the Oil Service"},
+		{"kit", []string{"Winter kit"}, "Short for the Winter kit"},
+		{"service", []string{" "}, "Short for a service"},
+		{"kit", nil, "Short for a kit"},
+		{"kit", []string{"Oil Service", "Spark Plugs"}, "Short for the Oil Service and Spark Plugs kits"},
+		{"kit", []string{"Oil Service", "Winter kit", "Coolant"}, "Short for the Oil Service, Winter and Coolant kits"},
+		{"kit", []string{"Oil Service", "oil service", "Oil Service "}, "Short for the Oil Service kit"}, // two vehicles'
+		{"kit", []string{"Winter", "Winter kit"}, "Short for the Winter kit"},
+		{"kit", []string{"Winter kit", "Oil", "winter"}, "Short for the Winter and Oil kits"},
 	} {
-		if got := ShortNote(tt.name, tt.noun); got != tt.want {
-			t.Errorf("ShortNote(%q, %q) = %q, want %q", tt.name, tt.noun, got, tt.want)
+		if got := ShortNote(tt.noun, tt.names...); got != tt.want {
+			t.Errorf("ShortNote(%q, %q) = %q, want %q", tt.noun, tt.names, got, tt.want)
+		}
+	}
+}
+
+func TestTidyShortNotes(t *testing.T) {
+	kits := []string{"Oil", "Chain and Sprockets", "Pads, front", "Winter kit"}
+	for _, tt := range []struct{ note, want string }{
+		{"", ""},
+		{"sintered", "sintered"},
+		{"Short for the Oil kit", "Short for the Oil kit"},
+		{"Short for the Oil kit; Short for the Coolant kit", "Short for the Oil and Coolant kits"},
+		// The note's own words stay where they are, the reason where it was first.
+		{"sintered; Short for the Oil kit; from Moto24; Short for the Coolant kit", "sintered; Short for the Oil and Coolant kits; from Moto24"},
+		{"Below the minimum of 2 pcs; Short for the Oil and Coolant kits; Short for the Coolant kit", "Below the minimum of 2 pcs; Short for the Oil and Coolant kits"},
+		{"Short for the Oil and Coolant kits; Short for the Brakes kit; Short for the oil kit", "Short for the Oil, Coolant and Brakes kits"},
+		// Names with an "and", a comma or the noun of their own.
+		{"Short for the Oil and Chain and Sprockets kits; Short for the Chain and Sprockets kit", "Short for the Oil and Chain and Sprockets kits"},
+		{"Short for the Pads, front, Oil and Coolant kits; Short for the Pads, front kit; Short for the Winter kit", "Short for the Pads, front, Oil, Coolant and Winter kits"},
+		{"Short for the Chain and Sprockets kit; Short for the Oil kit", "Short for the Chain and Sprockets and Oil kits"},
+		// Kits and services apart.
+		{"Short for the Oil kit; Short for the Oil change service; Short for the Winter kit; Short for the Brake service", "Short for the Oil and Winter kits; Short for the Oil change and Brake services"},
+		{"Short for the Winter Kit; Short for the winter kit", "Short for the Winter Kit"},
+		{"Short for a kit; Short for the trip", "Short for a kit; Short for the trip"},
+	} {
+		got := TidyShortNotes(tt.note, kits)
+		if got != tt.want {
+			t.Errorf("TidyShortNotes(%q)\n got %q\nwant %q", tt.note, got, tt.want)
+		}
+		if again := TidyShortNotes(got, kits); again != got {
+			t.Errorf("TidyShortNotes(%q) = %q, want it left alone", got, again)
 		}
 	}
 }

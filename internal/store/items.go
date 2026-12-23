@@ -319,7 +319,7 @@ func (s *Store) UpdateItem(ctx context.Context, id int64, in stock.ItemInput, on
 			if used {
 				// Counted in, or for the same kind its system, which the
 				// unit beside In stock says (ml to fl oz).
-				field, what := "unit", "The unit"
+				field, what := "unit", "Counted in"
 				if unit.Kind() == in.Unit.Kind() {
 					field, what = "quantity", "This item is counted in "+unit.Short()+", which"
 				}

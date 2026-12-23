@@ -345,7 +345,8 @@ func (s *Server) shoppingAddSuggestions(w http.ResponseWriter, r *http.Request) 
 		return err
 	}
 	ids, qtys, notes := r.PostForm["item_id"], r.PostForm["qty"], r.PostForm["note"]
-	n, gone := 0, 0
+	var added []string // their names
+	gone := 0
 	for i, raw := range ids {
 		id, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil || i >= len(qtys) {
@@ -372,12 +373,21 @@ func (s *Server) shoppingAddSuggestions(w http.ResponseWriter, r *http.Request) 
 		if err != nil {
 			return err
 		}
-		if changed {
-			n++
+		if !changed {
+			continue
 		}
+		it, err := s.store.GetItem(r.Context(), id)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		added = append(added, it.DisplayName())
 	}
-	kind, msg := "success", "Added "+plural(n, "item")+" to the shopping list"
-	switch {
+	what := "item"
+	if isHTMX(r) {
+		what = "missing part" // the service form's button
+	}
+	kind, msg := "success", addedToShopping(added, what)
+	switch n := len(added); {
 	case n == 0 && gone > 0:
 		kind, msg = "error", "Added nothing: an item was deleted or archived meanwhile"
 	case n == 0 && isHTMX(r):
@@ -395,6 +405,16 @@ func (s *Server) shoppingAddSuggestions(w http.ResponseWriter, r *http.Request) 
 	s.setFlash(w, kind, msg)
 	s.redirect(w, r, shoppingListPath(r), "")
 	return nil
+}
+
+// addedToShopping says what went on the shopping list: by its name, or how
+// many of what.
+func addedToShopping(names []string, what string) string {
+	n := plural(len(names), what)
+	if len(names) == 1 && names[0] != "" {
+		n = names[0]
+	}
+	return "Added " + n + " to the shopping list"
 }
 
 type boughtPage struct {

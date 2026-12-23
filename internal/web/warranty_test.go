@@ -38,7 +38,7 @@ func TestVehicleWarrantyForm(t *testing.T) {
 
 	// Ticked with nothing: the box stays ticked, with the error.
 	rec := a.post("/vehicles", with(url.Values{"has_warranty": {"1"}}))
-	expect(t, rec, http.StatusUnprocessableEntity, "Enter the day the warranty ends",
+	expect(t, rec, http.StatusUnprocessableEntity, "Warranty ends on is required",
 		`id="has_warranty" name="has_warranty" value="1" checked>`)
 
 	// Unticked: whatever its fields hold is dropped.
@@ -62,7 +62,7 @@ func TestVehicleWarrantyForm(t *testing.T) {
 
 	// A field's own error keeps what was typed.
 	expect(t, a.postV(path, with(url.Values{"has_warranty": {"1"}, "warranty_ends_on": {"2028-03-01"}, "warranty_ends_at": {"0"}})),
-		http.StatusUnprocessableEntity, "Warranty reading must be more than 0", `name="warranty_ends_on" value="2028-03-01"`)
+		http.StatusUnprocessableEntity, "Warranty ends at must be more than 0", `name="warranty_ends_on" value="2028-03-01"`)
 
 	// Unticking on the edit form clears it.
 	expect(t, a.postV(path, with(url.Values{"warranty_ends_on": {"2028-03-01"}, "warranty_ends_at": {"100000"}})), http.StatusSeeOther)
@@ -123,8 +123,8 @@ func TestBought(t *testing.T) {
 	// future; what was typed comes back, the choice too.
 	for _, tt := range []struct{ on, msg string }{
 		{"", "First registered on is required"},
-		{"2024-07-10", "First registered on can&#39;t be after the purchase date"},
-		{"2026-12-25", "Date cannot be in the future"},
+		{"2024-07-10", "First registered on cannot be after Purchased on"},
+		{"2026-12-25", "That is in the future"},
 	} {
 		form.Set("name", "Demo "+tt.on)
 		form.Set("first_registered_on", tt.on)
@@ -355,7 +355,7 @@ func TestBreakIn(t *testing.T) {
 	rec = a.post("/services", service)
 	expect(t, rec, http.StatusSeeOther)
 	breakIn := rec.Header().Get("Location")
-	expect(t, a.get(breakIn), http.StatusOK, "Oil Service · Break-in")
+	expect(t, a.get(breakIn), http.StatusOK, `</svg> Oil Service</a>`)
 
 	// Done: no schedule counts from it. The half one next, from the
 	// purchase (4 000 km, or a year on); the full one, under warranty,

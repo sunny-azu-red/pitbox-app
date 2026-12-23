@@ -110,7 +110,7 @@ func TestEditAndDeleteMovement(t *testing.T) {
 
 	expect(t, a.get(edit+"/edit"), http.StatusOK, "Edit purchase", `value="199.00"`, `value="Moto shop"`, `name="amount" value="1"`)
 	expect(t, a.postV(edit, url.Values{"amount": {"1"}, "amount_unit": {"l"}, "total_price": {"19.90"}, "occurred_on": {"2027-01-01"}}),
-		http.StatusUnprocessableEntity, "Date cannot be in the future", `value="19.90"`)
+		http.StatusUnprocessableEntity, "That is in the future", `value="19.90"`)
 	rec = a.postV(edit, url.Values{"amount": {"2"}, "amount_unit": {"l"}, "total_price": {"39.80"}, "supplier": {"Moto shop"}, "occurred_on": {"2026-10-29"}})
 	expect(t, rec, http.StatusSeeOther)
 	if l := rec.Header().Get("Location"); l != item {

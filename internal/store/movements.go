@@ -26,7 +26,7 @@ func applyMovement(ctx context.Context, tx pgx.Tx, in stock.MovementInput) (int6
 	// (The pages refuse finer amounts; see stock.ParseAmount.)
 	in.Delta = stock.RoundQty(in.Delta)
 	if in.Delta == 0 {
-		return 0, stock.Errors{"amount": "Amount must not be zero"}
+		return 0, stock.Errors{"amount": "Enter an amount other than 0"}
 	}
 	var qty float64
 	var name, brand, shown string
@@ -394,7 +394,7 @@ func (s *Store) UpdateMovement(ctx context.Context, id int64, e stock.MovementEd
 		}
 		in.Delta = stock.RoundQty(in.Delta)
 		if in.Delta == 0 {
-			return stock.Errors{"amount": "Amount must not be zero"}
+			return stock.Errors{"amount": "Enter an amount other than 0"}
 		}
 		if err := reviseMovement(ctx, tx, m, in.Delta); err != nil {
 			return err

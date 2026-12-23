@@ -504,7 +504,7 @@ test("plan an oil service, shop for what is missing and log it", async ({ page }
   // Offered at the top, beside what is missing, and under the parts.
   await expect(page.getByRole("button", { name: "Add to shopping list" })).toHaveCount(2);
   await top.getByRole("button", { name: "Add to shopping list" }).click();
-  await expect(page.locator(".flash-success")).toContainText("missing");
+  await expect(page.locator(".flash-success")).toHaveText(/Added Silkolene 15W50 PRO 4 XP to the shopping list/);
   // Both buttons are gone: the top and the part's own row say so.
   await expect(page.getByRole("button", { name: "Add to shopping list" })).toHaveCount(0);
   await expect(top.getByRole("link", { name: "On shopping list" })).toBeVisible();
@@ -514,7 +514,7 @@ test("plan an oil service, shop for what is missing and log it", async ({ page }
     const size = page.viewportSize()!;
     for (const width of [400, 393, 384, 375, 368, 360]) {
       await page.setViewportSize({ width, height: size.height });
-      expect(await page.locator(".table-wrap:has(.kit-lines)").first().evaluate((w) => w.scrollWidth - w.clientWidth), `the parts at ${width}px`).toBe(0);
+      expect(await page.locator(".scroll-x:has(.kit-lines)").first().evaluate((w) => w.scrollWidth - w.clientWidth), `the parts at ${width}px`).toBe(0);
     }
     await page.setViewportSize(size);
   }
@@ -747,7 +747,7 @@ test("fix a logged service", async ({ page }) => {
   await page.getByLabel("Labour cost").fill("120");
   await page.getByRole("button", { name: "Save service" }).click();
   await expect(page.locator(".flash-success")).toContainText("Saved Oil Service");
-  await expect(page.locator('dt:text-is("Labour") + dd')).toHaveText("120.00 EUR");
+  await expect(page.locator('dt:text-is("Labour cost") + dd')).toHaveText("120.00 EUR");
   await expect(page.locator("main")).toContainText("1.7 L"); // 1 700 ml on Auto
 });
 
@@ -2786,7 +2786,8 @@ test("every page header has the same spacing", async ({ page }, testInfo) => {
       if (!head || !h1) return null;
       const r = h1.getBoundingClientRect();
       const sub = head.querySelector(":scope > .sub");
-      const actions = head.querySelector(":scope > .actions");
+      // Settings' take no room until there is something to save.
+      const buttons = head.querySelector(":scope > .actions"), actions = buttons?.getClientRects().length ? buttons : null;
       // The line's order: Archived 0, chips 1, other badges 2, text 3.
       const rank = (el: Element) => {
         if (el.classList.contains("badge") && /^\s*Archived/.test(el.textContent ?? "")) return 0;
@@ -2973,7 +2974,7 @@ test("every page's spacing follows the scale", async ({ page }, testInfo) => {
       }
       for (const table of document.querySelectorAll(".card :is(.table, .schedule)")) {
         const card = table.closest(".card")!;
-        const wrap = table.closest(".table-wrap") ?? table;
+        const wrap = table.closest(".scroll-x") ?? table;
         // A table fits a card 660px wide or more; in a narrower one
         // Activity's keeps 640px and scrolls inside (design.md#6-layout), a
         // kit's parts always fit.
@@ -4102,6 +4103,7 @@ test("a list's rows fit their card, light under the pointer and open from anywhe
     await visit.locator("summary").click();
     await expect(visit.locator("summary > .go")).toHaveCSS("rotate", "180deg");
     await visit.locator("summary").click();
+    await expect(visit.locator("summary > .go")).toHaveCSS("rotate", "none"); // done turning, or its box is wider
     const go = (await visit.locator("summary > .go").boundingBox())!;
     const inset = await visit.locator("summary").evaluate((s) => parseFloat(getComputedStyle(s).paddingRight));
     expect(Math.abs(go.x + go.width - (card.x + card.width - inset))).toBeLessThanOrEqual(0.5);
@@ -4692,13 +4694,15 @@ test("a kit's history graph keeps its marks apart and its choice", async ({ page
         ordered: marks.every((m, i) => !i || (byDistance ? m.x >= marks[i - 1].x - .5 : m.x > marks[i - 1].x)),
         climbs: !byDistance || climbs(marks) && readings.length > 1 && climbs(readings),
         lines: [...card.querySelectorAll<SVGPathElement>(".graph-lines path")].some((p) => p.getTotalLength() > 100),
+        // The line runs into its marks in both views, no gap cut round one.
+        discs: [...card.querySelectorAll(".graph-dot > :not(.own-mark)")].filter((m) => getComputedStyle(m).backgroundColor !== "rgba(0, 0, 0, 0)" || getComputedStyle(m).boxShadow !== "none").length,
         nowInView: now.x > scroll.left && now.x < scroll.right,
         sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     });
     expect(got.marks, view).toBe(7); // bought, four services, due and now
     expect(got.gap, view + ": the line left between two marks").toBeGreaterThanOrEqual(3.5);
-    expect({ ordered: got.ordered, climbs: got.climbs, lines: got.lines, nowInView: got.nowInView, sideways: got.sideways }, view).toEqual({ ordered: true, climbs: true, lines: true, nowInView: true, sideways: 0 });
+    expect({ ordered: got.ordered, climbs: got.climbs, lines: got.lines, discs: got.discs, nowInView: got.nowInView, sideways: got.sideways }, view).toEqual({ ordered: true, climbs: true, lines: true, discs: 0, nowInView: true, sideways: 0 });
   };
   // The choice is saved before the page is loaded again.
   const show = async (view: string) => {
@@ -4732,18 +4736,21 @@ test("a kit's history graph keeps its marks apart and its choice", async ({ page
   await page.reload();
   await check("distance");
 
-  // While a mark's card shows, its halo is whole, as on the timeline: the
-  // disc that keeps the line off a mark is out of its way.
-  const service = graph.locator(".graph-mark.service").last();
-  const disc = () => service.locator(".tier-mark").evaluate((m) => getComputedStyle(m).backgroundColor);
-  await expect.poll(disc).not.toBe("rgba(0, 0, 0, 0)");
-  if (phone(testInfo)) await service.locator(".graph-dot").tap();
-  else await service.locator(".graph-dot").hover();
-  await expect.poll(disc).toMatch(/^(rgba\(0, 0, 0, 0\)|transparent|.*\/ 0\))$/);
-  await page.reload();
-  await check("distance");
+  // As much room over the timeline's names as under them; and the scrollbar
+  // is on the card's edge in both views, as a table's.
+  const foot = () => graph.evaluate((card) => {
+    const scroll = card.querySelector(".graph-scroll")!.getBoundingClientRect(), c = card.querySelector(".card")!.getBoundingClientRect();
+    return Math.round(c.bottom - scroll.bottom);
+  });
+  expect(await foot(), "the distance graph's scroller to the card's edge").toBe(0);
   await show("Timeline");
   await check("timeline");
+  expect(await foot(), "the timeline's scroller to the card's edge").toBe(0);
+  const [over, under] = await graph.evaluate((card) => {
+    const scroll = card.querySelector(".graph-scroll")!, r = scroll.getBoundingClientRect(), line = card.querySelector(".graph-lines")!.getBoundingClientRect(), names = [...card.querySelectorAll(".graph-label")].map((l) => l.getBoundingClientRect());
+    return [Math.min(...names.map((n) => n.top)) - r.top, r.top + scroll.clientHeight - Math.max(...names.map((n) => n.bottom)), line.top];
+  });
+  expect(Math.abs(over - under), `${over}px over the timeline's names, ${under}px under`).toBeLessThanOrEqual(4);
   await page.reload();
   await check("timeline");
 
@@ -4834,7 +4841,7 @@ test("a long name or link never runs out of its row, and a tile shows its focus"
       chips[1].lastChild!.textContent = names[0].textContent = long;
       // And a long type beside it, a supplier's or a service's title.
       names[0].closest("td")!.nextElementSibling!.textContent = long;
-      const wrap = document.querySelector(".table-wrap")!;
+      const wrap = document.querySelector(".scroll-x")!;
       return { before, page: document.documentElement.scrollWidth - document.documentElement.clientWidth, table: wrap.clientWidth >= 760 ? wrap.scrollWidth - wrap.clientWidth : 0 };
     }, long);
     expect(over, `Activity at ${width}px`).toEqual({ before: [], page: 0, table: 0 });
@@ -4904,7 +4911,7 @@ test("a kit's page fits and draws its graph at every width", async ({ browser, b
       // window from 412px on.
       const sizes = await page.locator(".schedule, .kit-lines").evaluateAll((all) => [...new Set(all.map((t) => getComputedStyle(t).fontSize))]);
       expect(sizes, `${kit} at ${width}px`).toEqual([width < 412 ? "12px" : "13.44px"]);
-      const wraps = await page.locator(".schedule-scroll, .table-wrap").evaluateAll((all) => all.map((w) => w.scrollWidth - w.clientWidth));
+      const wraps = await page.locator(".scroll-x:not(.graph-scroll)").evaluateAll((all) => all.map((w) => w.scrollWidth - w.clientWidth));
       expect(Math.max(...wraps), `${kit} at ${width}px: a table scrolls`).toBe(0);
       await expect(page.locator(".history"), `${kit} at ${width}px`).toHaveClass(/\blaid\b/);
     }
@@ -5184,7 +5191,7 @@ test("a kit's page prints whole", async ({ page, context, baseURL }) => {
   }
   expect(longest).toBeGreaterThanOrEqual(8);
   await page.goto(kits[1]);
-  expect(await page.locator(".card:has(> .schedule-scroll)").evaluate((c) => getComputedStyle(c).breakInside), "Schedule").toBe("avoid");
+  expect(await page.locator(".card:has(> .scroll-x > .schedule)").evaluate((c) => getComputedStyle(c).breakInside), "Schedule").toBe("avoid");
   await context.clearCookies({ name: "theme" });
 });
 
@@ -5325,38 +5332,87 @@ test("a long amount and a long vehicle name keep to their place", async ({ page 
   expect(new Set(lefts).size, `the lines start at ${lefts}`).toBe(1);
 });
 
-test("the History graph's edge fades only while there is more past it", async ({ page }, testInfo) => {
-  test.skip(phone(testInfo), "a phone's window isn't resized");
+test("what scrolls sideways fades at an edge only while there is more past it", async ({ page }, testInfo) => {
   await page.goto("/services");
-  await page.goto((await page.locator("a.kit-row").filter({ hasText: "Graph kit" }).first().getAttribute("href"))!);
-  const scroll = page.locator(".graph-scroll");
-  const fade = () => scroll.evaluate((s) => [s.scrollWidth > s.clientWidth, parseFloat(getComputedStyle(s).getPropertyValue("--fade-start")) > 0]);
+  const kit = (await page.locator("a.kit-row").filter({ hasText: "Graph kit" }).first().getAttribute("href"))!;
   const size = page.viewportSize()!;
-  await page.setViewportSize({ width: 360, height: size.height });
-  await expect.poll(fade).toEqual([true, true]); // at now, near the end
-  await page.setViewportSize({ width: 1360, height: size.height });
-  await expect.poll(fade).toEqual([false, false]);
+  for (const [url, which] of [[kit, ".graph-scroll"], ["/activity", ".scroll-x:has(> .changes)"]] as const) {
+    await page.goto(url);
+    const box = page.locator(which);
+    // How far its start and its end fade, and what is on the card's edge.
+    const fade = () => box.evaluate((s) => [s.scrollWidth > s.clientWidth, ...["--fade-start", "--fade-end"].map((f) => Math.round(parseFloat(getComputedStyle(s).getPropertyValue(f))))]);
+    const to = (x: number) => box.evaluate((s, x) => { s.scrollLeft = x < 0 ? s.scrollWidth : x; }, x);
+    if (!phone(testInfo)) await page.setViewportSize({ width: 380, height: size.height });
+    await to(0);
+    await expect.poll(fade, { message: `${url} at its start` }).toEqual([true, 0, 36]);
+    await to(60);
+    await expect.poll(fade, { message: `${url} on its way` }).toEqual([true, 36, expect.any(Number)]);
+    await to(-1);
+    await expect.poll(fade, { message: `${url} at its end` }).toEqual([true, 36, 0]);
+    // Its bar is never faded, and is on the card's edge.
+    expect(await box.evaluate((s) => {
+      const card = s.closest(".card")!.getBoundingClientRect(), next = s.nextElementSibling?.getBoundingClientRect();
+      return Math.round((next?.top ?? card.bottom) - s.getBoundingClientRect().bottom);
+    }), url).toBe(0);
+    if (phone(testInfo)) continue;
+    await page.setViewportSize({ width: 1360, height: size.height });
+    await expect.poll(async () => (await fade()).slice(1), { message: `${url} once all of it fits` }).toEqual([0, 0]);
+    await page.setViewportSize(size);
+  }
+  // By distance the readings stay in view, over what goes under them.
+  if (!phone(testInfo)) return;
+  await page.goto(kit);
+  const saved = page.waitForResponse((r) => r.url().endsWith("/history-view"));
+  await page.locator(".history").getByRole("button", { name: "Distance" }).click();
+  await saved;
+  const axis = () => page.locator(".graph-axis").evaluate((a) => Math.round(a.getBoundingClientRect().left - a.closest(".card")!.getBoundingClientRect().left));
+  await page.locator(".graph-scroll").evaluate((s) => { s.scrollLeft = 0; });
+  const at = await axis();
+  await page.locator(".graph-scroll").evaluate((s) => { s.scrollLeft = 200; });
+  expect(await axis()).toBe(at);
+  const back = page.waitForResponse((r) => r.url().endsWith("/history-view"));
+  await page.locator(".history").getByRole("button", { name: "Timeline" }).click();
+  await back;
 });
 
-test("a table's columns stand 20px apart, the rest goes to one", async ({ page }, testInfo) => {
+// The spare width of a wide card is shared out between a table's columns:
+// left to one of them, the others huddle at the far right (design.md,
+// Tables). A new table is checked too: every one these pages have.
+test("a table's columns stand 20px apart, a wide card's spare width shared between them", async ({ page }, testInfo) => {
   await page.goto("/services");
   const kit = (await page.locator("a.kit-row").filter({ hasText: "Oil Service" }).first().getAttribute("href"))!;
+  const service = (await page.locator('.list a.title[href^="/services/"]').first().getAttribute("href"))!;
   await page.goto("/stock");
   const item = (await page.locator('a[href^="/items/"]:not([href="/items/new"])').first().getAttribute("href"))!;
-  for (const url of [kit, item, "/activity"]) {
+  const withCode = (await page.locator("li, tr, article").filter({ has: page.locator(".sku-link") }).locator('a[href^="/items/"]').first().getAttribute("href"))!;
+  let checked = 0;
+  for (const url of [kit, service, item, withCode, "/activity"]) {
     await page.goto(url);
-    const got = await page.locator(".card table.table").first().evaluate((table: HTMLTableElement) => {
-      const heads = [...table.tHead!.rows[0].cells], css = (c: Element) => getComputedStyle(c);
-      const widths = () => heads.map((h) => h.getBoundingClientRect().width);
-      table.style.width = "1600px"; // room for every name on one line
-      const before = widths();
-      table.style.width = "1800px";
-      const grew = widths().map((w, i) => Math.round(w - before[i]));
+    const got = await page.locator(".card table.table").evaluateAll((all) => all.map((t) => {
+      const table = t as HTMLTableElement, heads = [...table.tHead!.rows[0].cells];
+      const between = [...new Set(heads.slice(1).map((h, i) => parseFloat(getComputedStyle(heads[i]).paddingRight) + parseFloat(getComputedStyle(h).paddingLeft)))];
+      // How much each place a column starts moved, of 200px more: in equal
+      // steps, the last one (all of it) at the card's edge.
+      const starts = () => heads.map((h) => h.getBoundingClientRect().left - table.getBoundingClientRect().left);
+      const ends = () => heads.map((h) => h.getBoundingClientRect().right - table.getBoundingClientRect().left);
+      table.style.width = "1800px"; // room for every name on one line
+      const [a, b] = [starts(), ends()];
+      table.style.width = "2000px";
+      const moved = starts().map((x, i) => x - a[i]), steps = moved.slice(1).map((m, i) => m - moved[i]);
+      const last = ends()[heads.length - 1] - b[heads.length - 1];
       table.style.width = "";
-      return { between: [...new Set(heads.slice(1).map((h, i) => parseFloat(css(heads[i]).paddingRight) + parseFloat(css(h).paddingLeft)))], grew: grew.filter((g) => g !== 0) };
-    });
-    expect(got, url).toEqual({ between: [phone(testInfo) && url === kit ? 10 : 20], grew: [200] });
+      return { name: table.className, between, last: Math.round(last), widest: Math.max(...steps, last - moved[heads.length - 1]) };
+    }));
+    checked += got.length;
+    for (const t of got) {
+      expect(t.between, `${url}: ${t.name}`).toEqual([phone(testInfo) && t.name.includes("kit-lines") ? 10 : 20]);
+      expect(t.last, `${url}: ${t.name}`).toBe(200);
+      // SKUs have two places between three columns. A kit's parts go by the
+      // card's width, below.
+      if (!t.name.includes("kit-lines")) expect(t.widest, `${url}: ${t.name}: one column took it`).toBeLessThanOrEqual(110);
+    }
   }
+  expect(checked).toBeGreaterThanOrEqual(5);
   // No table is in smaller text than the one beside it, however narrow its
   // card, nor a note than its row: an item's Activity and SKUs.
   await page.goto("/stock");
@@ -5375,10 +5431,16 @@ test("a table's columns stand 20px apart, the rest goes to one", async ({ page }
     // A part number with hyphens stays on one line while there is room
     // beside it; one longer than the card wraps in it.
     const [lines, over] = await page.locator("table.skus").evaluate((table) => {
-      const code = table.querySelector(".sku-link")!;
-      code.textContent = "S41-0250-GRY-008";
-      const lines = code.getClientRects().length;
-      code.textContent = "X".repeat(60);
+      const code = table.querySelector<HTMLElement>(".sku-link")!, type = code.closest("tr")!.cells[1], was = type.textContent;
+      const say = (s: string) => { code.textContent = s; code.style.setProperty("--n", String(s.length)); };
+      // The type beside it wraps first, whatever its brand.
+      type.textContent = "Manufacturer · Hiflofiltro Premium Racing";
+      say("77038005044-90132015");
+      const words = document.createRange();
+      words.selectNodeContents(code);
+      const lines = words.getClientRects().length;
+      type.textContent = was;
+      say("X".repeat(60));
       return [lines, table.scrollWidth - table.clientWidth];
     });
     if (width === size.width) expect(lines, `${coded}'s part number at ${width}px`).toBe(1);
@@ -5404,8 +5466,91 @@ test("a table's columns stand 20px apart, the rest goes to one", async ({ page }
   if (!phone(testInfo)) return;
   for (const width of [412, 360]) {
     await page.setViewportSize({ width, height: 800 });
-    expect(await page.locator(".table-wrap").first().evaluate((w) => w.scrollWidth - w.clientWidth), `${width}px`).toBe(0);
+    expect(await page.locator(".scroll-x:has(> table)").first().evaluate((w) => w.scrollWidth - w.clientWidth), `${width}px`).toBe(0);
   }
+});
+
+test("one green, one amber and one blue, wherever a state shows", async ({ page }) => {
+  await page.goto("/services");
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    const of = await page.evaluate(() => {
+      const colour = (html: string, css = "color") => {
+        const box = document.createElement("div");
+        box.innerHTML = html;
+        document.querySelector("main")!.append(box);
+        const c = getComputedStyle(box.querySelector("[data-it]")!).getPropertyValue(css);
+        box.remove();
+        return c;
+      };
+      const probe = (v: string) => colour(`<i data-it style="color: var(${v})">x</i>`);
+      const ring = (c: string) => colour(`<svg class="ring"><circle class="${c}" data-it /></svg>`, "stroke");
+      const line = (c: string) => colour(`<svg class="graph-lines"><path class="${c}" data-it /></svg>`, "stroke");
+      const badge = (c: string) => colour(`<span class="badge ${c}" data-it>x</span>`);
+      return {
+        ok: [probe("--ok"), ring("ring-fill"), line("ok"), badge("badge-ok")], warn: [probe("--warn"), ring("ring-fill soon"), line("soon"), badge("badge-warn")],
+        info: [probe("--info"), badge("badge-info")],
+      };
+    });
+    for (const [name, all] of Object.entries(of)) expect(new Set(all).size, `${theme} ${name}: ${all.join(" ")}`).toBe(1);
+  }
+});
+
+test("a legend's ? stands beside its words, a refused setting is red, and a phone's Settings has no empty row", async ({ page }, testInfo) => {
+  for (const url of ["/vehicles/new", "/settings"]) {
+    await page.goto(url);
+    const off = await page.locator("main legend:has(.tip)").evaluateAll((all) => all.filter((l) => l.getClientRects().length).map((l) => {
+      const words = document.createRange(), tip = l.querySelector(".tip")!.getBoundingClientRect();
+      words.selectNodeContents(l.firstChild!);
+      const w = words.getBoundingClientRect();
+      return Math.abs(w.top + w.height / 2 - tip.top - tip.height / 2);
+    }));
+    for (const o of off) expect(o, url).toBeLessThanOrEqual(1);
+  }
+  const head = page.locator(".page-head .actions");
+  await expect(head).toBeHidden(); // at the defaults there is nothing to press
+  const box = page.locator("#expiring_days");
+  await box.fill("99999");
+  await page.getByRole("button", { name: "Save settings" }).first().click();
+  await expect(page.locator(".field.has-error:has(#expiring_days)")).toHaveClass(/changed/);
+  const [border, background] = await box.evaluate((b) => [getComputedStyle(b).borderTopColor, getComputedStyle(b).backgroundColor]);
+  const probe = (v: string) => page.evaluate((v) => { const i = document.createElement("i"); i.style.color = `var(${v})`; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; }, v);
+  expect(border).toBe(await probe("--danger"));
+  expect(background).not.toBe(await probe("--accent-soft"));
+  if (phone(testInfo)) await expect(page.locator("h1")).toBeVisible();
+});
+
+test("a printout has no buttons, filters or forms", async ({ page }) => {
+  await page.goto("/services");
+  const kit = (await page.locator("a.kit-row").first().getAttribute("href"))!;
+  const service = (await page.locator('.list a.title[href^="/services/"]').first().getAttribute("href"))!;
+  await page.goto("/vehicles");
+  const vehicle = (await page.locator("a.vehicle-card").first().getAttribute("href"))!;
+  await page.goto("/stock");
+  const item = (await page.locator('a[href^="/items/"]:not([href="/items/new"])').first().getAttribute("href"))!;
+  await page.emulateMedia({ media: "print" });
+  for (const url of ["/", "/stock", "/shopping", "/activity", "/services", "/vehicles", "/trash", kit, service, vehicle, item]) {
+    await page.goto(url);
+    const got = await page.evaluate(() => {
+      const shown = (sel: string) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).map((e) => e.className + " " + e.textContent!.trim().slice(0, 30));
+      return { controls: shown("main :is(button, .btn, .icon-btn, .tabs, .pager, .chip-toggle, .filters, select, textarea):not(.graph-mark, .graph-mark *)"), empty: [...document.querySelectorAll("main .card")].filter((c) => c.getClientRects().length && !(c as HTMLElement).innerText.trim() && !c.querySelector("img, svg")).length, rows: document.querySelector<HTMLElement>("main")!.innerText.length };
+    });
+    expect({ ...got, rows: got.rows > 20 }, url).toEqual({ controls: [], empty: 0, rows: true });
+    // A chip's dot is on the paper, or its place is empty.
+    expect(await page.locator("main .chip .dot").evaluateAll((all) => all.filter((d) => getComputedStyle(d).printColorAdjust !== "exact").length), url).toBe(0);
+    // A column starts at its top, also where the photo's empty card is gone.
+    expect(await page.locator(".split > .stack").evaluateAll((all) => all.map((col) => [...col.children].find((c) => c.getClientRects().length)!.getBoundingClientRect().top - col.getBoundingClientRect().top).filter((gap) => gap !== 0)), url).toEqual([]);
+  }
+  // An item's part numbers are whole without an Activity table to make the
+  // page one column.
+  await page.emulateMedia({ media: "screen" });
+  await page.goto("/stock");
+  const coded = (await page.locator("li, tr, article").filter({ has: page.locator(".sku-link") }).locator('a[href^="/items/"]').first().getAttribute("href"))!;
+  await page.goto(coded);
+  await page.locator(".scroll-x").evaluateAll((all) => all.forEach((e) => e.remove()));
+  await page.emulateMedia({ media: "print" });
+  await page.setViewportSize({ width: 718, height: 1047 });
+  expect(await page.locator(".split").first().evaluate((s) => getComputedStyle(s).gridTemplateColumns.split(" ").length)).toBe(1);
 });
 
 test("a vehicle's card is 400px or wider, but for one a row", async ({ page }, testInfo) => {

@@ -83,7 +83,7 @@ func TestItemFormFlow(t *testing.T) {
 	// Duplicate SKUs are rejected on update.
 	form.Set("sku_code", "")
 	form["sku_code"] = []string{"104098", "104098", ""}
-	expect(t, a.post(loc, form), http.StatusUnprocessableEntity, "Duplicate SKU code")
+	expect(t, a.post(loc, form), http.StatusUnprocessableEntity, "This code is listed twice")
 
 	// Save & add another keeps vehicles and unit.
 	for _, k := range []string{"sku_code", "sku_brand", "sku_pack"} {
@@ -310,7 +310,7 @@ func TestNewItemBoughtJustNow(t *testing.T) {
 	bad := url.Values{"name": {"Coolant"}, "unit": {"ml"}, "total_price": {"20"}}
 	expect(t, a.post("/items", bad), http.StatusUnprocessableEntity, "Enter how much you bought", `value="20"`)
 	bad = url.Values{"name": {"Coolant"}, "unit": {"ml"}, "quantity": {"1"}, "supplier": {"Shop"}, "bought_on": {"2026-11-05"}}
-	expect(t, a.post("/items", bad), http.StatusUnprocessableEntity, "Date cannot be in the future")
+	expect(t, a.post("/items", bad), http.StatusUnprocessableEntity, "That is in the future")
 
 	// Without a price or shop it is stock that was already there.
 	expect(t, a.post("/items", url.Values{"name": {"Old grease"}, "unit": {"g"}, "quantity": {"300"}, "bought_on": {"2026-10-29"}}), http.StatusSeeOther)

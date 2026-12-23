@@ -95,7 +95,7 @@ func (s *Store) AddShopping(ctx context.Context, in stock.ShoppingInput) (int64,
 			in.Unit = stock.UnitPiece
 		}
 		// Adding to an entry changes what its Bought form shows: a new version.
-		return tx.QueryRow(ctx, `
+		err := tx.QueryRow(ctx, `
 			INSERT INTO shopping_entries (item_id, free_text, quantity, unit, shown_in, note) VALUES ($1, $2, $3, $4, NULLIF($7, ''), $5)
 			ON CONFLICT (item_id) WHERE item_id IS NOT NULL DO UPDATE
 			SET version = shopping_entries.version + 1,
@@ -107,6 +107,10 @@ func (s *Store) AddShopping(ctx context.Context, in stock.ShoppingInput) (int64,
 			                ELSE shopping_entries.note || '; ' || excluded.note END
 			RETURNING id`,
 			in.ItemID, in.FreeText, in.Quantity, in.Unit, in.Note, stock.MaxQuantity, in.Shown).Scan(&id)
+		if err != nil {
+			return err
+		}
+		return tidyShoppingNote(ctx, tx, id)
 	})
 	return id, err
 }
@@ -137,7 +141,8 @@ func (s *Store) EnsureShopping(ctx context.Context, itemID int64, qty float64, n
 			return stock.Errors{"quantity": err.Error()}
 		}
 		// A new version when the entry changes, like AddShopping.
-		tag, err := tx.Exec(ctx, `
+		var id int64
+		err := tx.QueryRow(ctx, `
 			INSERT INTO shopping_entries (item_id, quantity, note) VALUES ($1, $2, $3)
 			ON CONFLICT (item_id) WHERE item_id IS NOT NULL DO UPDATE
 			SET version = shopping_entries.version + 1,
@@ -145,12 +150,46 @@ func (s *Store) EnsureShopping(ctx context.Context, itemID int64, qty float64, n
 			    note = CASE WHEN excluded.note = '' OR strpos(shopping_entries.note, excluded.note) > 0 THEN shopping_entries.note
 			                WHEN shopping_entries.note = '' THEN excluded.note
 			                ELSE shopping_entries.note || '; ' || excluded.note END
-			WHERE shopping_entries.quantity IS NULL OR shopping_entries.quantity < excluded.quantity`,
-			itemID, qty, note)
-		changed = tag.RowsAffected() > 0 // nothing written: the entry already asks for as much
-		return err
+			WHERE shopping_entries.quantity IS NULL OR shopping_entries.quantity < excluded.quantity
+			RETURNING id`,
+			itemID, qty, note).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil // nothing written: the entry already asks for as much
+		}
+		if err != nil {
+			return err
+		}
+		changed = true
+		return tidyShoppingNote(ctx, tx, id)
 	})
 	return changed, err
+}
+
+// tidyShoppingNote says once in an entry's note what it is short for, after
+// a reason was added to those there (stock.TidyShortNotes). The entry was
+// written in this transaction: it is locked, and has its new version.
+func tidyShoppingNote(ctx context.Context, tx pgx.Tx, id int64) error {
+	var note string
+	if err := tx.QueryRow(ctx, `SELECT note FROM shopping_entries WHERE id = $1`, id).Scan(&note); err != nil {
+		return err
+	}
+	if !strings.Contains(note, "; ") {
+		return nil // one reason at most
+	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT name FROM service_kits`)
+	if err != nil {
+		return err
+	}
+	kits, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	tidy := stock.TidyShortNotes(note, kits)
+	if tidy == note {
+		return nil
+	}
+	_, err = tx.Exec(ctx, `UPDATE shopping_entries SET note = $2 WHERE id = $1`, id, tidy)
+	return err
 }
 
 // DeleteShopping removes an entry. An entry changed since version fails
@@ -266,7 +305,7 @@ func putBought(ctx context.Context, tx pgx.Tx, entryID int64, before json.RawMes
 	if formKey != "" {
 		p["form_key"], _ = json.Marshal(formKey)
 	}
-	return putTrash(ctx, tx, TrashBought, trashLabel("Bought", title), p)
+	return putTrash(ctx, tx, TrashBought, trashLabel("Shopping list", title, "bought"), p)
 }
 
 // ItemsNamed returns the items, archived ones included, whose name or
@@ -373,7 +412,10 @@ func (s *Store) LinkShopping(ctx context.Context, entryID int64, version int, it
 			                  ELSE LEAST(quantity + $2, $4) END,
 			  note = CASE WHEN $3 = '' OR strpos(note, $3) > 0 THEN note WHEN note = '' THEN $3 ELSE note || '; ' || $3 END
 			WHERE id = $1`, id, qty, note, stock.MaxQuantity)
-		return err
+		if err != nil {
+			return err
+		}
+		return tidyShoppingNote(ctx, tx, id)
 	})
 	return id, dropped, err
 }

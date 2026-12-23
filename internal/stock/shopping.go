@@ -27,22 +27,6 @@ func NamesItem(text, brand, name string) bool {
 	return text != "" && (strings.EqualFold(text, strings.TrimSpace(name)) || strings.EqualFold(text, strings.TrimSpace(brand+" "+name)))
 }
 
-// ShortNote is the reason a part goes on the shopping list: "Short for the
-// Air Filter kit", or "Short for the Oil change service". It names what
-// needs the part, never its vehicle: the list shows that as a chip. The
-// noun is left out when the name ends with it already ("Short for the Oil
-// service", not "… Oil service service").
-func ShortNote(name, noun string) string {
-	name = strings.TrimSpace(name)
-	switch {
-	case name == "":
-		return "Short for a " + noun
-	case strings.HasSuffix(strings.ToLower(name), strings.ToLower(noun)):
-		return "Short for the " + name
-	}
-	return "Short for the " + name + " " + noun
-}
-
 // SuggestPurchases lists items that are below their minimum stock or short
 // for a service kit. The suggested quantity covers the largest single need.
 // listed holds the quantity of each item already on the shopping list (nil
@@ -58,26 +42,21 @@ func SuggestPurchases(items []Item, kits []Kit, listed map[int64]*float64, today
 		byID[it.ID] = it
 	}
 	sugg := map[int64]*Suggestion{}
-	add := func(it Item, qty float64, reason string, vehicles ...int64) {
-		if qty <= 0 {
-			return
-		}
+	shortFor := map[int64][]string{} // each item's kits
+	add := func(it Item, qty float64, vehicles ...int64) *Suggestion {
 		s, ok := sugg[it.ID]
 		if !ok {
 			s = &Suggestion{Item: it}
 			sugg[it.ID] = s
 		}
 		s.Quantity = max(s.Quantity, RoundQty(qty))
-		// Two vehicles' kits often share a name ("Oil service"): say it
-		// once, the chips say whose.
-		if !slices.Contains(s.Reasons, reason) {
-			s.Reasons = append(s.Reasons, reason)
-		}
 		s.VehicleIDs = append(s.VehicleIDs, vehicles...)
+		return s
 	}
 	for _, it := range items {
 		if it.IsLow() && (vehicleID == 0 || it.Fits(vehicleID)) {
-			add(it, *it.MinQuantity-it.Quantity, "Below the minimum of "+it.Qty(*it.MinQuantity), it.VehicleIDs...)
+			s := add(it, *it.MinQuantity-it.Quantity, it.VehicleIDs...)
+			s.Reasons = append(s.Reasons, "Below the minimum of "+it.Qty(*it.MinQuantity))
 		}
 	}
 	for _, k := range kits {
@@ -93,12 +72,16 @@ func SuggestPurchases(items []Item, kits []Kit, listed map[int64]*float64, today
 				if !ok {
 					it = Item{ID: l.ItemID, Name: l.ItemName, Unit: l.Unit, Quantity: l.Have}
 				}
-				add(it, short, ShortNote(k.Name, "kit"), k.VehicleID)
+				add(it, short, k.VehicleID)
+				shortFor[it.ID] = append(shortFor[it.ID], k.Name)
 			}
 		}
 	}
 	out := make([]Suggestion, 0, len(sugg))
 	for id, s := range sugg {
+		if kits := shortFor[id]; kits != nil {
+			s.Reasons = append(s.Reasons, ShortNote("kit", kits...))
+		}
 		slices.Sort(s.VehicleIDs)
 		s.VehicleIDs = slices.Compact(s.VehicleIDs)
 		if q, ok := listed[id]; ok {
@@ -128,18 +111,11 @@ func SuggestForItem(it Item, kits []Kit, today time.Time) (Suggestion, bool) {
 		return Suggestion{}, false
 	}
 	out := Suggestion{Item: it}
-	add := func(qty float64, reason string) {
-		if qty <= 0 {
-			return
-		}
-		out.Quantity = max(out.Quantity, RoundQty(qty))
-		if !slices.Contains(out.Reasons, reason) {
-			out.Reasons = append(out.Reasons, reason)
-		}
-	}
 	if it.IsLow() {
-		add(*it.MinQuantity-it.Quantity, "Below the minimum of "+it.Qty(*it.MinQuantity))
+		out.Quantity = RoundQty(*it.MinQuantity - it.Quantity)
+		out.Reasons = append(out.Reasons, "Below the minimum of "+it.Qty(*it.MinQuantity))
 	}
+	var shortFor []string
 	for _, k := range kits {
 		if k.Archived() {
 			continue
@@ -157,7 +133,13 @@ func SuggestForItem(it Item, kits []Kit, today time.Time) (Suggestion, bool) {
 				}
 			}
 		}
-		add(short, ShortNote(k.Name, "kit"))
+		if short > 0 {
+			out.Quantity = max(out.Quantity, RoundQty(short))
+			shortFor = append(shortFor, k.Name)
+		}
+	}
+	if shortFor != nil {
+		out.Reasons = append(out.Reasons, ShortNote("kit", shortFor...))
 	}
 	return out, out.Quantity > 0
 }

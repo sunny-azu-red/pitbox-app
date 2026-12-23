@@ -357,7 +357,7 @@ func TestUnitChangesAndKitLinesTakeTurns(t *testing.T) {
 		if saved != nil {
 			t.Fatalf("save kit: %v", saved)
 		}
-		wantConflict(t, "unit change after the kit", changed, "unit cannot be changed")
+		wantConflict(t, "unit change after the kit", changed, "Counted in cannot be changed")
 		if it := mustGet(t, s, oil); it.Unit != stock.UnitML {
 			t.Errorf("oil unit = %s, want ml", it.Unit)
 		}
@@ -463,7 +463,7 @@ func TestEmptyingAndPurgingTheTrashTakeTurns(t *testing.T) {
 	h := hold(t, pool, `SELECT 1 FROM trash WHERE id = $1 FOR UPDATE`, useTrash)
 	var c calls
 	var emptied, purged error
-	c.run(func() { emptied = s.EmptyTrash(ctx) })
+	c.run(func() { _, emptied = s.EmptyTrash(ctx) })
 	xids := waitBlocked(t, pool, 1, []string{h.xid}, "trash")
 	c.run(func() { _, purged = s.PurgeTrash(ctx, itemTrash) })
 	waitBlocked(t, pool, 2, xids, "trash")
@@ -778,7 +778,7 @@ func TestRestoringAKitAndChangingAnItemsUnitTakeTurns(t *testing.T) {
 	if restored != nil {
 		t.Fatalf("restore: %v", restored)
 	}
-	wantConflict(t, "unit change", changed, "unit cannot be changed")
+	wantConflict(t, "unit change", changed, "Counted in cannot be changed")
 	if it := mustGet(t, s, oil); it.Unit != stock.UnitML {
 		t.Errorf("oil unit = %s, want ml", it.Unit)
 	}

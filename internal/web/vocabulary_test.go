@@ -65,7 +65,7 @@ func TestVocabulary(t *testing.T) {
 		{re: `\b[Tt]rips? (to|at)\b|\b[Aa]ppointments?\b`, use: `"visit": a vehicle's services on one day at one workshop`},
 		// A kit's "Done at 12 000 km" is its reading, not who did it.
 		{re: `for="workshop">\s*(Shop|Done at|Location)\b|<dt>\s*Done at\s*</dt>`, use: `"Workshop" (who did a service)`, uiOnly: true},
-		{re: `Nothing logged yet`, use: `"No services yet"`},
+		{re: `Nothing logged yet`, use: `"No services logged yet"`},
 		{re: `\bCreated (kit|item|vehicle|service)\b|\bPhoto saved\b|Added to the shopping list`, use: `the verb, then the thing: "Added X", "Saved the photo of X", "Added X to the shopping list"`},
 		{re: `(Manage|All) (→|›|\{\{icon)`, use: `where the link goes: "All services ›", "All activity ›"`},
 		{re: `Full history|History of `, use: `"Activity": an item's stock changes too ("All activity ›", "X activity"); History is a kit's services`},
@@ -75,6 +75,9 @@ func TestVocabulary(t *testing.T) {
 		{re: `>\s*Update( vehicle| odometer)?\s*<`, use: `"Save <thing>": "Save vehicle", "Save odometer"`, uiOnly: true},
 		{re: `>\s*(Home|Cart|Menu)\s*<`, use: `the tab bar's "Dash", "Shop", "More"`, uiOnly: true},
 		{re: `\b[0-9]+ (km|mi|days?) over\b`, use: `"overdue": "300 km overdue"`},
+		{re: `\b[Nn]o services (yet|since|for this)\b`, use: `"No services logged yet", "No services logged since you bought it"`},
+		{re: `greater than zero|greater than 0`, use: `"must be more than 0"`},
+		{re: `[Mm]inimum quantity`, use: `the field's name: "Keep at least"`},
 		{re: `Short for %s: `, use: `stock.ShortNote: "Short for the Air Filter kit" (its vehicle is a chip, never text)`},
 	}
 	// A link's text starts with a capital, also mid-sentence.

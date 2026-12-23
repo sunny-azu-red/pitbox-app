@@ -1,6 +1,6 @@
 {{/* The page header (layout.html writes it from these). */}}
 {{define "head-title"}}{{with .Data.TitleName}}{{.}} stock{{else}}Stock{{end}}{{end}}
-{{define "head-line"}}<span>Everything on the shelf, grouped by the vehicles it fits.</span>{{end}}
+{{define "head-line"}}<span>Everything on the shelf{{if ne .Data.Filter.View "list"}}, grouped by the vehicles it fits{{end}}.</span>{{end}}
 {{define "head-actions"}}{{$d := .Data}}
 <a class="btn btn-primary" href="/items/new{{if eq (len $d.Selected) 1}}?vehicle={{(index $d.Selected 0).ID}}{{end}}">{{icon "plus"}} Add item</a>
 {{end}}
@@ -68,7 +68,7 @@
 
 <div id="results" class="loading-dim">
   <div class="results-head">
-    <span class="count"><span>{{plural (len $d.Items) "item"}}{{if $f.Active}} match{{end}}</span>{{if $f.Active}}<span>·</span><a class="reset-link" href="{{withQuery "/stock" $f.Cleared}}">Clear filters {{icon "x"}}</a>{{end}}{{with $d.Others}}<span>·</span><span>{{.}} more in other vehicles</span>{{end}}</span>
+    <span class="count"><span>{{plural (len $d.Items) "item"}}{{if $f.Active}} match{{if eq (len $d.Items) 1}}es{{end}}{{end}}</span>{{if $f.Active}}<span>·</span><a class="reset-link" href="{{withQuery "/stock" $f.Cleared}}">Clear filters {{icon "x"}}</a>{{end}}{{with $d.Others}}<span>·</span><span>{{.}} more in other vehicles</span>{{end}}</span>
     <div class="flex">
       <span class="segmented" role="group" aria-label="View">
         <a href="{{withQuery "/stock" ($f.WithView "")}}"{{if ne $f.View "list"}} aria-current="page"{{end}}>{{icon "layers"}}Grouped</a>

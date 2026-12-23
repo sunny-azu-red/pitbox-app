@@ -11,7 +11,7 @@
 
 /* Registered, so a vehicle card's wash can fade on hover. */
 @property --rim-fade { syntax: "<color>"; inherits: false; initial-value: transparent; }
-/* How far a sideways scroller's edges fade (.graph-scroll). */
+/* How far a sideways scroller's edges fade (.scroll-x). */
 @property --fade-start { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --fade-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
 
@@ -101,10 +101,13 @@
     --accent-strong: light-dark(oklch(calc(34% + 12% * var(--tint)) var(--ac) var(--h)), oklch(calc(90% - 12% * var(--tint)) calc(var(--ac) * .7) var(--h)));
     --accent-soft:   light-dark(oklch(93% calc(var(--ac) * .35) var(--h)), oklch(33% calc(var(--ac) * .55) var(--h)));
     --on-accent:     light-dark(oklch(99% 0 0), oklch(19% calc(var(--ac) * .4) var(--h)));
+    /* One colour for each state, everywhere it shows: text, badges, bars,
+       circles, tints. Never a brighter one for one place. The amber is
+       livelier than the rest, as a calm one reads brown. */
     --ok:            light-dark(oklch(55% .08 155),   oklch(74% .08 155));
     --ok-soft:       light-dark(oklch(94.5% .03 155), oklch(31.5% .035 155));
-    --warn:          light-dark(oklch(58% .09 60),    oklch(78% .08 75));
-    --warn-soft:     light-dark(oklch(95% .03 75),    oklch(32.5% .035 70));
+    --warn:          light-dark(oklch(66% .135 61),   oklch(78% .11 72));
+    --warn-soft:     light-dark(oklch(95% .04 73),    oklch(32.5% .045 70));
     --danger:        light-dark(oklch(56% .11 22),    oklch(72% .09 20));
     --danger-soft:   light-dark(oklch(95% .02 20),    oklch(32.5% .04 20));
     /* Info (best before, and messages that nothing was done): a sky blue of its own. The
@@ -112,20 +115,6 @@
        reads as a button. */
     --info:          light-dark(oklch(55% .08 235), oklch(74% .06 235));
     --info-soft:     light-dark(oklch(95% .02 235), oklch(31.5% .035 235));
-    /* Badges: the status colours with 1.35 times the chroma, so a state
-       reads at a glance while the rest of the page stays quiet. Red has
-       no brighter one: the app has one red, --danger. */
-    --badge-ok:          light-dark(oklch(55% .108 155),   oklch(74% .108 155));
-    --badge-ok-soft:     light-dark(oklch(94.5% .04 155),  oklch(31.5% .047 155));
-    --badge-warn:        light-dark(oklch(58% .12 60),     oklch(78% .108 75));
-    --badge-warn-soft:   light-dark(oklch(95% .04 75),     oklch(32.5% .047 70));
-    --badge-info:        light-dark(oklch(55% .108 235),   oklch(74% .081 235));
-    --badge-info-soft:   light-dark(oklch(95% .027 235),   oklch(31.5% .047 235));
-    /* How much of a kit's interval is used (.ring, the History graph's
-       line): brighter than the status colours, as nothing is written in
-       them. What is overdue is --danger, the app's one red. */
-    --ring-ok:       light-dark(oklch(65% .125 155), oklch(70% .11 155));
-    --ring-soon:     light-dark(oklch(73% .15 62),   oklch(77% .125 70));
     /* A kit's kinds of service, a colour and a shape each (.tier-mark). */
     --tier-full:       light-dark(oklch(50.6% .143 260), oklch(66% .125 260));
     --tier-halfway:    light-dark(oklch(67.8% .114 221), oklch(75% .1 221));
@@ -395,6 +384,9 @@
     column-gap: var(--gap); row-gap: 4px; align-items: center; margin-bottom: 18px;
     & h1 { grid-row: 1; grid-column: 1; overflow-wrap: break-word; }
     & .actions { grid-row: 1; grid-column: 2; display: flex; gap: 8px; justify-content: flex-end; }
+    /* With every button hidden (Settings at its defaults) a phone has no
+       row of them. */
+    & .actions:not(:has(> :not([hidden], .float))) { display: none; }
     & .sub {
       grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
       margin: 0; color: var(--muted);
@@ -621,6 +613,9 @@
     &:hover { background: var(--surface-2); }
   }
   .btn-sm { padding: 6px 10px; }
+  /* A link on to more at a row's end ("Stock ›"), in a .more's grey: its ›
+     stands on the card's inset, under the heading's. */
+  .btn-more { margin-right: -11px; gap: 2px; color: var(--muted); font-weight: 500; &:hover { color: var(--accent-strong); } }
   /* Full width, icon and label at the left on the nav links' lines (the
      sidebar's Add item and Log service): their 18px icon 10px in, the
      text 10px after it. The icon's margin keeps the button 36px. */
@@ -961,8 +956,9 @@
   :is(.field > label, .label-row > label, .label, legend) { font-weight: 600; font-size: var(--text-sm); }
   /* The field's gap: a fieldset's legend isn't one of its grid items. */
   legend { margin-bottom: 5px; }
-  /* A field label followed by a "?" hint; the hint opens below the label. */
-  .label-row { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; }
+  /* A field label followed by a "?" hint; the hint opens below the label.
+     A legend with one is laid out the same. */
+  .label-row, legend:has(> :is(.req, .tip)) { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; }
   .hint { color: var(--muted); font-size: var(--text-sm); margin: 0; }
   .field-error { display: flex; gap: 4px; align-items: center; margin: 0; color: var(--danger); font-size: var(--text-sm); font-weight: 600; }
   .req { color: var(--danger); font-size: var(--text-sm); }
@@ -1463,10 +1459,10 @@
     font-size: var(--text-xs); --lh: 1.75; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap;
     & .icon { width: 12px; height: 12px; }
   }
-  .badge-ok { background: var(--badge-ok-soft); color: var(--badge-ok); }
-  .badge-warn { background: var(--badge-warn-soft); color: var(--badge-warn); }
+  .badge-ok { background: var(--ok-soft); color: var(--ok); }
+  .badge-warn { background: var(--warn-soft); color: var(--warn); }
   .badge-danger { background: var(--danger-soft); color: var(--danger); }
-  .badge-info { background: var(--badge-info-soft); color: var(--badge-info); }
+  .badge-info { background: var(--info-soft); color: var(--info); }
   .badge-muted { background: var(--surface-2); color: var(--muted); }
   .badge-accent { background: var(--accent-soft); color: var(--accent-strong); }
   a.badge {
@@ -1644,16 +1640,31 @@
   .thumb { width: 32px; height: 32px; border-radius: var(--radius-sm); object-fit: cover; }
 
   /* ---- Tables ------------------------------------------------------ */
-  /* On a narrow card a wide table keeps its columns and scrolls inside the
-     card, rather than squeezing names to a word a line. */
-  .table-wrap {
-    overflow-x: auto; position: relative;
-    @container (width < 660px) { & > table.table:not(.kit-lines) { min-width: 640px; } }
+  /* What is wider than its card scrolls sideways in it, its bar on the
+     card's edge: a table on a narrow card, a kit's graph. An edge fades
+     while there is more past it, the start's past what stays in view
+     (--edge); never the bar, so the last 12px are left whole. */
+  .scroll-x {
+    --edge: 0px;
+    position: relative; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent;
+    scroll-padding-inline: calc(var(--edge) + 44px) 44px; /* what is reached with Tab stops clear of the fade */
+    mask:
+      linear-gradient(#000 0 0) subtract,
+      linear-gradient(90deg, #000, transparent) var(--edge) 0 / var(--fade-start) calc(100% - 12px) no-repeat,
+      linear-gradient(90deg, transparent, #000) 100% 0 / var(--fade-end) calc(100% - 12px) no-repeat;
+    animation: fade-start linear both, fade-end linear both; animation-timeline: scroll(self inline);
+    animation-range: 0 36px, calc(100% - 36px) 100%;
+    &.fits { animation: none; } /* app.js: or the last frame would stay */
   }
+  @keyframes fade-start { to { --fade-start: 36px; } }
+  @keyframes fade-end { from { --fade-end: 36px; } }
+  /* On a narrow card Activity keeps its columns and scrolls, rather than
+     squeezing names to a word a line. */
+  @container (width < 660px) { .scroll-x > table.table:not(.kit-lines) { min-width: 640px; } }
   /* Separate: collapsed, a cell owns half of each border, and rows end on
-     half pixels. 20px between columns, the card's inset at its edges:
-     each takes what it needs and one, .rest (a name or a note), what is
-     left, or the spare width would open gaps between all of them.
+     half pixels. 20px between columns, the card's inset at its edges, and
+     what a wide card has to spare is shared out between all of them, never
+     left in one place (design.md, Tables).
      The header's line is a border, not an inset shadow: drawn inside, it
      left 31px above it, and the labels sat half a pixel low. */
   table.table {
@@ -1677,22 +1688,32 @@
   }
   /* Stock changes and an item's SKUs: grids, as a table's own columns can't
      do this: an item's name and a type (a service's title, a supplier) on
-     one line up to a width, wrapping before the table would scroll, and the
-     note what is left; a part number on one line while its card has the
-     room. On paper tables again, whose headings Chrome repeats on every
-     sheet. */
+     one line up to a width, wrapping before the table would scroll, a note
+     too; a part number on one line while its card has the room; and what
+     is left goes between the columns in equal parts. So a row's line is
+     the row's, not its cells'. On paper tables again, whose headings
+     Chrome repeats on every sheet. */
   @media screen {
     table.table:is(.changes, .skus) {
-      display: grid;
+      display: grid; justify-content: space-between;
       & :is(thead, tbody, tr) { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
+      & th, & td { border: 0; }
+      & tr { border-bottom: 1px solid var(--border); }
+      & tbody tr:last-child { border-bottom: 0; }
       & td { align-content: center; overflow-wrap: break-word; }
     }
-    table.table.skus { grid-template-columns: auto 1fr auto; & .sku-link { overflow-wrap: anywhere; } }
+    table.table.skus {
+      grid-template-columns: auto minmax(auto, max-content) auto;
+      /* As wide as its letters (--n, mono) while the card has the room, 240px
+         being the least the other two take: the type wraps before it. */
+      & .sku-link { display: inline-block; min-width: min(var(--n) * 1ch, 100cqi - 240px); overflow-wrap: anywhere; }
+    }
     table.table.changes {
       --type: fit-content(260px);
-      grid-template-columns: auto var(--type) auto auto minmax(110px, 1fr) auto;
-      &.items { grid-template-columns: auto fit-content(380px) var(--type) auto auto minmax(110px, 1fr) auto; }
+      grid-template-columns: auto var(--type) auto auto fit-content(24%) auto;
+      &.items { grid-template-columns: auto fit-content(380px) var(--type) auto auto fit-content(24%) auto; }
       &.items td:nth-child(2) { min-width: 120px; }
+      & td:nth-last-child(2) { min-width: 110px; } /* the note */
       /* On a narrow card it scrolls anyway: a type stays on its line. */
       @container (width < 660px) { --type: auto; & .type { white-space: nowrap; } }
     }
@@ -1749,6 +1770,9 @@
     /* A service's title stays on one line, cut with …, as a visit's does;
        its meta wraps, so all of it shows in a narrow column. */
     & > li.service .title { white-space: nowrap; }
+    /* What was done when, by whom, for how much: a line breaks only at
+       the dots. */
+    & > :is(li.service, li.visit) .meta > span { white-space: nowrap; }
     /* The vehicle's chip beside it, whole, as in a kit's row; a very long
        name wraps in it, leaving the title a quarter. */
     & > :is(li.service, li.visit) .title-row {
@@ -1817,7 +1841,7 @@
     &.ring-lg { width: 188px; height: 188px; & b { font-size: var(--text-hero); --lh: 1.1; } }
   }
   .ring-track { stroke: var(--surface-3); &.none { stroke-dasharray: 4 5; } }
-  .ring-fill { stroke: var(--ring-ok); &.soon { stroke: var(--ring-soon); } }
+  .ring-fill { stroke: var(--ok); &.soon { stroke: var(--warn); } }
   .ring-over { stroke: var(--danger); }
 
   /* A kit in a list: its circle, what is next and when, what is missing. */
@@ -1876,13 +1900,12 @@
     display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--muted);
     & .icon { width: 16px; height: 16px; }
     &.missing { color: var(--danger); }
-    &.ready { color: var(--text); & .icon { color: var(--ring-ok); } }
+    &.ready { color: var(--text); & .icon { color: var(--ok); } }
   }
 
   /* A kit's kinds of service: each one's time over its distance. */
   /* Fits from 360px on; under that, or with the browser's text made larger,
-     it scrolls in its card. */
-  .schedule-scroll { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
+     it scrolls in its card (.scroll-x). */
   .schedule {
     width: 100%; border-collapse: separate; border-spacing: 0; text-align: left;
     & th, & td { padding: 10px 8px; vertical-align: middle; font-weight: 600; white-space: nowrap; }
@@ -1895,8 +1918,8 @@
     & tbody tr:hover > * { background: color-mix(in oklab, var(--surface-2) 50%, var(--row)); }
     & td span { display: block; color: var(--muted); font-weight: 500; }
     & a { text-decoration: underline; text-decoration-color: alpha(from currentColor / 40%); text-underline-offset: 3px; &:hover { color: var(--accent-strong); } }
-    & .next { --row: color-mix(in oklab, var(--ring-ok) 9%, var(--surface)); }
-    & .next.soon { --row: color-mix(in oklab, var(--ring-soon) 14%, var(--surface)); }
+    & .next { --row: color-mix(in oklab, var(--ok) 9%, var(--surface)); }
+    & .next.soon { --row: color-mix(in oklab, var(--warn) 14%, var(--surface)); }
     & .next.overdue { --row: color-mix(in oklab, var(--danger) 9%, var(--surface)); }
     @container (width < 440px) { & th, & td { padding-inline: 6px; } }
     @container (width < 420px) { & th, & td { padding-inline: 4px; } }
@@ -1943,36 +1966,28 @@
     [data-view="distance"] & { display: flex; }
   }
   .graph {
-    --graph-h: 190px;
-    display: flex; padding: 8px 0 14px;
+    --graph-h: 160px;
     [data-view="distance"] & { --graph-h: 300px; }
     @container (width < 520px) { [data-view="distance"] & { --graph-h: 250px; } }
   }
+  /* The readings stay in view beside what scrolls. */
   .graph-axis {
-    display: none; position: relative; flex: none; width: calc(var(--inset) + 42px); height: var(--graph-h);
-    & span { position: absolute; right: 0; font-size: .75rem; --lh: 1.35; color: var(--muted); white-space: nowrap; }
+    display: none; position: sticky; left: 0; z-index: 1; flex: none; width: calc(var(--inset) + 50px); height: var(--graph-h); background: var(--surface);
+    & span { position: absolute; right: 8px; font-size: .75rem; --lh: 1.35; color: var(--muted); white-space: nowrap; }
     [data-view="distance"] & { display: block; }
   }
-  /* What is too long for the card scrolls sideways, each edge fading while
-     there is more past it. */
+  /* The timeline has as much over its names as under them. */
   .graph-scroll {
-    flex: 1; min-width: 0; padding-inline: var(--inset); overflow-x: auto; overscroll-behavior-x: contain;
-    scroll-padding-inline: 44px; /* a mark reached with Tab stops clear of the fade */
-    scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent;
-    mask-image: linear-gradient(90deg, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
-    animation: graph-fade linear both; animation-timeline: scroll(self inline);
-    [data-view="distance"] & { padding-left: 8px; }
-    /* With nothing to scroll the last frame would stay. */
-    &.fits { animation: none; }
+    display: flex; padding: 26px var(--inset);
+    [data-view="distance"] & { --edge: calc(var(--inset) + 50px); padding: 8px var(--inset) 12px 0; }
   }
-  @keyframes graph-fade { 0% { --fade-start: 0px; --fade-end: 36px; } 8% { --fade-start: 36px; } 92% { --fade-end: 36px; } 100% { --fade-start: 36px; --fade-end: 0px; } }
-  .graph-plot { position: relative; height: var(--graph-h); visibility: hidden; .laid & { visibility: visible; } }
+  .graph-plot { position: relative; flex: none; height: var(--graph-h); visibility: hidden; .laid & { visibility: visible; } }
   .graph-lines {
     position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible;
     & path { fill: none; stroke: var(--field-border); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
     & .grid { stroke: var(--border); stroke-width: 1; stroke-linecap: butt; }
-    & :is(.ok, .soon, .overdue) { stroke: var(--ring-ok); stroke-width: 3; }
-    & .soon { stroke: var(--ring-soon); }
+    & :is(.ok, .soon, .overdue) { stroke: var(--ok); stroke-width: 3; }
+    & .soon { stroke: var(--warn); }
     & .overdue { stroke: var(--danger); }
     [data-view="timeline"] & path { stroke-width: 4; &:not(.ok, .soon, .overdue) { stroke: var(--surface-3); } }
   }
@@ -1991,19 +2006,11 @@
   }
   /* The mark, and round it while its card shows a soft halo. */
   .graph-dot {
-    --clear: var(--surface);
     position: relative; display: block; border-radius: 50%; corner-shape: round;
     &::before { content: ""; position: absolute; inset: -4px; border-radius: inherit; corner-shape: round; background: var(--halo); opacity: 0; transition: opacity .15s; }
     :is(.now, .bought) > &::before { inset: -6px; }
     .graph-mark:has(+ .float:popover-open) > &::before { opacity: 1; }
     & > * { position: relative; }
-    /* By distance the line ends just short of a mark, at a disc in the
-       card's colour (--clear); it fades as the halo shows, so that is
-       whole, as on the timeline. */
-    .graph-mark:has(+ .float:popover-open) > & { --clear: transparent; }
-    [data-view="distance"] & > * { border-radius: 50%; background-color: var(--clear); box-shadow: 0 0 0 2px var(--clear); transition: background-color .15s, box-shadow .15s; }
-    [data-view="distance"] & > .own-mark { background-color: var(--chip); }
-    [data-view="distance"] & > .tier-mark { box-shadow: none; }
   }
   /* On the timeline, its name, day and reading, over and under the line in
      turns, on a short stem. */
@@ -2317,7 +2324,8 @@
     }
     & .field.changed {
       & .label-row > label { color: var(--accent-strong); }
-      & .input { background: var(--accent-soft); border-color: color-mix(in oklab, var(--accent) 40%, var(--field-border)); }
+      /* A refused one is red, as on any form. */
+      &:not(.has-error) .input { background: var(--accent-soft); border-color: color-mix(in oklab, var(--accent) 40%, var(--field-border)); }
     }
   }
 }
@@ -2338,7 +2346,10 @@
 @media print {
   @layer pages {
     :root, :root[data-theme] { color-scheme: light; }
-    .sidebar, .tabbar, .working-on, .page-head .actions, .filters, .item-actions, .results-head .btn, .results-head .segmented, .kit-parts .inline-form, .card-actions, .flash, .toasts, .reset-link, .sort-reset, .appearance, .float { display: none; }
+    .sidebar, .tabbar, .working-on, .page-head .actions, .filters, .item-actions, .results-head .segmented, .card-actions, .flash, .toasts, .reset-link, .sort-reset, .appearance, .float { display: none; }
+    /* No buttons, filters, tabs or forms, nor a card that is only a form.
+       A form's own page is printed as it is, and a vehicle's reading. */
+    .btn, .icon-btn, .tabs, .pager, .filters-row, .chips[aria-label="Filter by vehicle"], form:not(.page-form, .qty-input), .card:has(> form.card-body):not(:has(.tabs)) { display: none; }
     .float { transition: none; } /* gone at once, not after its fade */
     .shell { display: block; }
     .card { break-inside: avoid; box-shadow: none; border: 1px solid var(--border); }
@@ -2353,16 +2364,16 @@
     .kit-row, .list > li, .item-list > li { break-inside: avoid; }
     .main { padding-bottom: 0; } /* or it alone takes one more sheet */
     /* Paper doesn't scroll: a table is as wide as it, in one column. */
-    .split:has(.table-wrap, .schedule) { grid-template-columns: minmax(0, 1fr); }
+    .split:has(.scroll-x, .table) { grid-template-columns: minmax(0, 1fr); }
     /* An item's photo as wide as beside the table, no box without one. */
-    .photo-card { max-width: 340px; &:not(:has(img)) { display: none; } }
-    .table-wrap { overflow: visible; & > table.table { min-width: 0; } }
+    .photo-card { max-width: 340px; &:not(:has(img)) { display: none; & + .card { margin-top: 0; } } }
+    .scroll-x { overflow: visible; mask: none; animation: none; }
+    .scroll-x > table.table { min-width: 0; }
     table.table { & tr { break-inside: avoid; } &:is(.changes, .skus) .rest { width: auto; } }
     /* A kit's graph, all of it: app.js lays it out --print-w wide, which
        is scaled to the paper. Colours that say something are kept. */
     .graph { width: calc(var(--print-w, 640) * 1px); zoom: calc(100cqw / (var(--print-w, 640) * 1px)); }
-    .graph-scroll { overflow: visible; mask-image: none; animation: none; }
-    .own-mark, .graph-name { print-color-adjust: exact; } /* a name's clear edge isn't darkened for paper */
+    .own-mark, .graph-name, .chip .dot { print-color-adjust: exact; } /* a name's clear edge isn't darkened for paper */
     /* A visit prints open, so a printout lists every service with its own
        parts and labour, as it did before visits. */
     .list > li.visit > details {

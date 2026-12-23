@@ -194,7 +194,7 @@ func TestUpdateItemKeepsStockChangedMeanwhile(t *testing.T) {
 		t.Errorf("use 6.006 (6.01) of 6: want InsufficientStockError, got %v", err)
 	}
 	if err := s.AddMovement(ctx, stock.MovementInput{ItemID: id, Kind: stock.MoveUsed, Delta: -0.0049}); err == nil ||
-		!strings.Contains(err.Error(), "must not be zero") {
+		!strings.Contains(err.Error(), "other than 0") {
 		t.Errorf("use 0.0049 (0): want a zero amount refused, got %v", err)
 	}
 	assertLedger(t, s)

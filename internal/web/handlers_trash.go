@@ -106,14 +106,18 @@ func (s *Server) trashRestore(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		var conflict *store.ConflictError
 		var short *store.InsufficientStockError
+		cant := "Can't restore: "
+		if res.Kind == store.TrashBought {
+			cant = "Can't undo: " // the button's word
+		}
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			s.redirectInfo(w, r, s.back(r, "/trash"), "That was restored or permanently deleted already")
 			return nil
 		case errors.As(err, &conflict):
-			s.setFlash(w, "error", "Can't restore: "+conflict.Message)
+			s.setFlash(w, "error", cant+conflict.Message)
 		case errors.As(err, &short):
-			s.setFlash(w, "error", "Can't restore: only "+short.Qty(short.Have)+" of "+short.ItemName+
+			s.setFlash(w, "error", cant+"only "+short.Qty(short.Have)+" of "+short.ItemName+
 				" in stock, and it needs "+short.Qty(short.Need))
 		default:
 			return err
@@ -131,7 +135,7 @@ func (s *Server) trashRestore(w http.ResponseWriter, r *http.Request) error {
 	case store.TrashShopping:
 		msg = "Restored " + name + " to the shopping list"
 	case store.TrashBought:
-		msg = "Undid buying " + name + ". It's back on the shopping list."
+		msg = "Undid buying " + strings.TrimSuffix(name, " (bought)") + ". It's back on the shopping list."
 	case store.TrashPhoto:
 		// Not "Restored Photo: X (replaced)": the label says why it went to
 		// the trash, which is no longer news.
@@ -162,7 +166,10 @@ func (s *Server) trashPurge(w http.ResponseWriter, r *http.Request) error {
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return err
 	}
-	_, name, _ := strings.Cut(label, ": ")
+	what, name, _ := strings.Cut(label, ": ")
+	if what == "Shopping list" {
+		name = strings.TrimSuffix(name, " (bought)") // the message names the thing
+	}
 	others, err := s.store.PurgeTrash(r.Context(), id)
 	if errors.Is(err, store.ErrNotFound) {
 		s.redirectInfo(w, r, s.back(r, "/trash"), "That was restored or permanently deleted already")
@@ -179,8 +186,13 @@ func (s *Server) trashPurge(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) trashEmpty(w http.ResponseWriter, r *http.Request) error {
-	if err := s.store.EmptyTrash(r.Context()); err != nil {
+	n, err := s.store.EmptyTrash(r.Context())
+	if err != nil {
 		return err
+	}
+	if n == 0 {
+		s.redirectInfo(w, r, "/trash", "The trash was already empty")
+		return nil
 	}
 	s.redirect(w, r, "/trash", "Emptied the trash")
 	return nil

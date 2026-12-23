@@ -2074,6 +2074,20 @@
     document.addEventListener("htmx:before:swap", hideHint);
   }
 
+  // ---- What scrolls sideways (.scroll-x, app.css) ----------------------------
+  // Once all of it fits, after a phone is turned or a window made wider,
+  // Chrome leaves the fades as they were last: .fits takes them off.
+  var edges = new ResizeObserver(function (entries) {
+    entries.forEach(function (e) {
+      var box = e.target.closest(".scroll-x");
+      box.classList.toggle("fits", box.scrollWidth <= box.clientWidth);
+    });
+  });
+  document.querySelectorAll(".scroll-x").forEach(function (box) {
+    edges.observe(box);
+    Array.prototype.forEach.call(box.children, function (c) { edges.observe(c); });
+  });
+
   // ---- A kit's History graph (the history-card partial) --------------------
   // The marks come from the server in order of day, each with its day, its
   // reading's height (0 to 1) and its radius; here they get their place for
@@ -2142,7 +2156,9 @@
   function layGraph(card, toNow, paper) {
     var scroll = card.querySelector(".graph-scroll"), plot = card.querySelector(".graph-plot");
     var style = getComputedStyle(scroll);
-    var width = Math.floor((paper || scroll.clientWidth) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
+    // Beside the plot: the card's insets, and by distance the readings.
+    var beside = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + card.querySelector(".graph-axis").offsetWidth;
+    var width = Math.floor((paper || scroll.clientWidth) - beside);
     if (width <= 0) return;
     var distance = card.dataset.view === "distance", state = card.dataset.state;
     var marks = Array.prototype.map.call(plot.querySelectorAll(".graph-mark"), function (el) {
@@ -2163,12 +2179,12 @@
       start = 18; room = due < 0 ? 24 : 86;
       marks.forEach(function (m) { m.y = yOf(m.height); });
       perDay = spreadDays(marks, width - start - room, function (a, b) {
-        var apart = a.r + b.r + 4 + GRAPH_GAP; // each has 2px of the card's colour round it
+        var apart = a.r + b.r + GRAPH_GAP;
         return Math.ceil(Math.sqrt(Math.max(0, apart * apart - (a.y - b.y) * (a.y - b.y))));
       }, 0, !!paper);
     } else {
       start = 46; room = 50;
-      marks.forEach(function (m) { m.y = 98; });
+      marks.forEach(function (m) { m.y = height / 2; });
       perDay = spreadDays(marks, width - start - room, function (a, b) { return a.r + b.r + GRAPH_GAP; }, GRAPH_NAMES, !!paper);
     }
     marks.forEach(function (m) { m.x += start; });
@@ -2184,7 +2200,7 @@
       });
       graphDates(plot, marks, perDay, end);
     } else {
-      lines.push(graphPath([{ x: marks[0].x - 30, y: 98 }, { x: marks[marks.length - 1].x + 30, y: 98 }]));
+      lines.push(graphPath([{ x: marks[0].x - 30, y: height / 2 }, { x: marks[marks.length - 1].x + 30, y: height / 2 }]));
     }
     // Grey up to the last service, then the colour of what is left until
     // the next one; past where that was due, red.
@@ -2219,9 +2235,8 @@
       name.style.left = Math.round(x - m.x + m.el.offsetWidth / 2) + "px";
     });
     card.classList.add("laid");
-    scroll.classList.toggle("fits", end <= width); // or its edge stays faded
     if (toNow) scroll.scrollLeft = Math.min(end - width, marks[now].x - 60);
-    return end + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    return end + beside;
   }
   // graphDates writes the years under the distance graph, and the months
   // between them where there is room.
@@ -2262,9 +2277,8 @@
       if (!scroll.clientWidth) return;
       printing = true;
       left = scroll.scrollLeft;
-      var beside = graph.clientWidth - scroll.offsetWidth; // the distances
       graph.style.setProperty("--graph-h", card.querySelector(".graph-plot").clientHeight + "px");
-      graph.style.setProperty("--print-w", beside + layGraph(card, false, 640 - beside));
+      graph.style.setProperty("--print-w", layGraph(card, false, 640));
     });
     addEventListener("afterprint", function () {
       if (!printing) return;

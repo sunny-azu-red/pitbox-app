@@ -165,7 +165,7 @@ func (in ItemInput) Validate() Errors {
 		errs.Add("shown_in", "Choose Auto or a unit of what the item is counted in")
 	}
 	if in.Quantity < 0 {
-		errs.Add("quantity", "Quantity cannot be negative")
+		errs.Add("quantity", "In stock cannot be negative")
 	} else if in.Bought() && in.Quantity == 0 {
 		errs.Add("quantity", "Enter how much you bought")
 	} else if in.BoughtNote != "" && in.Quantity == 0 {
@@ -175,25 +175,25 @@ func (in ItemInput) Validate() Errors {
 		errs.Add("total_price", "Enter a price between 0 and "+FormatInt(MaxMoney))
 	}
 	if in.MinQuantity != nil && *in.MinQuantity < 0 {
-		errs.Add("min_quantity", "Minimum cannot be negative")
+		errs.Add("min_quantity", "Keep at least cannot be negative")
 	}
 	seen := map[string]bool{}
 	for i, s := range in.SKUs {
 		field := fmt.Sprintf("sku_%d", i)
 		switch {
 		case s.Code == "":
-			errs.Add(field, "SKU code is required")
+			errs.Add(field, "Code is required")
 		case seen[strings.ToLower(s.Code)]:
-			errs.Add(field, "Duplicate SKU code")
+			errs.Add(field, "This code is listed twice")
 		}
 		seen[strings.ToLower(s.Code)] = true
 		if !validSKUKind(s.Kind) {
-			errs.Add(field, "Unknown SKU type")
+			errs.Add(field, "Unknown type")
 		} else if s.Kind == SKUBarcode && s.Code != "" && !ValidGTIN(s.Code) {
 			errs.Add(field, "Not a valid barcode (8, 12, 13 or 14 digits with a correct check digit). For a part number, pick OEM or Manufacturer.")
 		}
 		if s.PackSize != nil && *s.PackSize <= 0 {
-			errs.Add(field, "Pack size must be greater than zero")
+			errs.Add(field, "Pack size must be more than 0")
 		}
 		if s.PackUnit != "" && (s.PackSize == nil || !ValidShown(in.Unit, s.PackUnit)) {
 			errs.Add(field, "Pack size: choose a unit of what the item is counted in")
@@ -347,14 +347,14 @@ func (in VehicleInput) Validate() Errors {
 		errs.Add("color", "Colour must look like #ff6600")
 	}
 	if in.PurchasedOn == nil {
-		errs.Add("purchased_on", "Purchase date is required")
+		errs.Add("purchased_on", "Purchased on is required")
 	}
 	if in.OdometerAtPurchase == nil {
 		errs.Add("odometer_at_purchase", "Odometer at purchase is required")
 	}
 	if in.PurchasedOn != nil {
 		if y := in.PurchasedOn.Year(); y < 1900 || y > 2100 {
-			errs.Add("purchased_on", "Date year must be between 1900 and 2100")
+			errs.Add("purchased_on", "Purchased on must be between 1900 and 2100")
 		}
 	}
 	switch in.Bought {
@@ -376,35 +376,35 @@ func (in VehicleInput) Validate() Errors {
 	}
 	if in.FirstRegisteredOn != nil {
 		if y := in.FirstRegisteredOn.Year(); y < 1900 || y > 2100 {
-			errs.Add("first_registered_on", "Date year must be between 1900 and 2100")
+			errs.Add("first_registered_on", "First registered on must be between 1900 and 2100")
 		} else if in.PurchasedOn != nil && in.FirstRegisteredOn.After(*in.PurchasedOn) {
 			// A vehicle is registered by the time it is sold to its owner
 			// (the column's CHECK too).
-			errs.Add("first_registered_on", "First registered on can't be after the purchase date")
+			errs.Add("first_registered_on", "First registered on cannot be after Purchased on")
 		}
 	}
 	if in.OdometerAtPurchase != nil {
 		if *in.OdometerAtPurchase < 0 {
-			errs.Add("odometer_at_purchase", "Purchase odometer cannot be negative")
+			errs.Add("odometer_at_purchase", "Odometer at purchase cannot be negative")
 		} else if *in.OdometerAtPurchase > MaxOdometer {
 			errs.Add("odometer_at_purchase", "That is more than "+FormatDistance(MaxOdometer, in.DistanceUnit))
 		}
 	}
 	if in.HasWarranty && in.WarrantyEndsOn == nil {
-		errs.Add("warranty_ends_on", "Enter the day the warranty ends")
+		errs.Add("warranty_ends_on", "Warranty ends on is required")
 	}
 	// Neither end is checked against the purchase: a vehicle bought used
 	// may be bought after its warranty ended, or past its reading. The
 	// warranty is the vehicle's, from its first owner.
 	if in.WarrantyEndsOn != nil {
 		if y := in.WarrantyEndsOn.Year(); y < 1900 || y > 2100 {
-			errs.Add("warranty_ends_on", "Date year must be between 1900 and 2100")
+			errs.Add("warranty_ends_on", "Warranty ends on must be between 1900 and 2100")
 		}
 	}
 	if in.WarrantyEndsAt != nil {
 		switch {
 		case *in.WarrantyEndsAt <= 0:
-			errs.Add("warranty_ends_at", "Warranty reading must be more than 0")
+			errs.Add("warranty_ends_at", "Warranty ends at must be more than 0")
 		case *in.WarrantyEndsAt > MaxOdometer:
 			errs.Add("warranty_ends_at", "That is more than "+FormatDistance(MaxOdometer, in.DistanceUnit))
 		}
@@ -431,7 +431,7 @@ func (in VehicleInput) ValidateNew() Errors {
 	case *in.Odometer > MaxOdometer:
 		errs.Add("odometer", "That is more than "+FormatDistance(MaxOdometer, in.DistanceUnit))
 	case in.OdometerAtPurchase != nil && *in.Odometer < *in.OdometerAtPurchase:
-		errs.Add("odometer", "Current odometer cannot be lower than purchase odometer")
+		errs.Add("odometer", "Odometer cannot be lower than Odometer at purchase")
 	}
 	return errs
 }
@@ -456,7 +456,7 @@ type MovementInput struct {
 func (in MovementInput) Validate() Errors {
 	errs := Errors{}
 	if in.Delta == 0 {
-		errs.Add("amount", "Amount must not be zero")
+		errs.Add("amount", "Enter an amount other than 0")
 	}
 	switch in.Kind {
 	case MoveBought, MoveStarting:
@@ -531,7 +531,7 @@ func ApplyEdit(m Movement, e MovementEdit) (MovementInput, Errors) {
 		in.OccurredOn = e.OccurredOn
 	}
 	if e.Amount <= 0 {
-		errs.Add("amount", "Amount must be greater than zero")
+		errs.Add("amount", "Enter more than 0")
 	}
 	in.Delta = e.Amount
 	if m.Kind == MoveUsed || (m.Kind == MoveAdjusted && e.Removed) {
@@ -563,10 +563,10 @@ func CheckEventDate(d *time.Time, today time.Time) string {
 		return ""
 	}
 	if d.Before(earliestEventDate) {
-		return "Date is too far in the past"
+		return "That is too far in the past"
 	}
 	if d.After(DateOnly(today).AddDate(0, 0, 1)) {
-		return "Date cannot be in the future"
+		return "That is in the future"
 	}
 	return ""
 }
@@ -686,10 +686,10 @@ func (in KitInput) Validate() Errors {
 		errs.Add("name", "Name is required")
 	}
 	if in.IntervalDistance != nil && *in.IntervalDistance <= 0 {
-		errs.Add("interval_distance", "Distance must be greater than zero")
+		errs.Add("interval_distance", "Distance must be more than 0")
 	}
 	if in.IntervalMonths != nil && *in.IntervalMonths <= 0 {
-		errs.Add("interval_months", "Time must be greater than zero")
+		errs.Add("interval_months", "Time must be more than 0")
 	}
 	if in.Halfway {
 		switch {
@@ -732,7 +732,7 @@ func (in KitInput) Validate() Errors {
 	if in.BreakInAt != nil {
 		switch {
 		case *in.BreakInAt <= 0:
-			errs.Add("break_in_at", "Break-in reading must be more than 0")
+			errs.Add("break_in_at", "Break-in at must be more than 0")
 		case in.IntervalDistance == nil:
 			// The break-in comes before the full schedule's first distance.
 			errs.Add("interval_distance", "Enter the distance: the break-in comes before it")
@@ -753,7 +753,7 @@ func (in KitInput) Validate() Errors {
 	if in.BreakInMonths != nil {
 		switch {
 		case *in.BreakInMonths <= 0:
-			errs.Add("break_in_months", "Break-in months must be more than 0")
+			errs.Add("break_in_months", "Break-in by must be more than 0")
 		case in.BreakInAt == nil:
 			// The break-in is a new vehicle's first service by its reading;
 			// the months only give it a time.
@@ -770,7 +770,7 @@ func (in KitInput) Validate() Errors {
 	for i, l := range in.Lines {
 		switch {
 		case l.Quantity <= 0:
-			errs.Add(fmt.Sprintf("line_%d", i), "Quantity must be greater than zero")
+			errs.Add(fmt.Sprintf("line_%d", i), "Quantity must be more than 0")
 		case l.Quantity > MaxQuantity:
 			// Rows of the same item are added up by Normalize, so the form's
 			// rows can each be fine.
@@ -780,7 +780,7 @@ func (in KitInput) Validate() Errors {
 	for i, l := range in.HalfwayLines {
 		switch {
 		case l.Quantity <= 0:
-			errs.Add(fmt.Sprintf("halfway_line_%d", i), "Quantity must be greater than zero")
+			errs.Add(fmt.Sprintf("halfway_line_%d", i), "Quantity must be more than 0")
 		case l.Quantity > MaxQuantity:
 			errs.Add("halfway_lines", "Together that is more than "+FormatInt(MaxQuantity)+" of one item")
 		}
@@ -843,7 +843,7 @@ func (in ServiceInput) Validate() Errors {
 		errs.Add("title", "Work performed is required")
 	}
 	if in.PerformedOn.IsZero() {
-		errs.Add("performed_on", "Date is required")
+		errs.Add("performed_on", "Done on is required")
 	}
 	// Every service has a reading: the schedules count from it.
 	switch {
@@ -860,7 +860,7 @@ func (in ServiceInput) Validate() Errors {
 	for i, l := range in.Parts {
 		switch {
 		case l.Quantity <= 0:
-			errs.Add(fmt.Sprintf("line_%d", i), "Quantity must be greater than zero")
+			errs.Add(fmt.Sprintf("line_%d", i), "Quantity must be more than 0")
 		case l.Quantity > MaxQuantity:
 			errs.Add("parts", "Together that is more than "+FormatInt(MaxQuantity)+" of one item")
 		}
@@ -905,7 +905,7 @@ func (in ShoppingInput) Validate() Errors {
 		errs.Add("item", "Choose an item or type what to buy")
 	}
 	if in.Quantity != nil && *in.Quantity <= 0 {
-		errs.Add("quantity", "Quantity must be greater than zero")
+		errs.Add("quantity", "Quantity must be more than 0")
 	}
 	if in.Unit != "" && !in.Unit.Valid() {
 		errs.Add("quantity", "Unknown unit")

@@ -145,7 +145,7 @@ func TestSuggestionAmountsAreChecked(t *testing.T) {
 	rec := a.post("/shopping/suggestions", url.Values{"item_id": {itoa(pads), itoa(oil), itoa(ring)},
 		"qty": {"1.5", "12.255", "2"}, "note": {"", "", ""}})
 	expect(t, rec, http.StatusSeeOther)
-	if f := flashOf(t, rec); f.Message != "Added 1 item to the shopping list" {
+	if f := flashOf(t, rec); f.Message != "Added OEM Oil Filter O-Ring to the shopping list" {
 		t.Errorf("flash = %q", f.Message)
 	}
 	list, err := a.store.ListShopping(context.Background())
@@ -326,7 +326,7 @@ func TestSystemChangeRefusedAtInStock(t *testing.T) {
 		"This item is counted in ml, which cannot be changed once the item has stock changes")
 	form.Set("unit", "g")
 	form.Set("quantity_unit", "g")
-	expect(t, a.postV(path, form), http.StatusUnprocessableEntity, `id="unit-err"`, "The unit cannot be changed")
+	expect(t, a.postV(path, form), http.StatusUnprocessableEntity, `id="unit-err"`, "Counted in cannot be changed")
 }
 
 // TestItemsShownInTheirUnit checks that an item's amounts read in its

@@ -511,8 +511,11 @@ func TestTrashPurgeAndEmpty(t *testing.T) {
 	if _, err := s.RestoreTrash(ctx, entries[0].ID); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("restore purged: want ErrNotFound, got %v", err)
 	}
-	if err := s.EmptyTrash(ctx); err != nil {
-		t.Fatal(err)
+	if n, err := s.EmptyTrash(ctx); err != nil || n != 2 {
+		t.Fatalf("EmptyTrash = %d, %v; want 2", n, err)
+	}
+	if n, err := s.EmptyTrash(ctx); err != nil || n != 0 {
+		t.Fatalf("EmptyTrash of an empty trash = %d, %v; want 0", n, err)
 	}
 	if n, _ := s.CountTrash(ctx); n != 0 {
 		t.Errorf("trash = %d", n)

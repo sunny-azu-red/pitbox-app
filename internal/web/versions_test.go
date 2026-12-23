@@ -419,7 +419,7 @@ func TestButtonsOfDeletedRecordsPointToTheTrash(t *testing.T) {
 			if l := rec.Header().Get("Location"); l != "/trash" {
 				t.Errorf("went to %q, want /trash", l)
 			}
-			if f := flashOf(t, rec); f.Kind != "error" || f.Message != "This "+r.name+" was deleted since you opened it; it's in the trash." {
+			if f := flashOf(t, rec); f.Kind != "info" || f.Message != "This "+r.name+" was deleted since you opened it; it's in the trash." {
 				t.Errorf("flash = %+v", f)
 			}
 		})

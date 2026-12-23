@@ -17,6 +17,7 @@ import (
 	"github.com/pressly/goose/v3"
 
 	"github.com/sunny-azu-red/pitbox-app/internal/config"
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 )
 
 // migrationDB opens a throwaway test_* schema with no migrations applied,
@@ -628,5 +629,82 @@ func TestMonthsUpToMigration(t *testing.T) {
 	}
 	if days != 14 || recent != 5 || version != 6 {
 		t.Errorf("after 00009's Down: days %d, recent %d, version %d; want 14, 5, 6", days, recent, version)
+	}
+}
+
+// 00010 says once what an entry is short for, on the list and in the
+// trash, as stock.ShortNote does since; and a purchase ticked off the list
+// is named after the list in the trash.
+func TestShortNotesMigration(t *testing.T) {
+	pool, provider := migrationDB(t)
+	ctx := context.Background()
+	if _, err := provider.UpTo(ctx, 9); err != nil {
+		t.Fatal(err)
+	}
+	// Notes as the app wrote them until then, one reason for each kit, and
+	// what they become.
+	notes := []struct{ was, want string }{
+		{"", ""},
+		{"sintered", "sintered"},
+		{"Short for the Oil Service kit", "Short for the Oil Service kit"},
+		{"two per box; from Moto24", "two per box; from Moto24"},
+		{"Short for the Oil Service kit; Short for the Winter kit", "Short for the Oil Service and Winter kits"},
+		{"Below the minimum of 2 pcs; Short for the Oil Service kit; Short for the Coolant kit; Short for the Brakes kit", "Below the minimum of 2 pcs; Short for the Oil Service, Coolant and Brakes kits"},
+		{"sintered; Short for the Oil Service kit; from Moto24; Short for the Coolant kit", "sintered; Short for the Oil Service and Coolant kits; from Moto24"},
+		{"Short for the Oil Service kit; Short for the Oil change service; Short for the Coolant kit; Short for the Brake Service", "Short for the Oil Service and Coolant kits; Short for the Oil change and Brake services"},
+		{"Short for the Oil Service kit; Short for the oil service kit", "Short for the Oil Service kit"},
+		{"Short for a kit; Short for the trip", "Short for a kit; Short for the trip"},
+	}
+	for i, n := range notes {
+		if _, err := pool.Exec(ctx, `INSERT INTO shopping_entries (free_text, note) VALUES ($1, $2)`, strconv.Itoa(i), n.was); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO trash (kind, label, payload)
+		SELECT 'shopping', 'Shopping list: all', jsonb_build_object('shopping_entries', jsonb_agg(to_jsonb(e) ORDER BY id)) FROM shopping_entries e
+		UNION ALL SELECT 'bought', 'Bought: Chain lube', jsonb_build_object('movement_id', 7, 'shopping_entries', jsonb_build_array(
+			jsonb_build_object('id', 99, 'note', 'Short for the Oil Service kit; Short for the Coolant kit')))
+		UNION ALL SELECT 'movement', 'Bought: Chain lube (+2 pcs, 3 Jan 2027)', '{"stock_movements": []}'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	for i, n := range notes {
+		want, wantVersion := n.want, 1
+		if want != n.was {
+			wantVersion = 2
+		}
+		if tidied := stock.TidyShortNotes(n.was, nil); tidied != want {
+			t.Errorf("stock.TidyShortNotes(%q) = %q, want what the migration makes, %q", n.was, tidied, want)
+		}
+		var got, kept string
+		var version int
+		if err := pool.QueryRow(ctx, `
+			SELECT e.note, e.version, t.payload->'shopping_entries'->($1::int)->>'note'
+			FROM shopping_entries e, trash t WHERE e.free_text = $1::int::text AND t.kind = 'shopping'`, i).Scan(&got, &version, &kept); err != nil {
+			t.Fatal(err)
+		}
+		if got != want || kept != want || version != wantVersion {
+			t.Errorf("%q\n  on the list %q (version %d)\n in the trash %q\n        want %q (version %d)", n.was, got, version, kept, want, wantVersion)
+		}
+	}
+	labels := func() string {
+		var s string
+		if err := pool.QueryRow(ctx, `SELECT string_agg(label || ' ' || COALESCE(payload->'shopping_entries'->0->>'note', '-'), ' | ' ORDER BY id) FROM trash WHERE kind <> 'shopping'`).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	const purchase = " | Bought: Chain lube (+2 pcs, 3 Jan 2027) -"
+	if got, want := labels(), "Shopping list: Chain lube (bought) Short for the Oil Service and Coolant kits"+purchase; got != want {
+		t.Errorf("the trash = %q, want %q", got, want)
+	}
+	if _, err := provider.DownTo(ctx, 9); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := labels(), "Bought: Chain lube Short for the Oil Service and Coolant kits"+purchase; got != want {
+		t.Errorf("after Down the trash = %q, want %q", got, want)
 	}
 }

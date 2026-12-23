@@ -154,20 +154,20 @@ Log service offers Break-in on a new service until one is logged with the kit (`
 
 | Kit | Message |
 |---|---|
-| Distance 0 or less | Distance must be greater than zero |
-| Time 0 or less | Time must be greater than zero |
+| Distance 0 or less | Distance must be more than 0 |
+| Time 0 or less | Time must be more than 0 |
 | Distance over 1 000 000 (the column's limit) | That is more than 1 000 000 km |
 | Time over 240 months | That is more than 20 years |
 | Halfway with no distance or time | Enter a distance or time: Halfway divides it in two |
 | Halfway with an odd distance | Enter an even distance: Halfway divides it in two |
 | Halfway with an odd time and no distance | Enter an even number of months: Halfway divides the time in two |
 | Break-in at without a distance | Enter the distance: the break-in comes before it |
-| Break-in at 0 | Break-in reading must be more than 0 |
+| Break-in at 0 | Break-in at must be more than 0 |
 | Break-in at at or past halfway (with halfway) | The break-in comes before the first 5 000 km: with Halfway, the halfway service is due there |
 | Break-in at at or past the first inspection's step (with inspections) | The break-in comes before the first 5 000 km: the first inspection is due there |
 | Break-in at at or past the distance | The break-in comes before the first 10 000 km |
 | Break-in by without Break-in at | Enter Break-in at: Break-in by is its time |
-| Break-in by 0 or less | Break-in months must be more than 0 |
+| Break-in by 0 or less | Break-in by must be more than 0 |
 | Break-in by at or past the kit's months | The break-in comes before the first 12 months |
 | Break-in by over 240 months | That is more than 20 years |
 | Required by the warranty with no distance or time | Enter a distance or time: the warranty asks for the job at its interval |

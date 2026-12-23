@@ -2,7 +2,7 @@
 {{define "head-title"}}{{.Data.Title}}{{end}}
 {{define "head-line"}}{{$s := .Data}}
 {{template "chip-link" $s.VehicleChip}}
-{{with $s.KitID}}<a class="badge badge-muted" href="/kits/{{.}}">{{icon "list-checks"}} {{$s.KitName}}{{if ne $s.KitTier "full"}} · {{$s.KitTier.Label}}{{end}}</a>{{end}}
+{{with $s.KitID}}<a class="badge badge-muted" href="/kits/{{.}}">{{icon "list-checks"}} {{$s.KitLabel}}</a>{{end}}
 {{end}}
 {{define "head-actions"}}{{$s := .Data}}
 <a class="btn" href="/services/{{$s.ID}}/edit" data-more="3">{{icon "pencil"}} Edit</a>
@@ -17,17 +17,17 @@
     <div class="card-head"><h2>{{icon "package"}} Parts used</h2>{{if $s.Parts}}<span class="meta">{{plural (len $s.Parts) "part"}}</span>{{end}}</div>
     {{if $s.Parts}}
     <table class="table">
-      <thead><tr><th class="rest">Item</th><th class="num">Amount</th></tr></thead>
+      <thead><tr><th class="rest">Item</th><th class="num">Quantity</th></tr></thead>
       <tbody>{{range $s.Parts}}<tr><td><a href="/items/{{.ItemID}}">{{.ItemName}}</a></td><td class="num qty-col">{{.QuantityText}}</td></tr>{{end}}</tbody>
     </table>
     {{else}}<div class="card-body muted small">No parts were taken from stock.</div>{{end}}
   </section>
   <section class="card card-pad">
     <dl class="facts">
-      <div><dt>Date</dt><dd>{{date $s.PerformedOn}}</dd></div>
+      <div><dt>Done on</dt><dd>{{date $s.PerformedOn}}</dd></div>
       <div><dt>Odometer</dt><dd>{{distance $s.Odometer $s.VehicleDistanceUnit}}</dd></div>
       {{with $s.Workshop}}<div><dt>Workshop</dt><dd>{{.}}</dd></div>{{end}}
-      <div><dt>Labour</dt><dd>{{money $s.LaborCost}}</dd></div>
+      <div><dt>Labour cost</dt><dd>{{money $s.LaborCost}}</dd></div>
       <div><dt>Logged</dt><dd data-hint="{{ago $s.CreatedAt}}">{{date $s.CreatedAt}}</dd></div>
     </dl>
     {{with $s.Notes}}<hr><p class="notes">{{.}}</p>{{end}}

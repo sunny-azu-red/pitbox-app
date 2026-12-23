@@ -499,6 +499,6 @@ func TestServiceBookOnlyArchived(t *testing.T) {
 	expect(t, a.post("/services", url.Values{"vehicle_id": {id}, "title": {"Service book stamp"}, "performed_on": {"2024-03-20"}, "odometer": {"105500"}}), http.StatusSeeOther)
 	expect(t, a.postV(vPath+"/archive", nil), http.StatusSeeOther)
 	page := a.get("/services?v=" + id)
-	expect(t, page, http.StatusOK, "No services since you bought it", "It is archived; restore it to log services.", "Previous owners", "Service book stamp")
+	expect(t, page, http.StatusOK, "No services logged since you bought it", "It is archived; restore it to log services.", "Previous owners", "Service book stamp")
 	expectNot(t, page, "No services for this vehicle")
 }

@@ -173,7 +173,7 @@ func TestInspectionsValidate(t *testing.T) {
 		{KitInput{VehicleID: 1, Name: "F", IntervalMonths: ptr(12), Inspections: 3}, "inspections", "Inspections come at least 6 months apart: choose fewer"},
 		{KitInput{VehicleID: 1, Unit: UnitKm, Name: "F", IntervalDistance: ptr(10000), IntervalMonths: ptr(12), BreakInAt: ptr(1000), BreakInMonths: ptr(12)}, "break_in_months", "The break-in comes before the first 12 months"},
 		{KitInput{VehicleID: 1, Unit: UnitKm, Name: "F", IntervalDistance: ptr(10000), IntervalMonths: ptr(12), BreakInMonths: ptr(6)}, "break_in_at", "Enter Break-in at: Break-in by is its time"},
-		{KitInput{VehicleID: 1, Unit: UnitKm, Name: "F", IntervalDistance: ptr(10000), BreakInAt: ptr(1000), BreakInMonths: ptr(0)}, "break_in_months", "Break-in months must be more than 0"},
+		{KitInput{VehicleID: 1, Unit: UnitKm, Name: "F", IntervalDistance: ptr(10000), BreakInAt: ptr(1000), BreakInMonths: ptr(0)}, "break_in_months", "Break-in by must be more than 0"},
 		{KitInput{VehicleID: 1, Name: "F", IntervalDistance: ptr(40000), Halfway: true, Inspections: 1}, "inspections", "Choose Halfway or inspections, not both"},
 		{KitInput{VehicleID: 1, Name: "F", Inspections: 1}, "interval_distance", "Enter a distance or time: the inspections divide it"},
 		{KitInput{VehicleID: 1, Name: "F", IntervalDistance: ptr(50000), Inspections: 2}, "interval_distance",
