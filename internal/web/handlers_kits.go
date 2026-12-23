@@ -683,6 +683,10 @@ type kitPage struct {
 	HalfwayLines []stock.KitLine       // the kit's halfway lines in the order asked for
 	Listed       map[int64]float64     // what the shopping list asks for of each item (stock.KitLine.Listed)
 	Sort         sortHeads
+	NextLines    []stock.KitLine // the next service's, none for an inspection
+	Schedule     []stock.ScheduleRow
+	History      *stock.History // the graph, nil without anything to draw
+	HistoryView  string         // how this device shows it (historyViewFrom)
 }
 
 func (s *Server) kitShow(w http.ResponseWriter, r *http.Request) error {
@@ -738,6 +742,15 @@ func (s *Server) kitShow(w http.ResponseWriter, r *http.Request) error {
 		HalfwayLines: stock.SortKitLines(k.HalfwayLines, order.Key, order.Desc),
 		Sort:         sortHeads{Order: order, Path: kitPath(id)},
 	}
+	services := slices.Concat(done, book)
+	p.NextLines = k.ActiveLines(k.VehicleOdometer, s.now())
+	p.Schedule = k.Schedule(services, k.VehicleOdometer, s.now(), v.Archived())
+	due := stock.Due{State: stock.DueNone}
+	if p.View.Reminds() {
+		due = p.View.Due
+	}
+	p.History = k.History(services, due, p.View.Next, v.Odometer, s.now(), v.ArchivedAt)
+	p.HistoryView = historyViewFrom(r)
 	s.render(w, r, http.StatusOK, "kit_show", View{Title: k.Name + " · " + v.Name, Nav: "services", Data: p})
 	return nil
 }

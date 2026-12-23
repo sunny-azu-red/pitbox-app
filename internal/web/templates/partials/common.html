@@ -89,14 +89,9 @@
      before it, plain, another ("AltHref" "AltAction" "AltIcon"). */}}
 {{define "empty"}}<div class="empty">{{icon .Icon}}{{if .Sub}}<h3>{{.Title}}</h3>{{else}}<h2>{{.Title}}</h2>{{end}}{{with .Text}}<p>{{.}}</p>{{end}}{{if .AltHref}}<div class="empty-actions"><a class="btn" href="{{.AltHref}}">{{icon .AltIcon}} {{.AltAction}}</a>{{end}}{{with .Href}}<a class="btn btn-primary" href="{{.}}">{{icon (or $.ActionIcon "plus")}} {{$.Action}}</a>{{end}}{{if .AltHref}}</div>{{end}}</div>{{end}}
 
+{{/* A kit's state beside its name, where there is no room for its circle:
+     a vehicle's card, and Log service's kits to start from. */}}
 {{define "due-badge"}}{{if eq .State "overdue"}}<span class="badge badge-danger">{{icon "clock"}} {{.State.Label}}</span>{{else if eq .State "soon"}}<span class="badge badge-warn">{{icon "clock"}} {{.State.Label}}</span>{{else if eq .State "ok"}}<span class="badge badge-ok">{{.State.Label}}</span>{{end}}{{end}}
-
-{{define "ready-badge"}}{{template "schedule-ready-badge" (dict "R" .)}}{{end}}
-
-{{/* A kit's ready badge for one of its schedules: dict "R" Readiness
-     "Name" ("Full", "Halfway", "Break-in"; none for a kit with one
-     schedule). */}}
-{{define "schedule-ready-badge"}}{{$r := .R}}{{$p := ""}}{{with .Name}}{{$p = print . ": "}}{{end}}{{if $r.Ready}}<span class="badge badge-ok">{{icon "check"}} {{if $p}}{{$p}}parts ready{{else}}Parts ready{{end}}</span>{{else if eq $r.Lines 0}}<span class="badge badge-muted">{{if $p}}{{$p}}no parts{{else}}No parts{{end}}</span>{{else}}<span class="badge badge-danger">{{icon "x"}} {{$p}}{{plural $r.ShortLines "part"}} missing</span>{{end}}{{end}}
 
 {{/* A vehicle's warranty (stock.Warranty), never written by hand: Under
      warranty, Warranty ends soon, Warranty lost (a service it asks for was
@@ -120,17 +115,6 @@
 {{/* Autocomplete options: dict "ID" string "Options" []string */}}
 {{define "datalist"}}<datalist id="{{.ID}}">{{range .Options}}<option value="{{.}}">{{end}}</datalist>{{end}}
 
-{{/* Formats a kit's interval, its distance and/or time: dict "Distance" *int "Months" *int "Unit" stock.DistanceUnit */}}
-{{/* An inspection step (Distance, Months, Unit): "20 000 km or 2 years",
-     the time in years when they are whole, as the kit form's chips. */}}
-{{define "step-interval"}}{{with .Distance}}{{distance . $.Unit}}{{end}}{{if and .Distance .Months}} or {{end}}{{with .Months}}{{stepMonths .}}{{end}}{{end}}
-
-{{/* A kit's next service on its page (V, its kitView): the break-in, the
-     Full in a missed one's place (stock.Kit.BreakInMissed), then Next (its
-     Halfway or Inspection, when that is next) or the Full. */}}
-{{define "kit-next-up"}}{{if .V.NextBreakIn}}Break-in{{else if .V.BreakInMissed}}Full · the break-in was missed{{else if .Next}}{{.Next}}{{else}}Full{{end}}{{end}}
-
-{{define "kit-interval"}}{{if or .Distance .Months}}{{with .Distance}}{{distance . $.Unit}}{{end}}{{if and .Distance .Months}} or {{end}}{{with .Months}}{{plural . "month"}}{{end}}{{else}}No interval{{end}}{{end}}
 
 {{/* A distance's unit where the form's vehicle (and so its unit) can
      change: app.css writes the vehicle's as generated text, which the
@@ -143,42 +127,105 @@
 
 {{define "part-line-head"}}<div class="row-line part-line row-head"><span>Item</span><span>Quantity</span></div>{{end}}
 
-{{/* A kit as a clickable row: kitView. A kit of an archived vehicle shows
-     no reminder, like its own page: nothing is due on a vehicle no longer kept. */}}
-{{define "kit-meta"}}
-{{$sched := or .Kit.Halfway (gt .Kit.Inspections 0) .NextBreakIn}}
-{{if not .Kit.Archived}}
-{{if or (and (not .VehicleArchived) (or .Due.Summary $sched)) .Kit.LastDone}}
-<span class="meta">
-  {{if and (not .VehicleArchived) $sched}}<span>{{if .NextBreakIn}}Break-in{{else if .NextHalfway}}Halfway{{else if .NextInsp}}Inspection{{else}}Full{{end}}{{if or .Due.Summary .Kit.LastDone}} ·{{end}}</span>{{end}}
-  {{if not .VehicleArchived}}{{with .Due.Summary}}<span>{{.}}</span>{{end}}{{end}}
-  {{with .Kit.LastDone}}<span>{{if and (not $.VehicleArchived) $.Due.Summary}}· {{end}}last {{date .PerformedOn}}</span>{{end}}
-</span>
-{{end}}
-{{else}}
-{{with .Kit.LastDone}}<span class="meta"><span>last {{date .PerformedOn}}</span></span>{{end}}
-{{end}}
-{{end}}
+{{/* How much of a kit's interval is used, as a circle (ring, ring.go): green,
+     amber once due soon, and red over the green once overdue. */}}
+{{define "ring-arc"}}{{with .Dash}}pathLength="100" stroke-dasharray="{{.}}"{{end}}{{with .Offset}} stroke-dashoffset="{{.}}"{{end}}{{if .Round}} stroke-linecap="round"{{end}} transform="rotate({{.Turn}} 50 50)"{{end}}
+{{define "ring"}}<span class="ring{{if .Big}} ring-lg{{end}}{{if .Overdue}} overdue{{end}}{{if .Long}} long{{end}}" role="img" aria-label="{{.Label}}"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="ring-track{{if .None}} none{{end}}" cx="50" cy="50" r="44.5"/>{{with .Fill}}<circle class="ring-fill{{if eq $.State "soon"}} soon{{end}}" cx="50" cy="50" r="44.5" {{template "ring-arc" .}}/>{{end}}{{with .Over}}<circle class="ring-over" cx="50" cy="50" r="44.5" {{template "ring-arc" .}}/>{{end}}</svg>{{if .Icon}}{{icon .Icon}}{{else}}<b>{{.Text}}</b>{{end}}</span>{{end}}
 
-{{/* A kit's readiness as a disc, which says it in words too. Where the
-     row's badges say it already (kit-row), it is hidden from screen readers. */}}
-{{define "kit-status-icon"}}
-<span class="status-icon {{if .Kit.Archived}}status-muted{{else if or .NothingNeeded .Readiness.Ready}}status-ok{{else if eq .Readiness.Lines 0}}status-muted{{else}}status-short{{end}}" role="img" aria-label="{{if .Kit.Archived}}Archived{{else if .NothingNeeded}}Nothing needed{{else if .Readiness.Ready}}Parts ready{{else if eq .Readiness.Lines 0}}No parts{{else}}Parts missing{{end}}">{{if .Kit.Archived}}{{icon "archive"}}{{else if or .NothingNeeded .Readiness.Ready}}{{icon "check"}}{{else if eq .Readiness.Lines 0}}{{icon "minus"}}{{else}}{{icon "x"}}{{end}}</span>
-{{end}}
+{{/* What a kit's next service lacks: kitView, and nothing while it lacks
+     nothing. */}}
+{{define "kit-missing"}}{{with .Readiness.ShortLines}}<span class="kit-missing">{{icon "x"}} {{plural . "part"}} missing</span>{{end}}{{end}}
 
-{{define "kit-row"}}
-<a class="kit-row{{if .Kit.Archived}} muted{{end}}" href="/kits/{{.Kit.ID}}">
-  <span aria-hidden="true">{{template "kit-status-icon" .}}</span>
+{{/* A kit in a list: its circle, what is next and when, and what is missing
+     (kitView). A kit of an archived vehicle shows no reminder, like its own
+     page: nothing is due on a vehicle no longer kept. "kit-row" is it as a
+     link, "kit-line" without one (another vehicle's while one is worked on). */}}
+{{define "kit-line"}}{{$k := .Kit}}
+  {{template "ring" (kitRing .)}}
   <span class="grow">
     <span class="title-row">
-      <span class="title">{{.Kit.Name}}</span>
-      {{if not .HideVehicle}}{{template "chip" .Kit.VehicleChip}}{{end}}
+      <span class="title">{{$k.Name}}</span>
+      {{if not .HideVehicle}}{{template "chip" $k.VehicleChip}}{{end}}
+      {{if $k.Archived}}{{template "archived-badge" $k.ArchivedAt}}{{end}}
     </span>
-    {{template "kit-meta" .}}
+    {{if .Reminds}}<span class="kit-next{{if eq .Due.State "overdue"}} overdue{{end}}">{{.Sentence}}</span>{{end}}
+    <span class="meta">
+      {{if .Reminds}}<span>{{.Due.Targets}}</span>{{else}}<span>{{with $k.LastDone}}Last done {{date .PerformedOn}}{{else}}Not done yet{{end}}</span>{{end}}
+      {{if not (or $k.Archived .VehicleArchived)}}{{template "kit-missing" .}}{{end}}
+    </span>
   </span>
-  <span class="badges">{{if .Kit.Archived}}{{template "archived-badge" .Kit.ArchivedAt}}{{else}}{{if not .VehicleArchived}}{{template "due-badge" .Due}}{{end}}{{if not .NothingNeeded}}{{template "ready-badge" .Readiness}}{{end}}{{end}}</span>
-</a>
 {{end}}
+{{define "kit-row"}}<a class="kit-row{{if .Kit.Archived}} muted{{end}}" href="/kits/{{.Kit.ID}}">{{template "kit-line" .}}{{icon "chevron-right" "go"}}</a>{{end}}
+
+{{/* A service's mark on the kit page, a shape and a colour for each kind:
+     dict "Tier" stock.KitTier, and "Due" true for the one to come (a dashed
+     edge). A full service is a disc, a halfway one half of it, a break-in
+     a diamond, and an inspection a ticked box. */}}
+{{define "tier-mark"}}<svg class="tier-mark tier-{{.Tier}}{{if .Due}} due{{end}}" viewBox="-10 -10 20 20" aria-hidden="true">
+{{- if eq .Tier "break_in"}}<path class="back" d="M0-9 9 0 0 9-9 0Z"/><path class="shape" d="M0-8 8 0 0 8-8 0Z"/>
+{{- else if eq .Tier "inspection"}}<rect class="back" x="-8" y="-8" width="16" height="16" rx="4"/><rect class="shape" x="-7" y="-7" width="14" height="14" rx="3"/><path class="tick" d="M-3.1.2-.9 2.4 3.2-2.2"/>
+{{- else}}<circle class="back" r="8"/>{{if eq .Tier "halfway"}}<circle class="shape half" r="7"/><path class="half-fill" d="M0-7A7 7 0 0 0 0 7Z"/>{{else}}<circle class="shape" r="7"/>{{end}}
+{{- end}}</svg>{{end}}
+
+{{/* The vehicle's own marks, in its colour (--chip): bought, and now. */}}
+{{define "bought-mark"}}<span class="own-mark bought"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4M21 2l-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg></span>{{end}}
+
+{{/* A kit's History graph: its services, the day the vehicle was bought, now
+     and the next one due (stock.History), as a timeline or as the distance
+     over time. dict "H" *stock.History "View" "timeline" or "distance"
+     "Vehicle" stock.Vehicle. The marks are written once, in order of day;
+     app.js (layGraph) puts them in place for the width there is, draws the
+     line behind them and moves them when the switch changes. A mark's card
+     (its popover) says what the graph doesn't. */}}
+{{define "history-card"}}{{$h := .H}}{{$v := .Vehicle}}
+<section class="card history" data-view="{{.View}}" data-state="{{$h.State}}" style="{{chipStyle $v.Color}}">
+  <div class="card-head"><h2>{{icon "history"}} History</h2>
+    <form class="view-switch" method="post" action="/history-view" role="group" aria-label="Show the history as">
+      <button type="submit" name="view" value="timeline" aria-pressed="{{eq .View "timeline"}}">Timeline</button>
+      <button type="submit" name="view" value="distance" aria-pressed="{{eq .View "distance"}}">Distance</button>
+    </form>
+  </div>
+  <div class="graph-legend"><span>{{template "bought-mark"}} Bought</span>{{range $h.Tiers}}<span>{{template "tier-mark" (dict "Tier" .)}} {{.Label}}</span>{{end}}</div>
+  <div class="graph">
+    <div class="graph-axis" aria-hidden="true">{{range $h.Ticks}}<span data-height="{{.Height}}">{{.Label}}</span>{{end}}</div>
+    <div class="graph-scroll" role="group" aria-label="Services by date">
+      <div class="graph-plot" data-from="{{(index $h.Marks 0).On.Format "2006-01-02"}}">
+        <svg class="graph-lines" aria-hidden="true"></svg>
+        {{range $h.Marks}}{{$id := hintID}}{{$mark := dict "M" . "ID" $id "Icon" $v.Kind.Icon}}
+        {{if .ServiceID}}<a class="graph-mark service{{if .Book}} book{{end}}" href="/services/{{.ServiceID}}" data-day="{{.Day}}" data-height="{{.Height}}" data-radius="{{if eq .Tier "break_in"}}9{{else}}8{{end}}" interestfor="{{$id}}" aria-describedby="{{$id}}-text">{{template "graph-mark" $mark}}</a>
+        {{else}}<button class="graph-mark {{.Kind}}" type="button" data-day="{{.Day}}" data-height="{{.Height}}" data-radius="{{if eq .Kind "now"}}12{{else if eq .Kind "bought"}}10{{else if eq .Tier "break_in"}}9{{else}}8{{end}}" popovertarget="{{$id}}" popovertargetaction="show" interestfor="{{$id}}" aria-describedby="{{$id}}-text">{{template "graph-mark" $mark}}</button>
+        {{end}}{{template "graph-card" $mark}}
+        {{end}}
+      </div>
+    </div>
+  </div>
+</section>
+{{end}}
+
+{{/* A mark of the graph and its label, and its card: dict "M"
+     stock.HistoryMark "ID" its popover's id "Icon" the vehicle's kind icon. */}}
+{{define "graph-mark"}}{{$m := .M}}<span class="graph-dot" data-anchor="--{{.ID}}">{{if eq $m.Kind "bought"}}{{template "bought-mark"}}{{else if eq $m.Kind "now"}}<span class="own-mark">{{icon .Icon}}</span>{{else}}{{template "tier-mark" (dict "Tier" $m.Tier "Due" (eq $m.Kind "due"))}}{{end}}</span><span class="graph-label"><b>{{$m.Label}}</b>{{range $m.Under}} <span>{{.}}</span>{{end}}</span>{{if eq $m.Kind "now"}}<span class="graph-name" aria-hidden="true">{{$m.Label}} {{index $m.Under 1}}</span>{{else if eq $m.Kind "due"}}<span class="graph-name" aria-hidden="true">{{$m.Label}}</span>{{end}}{{end}}
+{{define "graph-card"}}{{$m := .M}}<span class="float" id="{{.ID}}" popover="hint"><span class="float-box graph-card" data-anchor="--{{.ID}}">
+          <span class="graph-card-text">
+            <b class="beside{{if or $m.ServiceID (eq $m.Kind "bought")}} unnamed{{end}}">{{$m.Label}}</b><span class="beside{{if not (and (eq $m.Kind "now") (eq $m.Label "Now"))}} unnamed{{end}}">{{join $m.Under " · "}}</span>
+            {{/* What the mark's own name doesn't say already: its description. */}}<span class="graph-card-lines" id="{{.ID}}-text">
+            {{range $m.Lines}}<span>{{with .Figure}}<b>{{.}}</b> {{end}}{{with .And}}and <b>{{.}}</b> {{end}}{{.Rest}}</span> {{end}}
+            {{if $m.Book}}<span>By a previous owner</span>{{end}}
+            </span>
+          </span>
+          {{if $m.ServiceID}}<a class="graph-open" href="/services/{{$m.ServiceID}}" tabindex="-1">Open service {{icon "chevron-right"}}</a>{{end}}
+        </span></span>{{end}}
+
+{{/* What a list of a kit's parts lacks, onto the shopping list: dict "KitID"
+     "Halfway" "0" or "1" (which list) "Lines" []KitLine "Listed" (what is on
+     the shopping list already); once all of it is, a link there. */}}
+{{define "kit-shortfall"}}{{with toList .Lines .Listed}}
+    <form class="inline-form" method="post" action="/kits/{{$.KitID}}/shortfall">
+      <input type="hidden" name="halfway" value="{{$.Halfway}}">
+      {{$h := about "Put the missing parts on the shopping list"}}<button class="btn btn-sm" type="submit" {{$h.Attrs}}>{{icon "shopping-cart"}} Add {{.}} missing</button>{{template "hint" $h}}
+    </form>
+    {{else}}{{$h := about "Everything missing is on the shopping list"}}<a class="badge badge-accent" href="/shopping" {{$h.Attrs}}>{{icon "shopping-cart"}} On shopping list</a>{{template "hint" $h}}
+    {{end}}{{end}}
 
 {{/* Beside a required field's label, in its .label-row (the label stays
      just the field's name; the input says required). The form says

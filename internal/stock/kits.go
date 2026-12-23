@@ -123,6 +123,14 @@ type Due struct {
 	DistanceLeft *int
 	DaysLeft     *int
 	Unit         DistanceUnit // what DueOdometer and DistanceLeft are in
+	// IntervalDistance and IntervalDays are how long the two limits are, from
+	// what they count from to when they are due: what Used divides by.
+	IntervalDistance int
+	IntervalDays     int
+	// DistanceState and TimeState are each limit's own state, DueNone
+	// without it. State is the more urgent of the two.
+	DistanceState DueState
+	TimeState     DueState
 }
 
 // dueSoonDistance returns the distance within which a distance interval
@@ -314,14 +322,12 @@ func dueFromBy(add func(time.Time, int) time.Time, ref *ServiceRef, start Start,
 	if ref != nil {
 		fromDate, fromOdo = ref.PerformedOn, ref.Odometer
 	}
-	d := Due{Unit: start.Unit}
-	soon, overdue := false, false
+	d := Due{Unit: start.Unit, DistanceState: DueNone, TimeState: DueNone}
 	if intervalDistance != nil {
 		dueOdo := fromOdo + *intervalDistance
 		left := dueOdo - currentOdo
-		d.DueOdometer, d.DistanceLeft = &dueOdo, &left
-		overdue = overdue || left < 0
-		soon = soon || left <= dueSoonDistance(*intervalDistance, start.Unit)
+		d.DueOdometer, d.DistanceLeft, d.IntervalDistance = &dueOdo, &left, *intervalDistance
+		d.DistanceState = dueState(left, dueSoonDistance(*intervalDistance, start.Unit))
 	}
 	if intervalMonths != nil {
 		dueDate := add(DateOnly(fromDate), *intervalMonths)
@@ -333,18 +339,26 @@ func dueFromBy(add func(time.Time, int) time.Time, ref *ServiceRef, start Start,
 		// Settings.DueSoonDays, but never more than half the interval, or a
 		// monthly service would be "soon" right after it was done.
 		intervalDays := int(dueDate.Sub(DateOnly(fromDate)).Hours() / 24)
-		overdue = overdue || days < 0
-		soon = soon || days <= min(cur().DueSoonDays, intervalDays/2)
+		d.IntervalDays = intervalDays
+		d.TimeState = dueState(days, min(cur().DueSoonDays, intervalDays/2))
 	}
-	switch {
-	case overdue:
-		d.State = DueOverdue
-	case soon:
-		d.State = DueSoon
-	default:
-		d.State = DueOK
+	d.State = d.DistanceState
+	if d.TimeState.Rank() < d.State.Rank() {
+		d.State = d.TimeState
 	}
 	return d
+}
+
+// dueState is the state of one limit with left to go, due soon from soon
+// on.
+func dueState(left, soon int) DueState {
+	switch {
+	case left < 0:
+		return DueOverdue
+	case left <= soon:
+		return DueSoon
+	}
+	return DueOK
 }
 
 // HalfwayDue computes when the kit's halfway service is due: a step
@@ -588,7 +602,7 @@ func (k Kit) breakInDue(currentOdo int, today time.Time) Due {
 // or puts together a Due by a reading only (d) and one by a date only (o),
 // whichever comes first, as dueFrom does for an interval with both.
 func (d Due) or(o Due) Due {
-	d.DueDate, d.DaysLeft = o.DueDate, o.DaysLeft
+	d.DueDate, d.DaysLeft, d.IntervalDays, d.TimeState = o.DueDate, o.DaysLeft, o.IntervalDays, o.TimeState
 	if o.State.Rank() < d.State.Rank() {
 		d.State = o.State
 	}

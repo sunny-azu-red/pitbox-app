@@ -11,6 +11,9 @@
 
 /* Registered, so a vehicle card's wash can fade on hover. */
 @property --rim-fade { syntax: "<color>"; inherits: false; initial-value: transparent; }
+/* How far a sideways scroller's edges fade (.graph-scroll). */
+@property --fade-start { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
 
 /* Manrope (static/vendor, SIL OFL), Google Fonts' v23 build in its two
    Latin subsets: the second loads only for a page that has its letters
@@ -119,6 +122,19 @@
     --badge-danger-soft: light-dark(oklch(95% .027 20),    oklch(32.5% .054 20));
     --badge-info:        light-dark(oklch(55% .108 235),   oklch(74% .081 235));
     --badge-info-soft:   light-dark(oklch(95% .027 235),   oklch(31.5% .047 235));
+    /* How much of a kit's interval is used (.ring, the History graph's
+       line): brighter than the status colours, as nothing is written in
+       them but the overdue sentence. */
+    --ring-ok:       light-dark(oklch(65% .125 155), oklch(70% .11 155));
+    --ring-soon:     light-dark(oklch(73% .15 62),   oklch(77% .125 70));
+    --ring-overdue:  light-dark(oklch(60% .165 23),  oklch(68% .14 22));
+    /* A kit's kinds of service, a colour and a shape each (.tier-mark). */
+    --tier-full:       light-dark(oklch(50.6% .143 260), oklch(66% .125 260));
+    --tier-halfway:    light-dark(oklch(67.8% .114 221), oklch(75% .1 221));
+    --tier-break-in:   light-dark(oklch(61.9% .178 349), oklch(69% .15 349));
+    --tier-inspection: light-dark(oklch(65.5% .163 296), oklch(70% .14 296));
+    /* What is drawn on a mark's own colour, in either theme. */
+    --on-mark:       oklch(100% 0 0);
     /* The barcode scanner's viewfinder: white over black in either theme,
        like any camera's. */
     --viewfinder:     oklch(0% 0 0);
@@ -527,11 +543,13 @@
   .grid-3 { grid-template-columns: repeat(auto-fill, minmax(min(clamp(340px, 24%, 420px), 100%), 1fr)); }
   :is(.grid, .tiles, .split) > .card + .card { margin-top: 0; }
   /* The page's main column and a side column of details: the side one
-     stays 300-480px, wide enough for a kit row's badges beside its name
+     stays 300-480px, wide enough for a kit row's sentence on one line
      while the main column keeps its tables' 660px on a laptop window;
-     under 680px of content, one column. */
+     under 680px of content, one column. A kit's Schedule needs 340px. */
   .split {
-    display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, round(38%, 1px), 480px); gap: var(--gap); align-items: start;
+    --side-min: 300px;
+    &:has(.schedule) { --side-min: 340px; }
+    display: grid; grid-template-columns: minmax(0, 1fr) clamp(var(--side-min), round(38%, 1px), 480px); gap: var(--gap); align-items: start;
     @container main (width < 680px) { grid-template-columns: minmax(0, 1fr); }
   }
 
@@ -1066,7 +1084,7 @@
      the other way when there is no room between the bars. A focus that the
      keyboard didn't give and the pointer isn't on (a dialog's autofocus,
      the focus back on a button after its dialog) shows nothing. */
-  :is(button, a)[interestfor]:not(.tip-btn) { interest-delay: .4s .1s; }
+  :is(button, a)[interestfor]:not(.tip-btn, .graph-mark) { interest-delay: .4s .1s; }
   .hint-text {
     inset: 0 auto var(--bar-bottom); margin: 6px 8px 0;
     position-area: bottom span-all; justify-self: anchor-center;
@@ -1216,6 +1234,8 @@
   @position-try --more-fit { max-height: stretch; }
   @position-try --combo-above { position-area: top span-right; inset: var(--bar-top) auto 0; }
   @position-try --combo-below { position-area: bottom span-right; max-height: stretch; }
+  @position-try --graph-above { position-area: top span-all; inset: var(--bar-top) auto 0; margin: 0 8px 16px; }
+  @position-try --graph-below { position-area: bottom span-all; inset: 0 auto var(--bar-bottom); margin: 16px 8px 0; }
   @position-try --tip-centre { position-area: bottom span-all; justify-self: anchor-center; inset: 0 auto var(--bar-bottom); margin: 6px 8px 0; }
   @position-try --tip-above-centre { position-area: top span-all; justify-self: anchor-center; inset: var(--bar-top) auto 0; margin: 0 8px 6px; }
   /* A "?" hint's placements, 4px inside its card's fields (.tip-text). */
@@ -1736,25 +1756,232 @@
   }
 
   /* ---- Kits -------------------------------------------------------- */
+  /* How much of a kit's interval is used (the "ring" partial): 60px in a
+     list and for each limit, 188px at the top of the kit's page. */
+  .ring {
+    position: relative; display: grid; place-items: center; flex: none; width: 60px; height: 60px;
+    & svg:not(.icon) { position: absolute; inset: 0; width: 100%; height: 100%; }
+    & circle { fill: none; stroke-width: 11; }
+    & b { position: relative; font-weight: 650; font-size: 1rem; --lh: 1.25; letter-spacing: -.03em; word-spacing: 0; }
+    & .icon { width: 18px; height: 18px; color: var(--muted); }
+    &.overdue b { color: var(--ring-overdue); font-size: .875rem; }
+    &.long b { font-size: .75rem; }
+    &.ring-lg { width: 188px; height: 188px; & b { font-size: 2.875rem; --lh: 1.1; } &.long b { font-size: 2.375rem; } }
+  }
+  .ring-track { stroke: var(--surface-3); &.none { stroke-dasharray: 4 5; } }
+  .ring-fill { stroke: var(--ring-ok); &.soon { stroke: var(--ring-soon); } }
+  .ring-over { stroke: var(--ring-overdue); }
+
+  /* A kit in a list: its circle, what is next and when, what is missing. */
   .kit-row {
-    display: flex; align-items: center; gap: 12px; padding: 12px var(--inset); border-top: 1px solid var(--border);
+    display: flex; align-items: center; gap: 14px; padding: 12px var(--inset); border-top: 1px solid var(--border);
     transition: background-color .15s;
     &:first-child, .card-head + & { border-top: 0; }
     &:is(a):hover { background: color-mix(in oklab, var(--surface-2) 50%, var(--surface)); }
-    & .grow { flex: 1; min-width: 0; }
-    & .title { font-weight: 600; }
+    & .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+    & .title { font-weight: 600; color: var(--muted); }
     &:is(a):hover .title { color: var(--accent-strong); }
-    /* Its parts are spans with their own " · ": the gap is a space wide. */
-    & .meta { color: var(--muted); font-size: .75rem; display: flex; gap: 2px .3em; flex-wrap: wrap; align-items: center; }
-    & .badges { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-    /* Narrow (a phone, not a side column): the badges go under the name
-       instead of squeezing it. */
-    @container (width < 400px) {
-      flex-wrap: wrap; align-items: flex-start;
-      & .grow { flex-basis: calc(100% - 40px); }
-      & .badges { flex-direction: row; flex-wrap: wrap; align-items: center; margin-left: 40px; }
+    & .title-row { gap: 4px 8px; & + .meta { margin-top: 0; } }
+    & .meta { color: var(--muted); display: flex; gap: 2px 10px; flex-wrap: wrap; align-items: center; }
+    & > .go { width: 16px; height: 16px; flex: none; color: var(--muted); }
+  }
+  .kit-next { font-size: 1rem; font-weight: 650; --lh: 1.45; letter-spacing: -.01em; &.overdue { color: var(--ring-overdue); } }
+  .kit-missing, .kit-ready { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; & .icon { width: 14px; height: 14px; } }
+  .kit-missing { color: var(--danger); }
+  .kit-ready .icon { color: var(--ring-ok); }
+
+  /* The top of a kit's page: its circle, its sentence, and its two limits. */
+  .kit-top { margin-bottom: var(--gap); }
+  .kit-hero {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 20px 32px; padding: 22px var(--inset);
+    @container main (width < 560px) { justify-content: center; padding-block: 20px; }
+  }
+  .kit-hero-text { flex: 1 1 300px; min-width: 0; display: grid; gap: 18px; & p { margin: -10px 0 0; } }
+  .kit-hero-next { font-size: clamp(1.75rem, 4.6cqw, 2.75rem); font-weight: 700; --lh: 1.1; letter-spacing: -.035em; &.overdue { color: var(--ring-overdue); } }
+  .kit-limits { display: flex; flex-wrap: wrap; gap: 14px 36px; }
+  .kit-limit {
+    display: flex; align-items: center; gap: 12px;
+    & > .icon { width: 20px; height: 20px; color: var(--muted); }
+    & > span:last-child { display: grid; }
+    & strong { font-size: 1.0625rem; font-weight: 650; --lh: 1.3; }
+    & .overdue { color: var(--ring-overdue); font-weight: 600; }
+  }
+  .kit-parts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: var(--control-sm); font-size: .9rem; }
+
+  /* A kit's kinds of service: each one's time over its distance. */
+  .schedule {
+    width: 100%; border-collapse: separate; border-spacing: 0; text-align: left;
+    & th, & td { padding: 10px 8px; vertical-align: top; font-weight: 600; white-space: nowrap; }
+    & :is(th, td):first-child { padding-left: var(--inset); }
+    & :is(th, td):last-child { padding-right: var(--inset); }
+    & thead th { padding-bottom: 6px; font-size: .73rem; font-weight: 500; color: var(--muted); }
+    & tbody tr > * { border-top: 1px solid var(--border); }
+    & td span { display: block; color: var(--muted); font-weight: 500; }
+    & a { text-decoration: underline; text-decoration-color: alpha(from currentColor / 40%); text-underline-offset: 3px; &:hover { color: var(--accent-strong); } }
+    & .next > * { background: color-mix(in oklab, var(--ring-ok) 9%, var(--surface)); }
+    & .next.soon > * { background: color-mix(in oklab, var(--ring-soon) 14%, var(--surface)); }
+    & .next.overdue > * { background: color-mix(in oklab, var(--ring-overdue) 9%, var(--surface)); }
+    @container (width < 440px) { & th, & td { padding-inline: 6px; } }
+    @container (width < 410px) {
+      font-size: .75rem; letter-spacing: -.01em; word-spacing: 0;
+      & th, & td { padding-inline: 4px; }
     }
   }
+  .schedule-kind { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; }
+  .schedule-warranty { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding: 10px var(--inset); border-top: 1px solid var(--border); color: var(--muted); }
+  .schedule-notes { border-top: 1px solid var(--border); }
+
+  /* A service's mark, a shape and a colour for each kind: 16px, a
+     break-in's diamond 18px, in a 20px box. The next one is dashed and
+     pale. */
+  .tier-mark {
+    width: 20px; height: 20px; flex: none; display: block; color: var(--tier-full);
+    &.tier-halfway { color: var(--tier-halfway); }
+    &.tier-break_in { color: var(--tier-break-in); }
+    &.tier-inspection { color: var(--tier-inspection); }
+    & .back { fill: var(--surface); }
+    & .shape { fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; &.half { fill: var(--surface); } }
+    & .half-fill { fill: currentColor; }
+    & .tick { fill: none; stroke: var(--on-mark); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    &.due {
+      & .shape { stroke-dasharray: 3 2.4; }
+      & :is(.shape:not(.half), .half-fill) { fill-opacity: .28; }
+      & .tick { stroke: currentColor; }
+    }
+  }
+  /* The vehicle's own marks: now, its kind's icon on its colour, and
+     bought, a key. */
+  .own-mark {
+    display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; corner-shape: round; background: var(--chip); color: var(--on-mark);
+    & .icon { width: 16px; height: 16px; }
+    &.bought { width: 20px; height: 20px; & svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; } }
+  }
+
+  /* A small choice in a heading bar: two words in one grey box, the picked
+     one raised. */
+  .view-switch {
+    display: flex; gap: 2px; flex: none; margin: -3px 0; padding: 2px; border-radius: 9px; background: var(--surface-2);
+    & button {
+      padding: 4px 11px; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer;
+      font-size: .82rem; font-weight: 600; --lh: 1.35; white-space: nowrap; transition: background-color .15s, color .15s;
+      &:hover { color: var(--text); }
+      &[aria-pressed="true"] { background: var(--surface); color: var(--text); }
+    }
+  }
+
+  /* A kit's History graph (the "history-card" partial). app.js (layGraph)
+     sets where each mark is and how wide the graph is; its height and
+     everything else are here. Marks are laid out once shown (.laid). */
+  .history { --halo: alpha(from var(--text) / 11%); }
+  .graph-legend {
+    display: none; flex-wrap: wrap; gap: 6px 16px; padding: 12px var(--inset) 0; color: var(--muted);
+    & > span { display: flex; align-items: center; gap: 6px; }
+    [data-view="distance"] > & { display: flex; }
+  }
+  .graph {
+    --graph-h: 190px;
+    display: flex; padding: 8px 0 14px;
+    [data-view="distance"] > & { --graph-h: 300px; }
+    @container (width < 520px) { [data-view="distance"] > & { --graph-h: 250px; } }
+  }
+  .graph-axis {
+    display: none; position: relative; flex: none; width: calc(var(--inset) + 42px); height: var(--graph-h);
+    & span { position: absolute; right: 0; font-size: .75rem; --lh: 1.35; color: var(--muted); white-space: nowrap; }
+    [data-view="distance"] & { display: block; }
+  }
+  /* What is too long for the card scrolls sideways, each edge fading while
+     there is more past it. */
+  .graph-scroll {
+    flex: 1; min-width: 0; padding-inline: var(--inset); overflow-x: auto; overscroll-behavior-x: contain;
+    scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent;
+    mask-image: linear-gradient(90deg, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+    animation: graph-fade linear both; animation-timeline: scroll(self inline);
+    [data-view="distance"] & { padding-left: 8px; }
+  }
+  @keyframes graph-fade { 0% { --fade-start: 0px; --fade-end: 36px; } 8% { --fade-start: 36px; } 92% { --fade-end: 36px; } 100% { --fade-start: 36px; --fade-end: 0px; } }
+  .graph-plot { position: relative; height: var(--graph-h); visibility: hidden; .laid & { visibility: visible; } }
+  .graph-lines {
+    position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible;
+    & path { fill: none; stroke: var(--field-border); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+    & .grid { stroke: var(--border); stroke-width: 1; stroke-linecap: butt; }
+    & :is(.ok, .soon, .overdue) { stroke: var(--ring-ok); stroke-width: 3; }
+    & .soon { stroke: var(--ring-soon); }
+    & .overdue { stroke: var(--ring-overdue); }
+    [data-view="timeline"] & path { stroke-width: 4; &:not(.ok, .soon, .overdue) { stroke: var(--surface-3); } }
+  }
+  .graph-date { position: absolute; bottom: 0; translate: -50%; width: 40px; text-align: center; font-size: .75rem; --lh: 1.35; color: var(--muted); }
+  .graph-mark {
+    position: absolute; translate: -50% -50%; display: block; padding: 0; border: 0; background: none; color: inherit; font-weight: 500; text-align: center; cursor: default;
+    interest-delay: .08s .22s;
+    &.service { cursor: pointer; }
+    &:active { scale: none; }
+    &:focus-visible { outline: none; & .graph-dot { outline: 2px solid var(--accent); outline-offset: 2px; } }
+    &.book :is(.tier-mark, .graph-label span) { opacity: .5; }
+    /* A finger's room round a 20px mark. */
+    @media (pointer: coarse) { &::after { content: ""; position: absolute; inset: -5px; } }
+  }
+  /* The mark, and round it while its card shows a soft halo. */
+  .graph-dot {
+    position: relative; display: block; border-radius: 50%; corner-shape: round;
+    &::before { content: ""; position: absolute; inset: -4px; border-radius: inherit; corner-shape: round; background: var(--halo); opacity: 0; transition: opacity .15s; }
+    :is(.now, .bought) > &::before { inset: -6px; }
+    .graph-mark:has(+ .float:popover-open) > &::before { opacity: 1; }
+    & > * { position: relative; }
+    [data-view="distance"] & > * { border-radius: 50%; background-color: var(--surface); box-shadow: 0 0 0 2px var(--surface); }
+    [data-view="distance"] & > .own-mark { background-color: var(--chip); }
+    [data-view="distance"] & > .tier-mark { box-shadow: none; }
+  }
+  /* On the timeline, its name, day and reading, over and under the line in
+     turns, on a short stem. */
+  .graph-label {
+    position: absolute; left: 50%; translate: -50%; width: calc-size(fit-content, round(up, size, 2px)); padding: 0 3px;
+    display: grid; font-size: .8rem; --lh: 1.45; color: var(--muted); white-space: nowrap;
+    & b { font-size: .86rem; font-weight: 650; color: var(--text); }
+    [data-side="below"] > & { bottom: calc(50% + 24px); }
+    [data-side="above"] > & { top: calc(50% + 24px); }
+    &::before { content: ""; position: absolute; left: calc(50% - 1px); width: 1px; height: 10px; background: var(--field-border); }
+    [data-side="below"] > &::before { top: calc(100% + 1px); }
+    [data-side="above"] > &::before { bottom: calc(100% + 1px); }
+    /* By distance only now and the next one are named (.graph-name). */
+    [data-view="distance"] & { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  }
+  .graph-name {
+    position: absolute; display: none; font-size: .82rem; --lh: 1.35; font-weight: 650; white-space: nowrap; bottom: calc(100% + 4px);
+    [data-view="distance"] & { display: block; }
+    .due[data-side="above"] > & { bottom: auto; top: calc(100% + 4px); }
+  }
+  /* A mark's card, on the side its name isn't: dark, with a point to its
+     mark, and it stays while the pointer moves into it. */
+  .graph-card {
+    inset: var(--bar-top) auto 0; margin: 0 8px 16px; position-area: top span-all; justify-self: anchor-center; position-try-fallbacks: --graph-below;
+    container-type: anchored;
+    display: block; width: max-content; max-width: calc(100vw - 16px); border-radius: var(--radius-sm); background: var(--text); color: alpha(from var(--surface) / 78%);
+    font-size: var(--text-sm); text-align: center; white-space: nowrap;
+    & b { color: var(--surface); font-weight: 650; }
+    [data-side="below"] + .float > & { inset: 0 auto var(--bar-bottom); margin: 16px 8px 0; position-area: bottom span-all; position-try-fallbacks: --graph-above; }
+    &::after {
+      content: ""; position: fixed; position-anchor: inherit; width: 12px; height: 6px; background: var(--text);
+      left: calc(anchor(center) - 6px); bottom: calc(anchor(top) + 10px); clip-path: polygon(0 0, 100% 0, 50% 100%);
+    }
+    [data-side="below"] + .float > &::after { bottom: auto; top: calc(anchor(bottom) + 10px); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+    @container anchored(fallback: --graph-below) { &::after { bottom: auto; top: calc(anchor(bottom) + 10px); clip-path: polygon(50% 0, 100% 100%, 0 100%); } }
+    @container anchored(fallback: --graph-above) { [data-side="below"] + .float > &::after { top: auto; bottom: calc(anchor(top) + 10px); clip-path: polygon(0 0, 100% 0, 50% 100%); } }
+    /* What the timeline writes beside every mark. By distance only now has
+       it all there, the next one and an archived vehicle's last day their
+       name; the card says the rest (.unnamed). Without room on the other
+       side a card covers what is there, and says that too. */
+    & .beside { display: none; }
+    [data-view="distance"] & .beside.unnamed { display: inline; }
+    @container anchored(fallback: --graph-below) { .beside { display: inline; } }
+    @container anchored(fallback: --graph-above) { .beside { display: inline; } }
+  }
+  .graph-card-text { display: grid; padding: 9px 13px; & > .graph-card-lines { display: grid; } }
+  .graph-open {
+    display: flex; align-items: center; justify-content: center; gap: 2px; padding: 7px 13px; border-top: 1px solid alpha(from var(--surface) / 18%);
+    color: var(--surface); font-weight: 600; border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+    &:hover { background: alpha(from var(--surface) / 12%); }
+  }
+
   .title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; & + .meta { margin-top: 4px; } }
   .kit-lines .status-col { width: 40px; }
   .kit-lines .status-icon { margin: 0; }
@@ -1823,6 +2050,8 @@
        cursor 70%, a little under the edge light's brightest (75%). */
     & .card-foot {
       margin-top: auto; flex-wrap: nowrap; justify-content: flex-start; gap: 8px;
+      /* The kit's name is cut with …, never which service or how far off. */
+      & :is(.which, .when) { flex: none; margin-left: -4px; color: var(--muted); white-space: nowrap; }
       border-top-color: color-mix(in oklab, var(--chip) 20%, var(--border)); transition: border-color .3s;
     }
     &:is(:hover, .touched) .card-foot { border-top-color: alpha(from var(--chip) / 70%); }
@@ -1839,9 +2068,7 @@
     display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px 16px; margin: 0;
     & dt { color: var(--muted); font-size: .75rem; font-weight: 500; }
     & dd { font-weight: 600; overflow-wrap: anywhere; margin-top: 1px; }
-    & dd .muted { font-weight: 500; }
     & dd .lost { color: var(--danger); }
-    & a { text-decoration: underline; text-decoration-color: alpha(from currentColor / 40%); text-underline-offset: 3px; &:hover { color: var(--accent-strong); } }
   }
 
   /* ---- Item page --------------------------------------------------- */
@@ -2018,11 +2245,12 @@
 }
 
 /* ======================================================================
-   print: the records, without what you click
+   print: the records, without what you click (a kit's graph is laid out
+   for the screen's width, and its services are listed under it)
    ====================================================================== */
 @media print {
   @layer pages {
-    .sidebar, .tabbar, .working-on, .page-head .actions, .filters, .item-actions, .results-head .btn, .results-head .segmented, .card-actions, .flash, .toasts, .reset-link, .sort-reset, .appearance { display: none; }
+    .sidebar, .tabbar, .working-on, .page-head .actions, .filters, .item-actions, .results-head .btn, .results-head .segmented, .history, .kit-parts .inline-form, .card-actions, .flash, .toasts, .reset-link, .sort-reset, .appearance { display: none; }
     .shell { display: block; }
     .card { break-inside: avoid; box-shadow: none; border: 1px solid var(--border); }
     /* A visit prints open, so a printout lists every service with its own

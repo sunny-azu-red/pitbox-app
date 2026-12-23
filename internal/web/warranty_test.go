@@ -193,18 +193,18 @@ func TestVehicleWarrantyShows(t *testing.T) {
 			page: []string{`<span class="badge badge-ok"><svg class="icon" aria-hidden="true"><use href="#i-shield-check"></use></svg> Under warranty</span>`, "Warranty ends", "1 Mar 2028 · 100\u202f000 km"},
 			card: []string{`<use href="#i-shield-check"></use></svg> Under warranty</span>`},
 			dash: []string{"· Under warranty</span>"},
-			kit:  []string{"<dt>Warranty ends</dt><dd>1 Mar 2028 · 100\u202f000 km</dd>"},
+			kit:  []string{"The warranty ends 1 Mar 2028 or at 100\u202f000 km</span></p>"},
 			not:  []string{"Warranty ends soon"}},
 		{name: "ends soon", endsOn: "2026-12-15", bar: "· Warranty ends soon",
 			page: []string{`<span class="badge badge-warn"><svg class="icon" aria-hidden="true"><use href="#i-shield-alert"></use></svg> Warranty ends soon</span>`},
 			card: []string{`<use href="#i-shield-alert"></use></svg> Warranty ends soon</span>`},
 			dash: []string{"· Warranty ends soon</span>"},
-			kit:  []string{"<dt>Warranty ends</dt><dd>15 Dec 2026 · 100\u202f000 km <span class=\"badge badge-warn\">"}},
+			kit:  []string{"The warranty ends 15 Dec 2026 or at 100\u202f000 km</span> <span class=\"badge badge-warn\">"}},
 		{name: "ended", endsOn: "2026-11-01", bar: "· Warranty ended",
 			page: []string{`<span class="badge badge-muted"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg> Warranty ended</span>`, "<dt>Warranty ended</dt><dd>1 Nov 2026 · 100\u202f000 km</dd>"},
 			card: []string{`<use href="#i-shield"></use></svg> Warranty ended</span>`},
 			dash: []string{"· Warranty ended</span>"},
-			not:  []string{"Under warranty</span>", "Warranty ends soon", "<dt>Warranty ends</dt><dd>1 Nov"}},
+			not:  []string{"Under warranty</span>", "Warranty ends soon", "The warranty ends", "<dt>Warranty ends</dt><dd>1 Nov"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -268,7 +268,7 @@ func TestVehicleWarrantyArchived(t *testing.T) {
 	expect(t, page, http.StatusOK, "Archived", "<dt>Warranty ends</dt>") // the facts still say it
 	expectNot(t, page, "Under warranty</span>")
 	expectNot(t, a.get("/vehicles?archived=1"), "Under warranty")
-	expectNot(t, a.get(kit), "<dt>Warranty ends</dt>")
+	expectNot(t, a.get(kit), "The warranty ends")
 }
 
 // The warranty decides how a halfway service counts: while it runs, a
@@ -291,18 +291,18 @@ func TestWarrantyDecidesKitSchedule(t *testing.T) {
 		"title": {"Oil Service (Halfway)"}, "performed_on": {"2026-08-01"}, "odometer": {"8000"}}), http.StatusSeeOther)
 
 	// Under warranty: the full service is still due at 15 000 km or a year after the purchase.
-	expect(t, a.get(kit), http.StatusOK, "Next: Full", "<dt>Due at</dt><dd>15\u202f000 km</dd>", "<dt>Due by</dt><dd>1 Jan 2027</dd>")
+	kitNext(t, a.get(kit), "Full", "1 Jan 2027 15\u202f000 km")
 
 	// The warranty ended on 1 Nov 2026: the full service comes a step after
 	// it, 7 500 km or 12 months on; nothing forces the purchase's year.
 	vehicle.Set("warranty_ends_on", "2026-11-01")
 	expect(t, a.postV(path, vehicle), http.StatusSeeOther)
-	expect(t, a.get(kit), http.StatusOK, "Next: Full", "<dt>Due at</dt><dd>15\u202f500 km</dd>", "<dt>Due by</dt><dd>1 Aug 2027</dd>")
+	kitNext(t, a.get(kit), "Full", "1 Aug 2027 15\u202f500 km")
 
 	// No warranty at all: the same.
 	vehicle.Del("has_warranty")
 	expect(t, a.postV(path, vehicle), http.StatusSeeOther)
-	expect(t, a.get(kit), http.StatusOK, "<dt>Due at</dt><dd>15\u202f500 km</dd>", "<dt>Due by</dt><dd>1 Aug 2027</dd>")
+	kitNext(t, a.get(kit), "Full", "1 Aug 2027 15\u202f500 km")
 }
 
 // Delete and Undo bring the warranty back with the vehicle.
@@ -339,7 +339,7 @@ func TestBreakIn(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	kit := rec.Header().Get("Location")
 	kitID := mustID(t, kit)
-	expect(t, a.get(kit), http.StatusOK, "Next: Break-in", "<dt>Break-in</dt><dd>1\u202f000 km or 12 months</dd>", "<dt>Due at</dt><dd>1\u202f000 km</dd>")
+	kitNext(t, a.get(kit), "Break-in (next) 12 months 1\u202f000 km Never", "1 Jun 2027 1\u202f000 km")
 	expect(t, a.get(kit+"/edit"), http.StatusOK, `name="break_in_at" value="1000"`)
 
 	// Log service from the kit: the break-in, its title, the full parts.
@@ -360,9 +360,8 @@ func TestBreakIn(t *testing.T) {
 	// Done: no schedule counts from it. The half one next, from the
 	// purchase (4 000 km, or a year on); the full one, under warranty,
 	// 8 000 km or 1 Jun 2027, not 8 960.
-	expect(t, a.get(kit), http.StatusOK, "Next: Halfway", "<dt>Due at</dt><dd>4\u202f000 km</dd>", "<dt>Due by</dt><dd>1 Jun 2027</dd>",
-		"<dt>Full due</dt><dd>8\u202f000 km or 1 Jun 2027</dd>", `(break-in)`)
-	expectNot(t, a.get(kit), "Next: Break-in")
+	kitNext(t, a.get(kit), "Halfway", "1 Jun 2027 4\u202f000 km")
+	kitSays(t, a.get(kit), "| Full 12 months 8\u202f000 km Never 1 Jun 2027 8\u202f000 km", "| Break-in 12 months 1\u202f000 km 20 Jun 2026 960 km —")
 	// Log service no longer offers a break-in; a second one is refused:
 	// after it, as not the kit's first; before it, as a second.
 	expectNot(t, a.get("/services/new?kit="+itoa(kitID)), `value="break_in"`)
@@ -395,7 +394,7 @@ func TestBreakIn(t *testing.T) {
 	rec = a.post("/kits", url.Values{"vehicle_id": {used}, "name": {"Oil Service"}, "interval_distance": {"8000"}, "break_in_at": {"1000"}})
 	expect(t, rec, http.StatusSeeOther)
 	usedKit := rec.Header().Get("Location")
-	expectNot(t, a.get(usedKit), "Next: Break-in", "<dt>Break-in</dt>")
+	kitSaysNot(t, a.get(usedKit), "Break-in")
 	expectNot(t, a.get("/services/new?kit="+itoa(mustID(t, usedKit))), `name="kit_tier"`)
 
 	// A new vehicle's purchase reading may go past its kit's break-in: then
@@ -438,13 +437,13 @@ func TestBreakInMarkedOnEdit(t *testing.T) {
 	}
 	first.Set("kit_tier", "full")
 	// Logged as Full: the full schedule counts from it (15 960 km).
-	expect(t, a.get(kit), http.StatusOK, "Next: Full", "<dt>Due at</dt><dd>15\u202f960 km</dd>", "<dt>Due by</dt><dd>2 May 2026</dd>")
+	kitNext(t, a.get(kit), "Full", "2 May 2026 15\u202f960 km")
 	expect(t, a.get(svc+"/edit"), http.StatusOK, `value="break_in" autocomplete="off"`)
 	first.Set("kit_tier", "break_in")
 	first.Set("title", "Oil Service (Break-in)")
 	expect(t, a.postV(svc, first), http.StatusSeeOther)
 	// A break-in: from the purchase again (15 000 km, 8 Apr 2026).
-	expect(t, a.get(kit), http.StatusOK, "Next: Full", "<dt>Due at</dt><dd>15\u202f000 km</dd>", "<dt>Due by</dt><dd>8 Apr 2026</dd>")
+	kitNext(t, a.get(kit), "Full", "8 Apr 2026 15\u202f000 km")
 
 	// A later service: its edit offers no break-in, and one is refused.
 	later := url.Values{"vehicle_id": {id}, "kit_id": {itoa(mustID(t, kit))}, "kit_tier": {"full"}, "title": {"Oil Service"},
@@ -480,8 +479,8 @@ func TestBreakInLateRefused(t *testing.T) {
 	// form to backfill one done on time.
 	expect(t, a.post("/vehicles/"+id+"/odometer", url.Values{"odometer": {"1200"}}), http.StatusSeeOther)
 	kit := "/kits/" + kitID
-	expect(t, a.get(kit), http.StatusOK, "Next: Full", "<dt>Due at</dt><dd>1 000 km</dd>")
-	expectNot(t, a.get(kit), "Next: Break-in")
+	kitNext(t, a.get(kit), "Full", "1 000 km")
+	kitSays(t, a.get(kit), "Full overdue by 200 km", "The break-in was missed", "| Break-in 12 months 1 000 km Missed —")
 	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK, `value="full" autocomplete="off" data-kit-tier="full" data-kit-title="Oil Service" checked`,
 		`value="break_in"`)
 
@@ -540,7 +539,7 @@ func TestWarrantyLostAndBackfilled(t *testing.T) {
 	kitForm.Set("warranty_required", "1")
 	expect(t, a.postV(kit, kitForm), http.StatusSeeOther)
 	expect(t, a.get(kit+"/edit"), http.StatusOK, `id="warranty_required" name="warranty_required" value="1" checked`)
-	expect(t, a.get(kit), http.StatusOK, "<dt>Warranty</dt><dd>Required</dd>")
+	expect(t, a.get(kit), http.StatusOK, "Required by the warranty</span></p>")
 	// The limit, never the grace: no "latest", no day or reading it was
 	// lost by. The facts' Warranty ends says lost; no Warranty lost there.
 	expect(t, a.get(path), http.StatusOK, `<span class="badge badge-danger">`, "Warranty lost",
@@ -557,7 +556,7 @@ func TestWarrantyLostAndBackfilled(t *testing.T) {
 	expect(t, a.postV(path, vehicle), http.StatusSeeOther)
 	// Lost: services take turns, so nothing logged means the full one, two
 	// steps from the purchase (10 000 km, two years).
-	expect(t, a.get(kit), http.StatusOK, "Next: Full", "<dt>Due at</dt><dd>10 000 km</dd>", "<dt>Due by</dt><dd>1 Jan 2028</dd>")
+	kitNext(t, a.get(kit), "Full", "1 Jan 2028 10 000 km")
 
 	// Backfilled: the break-in at 1 000, then a full one overdue by distance
 	// (11 200, past 11 000): still lost, by that full service.
@@ -579,7 +578,7 @@ func TestWarrantyLostAndBackfilled(t *testing.T) {
 		"performed_on": {"2026-10-01"}, "odometer": {"10900"}}), http.StatusSeeOther)
 	expect(t, a.get(path), http.StatusOK, `<span class="badge badge-ok">`, "Under warranty", "<dt>Warranty ends</dt><dd>31 Dec 2029</dd>")
 	expectNot(t, a.get(path), "Warranty lost")
-	expect(t, a.get(kit), http.StatusOK, "Next: Halfway", "<dt>Due at</dt><dd>15 900 km</dd>")
+	kitNext(t, a.get(kit), "Halfway", "15 900 km")
 }
 
 // The history behind Warranty lost, over HTTP: a halfway service can't be a
@@ -681,7 +680,7 @@ func TestBreakInWindowOverHTTP(t *testing.T) {
 	// 1 Jan 2027, and Log service starts as it.
 	kit, kitID := kitFor(url.Values{"name": {"Falcon"}, "kind": {"motorcycle"}, "color": {"#d65151"}, "odometer": {"450"},
 		"purchased_on": {"2026-01-01"}, "odometer_at_purchase": {"0"}}, false)
-	expect(t, a.get(kit), http.StatusOK, "Next: Break-in", "<dt>Due at</dt><dd>1 000 km</dd>", "<dt>Due by</dt><dd>1 Jan 2027</dd>")
+	kitNext(t, a.get(kit), "Break-in", "1 Jan 2027 1 000 km")
 	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK,
 		`value="break_in" autocomplete="off" data-kit-tier="full" data-kit-title="Oil Service (Break-in)" checked`)
 
@@ -690,9 +689,7 @@ func TestBreakInWindowOverHTTP(t *testing.T) {
 	// its date, and Log service starts as it, saying so.
 	kit, kitID = kitFor(url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"500"},
 		"purchased_on": {"2025-10-01"}, "odometer_at_purchase": {"0"}, "has_warranty": {"1"}, "warranty_ends_on": {"2029-09-30"}}, true)
-	expect(t, a.get(kit), http.StatusOK, "Next: Full", "<dt>Next up</dt><dd>Full · the break-in was missed</dd>",
-		"<dt>Due by</dt><dd>1 Oct 2026</dd>", "Overdue")
-	expectNot(t, a.get(kit), "Next: Break-in")
+	kitSays(t, a.get(kit), "Full overdue by 53 days The break-in was missed, so the full service takes its place.", "| Full (next)", "| Break-in 12 months 1 000 km Missed —")
 	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK, "In place of the break-in, missed on 1 Oct 2026.",
 		`value="full" autocomplete="off" data-kit-tier="full" data-kit-title="Oil Service" checked`)
 
@@ -702,7 +699,8 @@ func TestBreakInWindowOverHTTP(t *testing.T) {
 	// 5 000 km (from the purchase) or 23 Nov 2027 (a year after it).
 	kit, kitID = kitFor(url.Values{"name": {"Kestrel"}, "kind": {"motorcycle"}, "color": {"#2563eb"}, "odometer": {"900"},
 		"purchased_on": {"2026-01-01"}, "odometer_at_purchase": {"0"}, "has_warranty": {"1"}, "warranty_ends_on": {"2030-12-31"}}, true)
-	expect(t, a.get(kit), http.StatusOK, "Next: Break-in", "<dt>Due at</dt><dd>1 000 km</dd>", "<dt>Due by</dt><dd>1 Jan 2027</dd>", "Due soon")
+	kitNext(t, a.get(kit), "Break-in", "1 Jan 2027 1 000 km")
+	expect(t, a.get(kit), http.StatusOK, `data-state="soon"`)
 	k, err := a.store.GetKit(context.Background(), mustID(t, kit))
 	if err != nil {
 		t.Fatal(err)
@@ -716,7 +714,7 @@ func TestBreakInWindowOverHTTP(t *testing.T) {
 	expect(t, a.post("/services", service), http.StatusSeeOther)
 	expect(t, a.get(vehicle), http.StatusOK, "Under warranty")
 	expectNot(t, a.get(vehicle), "Warranty lost")
-	expect(t, a.get(kit), http.StatusOK, "Next: Halfway", "<dt>Due at</dt><dd>5 000 km</dd>", "<dt>Due by</dt><dd>23 Nov 2027</dd>")
+	kitNext(t, a.get(kit), "Halfway", "23 Nov 2027 5 000 km")
 }
 
 // A kit ticked Required by the warranty can't be archived: archiving would
@@ -961,21 +959,20 @@ func TestHalfwayByTime(t *testing.T) {
 	kit := rec.Header().Get("Location")
 	kitID := itoa(mustID(t, kit))
 	page := a.get(kit)
-	expect(t, page, http.StatusOK, "<dt>Full every</dt><dd>48 months</dd>", "<dt>Halfway every</dt><dd>24 months</dd>",
-		"Next: Halfway", "<dt>Due by</dt><dd>1 Jan 2027</dd>")
-	expectNot(t, page, "<dt>Due at</dt>")
+	kitNext(t, page, "Halfway (next) 24 months Never", "1 Jan 2027")
+	kitSays(t, page, "| Full 48 months Never")
 	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK,
 		`value="halfway" autocomplete="off" data-kit-tier="halfway" data-kit-title="Coolant (Halfway)" checked`)
 
 	// Done today: the Full a step (24 months) after it, no warranty.
 	expect(t, a.post("/services", url.Values{"vehicle_id": {id}, "kit_id": {kitID}, "kit_tier": {"halfway"}, "title": {"Coolant (Halfway)"},
 		"performed_on": {"2026-11-23"}, "odometer": {"20000"}, "part_item": {itoa(item)}, "part_qty": {"1"}}), http.StatusSeeOther)
-	expect(t, a.get(kit), http.StatusOK, "Next: Full", "<dt>Due by</dt><dd>23 Nov 2028</dd>")
+	kitNext(t, a.get(kit), "Full", "23 Nov 2028")
 
 	// A distance added: halfway by distance, at the full time.
 	form.Set("interval_distance", "10000")
 	expect(t, a.postV(kit, form), http.StatusSeeOther)
-	expect(t, a.get(kit), http.StatusOK, "<dt>Halfway every</dt><dd>5 000 km or 48 months</dd>")
+	kitSays(t, a.get(kit), "| Halfway 48 months 5 000 km")
 }
 
 // Break-in by over HTTP: the kit form saves it (its edit and Duplicate keep
@@ -1002,8 +999,7 @@ func TestBreakInByOverHTTP(t *testing.T) {
 	kitID := itoa(mustID(t, kit))
 	expect(t, a.get(kit+"/edit"), http.StatusOK, `name="break_in_months" value="6"`)
 	expect(t, a.get("/kits/new?from="+kitID), http.StatusOK, `name="break_in_months" value="6"`)
-	expect(t, a.get(kit), http.StatusOK, "<dt>Break-in</dt><dd>1 000 km or 6 months</dd>",
-		"<dt>Next up</dt><dd>Full · the break-in was missed</dd>", "<dt>Due by</dt><dd>1 Jul 2026</dd>")
+	kitSays(t, a.get(kit), "The break-in was missed, so the full service takes its place.", "1 Jul 2026 5 months overdue", "| Break-in 6 months 1 000 km Missed —")
 	expect(t, a.get(vehicle), http.StatusOK, "Warranty lost")
 
 	service := url.Values{"vehicle_id": {id}, "kit_id": {kitID}, "kit_tier": {"break_in"}, "title": {"Oil Service (Break-in)"},

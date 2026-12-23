@@ -51,11 +51,13 @@ Beside the palette is the gear, **Settings**: Appearance is this device's, Setti
 
 | Token | Means |
 |---|---|
-| `--ok`, `--ok-soft` | on track, parts ready, enough in stock, a stock change in |
+| `--ok`, `--ok-soft` | on track, enough in stock, a stock change in |
 | `--warn`, `--warn-soft` | low stock, due soon |
 | `--danger`, `--danger-soft` | missing, out of stock, overdue, a stock change out, errors |
-| `--info`, `--info-soft` | dates and what comes next: best before, a kit's next service (a fixed sky blue, 235°) |
+| `--info`, `--info-soft` | dates: best before (a fixed sky blue, 235°) |
 | `--badge-ok`, `--badge-warn`, `--badge-danger`, `--badge-info` (and `-soft`) | the same states on badges, at 1.35 times the chroma, so a badge reads at a glance on a quiet page |
+| `--ring-ok`, `--ring-soon`, `--ring-overdue` | how much of a kit's interval is used: its circle, its overdue sentence, the Schedule's tint, the History graph's line and the Parts ready check ([Kits](#kits)); brighter than the states above, as they fill shapes |
+| `--tier-full`, `--tier-halfway`, `--tier-break-in`, `--tier-inspection` | a kit's kinds of service on its page, always with a shape of their own (`tier-mark`) |
 | `--border` | the rules between rows, under heading bars and table headers, and the edge of what floats (popovers, menus, lists, dialogs) |
 | `--field-border` | fields' and outlined buttons' borders: a light line, not a hard edge |
 
@@ -108,6 +110,8 @@ Corners are squircles (`corner-shape: squircle`, one rule in `base`), which bend
 | Chip (vehicle) | 24px | pill |
 | Badge (state) | 24px | `--radius-xs` 6px |
 | Status disc | 28px | round |
+| Kit circle (`.ring`) | 60px; 188px at the top of a kit's page (`.ring-lg`) | round |
+| Service mark (`.tier-mark`) | 16px, a break-in's diamond 18px, in a 20px box; the vehicle's own (`.own-mark`) 24px, Bought 20px | — |
 | Close × (`.close-btn`: the Working on bar's All vehicles, the photo viewer's and the barcode scanner's Close) | 30px | round |
 | Heading bar (card head, section head) | 45px with its rule | — |
 | Card footer | 47px with its rule | — |
@@ -136,13 +140,13 @@ One scale: the same space wherever the same kind of space is. The values are tok
 | A page that is a form | at most `--form-width` 980px, its header and flash too | the page's width | `.page-form` |
 | A form's fields | 4, 2 or 1 a row (never 3), at least 200px each | one a row | `.form-grid` |
 | Inside a form, as you see it | 10px to what belongs to a thing, 17px to the next ([Forms](#forms)) | the same | `.form-section`, `.field`, `.rows` |
-| A page's side column | 300–480px; the main column takes the rest | under the main column (below 680px of content) | `.split` |
+| A page's side column | 300–480px (340px at least with a kit's Schedule); the main column takes the rest | under the main column (below 680px of content) | `.split` |
 | Vehicle cards | at least a quarter of the row, 340–420px, as many as fit | one a row | `.grid-3` |
 
 * **Wide windows: lists fill, the rest stops.** Lists, tables and the dashboard fill the window; a form stops at four fields a row, a side column at 480px, and vehicle cards keep their width (`auto-fill`, not `auto-fit`), so a big screen gets four or five wider cards rather than more narrow ones.
 * **The same space on every side of the page.** Nothing at the end of a page or a card adds a margin of its own: `.main > :last-child`, `.card-pad > :last-child`, `.card-body > :last-child` and `.empty > :last-child` have none (a `<p>` keeps its 12px only between paragraphs).
 * **The inset is the card's, for every part.** `.card-pad`, `.card-head`, `.card-body`, `.form-section`, `.filters`, `.section-head`, `.item-row`, `.list > li`, `.kit-row`, `.pager`, `.card-foot`, `.tabs`, `.vehicle-card .body` and the table's outer cells all use `--inset` left and right, so text, icons and buttons line up from the card's heading to its last row. Top and bottom padding is the part's own. The one exception is the item's photo (`.photo`): it fills its card's top edge to edge, trimmed by the card's corners, with a hairline above its buttons' `.card-body`. The buttons are **Take** (camera, `capture="environment"`, shown only on a touch screen, `pointer: coarse`), **Browse** and **Remove**: the card says what they act on, so they don't repeat "photo" (each input's `aria-label` does).
-* **Kept on purpose:** a dashboard figure (`.tile`) is padded 12px 14px: its figures need the width, and nothing lines up against them.
+* **Kept on purpose:** a dashboard figure (`.tile`) is padded 12px 14px: its figures need the width, and nothing lines up against them. A kit's Schedule has 8px each side between its columns (6px, then 4px in a narrow card), as four of them share a side column.
 * **The logo is level with the page heading.** The sidebar starts `--page` down, as the page does, and its header row is a control tall (36px), as the heading row is.
 * **The sidebar's rows have the same space on both sides.** The sidebar has no background or edge and is padded `--page` on the left only: the main column's `--page` padding is the space on the other side, so the rows sit 20px from the window and 20px from the cards.
 * **Spacing utilities win** (`.mt`, `.mb`; §17).
@@ -161,7 +165,9 @@ One scale: the same space wherever the same kind of space is. The values are tok
 | `.split`: one column | 680px | main |
 | Dashboard figures: two a row | 520px | main |
 | Form buttons share the width | 520px | the card |
-| Kit rows: badges under the name | 400px | the card |
+| Kit page's top card: its circle over its text, centred | 560px | main |
+| A kit's Schedule: smaller text and cells | 410px | the card |
+| A kit's History graph by distance: 250px high | 520px | the card |
 | Stock rows: 60px quantity column | 540px | the card |
 | SKU and part rows: two lines (under four fields a row) | 868px | the card |
 | Sort by on its own line | 620px | the card |
@@ -255,13 +261,13 @@ The header holds what you do to or from the page's subject, and nothing that act
 
 * **Heading bars** (`.card-head`, `.section-head`) are 45px whatever they hold: a 20px line or a 24px chip in 10px padding, and the rule under it; a badge (the item page's **On shopping list**) hangs into the padding. Only a head whose links wrap under the title on a narrow card grows. Their headings are `display: flex; align-items: center; gap: 8px`, so icons, text, chips and counts share one centre line; the icon is muted.
 * **A stock section's heading is washed in its vehicle's colour** (`--chip` on the section, from the "stock-section" partial); a shared section in the accent, General in grey.
-* **Vehicle cards** (`/vehicles`, `.vehicle-card`) are quiet at rest like every card: the vehicle's colour only in its kind icon's 40px tile and a 20% tint in the line above the foot. The name and its make, model and year sit beside the tile, the odometer on the right, the item and kit counts under the name, and the next service (or the archived badge) in a `.card-foot`. Under the cursor the card lights up in its colour: a soft glow follows the pointer (8% of the colour in light, 12% in dark), the edge lights near it (75% at its brightest), the foot's line takes 70% and an arrow slides into the foot. `app.js` sets the pointer's place (`--x`/`--y`); on a phone a tap lights the card under the finger. It is all paint and `translate`, so no box leaves its whole pixels.
+* **Vehicle cards** (`/vehicles`, `.vehicle-card`) are quiet at rest like every card: the vehicle's colour only in its kind icon's 40px tile and a 20% tint in the line above the foot. The name and its make, model and year sit beside the tile, the odometer on the right, the item and kit counts under the name, and the next service (or the archived badge) in a `.card-foot`: its state's badge, the kit and how far off it is ("OVERDUE Coolant · by 33 days"; the kit's name is cut with "…", never which service it is or the amount), no circle. Under the cursor the card lights up in its colour: a soft glow follows the pointer (8% of the colour in light, 12% in dark), the edge lights near it (75% at its brightest), the foot's line takes 70% and an arrow slides into the foot. `app.js` sets the pointer's place (`--x`/`--y`); on a phone a tap lights the card under the finger. It is all paint and `translate`, so no box leaves its whole pixels.
 * **Delimiters**: a title and its count or secondary info are separated by ` · ` (`Stock for Kestrel · 0 items`).
 * **Meta in a heading bar** (`.card-head .meta`) and the results count (`.results-head .count`): inline-flex, `gap: 6px`, muted, `--text-sm`.
 * **Previous owners** (the "services-card" partial, with `Book`): the services from before a vehicle was bought (the service book) are a card of their own, headed by the book icon and **Previous owners**, right under Service history in its column (Services wraps the two in a `.stack`), shown only when there are any. It is the same card as Service history: its own count or **All services →**, its own pager on Services (`book_page`), and its own **Labour in total**, so Service history's total is the user's own. Services for every vehicle leaves the book out, so has none.
 * **Visits** (the "visit-list" partial, `stock.Visit`): Service history and Previous owners, on the vehicle page and Services, list a vehicle's services on one day at one workshop (no workshop, your own work, is one of its own) as one row, a native `<details>` closed at first and not remembered. Its summary is a list row like a service's: the services' titles as its title (on one line, cut with …, as a single service's is), then the day, the visit's highest reading, the workshop, the labour in total and **2 services ›** as its meta, which wraps in a narrow column so all of it shows. Hovered, it lights and its title turns purple, as a single service's row does. The count and its chevron end the meta (the chevron turns down when open), so a chip keeps the row's end and stays in line with the single services' chips. The whole summary is the toggle and links nowhere. Open, its services follow in the order they were logged, a line each on a tree under the visit's title (a rail in `--border` with a rounded branch to each, the last turning into it, meeting the line's middle): the title, then only what is its own after a " · " (*Oil and filter change · 1 part · 80.00 EUR labour*), on the left like every row's facts. A visit of one service is that service's plain row. Pages and a vehicle page's limit count visits, so none is split; the card's count stays in services. The kit page lists one kit's services, which it keeps as plain rows.
 * **Card footer (`.card-foot`)**, 47px with its rule (8px around a 30px button): a total that sums the card's list (Service history's "Labour in total") goes here, not in the header, the label on the left and the amount on the right; with pages, Newer / Older take the left and the total the right.
-* **A card's actions are in its footer** (`.card-foot.card-actions`), under what they act on, from the left like the pager: the vehicle page's and Services' **Add kit** (Services' header has it too, as a long history pushes the card down), Shopping's **Copy as text** under On the list and **Add all**, a kit parts card's **Add 2 missing** (or **On shopping list**, once everything missing is listed). The heading names the card (title, a count, a link such as **All services →**, **Reset order**) and holds nothing you do there; a state of the record (the item page's **On shopping list**) may stay in it. Printed pages leave the footer out.
+* **A card's actions are in its footer** (`.card-foot.card-actions`), under what they act on, from the left like the pager: the vehicle page's and Services' **Add kit** (Services' header has it too, as a long history pushes the card down), Shopping's **Copy as text** under On the list and **Add all**, a kit parts card's **Add 2 missing** (or **On shopping list**, once everything missing is listed; the kit page's top card has the next service's beside "2 parts missing"). The heading names the card (title, a count, a link such as **All services →**, **Reset order**) and holds nothing you do there; a state of the record (the item page's **On shopping list**) may stay in it. Printed pages leave the footer out.
 
 ---
 
@@ -272,7 +278,7 @@ Links say they are links without the browser's default blue. Six tiers:
 | Link Tier | Default Styling | Hover Styling | When to Use |
 |---|---|---|---|
 | **SKU / Part Numbers (`.sku-link`)** | `font-family: var(--mono); text-decoration: underline dotted; text-underline-offset: 3px;` | `color: var(--accent-strong); text-decoration-style: solid;` | **Exclusively** for part numbers and SKUs. Signals an external part number lookup. |
-| **Data & Fact Links (`.facts a`)** | bold, underlined (40% of the text colour), offset 3px | `color: var(--accent-strong);` | Clickable values in a facts list (e.g. "Last done"). |
+| **Data Links (`.schedule a`)** | bold, underlined (40% of the text colour), offset 3px | `color: var(--accent-strong);` | Clickable values in a kit's Schedule ("Last done"). |
 | **Inline Paragraph Links** | underlined (40% of the text colour), offset 3px | `color: var(--accent-strong);` and a full underline | Links in body text, empty states and hints. |
 | **Contextual & Content Links** | `color: inherit; font-weight: 600;` | `color: var(--accent-strong);` | Titles in lists (`.list .title`), table items (`.table a`), card links (`.more`, muted). Row context already says they are clickable. |
 | **Reset & Filter Actions** | muted, bold | `color: var(--accent-strong);` | `✕ Reset order` (icon on the left when right-aligned), `Clear filters ✕` (`.reset-link`, `.sort-reset`). |
@@ -281,7 +287,6 @@ Links say they are links without the browser's default blue. Six tiers:
 > [!NOTE]
 > The global rule is `a { color: inherit; text-decoration: none; }`. Running text (`p`, `.hint`, `.card-body`, `.welcome`, `.empty`) underlines its links that have no class; component links (`.btn`, `.chip`, `.badge`, `.tile`, `.vehicle-card`, `.kit-row`) control their own states and never inherit an underline or hover colour. A vehicle title in a list (`.list .title.vehicle-title`) takes its vehicle's colour on hover, matching its icon.
 > **Rows, one hover everywhere.** Every row lights under the pointer (`--surface-2` half mixed into `--surface`, fading in .15s): stock rows, table rows, kit rows, a visit's summary and every `.list` row that runs edge to edge in its card (a red card's in its red). A row with one destination is wholly its link and turns its title `--accent-strong` anywhere on it: a kit row (an `<a>`), a visit's summary (its toggle), and a `.list` row whose title is a link, whose link stretches over the row (`a.title::after`, still the one link: the keyboard, middle-click and a new tab work) with what else in it can be clicked or shows a hint (Bought, ×, **Stock →**, a badge, Warranty lost's "Done at …") above it. A row that leads to several places (a table's: the item, the service, ✎) only lights, and each link turns purple on its own, as a stock row's name does beside its − and +. A row with no link (Trash, a free-text shopping entry) only lights.
-> Secondary context in a fact (`.facts dd .muted`) is `<span class="muted small">(…)</span>` at weight 500, so history doesn't compete with the current figure.
 
 ---
 
@@ -324,7 +329,7 @@ The partials take the scope as `"Here"` (a vehicle id, 0 for none): `stock-secti
 Stock section headings (`stock-section`) say which vehicles the items fit, with an icon and a word up front: `warehouse` **Only** + chip, `tag` **Shared** + chips, `package` **General** (not tied to a vehicle). Inside a scope they read `warehouse` **Only this vehicle** and `tag` **Shared with** + the other vehicles' chips.
 
 ### Status & State Badges (`.badge`, `a.badge`)
-* **Purpose**: states, statuses, quantities, kit tags and categories (`1 PART MISSING`, `PARTS READY`, `ARCHIVED`, `OVERDUE`, `ON SHOPPING LIST`, `OUT OF STOCK`, `525 ML IN STOCK`).
+* **Purpose**: states, statuses, quantities, kit tags and categories (`ARCHIVED`, `OVERDUE`, `ON SHOPPING LIST`, `OUT OF STOCK`, `525 ML IN STOCK`).
 * **Category badge**: item categories are `.badge.badge-muted` with the tag icon. On an item page they sit after the vehicle chips on the header's line, as a plain label; on a stock row they link to the stock filtered by that category.
 * **Shape**: 6px radius, a soft fill of the badge's status colour (`--badge-*-soft`), that colour (`--badge-*`) for its text.
 * **Typography**: capitals (`text-transform: uppercase`), `--text-xs`, weight 650, tracked out `.04em`; a 12px icon.
@@ -354,7 +359,7 @@ Where a vehicle's warranty stands is one badge, `{{template "warranty-badge" (ve
 * **The vehicle page**: on the header's line, before the make and model (badges, then text); the kind isn't written there, the tile's icon shows it. An archived vehicle shows its Archived badge instead. The facts say *Warranty ends* (*Warranty ended* once it has) with the date and reading, then "· lost" in `--danger` while it is lost (the date alone would read as covered); no separate *Warranty lost* fact.
 * **The Warranty lost card** (`.card-danger`): under the vehicle page's Odometer while the warranty is lost, the whole card red like the dashboard's `.danger` tile (`--danger-soft`, its heading and icon in `--danger`, its rules a red line, its rows lighting in its red). One `.list` row per service missed, the first to lose it first: the kit and kind as the title (linked to the kit), "Was due by" the limits it missed (never the grace: [kit-schedules.md](kit-schedules.md#the-warranty)), then what happened (done at … on …, linked to the service, or "Not logged"). Its `.card-foot` says how a miss comes off the list. It is the one card that is red: something you lose, not a reminder.
 * **The vehicle's card** (`/vehicles`): a stat like its items and kits, the badge's icon and words in the stats' grey (`warranty-text`); **the dashboard's Vehicles card**: the badge's words at the end of the vehicle's grey line ("13 items · 27 102 km · Warranty ended"). Both in all four states.
-* **A kit's Schedule**: *Warranty ends* with the date and reading while it runs, the badge too when it ends soon.
+* **A kit's Schedule**: a line at its foot, *Required by the warranty* and *the warranty ends* with the date and reading while it runs, the badge too when it ends soon.
 
 ### When a chip or badge is a link
 
@@ -371,7 +376,7 @@ Everything else is a plain label (`{{template "chip" …}}`, `<span class="badge
 
 * Tags that only describe the record in its own header: an item's vehicles and category.
 * Chips and badges in list rows other than stock rows: kit rows, service lists, an item's "Service kits" card, the shopping list's entries and suggestions. A row that is a link itself (`.kit-row`, `.vehicle-card`) can't hold another link; the others match it.
-* Status and state badges (due, parts ready/missing, stock, expiry, archived). The exception is **On shopping list**, on the item page and on a kit's parts card, which links to `/shopping` (a plain label while a vehicle is worked on and the entry is on another vehicle's part of the list).
+* Status and state badges (due, stock, expiry, archived). The exception is **On shopping list**, on the item page and on a kit's page, which links to `/shopping` (a plain label while a vehicle is worked on and the entry is on another vehicle's part of the list).
 * Anything on a form. A link there would leave what was typed; Cancel goes back.
 
 Only links that leave the app open a new tab (`target="_blank" rel="noopener noreferrer"`): SKU searches; and a form's hint whose point is to keep the form (the kit form's "add the item"). A chip or badge never does. The item's photo opens larger in a modal `<dialog>` on the page (`.lightbox`, `command="show-modal"`; Close, Esc, Back or a tap outside closes it), never in a tab; its Close is a `.close-btn` in the corner on a small frosted disc: a grey ×, red on hover, the disc as it is (the scanner's too).
@@ -383,9 +388,21 @@ Only links that leave the app open a new tab (`target="_blank" rel="noopener nor
 * **Rows are centred vertically** (`vertical-align: middle`).
 * **Columns**: cells have 12px on each side, the first and last cell the card's `--inset`, so the first column lines up with the card's heading. Headers are `--text-xs` capitals on the card's surface, a `--border` hairline under them.
 * **Narrow cards**: below 660px of card, a table in a `.table-wrap` keeps 640px and scrolls inside its card; the page itself never scrolls sideways.
-* **Status discs (`.status-icon`)**, 28px circles with a 14px icon:
-  * **Service kits** (`kit-row`, the item page's "Service kits"): `.status-ok` `check` (all parts in stock, or "Nothing needed" while an inspection is next: no parts badge either), `.status-short` `x` (missing), `.status-muted` `minus` (no part lines), `.status-muted` `archive` (archived).
-  * **A kit's parts** (`kit-parts-table`, a disc per row): `.status-ok` `check`, `.status-short` `x` (missing), `.status-listed` `shopping-cart` in the accent (missing, and the shopping list asks for at least that much: `stock.KitLine.Listed`), `.status-muted` `archive` (an archived item). Each disc says what it means in its `aria-label` and its hint (`data-hint`), as a disc alone could pass for a button. Under the item's name a `<meter>` shows what is in stock against what the kit needs (6px, green, red when short; `aria-hidden`, as the row's figures say it).
+* **Status discs (`.status-icon`)**, 28px circles with a 14px icon, a disc per row of **a kit's parts** (`kit-parts-table`): `.status-ok` `check`, `.status-short` `x` (missing), `.status-listed` `shopping-cart` in the accent (missing, and the shopping list asks for at least that much: `stock.KitLine.Listed`), `.status-muted` `archive` (an archived item). Each disc says what it means in its `aria-label` and its hint (`data-hint`), as a disc alone could pass for a button. Under the item's name a `<meter>` shows what is in stock against what the kit needs (6px, green, red when short; `aria-hidden`, as the row's figures say it).
+
+### Kits
+
+What a kit's page and its row in a list answer, in this order: what is next, how far off it is, whether it is overdue. The words and figures come from `internal/stock` (`progress.go`, `history.go`), so every place says the same.
+
+* **The circle** (the "ring" partial, `ring.go`) is how much of the interval is used, the higher of the distance's and the time's: empty after a service, green up to 100% (`--ring-ok`), amber while it is due soon, then red over the green from the top, all red at 200% (twice the interval). The figure is in it, never past ">999%"; a kit without an interval has a dashed circle and "–", an archived one (or one of an archived vehicle) the archive icon. 100% shows only on the limit itself: rounded down before it, up after it. Its `aria-label` says it ("61% of the interval used").
+* **The sentence** (`Due.Sentence`) is the biggest text beside it: "Halfway in 2 000 km", "Full overdue by 33 days", "Due in 5 months" on a kit with one kind of service; the limit it is about is the one that makes it overdue or due soon, else the one further along. A time is said as you would say it (`FormatSpan`: days under two months, then months, then years), beside its date.
+* **A kit in a list** (`kit-row`: the dashboard, Services, a vehicle's page, an item's kits): the 60px circle, the name (muted) with its vehicle chip, the sentence, then when it is due ("19 900 km or 14 May 2027", "was due at 19 900 km"). Its parts are named only when some are missing (`kit-missing`). A list goes by state (overdue, due soon, on track, no interval), then the most used up first. An archived kit, and one of an archived vehicle, says only when it was last done.
+* **The top of a kit's page** (`.kit-hero`): the big circle, the sentence, a 60px circle for each of the two limits in its own colour with its target and what is left (with one limit an icon, as the big circle is it), and the next service's parts: "Parts ready", "2 parts missing" with **Add 2 missing**, or "No parts needed" for an inspection. The page header has no badge for any of it. No top card once the kit or its vehicle is archived.
+* **Schedule** (`.schedule`): a row for each kind of service with its mark, how often, when last done and when due, the time over the distance; the next one's row is tinted in its state's colour when there are several. A kind whose turn isn't known has "—" under Due; a break-in not done in time says "Missed" (a full service done in its time is it, as for the warranty); a kind the kit no longer has keeps its row while the kit's latest service is one. The warranty is a line at the foot, the notes under it.
+* **History** (the "history-card" partial): the kit's services on a line, from the day the vehicle was bought (or the first service in its book) to today and the next one. Each kind has a mark, a shape and a colour together: a circle for Full, half filled for Halfway, a diamond for Break-in, a filled square for Inspection; the vehicle's own are in its colour, a key for **Bought**, its kind's icon for **Now**; the next one is pale and dashed, where the first of its limits falls (once overdue, where it was due, before Now). The line is grey up to the last service, then in the colour of the state.
+  * **Timeline or Distance** (`.view-switch`, two words in the heading bar): a straight line with every mark named, over and under it in turns, or the readings as the height. The choice is this device's (the `history_view` cookie, `POST /history-view`), like Appearance, and the same on every kit.
+  * **The days are spaced as they are**; a gap grows only where two marks would touch (4px of line stays between any two) or, on the timeline, two names on the same side would. What doesn't fit scrolls sideways inside the card with Now in view, never the page.
+  * **A mark's card** (hover, focus or tap) says only what isn't written beside it: how long and how far after the service before. Without room on its own side it covers the mark's name, and says that too. A click opens the service; a tap shows the card first, with **Open service**.
 
 ---
 
@@ -433,6 +450,7 @@ Where focus is always shows, the way browsers decide it (`:focus-visible`). A ne
 * **Page changes are instant**: no cross-fade (no `@view-transition`), so following a link and an in-place update (the stock's filters) feel the same.
 * **Popovers and dialogs come in**: More and Appearance slide a few pixels and fade (on a phone Appearance takes the sheet's place at once, no fade), a confirmation and a hint fade (and grow) in (`@starting-style`). A hint, a confirmation and a desktop's Appearance go out the same way (`overlay`, `display` with `allow-discrete`, and a closed look with `opacity: 0`). A phone's sheets close at once (More fading out would show under an Appearance closing over it). The ⋯ menu slides 4px down as it fades, and its buttons fade in one after another, 20ms apart (`sibling-index()`), and out together; with reduced motion nothing waits (the More sheet's links don't: its hidden copies of the tab bar's would count). Toasts rise in; a flash fades in; a vehicle card glows where the cursor is (above); a stock row flashes the accent's soft tint after a quick +/-.
 * **Short and quiet**: .15–.3s, ease-out. Hover states fade in .15s.
+* **A graph's edges fade** while there is more past them (`.graph-scroll`, a scroll-driven animation, so it isn't motion of its own).
 * **Less motion when asked.** Under `prefers-reduced-motion: reduce` every transition and animation ends at once.
 
 ---
@@ -443,7 +461,7 @@ Every box starts and ends on a whole CSS pixel (why: AGENTS.md). In `app.css`:
 
 * Line heights through `--lh` (each element's line is `--lh` times its own font size, rounded to an even number of pixels), never `line-height`.
 * Lengths in `px`; only font sizes in `rem` (§3). No lengths in inline styles.
-* Heights that something is centred against are even: icons `round(1.15em, 2px)`, controls 36/30px, chips and badges 24px, discs 28px.
+* Heights that something is centred against are even: icons `round(1.15em, 2px)`, controls 36/30px, chips and badges 24px, discs 28px, a kit's circles 60 and 188px.
 * Ratio- or font-based sizes are rounded (`round(…, 2px)`, `round(down, …, 1px)`).
 * Text in a box at a size that centres in Manrope ([Text centred in its box](#text-centred-in-its-box)).
 * Icon-and-text or mixed-font inline content is a flex row with `align-items: center`, never default baselines.

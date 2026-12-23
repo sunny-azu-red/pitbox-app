@@ -937,15 +937,15 @@ func TestKitHalfwayWebFlow(t *testing.T) {
 	expect(t, a.get(kitPath+"/edit"), http.StatusOK, `name="between" value="halfway" autocomplete="off" checked`, "Between full services")
 	expect(t, a.get("/kits/new"), http.StatusOK, `name="between" value="" autocomplete="off" checked`)
 
-	// Kit page initially says Next: Full and shows both Full parts and Halfway parts with package icon.
+	// The kit page has a row for each schedule and shows both Full parts and Halfway parts with package icon.
 	expect(t, a.get(kitPath), http.StatusOK,
-		"Next: Full",
 		`<h2><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg> Full parts</h2>`,
 		`<h2><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg> Halfway parts</h2>`,
-		stock.FormatDistance(4000, stock.UnitKm)+" or 12 months", stock.FormatDistance(2000, stock.UnitKm),
 		// Each part's stock against what the kit needs is a <meter>.
 		`<meter class="meter" min="0" max="3600" value="`,
 	)
+
+	kitSays(t, a.get(kitPath), "| Full (next) 12 months 4 000 km Never", "| Halfway 12 months 2 000 km Never —")
 
 	// New service from kit pre-selects Full schedule and pre-fills Full parts.
 	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK,
@@ -969,8 +969,9 @@ func TestKitHalfwayWebFlow(t *testing.T) {
 	})
 	expect(t, rec, http.StatusSeeOther)
 
-	// Now the kit page automatically advances to Next: Halfway (due at 12,000 km) and still shows Full due (14,000 km or 10 Jan 2027).
-	expect(t, a.get(kitPath), http.StatusOK, "Next: Halfway", stock.FormatDistance(12000, stock.UnitKm), stock.FormatDistance(14000, stock.UnitKm)+" or 10 Jan 2027")
+	// Now the kit page automatically advances to the halfway service (due at 12,000 km) and still shows Full due (14,000 km or 10 Jan 2027).
+	kitNext(t, a.get(kitPath), "Halfway", "10 Jan 2027 12 000 km")
+	kitSays(t, a.get(kitPath), "| Full 12 months 4 000 km 10 Jan 2026 10 000 km 10 Jan 2027 14 000 km")
 
 	// New service from kit now pre-selects Halfway and pre-fills Halfway parts & title.
 	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK,
@@ -995,8 +996,9 @@ func TestKitHalfwayWebFlow(t *testing.T) {
 	// Service page badges it as Halfway.
 	expect(t, a.get(halfwaySvcPath), http.StatusOK, "Oil service · Halfway")
 
-	// Kit page now switches back to Next: Full, due at 14,000 km or 10 Jan 2027, from the last full service.
+	// The kit page now switches back to the full service, due at 14,000 km or 10 Jan 2027, from the last full service.
 	// (Done on time, the halfway service would give the same without the warranty: see
 	// TestWarrantyDecidesKitSchedule for one that moves it.)
-	expect(t, a.get(kitPath), http.StatusOK, "Next: Full", stock.FormatDistance(14000, stock.UnitKm), "10 Jan 2027", "(halfway)")
+	kitNext(t, a.get(kitPath), "Full", "10 Jan 2027 14 000 km")
+	kitSays(t, a.get(kitPath), "| Halfway 12 months 2 000 km 10 Jun 2026 12 000 km —")
 }

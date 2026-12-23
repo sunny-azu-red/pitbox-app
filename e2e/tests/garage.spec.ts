@@ -489,9 +489,10 @@ test("plan an oil service, shop for what is missing and log it", async ({ page }
   await page.getByRole("button", { name: "Save kit" }).click();
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Oil Service");
-  await expect(page.locator(".page-head")).toContainText("1 part missing");
+  const top = page.locator(".kit-hero");
+  await expect(top).toContainText("1 part missing");
   // Never done: it counts from the purchase, 12 months ago and more.
-  await expect(page.locator(".page-head")).toContainText("Overdue");
+  await expect(top.getByRole("heading")).toHaveText(/^Overdue by /);
   // Each part's stock against what the kit needs is a <meter>, red when short.
   const meters = page.locator("meter.meter");
   await expect(meters).toHaveCount(3);
@@ -500,8 +501,9 @@ test("plan an oil service, shop for what is missing and log it", async ({ page }
   expect(Number(await short.getAttribute("value"))).toBeLessThan(Number(await short.getAttribute("max")));
   await page.screenshot({ path: testInfo.outputPath("kit-short.png"), fullPage: true });
 
-  await expect(page.locator(".page-head")).not.toContainText("Add missing");
-  await page.getByRole("button", { name: "Add 1 missing" }).click();
+  // Offered at the top, beside what is missing, and under the parts.
+  await expect(page.getByRole("button", { name: "Add 1 missing" })).toHaveCount(2);
+  await top.getByRole("button", { name: "Add 1 missing" }).click();
   await expect(page.locator(".flash-success")).toContainText("missing");
   await expect(page.locator(".card-actions").getByRole("link", { name: "On shopping list" })).toBeVisible();
   await page.goto("/shopping");
@@ -516,7 +518,7 @@ test("plan an oil service, shop for what is missing and log it", async ({ page }
 
   await page.goto("/services");
   await page.getByRole("link", { name: /Oil Service/ }).first().click();
-  await expect(page.locator(".page-head")).toContainText("Parts ready");
+  await expect(page.locator(".kit-hero")).toContainText("Parts ready");
   await page.locator(".page-head").getByRole("link", { name: "Log service" }).click();
   await page.getByRole("textbox", { name: "Odometer (km)", exact: true }).fill("12000");
   await page.getByRole("button", { name: "Save service" }).click();
@@ -2637,8 +2639,8 @@ test("every box sits on whole pixels and its text lines up", async ({ page }) =>
   const check = async (where: string) => {
     // Once what slides or fades in (a flash, a sheet) has come to rest; a
     // transition cut short (the sheet hidden as Appearance takes its place)
-    // is at rest too.
-    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+    // is at rest too, and one that follows a scroll (a graph's edges) never ends.
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
     for (const box of await offGrid(page)) problems.push(`${where}: ${box}`);
     for (const text of await misaligned(page)) problems.push(`${where}: ${text}`);
   };
@@ -2929,7 +2931,7 @@ test("every page's spacing follows the scale", async ({ page }, testInfo) => {
       // Each part of a card starts and ends --inset inside its border:
       // its own padding, or the table's first and last cells.
       const part = [".card-head", ".section-head", ".card-body", ".card-pad", ".form-section", ".filters", ".list > li", ".kit-row", ".item-row",
-        ".card > .pager", ".card-foot", ".tabs", ".vehicle-card > .body"].join(", ");
+        ".card > .pager", ".card-foot", ".tabs", ".vehicle-card > .body", ".kit-hero", ".schedule-warranty"].join(", ");
       for (const el of document.querySelectorAll(part)) {
         const card = el.closest(".card");
         if (!card || !shown(el) || el.matches(".tile")) continue;
@@ -2947,7 +2949,7 @@ test("every page's spacing follows the scale", async ({ page }, testInfo) => {
         const rr = Math.round(rc.right - px(card, "border-right-width") - r.right);
         if (l !== 0 || rr !== 0 || t !== 0) out.push(`the photo is ${l}px in on the left, ${rr}px on the right and ${t}px from the top, not edge to edge`);
       }
-      for (const table of document.querySelectorAll(".card .table")) {
+      for (const table of document.querySelectorAll(".card :is(.table, .schedule)")) {
         const card = table.closest(".card")!;
         const wrap = table.closest(".table-wrap") ?? table;
         // A table fits a card 660px wide or more; a narrower one keeps it
@@ -3472,10 +3474,10 @@ test("a kit's halfway service comes between its full ones", async ({ page }) => 
   await page.getByRole("button", { name: "Save kit" }).click();
 
   // Because a full service was logged at 12 000 km, the next service is Halfway at 15 750 km.
-  await expect(page.locator(".page-head")).toContainText("Next: Halfway");
+  await expect(page.locator(".kit-hero").getByRole("heading")).toHaveText(/^Halfway /);
   await expect(page.locator("main")).toContainText("Full parts");
   await expect(page.locator("main")).toContainText("Halfway parts");
-  await expect(page.locator('dt:text-is("Due at") + dd')).toHaveText("15\u202f750 km");
+  await expect(page.locator(".schedule tr.next td").last()).toContainText("15\u202f750 km");
 
   // Clicking "Log service" on the kit pre-selects Halfway and pre-fills the halfway parts and title.
   await page.locator(".page-head").getByRole("link", { name: "Log service" }).click();
@@ -3943,7 +3945,8 @@ test("a kit's inspections come between its full ones", async ({ page }) => {
   await page.getByRole("button", { name: "Save kit" }).click();
   await expect(page).toHaveURL(/\/kits\/\d+$/);
   const kit = new URL(page.url()).pathname;
-  await expect(page.locator('dt:text-is("Inspection every") + dd')).toHaveText("20\u202f000 km or 1 year (2 between full services)");
+  const inspection = page.locator(".schedule tr").filter({ hasText: "Inspection" });
+  await expect(inspection.locator("td").first()).toHaveText("1 year20\u202f000 km"); // one over the other
 
   // Log its first full service today.
   await page.locator(".page-head").getByRole("link", { name: "Log service" }).click();
@@ -3955,8 +3958,10 @@ test("a kit's inspections come between its full ones", async ({ page }) => {
 
   // After it, an inspection, a step on.
   await page.goto(kit);
-  await expect(page.locator(".page-head")).toContainText("Next: Inspection");
-  await expect(page.locator('dt:text-is("Last inspection") + dd')).toHaveText("Not since the last full");
+  await expect(page.locator(".kit-hero").getByRole("heading")).toHaveText(/^Inspection in /);
+  await expect(page.locator(".kit-hero")).toContainText("No parts needed");
+  await expect(inspection).toHaveClass(/\bnext\b/);
+  await expect(inspection.locator("td").nth(1)).toHaveText("Never");
 
   // Log service from the kit picks Inspection: no parts from the kit,
   // and the note says so; Full brings back the hint.
@@ -4264,8 +4269,10 @@ test("a missed break-in is said on the kit page and in Log service", async ({ pa
   await page.locator("#break_in_months").fill("6");
   await page.getByRole("button", { name: "Save kit" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Gearbox oil" })).toBeVisible();
-  await expect(page.locator("dd", { hasText: /^30\s000 km or 6 months$/ })).toBeVisible();
-  await expect(page.locator("dd", { hasText: "Full · the break-in was missed" })).toBeVisible();
+  await expect(page.locator(".kit-hero")).toContainText("The break-in was missed, so the full service takes its place.");
+  const breakIn = page.locator(".schedule tr").filter({ hasText: "Break-in" });
+  await expect(breakIn.locator("td").first()).toHaveText("6 months30\u202f000 km"); // one over the other
+  await expect(breakIn.locator("td").nth(1)).toHaveText("Missed");
 
   await (await headAction(page, "link", "Log service")).click();
   const note = page.getByText("In place of the break-in, missed on 1 Sep 2024.");
@@ -4585,4 +4592,138 @@ test("an option's hint shows only while its label is cut", async ({ page }) => {
     await expect(hint).toHaveText(name);
     await expect.poll(async () => Math.abs((await middle(hint.locator(".float-box"))) - (await middle(option(name))))).toBeLessThan(25);
   }
+});
+
+// A kit's History graph (app.js layGraph): the marks in order of day with
+// some of the line between them, however close their days, on the timeline
+// and by distance; now in view; the choice kept; and a tap on a phone shows
+// a service's card, which opens it, where a click opens it at once.
+test("a kit's history graph keeps its marks apart and its choice", async ({ page }, testInfo) => {
+  await page.goto("/vehicles/new");
+  await field(page, "Name").fill("Graph bike");
+  await page.locator("#odometer").fill("30000");
+  await page.locator("label", { hasText: exact("New") }).click();
+  await page.locator("#purchased_on").fill("2020-03-01");
+  await page.getByRole("button", { name: "Save vehicle" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Graph bike");
+  const vehicle = page.url().split("/").pop();
+  await page.goto("/kits/new?vehicle=" + vehicle);
+  await field(page, "Name").fill("Graph kit");
+  await page.locator("#interval_distance").fill("15000");
+  await page.locator("#interval_months").fill("12");
+  await showBetween(page);
+  await page.getByRole("button", { name: "Save kit" }).click();
+  await expect(page).toHaveURL(/\/kits\/\d+$/);
+  const kit = page.url();
+  // Two two days apart, and the last ones months from the others.
+  for (const [day, odometer, tier] of [["2020-04-10", "900", "Full"], ["2020-04-12", "1000", "Halfway"], ["2021-03-20", "9000", "Full"], ["2024-06-02", "21000", "Halfway"]]) {
+    await page.goto("/services/new?kit=" + kit.split("/").pop());
+    await page.locator(".segmented label").filter({ hasText: exact(tier) }).click();
+    await page.locator("#performed_on").fill(day);
+    await page.locator("#odometer").fill(odometer);
+    await page.getByRole("button", { name: "Save service" }).click();
+    await expect(page.locator(".flash-success")).toBeVisible();
+  }
+  await page.goto(kit);
+  const graph = page.locator(".history");
+  const check = async (view: string) => {
+    await expect(graph).toHaveAttribute("data-view", view);
+    await expect(graph).toHaveClass(/\blaid\b/);
+    const got = await graph.evaluate((card) => {
+      const scroll = card.querySelector(".graph-scroll")!.getBoundingClientRect();
+      const marks = [...card.querySelectorAll<HTMLElement>(".graph-mark")].map((m) => {
+        const dot = m.querySelector(".graph-dot")!.firstElementChild!.getBoundingClientRect();
+        return { kind: m.className, x: dot.x + dot.width / 2, y: dot.y + dot.height / 2, r: +m.dataset.radius! };
+      });
+      const now = marks.find((m) => m.kind.includes("now"))!;
+      return {
+        marks: marks.length,
+        gap: Math.min(...marks.slice(1).map((m, i) => Math.hypot(m.x - marks[i].x, m.y - marks[i].y) - m.r - marks[i].r)),
+        ordered: marks.every((m, i) => !i || m.x > marks[i - 1].x || m.y !== marks[i - 1].y),
+        nowInView: now.x > scroll.left && now.x < scroll.right,
+        sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    });
+    expect(got.marks, view).toBe(7); // bought, four services, due and now
+    expect(got.gap, view + ": the line left between two marks").toBeGreaterThanOrEqual(3.5);
+    expect({ ordered: got.ordered, nowInView: got.nowInView, sideways: got.sideways }, view).toEqual({ ordered: true, nowInView: true, sideways: 0 });
+  };
+  await check("timeline");
+  await graph.getByRole("button", { name: "Distance" }).click();
+  await check("distance");
+  await page.reload();
+  await check("distance");
+  await graph.getByRole("button", { name: "Timeline" }).click();
+  await check("timeline");
+  await page.reload();
+  await check("timeline");
+
+  // Now's card says its name only when, without room on its own side, it
+  // covers the name: with the mark near the top of the window and near its
+  // foot, one of them does.
+  const now = graph.locator(".graph-mark.now");
+  const nowCard = graph.locator(".graph-mark.now + .float");
+  const covers: boolean[] = [];
+  for (const place of ["top", "foot"]) {
+    await page.reload();
+    await expect(graph).toHaveClass(/\blaid\b/);
+    await now.evaluate((m, [place, bars]) => {
+      document.querySelector("main")!.style.paddingBlock = "900px";
+      const box = m.getBoundingClientRect();
+      scrollBy({ top: box.y - (place === "top" ? 25 + bars : innerHeight - 45 - bars), behavior: "instant" });
+    }, [place, phone(testInfo) ? 45 : 0] as const);
+    const dot = now.locator(".graph-dot");
+    if (phone(testInfo)) await dot.tap();
+    else await dot.hover();
+    await expect(nowCard).toBeVisible();
+    const got = await nowCard.evaluate((float) => {
+      const card = float.querySelector(".graph-card")!.getBoundingClientRect();
+      const label = float.previousElementSibling!.querySelector(".graph-label")!.getBoundingClientRect();
+      return { covers: card.top < label.bottom && label.top < card.bottom, says: getComputedStyle(float.querySelector(".beside")!).display !== "none" };
+    });
+    expect(got.says, place).toBe(got.covers);
+    covers.push(got.covers);
+  }
+  expect(covers.sort()).toEqual([false, true]);
+  await page.reload();
+
+  const last = graph.locator("a.graph-mark").last();
+  // Its own times, long enough to reach Open service with the mouse.
+  expect(await last.evaluate((m) => getComputedStyle(m).getPropertyValue("interest-delay-end"))).toBe("0.22s");
+  const card = page.locator(`[id="${await last.getAttribute("interestfor")}"]`);
+  if (phone(testInfo)) {
+    await last.tap();
+    await expect(card).toBeVisible();
+    await expect(page).toHaveURL(kit);
+    await card.getByRole("link", { name: "Open service" }).tap();
+  } else {
+    await last.hover();
+    await expect(card).toBeVisible();
+    await expect(card).toContainText("after the full service");
+    await last.click();
+  }
+  await expect(page).toHaveURL(/\/services\/\d+$/);
+  await expect(page.locator("main")).toContainText("21\u202f000 km");
+});
+
+// Whatever a device asks for (less motion once left the graph blank), the
+// graph is drawn; and the Schedule fits its card in every column it can be in.
+test("a kit's page fits and draws its graph at every width", async ({ browser, baseURL }, testInfo) => {
+  const { viewport, defaultBrowserType, ...device } = testInfo.project.use;
+  const context = await browser.newContext({ ...device, baseURL, viewport, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  await page.goto("/services");
+  // The widest Schedule, with inspections, and the graph with the most on it.
+  for (const name of ["Air Filter", "Graph kit"]) {
+    const kit = (await page.locator("a.kit-row").filter({ hasText: name }).first().getAttribute("href"))!;
+    for (const width of phone(testInfo) ? [viewport!.width, 360] : [viewport!.width, 1340, 1140, 960, 820, 700]) {
+      await page.setViewportSize({ width, height: viewport!.height });
+      await page.goto(kit);
+      const over = await page.locator(".schedule").evaluate((t) => t.getBoundingClientRect().width - t.parentElement!.clientWidth);
+      expect(over, `${kit} at ${width}px: the Schedule is wider than its card`).toBeLessThanOrEqual(0);
+      await expect(page.locator(".history"), `${kit} at ${width}px`).toHaveClass(/\blaid\b/);
+    }
+    await page.goto("/services");
+  }
+  await context.close();
 });

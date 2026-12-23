@@ -248,6 +248,10 @@ func (s *Server) funcs() template.FuncMap {
 		// step is how much quick -/+ changes an item's stock, e.g. "100 ml".
 		"step":          func(it stock.Item) string { return it.Qty(stock.QuickStep(it.Unit)) },
 		"hint":          newHint,
+		"hintID":        nextHintID,
+		"kitRing":       kitRing,
+		"bigRing":       bigRing,
+		"limitRing":     limitRing,
 		"about":         newAbout,
 		"join":          strings.Join,
 		"plural":        plural,

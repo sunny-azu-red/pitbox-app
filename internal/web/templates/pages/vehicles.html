@@ -22,7 +22,7 @@
       </span>
     </span>
     <span class="card-foot">
-      {{- if $v.Archived}}{{template "archived-badge" $v.ArchivedAt}}{{else}}{{with .Next}}{{if not .VehicleArchived}}{{template "due-badge" .Due}}<span class="what">{{.Kit.Name}}{{with .Due.Summary}} · {{.}}{{end}}</span>{{end}}{{else}}<span class="what">No service planned</span>{{end}}{{end -}}
+      {{- if $v.Archived}}{{template "archived-badge" $v.ArchivedAt}}{{else}}{{with .Next}}{{if not .VehicleArchived}}{{template "due-badge" .Due}}<span class="what">{{.Kit.Name}}</span>{{with .NextName}} <span class="which">({{.}})</span>{{end}}{{with .Due.Lead}}<span class="when">· {{.By}}</span>{{end}}{{end}}{{else}}<span class="what">No service planned</span>{{end}}{{end -}}
       {{icon "chevron-right" "go"}}
     </span>
   </a>

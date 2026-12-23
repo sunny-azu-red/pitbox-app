@@ -38,12 +38,52 @@ func (s *Server) setTheme(w http.ResponseWriter, r *http.Request) error {
 	default:
 		c.MaxAge = -1
 	}
+	s.keepChoice(w, r, c)
+	return nil
+}
+
+// keepChoice answers a choice of this device with its cookie: app.js has
+// shown it already and posts with HX-Request (a bare 204); a plain form post
+// goes back to its page.
+func (s *Server) keepChoice(w http.ResponseWriter, r *http.Request, c *http.Cookie) {
 	http.SetCookie(w, c)
 	if isHTMX(r) {
 		w.WriteHeader(http.StatusNoContent)
-		return nil
+		return
 	}
 	http.Redirect(w, r, s.back(r, "/"), http.StatusSeeOther) //nolint:gosec // back returns only local paths
+}
+
+// How a kit's History graph is shown is a cookie as well: a phone may want
+// the timeline and a desktop the distance. No cookie means the timeline.
+const historyCookie = "history_view"
+
+// The two ways to show a kit's History graph.
+const (
+	historyTimeline = "timeline"
+	historyDistance = "distance"
+)
+
+// historyViewFrom is how this device shows the graph.
+func historyViewFrom(r *http.Request) string {
+	if c, err := r.Cookie(historyCookie); err == nil && c.Value == historyDistance {
+		return historyDistance
+	}
+	return historyTimeline
+}
+
+// setHistoryView stores the choice (the graph's switch).
+func (s *Server) setHistoryView(w http.ResponseWriter, r *http.Request) error {
+	if err := parseForm(w, r); err != nil {
+		return err
+	}
+	// Not HttpOnly: app.js reads it to re-apply the choice on a page that
+	// Back restores from the browser's cache. It holds nothing secret.
+	c := &http.Cookie{Name: historyCookie, Path: "/", SameSite: http.SameSiteLaxMode, MaxAge: -1}
+	if r.PostFormValue("view") == historyDistance {
+		c.Value, c.MaxAge = historyDistance, 400*24*60*60 // the longest browsers keep a cookie
+	}
+	s.keepChoice(w, r, c)
 	return nil
 }
 
@@ -118,12 +158,7 @@ func (s *Server) setAccent(w http.ResponseWriter, r *http.Request) error {
 			c.Value, c.MaxAge = a.String(), 400*24*60*60 // the longest browsers keep a cookie
 		}
 	}
-	http.SetCookie(w, c)
-	if isHTMX(r) {
-		w.WriteHeader(http.StatusNoContent)
-		return nil
-	}
-	http.Redirect(w, r, s.back(r, "/"), http.StatusSeeOther) //nolint:gosec // back returns only local paths
+	s.keepChoice(w, r, c)
 	return nil
 }
 

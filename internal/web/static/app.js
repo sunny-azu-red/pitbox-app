@@ -2,8 +2,8 @@
 // Chrome; see AGENTS.md): repeating form rows, unit pickers and stock
 // badges, suggestion dropdowns, photo shrinking, barcode scanning,
 // clipboard, toasts, tabs, the Appearance panel without a reload, the
-// double-submit guard, keyboard shortcuts and the vehicle cards' glow
-// under the cursor. Dialogs,
+// double-submit guard, keyboard shortcuts, a kit's History graph (where its
+// marks and line go) and the vehicle cards' glow under the cursor. Dialogs,
 // popovers, the "?" hints and the kit form's choice of what comes between
 // full services and Break-in at need none of it. JavaScript is assumed
 // (docs/conventions.md); the server never relies on what it did.
@@ -2057,6 +2057,195 @@
     });
     document.addEventListener("htmx:before:swap", hideHint);
   }
+
+  // ---- A kit's History graph (the history-card partial) --------------------
+  // The marks come from the server in order of day, each with its day, its
+  // reading's height (0 to 1) and its radius; here they get their place for
+  // the width there is, and the line behind them. The days are spaced as
+  // they are: a gap only grows where two marks would touch (4px of line
+  // stay between them) or, on the timeline, two names on the same side
+  // would. The graph fits the card while it can keep the days' proportions
+  // so, or a year keeps 120px; else it takes that much a year at least and
+  // scrolls sideways, now in view.
+  var GRAPH_GAP = 4, GRAPH_NAMES = 108, GRAPH_YEAR = 120;
+  // spreadDays gives each mark (day) its x for a width, near(a, b) being
+  // the least distance between two next to each other and names between one
+  // and the one after next.
+  function spreadDays(marks, width, near, names) {
+    var n = marks.length, days = Math.max(1, marks[n - 1].day);
+    var at = function (perDay) {
+      var x = [0];
+      for (var i = 1; i < n; i++) {
+        var step = (marks[i].day - marks[i - 1].day) * perDay;
+        x[i] = Math.max(x[i - 1] + Math.max(step, near(marks[i - 1], marks[i])), i > 1 ? x[i - 2] + names : 0);
+      }
+      return x;
+    };
+    var natural = width / days, lo = 0, hi = natural;
+    for (var i = 0; i < 40; i++) {
+      var mid = (lo + hi) / 2;
+      if (at(mid)[n - 1] > width) hi = mid; else lo = mid;
+    }
+    var fits = (lo >= .8 * natural || lo * 365 >= GRAPH_YEAR) && width >= 36 * (n - 1);
+    var perDay = fits ? lo : Math.max(natural, GRAPH_YEAR / 365);
+    var xs = at(perDay);
+    marks.forEach(function (m, i) { m.x = Math.round(xs[i]); });
+    return perDay;
+  }
+  // dayX is a day's place among marks already placed.
+  function dayX(marks, day, perDay) {
+    if (day <= marks[0].day) return marks[0].x + (day - marks[0].day) * perDay;
+    for (var i = 1; i < marks.length; i++) {
+      var a = marks[i - 1], b = marks[i];
+      if (day <= b.day && b.day > a.day) return a.x + (day - a.day) / (b.day - a.day) * (b.x - a.x);
+    }
+    var last = marks[marks.length - 1];
+    return last.x + (day - last.day) * perDay;
+  }
+  function graphPath(points, kind) {
+    var p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p.setAttribute("d", points.map(function (m, i) { return (i ? "L" : "M") + m.x + " " + m.y; }).join(""));
+    if (kind) p.setAttribute("class", kind);
+    return p;
+  }
+  function layGraph(card, toNow) {
+    var scroll = card.querySelector(".graph-scroll"), plot = card.querySelector(".graph-plot");
+    var style = getComputedStyle(scroll);
+    var width = Math.floor(scroll.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
+    if (width <= 0) return;
+    var distance = card.dataset.view === "distance", state = card.dataset.state;
+    var marks = Array.prototype.map.call(plot.querySelectorAll(".graph-mark"), function (el) {
+      var kind = ["bought", "now", "due"].filter(function (k) { return el.classList.contains(k); })[0] || "service";
+      return { el: el, kind: kind, day: +el.dataset.day, height: +el.dataset.height, r: +el.dataset.radius };
+    });
+    var find = function (kind) { return marks.findIndex(function (m) { return m.kind === kind; }); };
+    var now = find("now"), due = find("due"), last = marks.findLastIndex(function (m) { return m.kind === "service"; });
+    var from = last < 0 ? find("bought") : last;
+    var height = plot.clientHeight, overdue = state === "overdue";
+    var lines = [], start, room, perDay;
+    plot.querySelectorAll(".graph-date").forEach(function (d) { d.remove(); });
+    if (distance) {
+      // Its readings are 30px under the top and 28px over the bottom, or
+      // 50px where the next one, near the bottom, has its name under it.
+      var foot = due >= 0 && marks[due].height < .15 ? 50 : 28;
+      var yOf = function (h) { return Math.round(height - foot - h * (height - 30 - foot)); };
+      start = 18; room = due < 0 ? 24 : 86;
+      marks.forEach(function (m) { m.y = yOf(m.height); });
+      perDay = spreadDays(marks, width - start - room, function (a, b) {
+        var apart = a.r + b.r + 4 + GRAPH_GAP; // each has 2px of the card's colour round it
+        return Math.ceil(Math.sqrt(Math.max(0, apart * apart - (a.y - b.y) * (a.y - b.y))));
+      }, 0);
+    } else {
+      start = 46; room = 50;
+      marks.forEach(function (m) { m.y = 98; });
+      perDay = spreadDays(marks, width - start - room, function (a, b) { return a.r + b.r + GRAPH_GAP; }, GRAPH_NAMES);
+    }
+    marks.forEach(function (m) { m.x += start; });
+    var end = marks[marks.length - 1].x + room;
+    if (end < width) end = width;
+    plot.style.width = end + "px";
+
+    if (distance) {
+      card.querySelectorAll(".graph-axis span").forEach(function (t) {
+        var y = yOf(+t.dataset.height);
+        t.style.top = y - 8 + "px";
+        lines.push(graphPath([{ x: 0, y: y + .5 }, { x: end, y: y + .5 }], "grid"));
+      });
+      graphDates(plot, marks, perDay, end);
+    } else {
+      lines.push(graphPath([{ x: marks[0].x - 30, y: 98 }, { x: marks[marks.length - 1].x + 30, y: 98 }]));
+    }
+    // Grey up to the last service, then the colour of what is left until
+    // the next one; past where that was due, red.
+    if (distance) lines.push(graphPath(marks.slice(0, from + 1)));
+    if (due >= 0 && overdue) {
+      if (due > from) lines.push(graphPath(marks.slice(from, due + 1), "ok"));
+      lines.push(graphPath(marks.slice(due, now + 1), "overdue"));
+    } else {
+      if (due >= 0 || distance) lines.push(graphPath(marks.slice(from, now + 1), due < 0 ? "" : state));
+      if (due >= 0 && distance) lines.push(graphPath(marks.slice(now, due + 1)));
+    }
+    var svg = plot.querySelector(".graph-lines");
+    svg.replaceChildren.apply(svg, lines);
+
+    // By distance the next one's name goes over it, or under it when that
+    // is where now's is; on the timeline the names take turns.
+    var close = due >= 0 && (overdue || marks[due].x - marks[now].x < 48);
+    marks.forEach(function (m, i) {
+      m.el.style.left = m.x + "px";
+      m.el.style.top = m.y + "px";
+      m.el.dataset.side = !distance ? (i % 2 ? "above" : "below") :
+        i === now || (i === due && !close) ? "below" : "above";
+      var name = m.el.querySelector(".graph-name");
+      if (!name || !distance) return;
+      var w = name.offsetWidth, x = i === now ? m.x + 8 - w : m.x - 9;
+      x = Math.max(2, Math.min(end - w - 2, x));
+      name.style.left = Math.round(x - m.x + m.el.offsetWidth / 2) + "px";
+    });
+    card.classList.add("laid");
+    if (toNow) scroll.scrollLeft = Math.min(end - width, marks[now].x - 60);
+  }
+  // graphDates writes the years under the distance graph, and the months
+  // between them where there is room.
+  function graphDates(plot, marks, perDay, end) {
+    var first = new Date(plot.dataset.from + "T00:00:00Z");
+    var months = perDay * 365 > 300 ? 3 : perDay * 365 > 140 ? 6 : 12;
+    for (var m = 0, before = -99; m < 1200; m += months) {
+      var d = new Date(Date.UTC(first.getUTCFullYear(), m, 1));
+      var x = Math.round(dayX(marks, (d - first) / 864e5, perDay));
+      if (x > end - 20) break;
+      if (x < 16 || x - before < 42) continue;
+      before = x;
+      var label = document.createElement("span");
+      label.className = "graph-date";
+      label.setAttribute("aria-hidden", "true");
+      label.style.left = x + "px";
+      label.textContent = d.getUTCMonth() ? d.toLocaleString("en", { month: "short", timeZone: "UTC" }) : d.getUTCFullYear();
+      plot.append(label);
+    }
+  }
+  function showHistory(card, view) {
+    card.dataset.view = view;
+    card.querySelectorAll(".view-switch button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.value === view)); });
+    hideCards(card);
+    layGraph(card, true);
+  }
+  function hideCards(card) {
+    card.querySelectorAll(".graph .float:popover-open").forEach(function (f) { f.hidePopover(); });
+  }
+  document.querySelectorAll(".history").forEach(function (card) {
+    // The scroller's width, not the card's: it may still be 0 when the
+    // card has its own.
+    var scroll = card.querySelector(".graph-scroll"), width = 0;
+    new ResizeObserver(function () {
+      if (scroll.clientWidth === width) return;
+      width = scroll.clientWidth;
+      layGraph(card, true);
+    }).observe(scroll);
+    card.querySelector(".view-switch").addEventListener("submit", function (e) {
+      if (!e.submitter) return;
+      e.preventDefault();
+      showHistory(card, e.submitter.value);
+      save(this.action, "view=" + e.submitter.value, "graph");
+    });
+    scroll.addEventListener("scroll", function () { hideCards(card); }, { passive: true });
+    // A tap shows a service's card, whose Open service opens it; the mouse
+    // and the keyboard, which show the card without a click, open it.
+    card.addEventListener("click", function (e) {
+      var mark = e.target.closest("a.graph-mark");
+      if (!mark || e.pointerType !== "touch") return;
+      e.preventDefault();
+      var float = mark.nextElementSibling;
+      if (!float.matches(":popover-open")) float.showPopover({ source: mark });
+    });
+  });
+  // Back may bring a page from before the choice changed on another one.
+  window.addEventListener("pageshow", function () {
+    var view = /(?:^|;\s*)history_view=distance(?:;|$)/.test(document.cookie) ? "distance" : "timeline";
+    document.querySelectorAll(".history").forEach(function (card) {
+      if (card.dataset.view !== view) showHistory(card, view);
+    });
+  });
 
   // ---- Vehicle cards ------------------------------------------------------
   // The glow under the cursor (app.css .vehicle-card): where the pointer is

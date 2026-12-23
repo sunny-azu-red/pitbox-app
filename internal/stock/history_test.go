@@ -1,0 +1,225 @@
+package stock
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// date is a calendar day.
+func date(y, m, d int) time.Time { return time.Date(y, time.Month(m), d, 0, 0, 0, 0, time.UTC) }
+
+// historyOf is the graph of a kit with the services done, each day, reading
+// and tier; the kit's schedule fields follow from them.
+func historyOf(k Kit, odo int, today time.Time, done ...ServiceRecord) *History {
+	for i := range done {
+		done[i].ID, done[i].VehiclePurchasedOn = int64(i+1), k.VehiclePurchasedOn
+		ref := &ServiceRef{ID: done[i].ID, PerformedOn: done[i].PerformedOn, Odometer: done[i].Odometer, Tier: done[i].KitTier}
+		switch ref.Tier {
+		case TierInspection:
+			k.InspectionsSinceFull = append(k.InspectionsSinceFull, *ref)
+			continue
+		case TierFull:
+			k.LastFullService, k.HalfwaySinceFull, k.InspectionsSinceFull = ref, false, nil
+		case TierHalfway:
+			k.HalfwaySinceFull = true
+		case TierBreakIn:
+			k.BreakIn = ref
+		}
+		if k.FirstService == nil {
+			k.FirstService = ref
+		}
+		k.LastService = ref
+	}
+	return k.History(done, k.Due(odo, today), k.NextTier(odo, today), odo, today, nil)
+}
+
+func did(tier KitTier, on time.Time, odo int) ServiceRecord {
+	return ServiceRecord{KitTier: tier, PerformedOn: on, Odometer: odo}
+}
+
+// text writes the marks one a line: name, day and reading, what is under it
+// and its card.
+func (h *History) text() string {
+	var b strings.Builder
+	for _, m := range h.Marks {
+		fmt.Fprintf(&b, "%s @%.0f %d", m.Label, m.Day, m.Odometer)
+		if m.Kind == MarkDue {
+			fmt.Fprintf(&b, " [%s]", strings.Join(m.Under, ", "))
+		}
+		for _, l := range m.Lines {
+			words := []string{l.Figure, "&", l.And, l.Rest}
+			if l.And == "" {
+				words[1] = ""
+			}
+			words = slices.DeleteFunc(words, func(w string) bool { return w == "" })
+			fmt.Fprintf(&b, " | %s", strings.Join(words, " "))
+		}
+		b.WriteString("\n")
+	}
+	return strings.ReplaceAll(b.String(), "\u202f", "")
+}
+
+func TestHistory(t *testing.T) {
+	today := date(2026, 12, 23)
+	oil := Kit{IntervalDistance: ptr(15000), IntervalMonths: ptr(12), Halfway: true, BreakInAt: ptr(1000), VehicleDistanceUnit: UnitKm, VehiclePurchasedOn: date(2025, 5, 20)}
+	three := []ServiceRecord{did(TierBreakIn, date(2025, 6, 2), 940), did(TierHalfway, date(2026, 1, 20), 8150), did(TierFull, date(2026, 5, 14), 12400)}
+	filter := Kit{IntervalDistance: ptr(6000), VehicleDistanceUnit: UnitKm, VehiclePurchasedOn: date(2025, 12, 23), VehicleOdometerAtPurchase: 10000}
+	for name, c := range map[string]struct {
+		kit  Kit
+		odo  int
+		done []ServiceRecord
+		want string
+	}{
+		// 5 500 km in 223 days, so 2 000 km more take 81: before the date.
+		"on track": {oil, 17900, three, `
+Bought @0 0 | 17900 km & 19 months ago
+Break-in @13 940 | 940 km & 13 days after you bought it
+Halfway @245 8150 | 7210 km & 8 months after the break-in
+Full @359 12400 | 4250 km & 4 months after the halfway service
+Now @582 17900 | 5500 km & 7 months since the full service
+Halfway due @663 19900 [19900 km] | 2000 km to go | or by 14 May 2027, 5 months to go
+`},
+		// Ridden little: the date comes first, at the reading the pace gives.
+		"the date first": {oil, 13400, three, `
+Bought @0 0 | 13400 km & 19 months ago
+Break-in @13 940 | 940 km & 13 days after you bought it
+Halfway @245 8150 | 7210 km & 8 months after the break-in
+Full @359 12400 | 4250 km & 4 months after the halfway service
+Now @582 13400 | 1000 km & 7 months since the full service
+Halfway due @724 14037 [14 May 2027] | 5 months to go | or at 19900 km, 6500 km to go
+`},
+		// Passed by distance 7500/9375 of the way from the last service to now.
+		"overdue by distance": {oil, 21775, three, `
+Bought @0 0 | 21775 km & 19 months ago
+Break-in @13 940 | 940 km & 13 days after you bought it
+Halfway @245 8150 | 7210 km & 8 months after the break-in
+Full @359 12400 | 4250 km & 4 months after the halfway service
+Halfway overdue @537 19900 [19900 km] | 1875 km overdue | by date, not until 14 May 2027
+Now @582 21775 | 9375 km & 7 months since the full service
+`},
+		// Counted from its last step before the purchase, 6 000 km.
+		"never done": {filter, 13000, nil, `
+Bought @0 10000 | 3000 km & 12 months ago
+Full overdue @243 12000 [12000 km] | 1000 km overdue
+Now @365 13000 | 3000 km & 12 months since you bought it
+`},
+		"bought and serviced today": {Kit{IntervalMonths: ptr(12), VehicleDistanceUnit: UnitKm, VehiclePurchasedOn: today}, 0, []ServiceRecord{did(TierFull, today, 0)}, `
+Bought @0 0 | Today
+Full @0 0 | The day you bought it
+Now @0 0 | Serviced today
+Full due @365 0 [23 Dec 2027] | 12 months to go
+`},
+		// The previous owner's come first, and an inspection is named.
+		"previous owner": {Kit{IntervalDistance: ptr(30000), IntervalMonths: ptr(24), Inspections: 1, VehicleDistanceUnit: UnitKm, VehiclePurchasedOn: date(2026, 1, 1), VehicleOdometerAtPurchase: 40000}, 52000,
+			[]ServiceRecord{did(TierFull, date(2025, 6, 1), 30000), did(TierInspection, date(2026, 6, 1), 45000), did(TierInspection, date(2026, 6, 1), 45000)}, `
+Full @0 30000 | The first one logged
+Bought @214 40000 | 12000 km & 12 months ago
+Inspection @365 45000 | 15000 km & 12 months after the full service
+Inspection @365 45000 | The same day as the one before
+Now @570 52000 | 7000 km & 7 months since the inspection
+Full due @730 57463 [1 Jun 2027] | 5 months to go | or at 60000 km, 8000 km to go
+`},
+		// Ridden 10 km a day: the date, nearly three years off, still comes
+		// long before the distance.
+		"a slow rider": {Kit{IntervalDistance: ptr(60000), IntervalMonths: ptr(36), VehicleDistanceUnit: UnitKm, VehiclePurchasedOn: date(2025, 12, 23)}, 3650,
+			[]ServiceRecord{did(TierFull, date(2026, 11, 20), 3300)}, `
+Bought @0 0 | 3650 km & 12 months ago
+Full @332 3300 | 3300 km & 11 months after you bought it
+Now @365 3650 | 350 km & 33 days since the last service
+Full due @1428 14924 [20 Nov 2029] | 2.9 years to go | or at 63300 km, 59650 km to go
+`},
+		// Ridden home yesterday: 400 km in a day is no pace to go by.
+		"just bought": {Kit{IntervalMonths: ptr(48), VehicleDistanceUnit: UnitKm, VehiclePurchasedOn: date(2026, 12, 22), VehicleOdometerAtPurchase: 12000}, 12400, nil, `
+Bought @0 12000 | 400 km & 1 day ago
+Now @1 12400 | 400 km & 1 day since you bought it
+Full due @1461 31867 [22 Dec 2030] | 4 years to go
+`},
+		"bought today": {Kit{IntervalMonths: ptr(12), VehicleDistanceUnit: UnitKm, VehiclePurchasedOn: today}, 0, nil, `
+Bought @0 0 | Today
+Now @0 0 | Bought today
+Full due @365 0 [23 Dec 2027] | 12 months to go
+`},
+	} {
+		h := historyOf(c.kit, c.odo, today, c.done...)
+		if h == nil {
+			t.Errorf("%s: no graph", name)
+			continue
+		}
+		if got := "\n" + h.text(); got != c.want {
+			t.Errorf("%s:%s\nwant:%s", name, got, c.want)
+		}
+	}
+	// An archived vehicle's ends the day it was archived, with none due.
+	h := oil.History(three, Due{State: DueNone}, TierFull, 13000, today, ptr(date(2026, 8, 1)))
+	if got, want := h.text(), `Bought @0 0 | 13000 km & 14 months before it was archived
+Break-in @13 940 | 940 km & 13 days after you bought it
+Halfway @245 8150 | 7210 km & 8 months after the break-in
+Full @359 12400 | 4250 km & 4 months after the halfway service
+Archived @438 13000 | 600 km & 3 months since the full service
+`; got != want || h.State != DueNone {
+		t.Errorf("archived vehicle:\n%s\nwant:\n%s", got, want)
+	}
+	if h := historyOf(Kit{VehiclePurchasedOn: today}, 100, today); h != nil {
+		t.Error("a graph for a kit with no service and none due")
+	}
+}
+
+// Whatever the schedule and the readings, the marks stay in order of day
+// between their neighbours, inside the readings beside them, and the next
+// service is after now exactly when it isn't overdue.
+func TestHistoryOrder(t *testing.T) {
+	today := date(2026, 12, 23)
+	for _, dist := range []*int{nil, ptr(300), ptr(6000), ptr(50000)} {
+		for _, months := range []*int{nil, ptr(2), ptr(24)} {
+			for _, half := range []bool{false, true} {
+				for _, bought := range []int{0, 4000, 240000} {
+					for odo := bought; odo < bought+70000; odo += 5900 {
+						for _, done := range [][]ServiceRecord{
+							nil,
+							{did(TierFull, date(2024, 1, 5), min(odo, bought+500))},
+							{did(TierFull, date(2020, 1, 5), min(odo, bought+1000)), did(TierHalfway, date(2026, 12, 23), odo)},
+							{did(TierFull, date(2025, 1, 5), odo), did(TierFull, date(2025, 1, 5), odo)},
+							{did(TierFull, date(2025, 3, 5), odo+500)}, // the odometer was put back since
+						} {
+							k := Kit{IntervalDistance: dist, IntervalMonths: months, Halfway: half, VehicleDistanceUnit: UnitKm,
+								VehiclePurchasedOn: date(2023, 2, 1), VehicleOdometerAtPurchase: bought}
+							h := historyOf(k, odo, today, done...)
+							if h == nil {
+								continue
+							}
+							name := fmt.Sprintf("dist %v months %v half %v bought %d odo %d done %d:\n%s", dist, months, half, bought, odo, len(done), h.text())
+							due, now := -1, -1
+							for i, m := range h.Marks {
+								if i > 0 && m.Day < h.Marks[i-1].Day {
+									t.Fatalf("out of order: %s", name)
+								}
+								if m.Height < 0 || m.Height > 1 {
+									t.Fatalf("%s at %v, off the graph: %s", m.Label, m.Height, name)
+								}
+								switch m.Kind {
+								case MarkDue:
+									due = i
+								case MarkNow:
+									now = i
+								}
+							}
+							if due >= 0 && (due < now) != (h.State == DueOverdue) {
+								t.Fatalf("%s and drawn at %d, now at %d: %s", h.State, due, now, name)
+							}
+							if h.Marks[0].Day != 0 || len(h.Ticks) < 2 || len(h.Ticks) > 8 {
+								t.Fatalf("starts at %v, %d readings: %s", h.Marks[0].Day, len(h.Ticks), name)
+							}
+							if high := slices.MaxFunc(h.Marks, func(a, b HistoryMark) int { return cmp.Compare(a.Height, b.Height) }); high.Height < .5 && high.Odometer-h.Marks[0].Odometer > 1000 {
+								t.Fatalf("the highest mark is at %v of the graph: %s", high.Height, name)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}

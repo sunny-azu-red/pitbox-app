@@ -37,21 +37,15 @@
   {{/* What you do with the parts sits under them (docs/design.md, "Card footer"). */}}
   {{if $shop}}
   <div class="card-foot card-actions">
-    {{with toList .Lines .Listed}}
-    <form class="inline-form" method="post" action="/kits/{{$.KitID}}/shortfall">
-      <input type="hidden" name="halfway" value="{{$.Halfway}}">
-      {{$h := about "Put the missing parts on the shopping list"}}<button class="btn btn-sm" type="submit" {{$h.Attrs}}>{{icon "shopping-cart"}} Add {{.}} missing</button>{{template "hint" $h}}
-    </form>
-    {{else}}{{$h := about "Everything missing is on the shopping list"}}<a class="badge badge-accent" href="/shopping" {{$h.Attrs}}>{{icon "shopping-cart"}} On shopping list</a>{{template "hint" $h}}
-    {{end}}
+    {{template "kit-shortfall" (dict "KitID" .KitID "Halfway" .Halfway "Lines" .Lines "Listed" .Listed)}}
   </div>
   {{end}}
 </section>
 {{end}}
 {{/* The page header (layout.html writes it from these). */}}
 {{define "head-title"}}{{.Data.View.Kit.Name}}{{end}}
-{{define "head-line"}}{{$d := .Data}}{{$k := $d.View.Kit}}{{$r := $d.View.Readiness}}{{$due := $d.View.Due}}{{$fr := $d.View.FullReadiness}}{{$ir := $d.View.HalfwayReadiness}}
-{{if $k.Archived}}{{template "archived-date-badge" $k.ArchivedAt}}{{end}}{{template "chip-link" $d.Vehicle}}{{if not $k.Archived}}{{/* An archived vehicle's kit has no reminders: its readiness only, named like any other. */}}{{if not $d.Vehicle.Archived}}{{if $d.View.NextBreakIn}}<span class="badge badge-info">Next: Break-in</span>{{else if or $k.Halfway (gt $k.Inspections 0)}}<span class="badge badge-info">{{if $d.View.NextHalfway}}Next: Halfway{{else if $d.View.NextInsp}}Next: Inspection{{else}}Next: Full{{end}}</span>{{end}}{{template "due-badge" $due}}{{end}}{{if $k.Halfway}}{{template "schedule-ready-badge" (dict "R" $r "Name" (or (and $d.View.NextBreakIn "Break-in") (and $d.View.NextHalfway "Halfway") "Full"))}}{{else if $d.View.NextInsp}}{{/* An inspection takes no parts: the full service's, as the other schedule's are beside a halfway one. */}}{{if $fr.ShortLines}}<span class="badge badge-warn">Full: {{plural $fr.ShortLines "part"}} missing</span>{{else if $fr.Lines}}{{template "schedule-ready-badge" (dict "R" $fr "Name" "Full")}}{{end}}{{else}}{{template "ready-badge" $r}}{{end}}{{if and (not $d.Vehicle.Archived) $k.Halfway (ne $fr.Ready $ir.Ready)}}{{if and $r.Ready (not $fr.Ready)}}<span class="badge badge-warn">Full: {{plural $fr.ShortLines "part"}} missing</span>{{else if and $r.Ready (not $ir.Ready)}}<span class="badge badge-warn">Halfway: {{plural $ir.ShortLines "part"}} missing</span>{{end}}{{end}}{{end}}
+{{define "head-line"}}{{$d := .Data}}{{$k := $d.View.Kit}}
+{{if $k.Archived}}{{template "archived-date-badge" $k.ArchivedAt}}{{end}}{{template "chip-link" $d.Vehicle}}
 {{end}}
 {{define "head-actions"}}{{$d := .Data}}{{$k := $d.View.Kit}}
 <a class="btn" href="/kits/{{$k.ID}}/edit" data-more="3">{{icon "pencil"}} Edit</a>
@@ -69,7 +63,72 @@
 <form class="inline-form" method="post" action="/kits/{{$k.ID}}/delete" data-more="1"><input type="hidden" name="version" value="{{$k.Version}}">{{$h := about "You can undo it"}}<button class="btn btn-danger" type="submit" {{$h.Attrs}}>{{icon "trash-2"}} Delete</button>{{template "hint" $h}}</form>
 {{end}}
 {{end}}
-{{define "content"}}{{$d := .Data}}{{$k := $d.View.Kit}}{{$r := $d.View.Readiness}}{{$due := $d.View.Due}}{{$fr := $d.View.FullReadiness}}{{$ir := $d.View.HalfwayReadiness}}
+{{/* What is next, how far off it is and whether its parts are there: a big
+     circle and its sentence, then a small circle for each of its two limits,
+     in their own colours (kitPage). */}}
+{{define "kit-hero"}}{{$v := .View}}{{$k := $v.Kit}}{{$due := $v.Due}}
+<section class="card kit-hero">
+  {{template "ring" (bigRing $due)}}
+  <div class="kit-hero-text">
+    <h2 class="kit-hero-next{{if eq $due.State "overdue"}} overdue{{end}}">{{or $v.Sentence "Whenever it needs it"}}</h2>
+    {{if $v.BreakInMissed}}<p class="muted">The break-in was missed, so the full service takes its place.</p>{{end}}
+    <div class="kit-limits">
+    {{if and $due.Distance $due.Time}}
+      {{template "kit-limit" (dict "L" $due.Distance "Ring" true)}}
+      {{template "kit-limit" (dict "L" $due.Time "Ring" true)}}
+    {{else if $due.Lead}}
+      {{template "kit-limit" (dict "L" $due.Lead)}}
+    {{else}}
+      <div class="kit-limit">{{icon "history"}}<span>{{with $k.LastDone}}<strong>Last done {{date .PerformedOn}}</strong><span class="muted">at {{distance .Odometer $k.VehicleDistanceUnit}}</span>{{else}}<strong>Not done yet</strong>{{end}}</span></div>
+    {{end}}
+    </div>
+    <div class="kit-parts">
+      {{if $v.NextInsp}}<span class="kit-ready">{{icon "check"}} No parts needed</span>
+      {{else if $v.Readiness.ShortLines}}{{template "kit-missing" $v}}{{template "kit-shortfall" (dict "KitID" $k.ID "Halfway" (or (and $v.NextHalfway "1") "0") "Lines" .NextLines "Listed" .Listed)}}
+      {{else if $v.Readiness.Ready}}<span class="kit-ready">{{icon "check"}} Parts ready</span>
+      {{else}}<span class="muted">No parts yet</span>{{end}}
+    </div>
+  </div>
+</section>
+{{end}}
+{{define "kit-limit"}}{{$l := .L}}
+      <div class="kit-limit">{{if .Ring}}{{template "ring" (limitRing $l)}}{{else}}{{icon (or (and $l.ByDistance "gauge") "calendar")}}{{end}}<span><strong>{{$l.At}}</strong><span class="{{if $l.Overdue}}overdue{{else}}muted{{end}}">{{$l.ToGo}}</span></span></div>
+{{end}}
+{{/* A kit's kinds of service: how often each is, when it was last done and
+     when it is due (scheduleRow), its distance under its time. */}}
+{{define "kit-schedule"}}{{$d := .}}{{$k := .View.Kit}}{{$unit := $k.VehicleDistanceUnit}}
+<section class="card">
+  <div class="card-head"><h2>{{icon "clock"}} Schedule</h2></div>
+  <table class="schedule">
+    <thead><tr><th><span class="sr-only">Service</span></th><th>Every</th><th>Last done</th><th>Due</th></tr></thead>
+    <tbody>
+    {{range $d.Schedule}}
+    <tr{{if .Next}} class="next {{$d.View.Due.State}}"{{end}}>
+      <th scope="row"><span class="schedule-kind">{{template "tier-mark" (dict "Tier" .Tier)}} {{.Tier.Label}}{{if .Next}}<span class="sr-only"> (next)</span>{{end}}</span></th>
+      <td>{{if .Months}}{{if eq .Tier "inspection"}}{{stepMonths .Months}}{{else}}{{plural .Months "month"}}{{end}}{{end}}{{with .Distance}}<span>{{distance . $unit}}</span>{{end}}{{if .Past}}—{{else if not (or .Months .Distance)}}No interval{{end}}</td>
+      <td>{{with .Last}}<a href="/services/{{.ID}}">{{date .PerformedOn}}</a><span>{{distance .Odometer $unit}}</span>{{else}}{{if .Missed}}Missed{{else}}Never{{end}}{{end}}</td>
+      <td>{{with .Due.DueDate}}{{date .}}{{end}}{{with .Due.DueOdometer}}<span>{{distance . $unit}}</span>{{end}}{{if not (or .Due.DueDate .Due.DueOdometer)}}—{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{template "kit-warranty" .}}
+  {{with $k.Notes}}<div class="card-body schedule-notes"><p class="notes">{{.}}</p></div>{{end}}
+</section>
+{{end}}
+{{/* The vehicle's warranty where it matters to the kit: it asks for it, or
+     it runs (stock.Warranty). */}}
+{{define "kit-warranty"}}{{$k := .View.Kit}}{{$w := .View.Warranty}}{{$runs := and $w.Runs .View.Reminds}}
+{{- if or $k.WarrantyRequired $runs}}<p class="schedule-warranty">{{icon "shield-check"}}<span>
+  {{- if $k.WarrantyRequired}}Required by the warranty{{if $runs}}, which ends {{template "warranty-end" $w}}{{end}}
+  {{- else}}The warranty ends {{template "warranty-end" $w}}{{end}}</span>{{if and $runs (eq $w.State "soon")}} {{template "warranty-badge" $w}}{{end}}</p>{{end}}{{end}}
+{{define "warranty-end"}}{{with .EndsOn}}{{date .}}{{end}}{{if and .EndsOn .EndsAt}} or {{end}}{{with .EndsAt}}at {{distance . $.Unit}}{{end}}{{end}}
+{{define "content"}}{{$d := .Data}}{{$k := $d.View.Kit}}{{$fr := $d.View.FullReadiness}}{{$ir := $d.View.HalfwayReadiness}}
+{{$active := not (or $k.Archived $d.Vehicle.Archived)}}
+{{if or $active $d.History}}<div class="stack kit-top">
+  {{if $active}}{{template "kit-hero" $d}}{{end}}
+  {{with $d.History}}{{template "history-card" (dict "H" . "View" $d.HistoryView "Vehicle" $d.Vehicle)}}{{end}}
+</div>{{end}}
 <div class="split">
   <div class="stack">
     {{template "kit-parts-card" (dict "Title" (or (and $k.Halfway "Full parts") "Parts") "KitID" $k.ID "Lines" $d.Lines "Readiness" $fr "Sort" $d.Sort "EmptyText" "No parts yet." "EmptyAdd" "this job needs." "CanShop" (and (not $k.Archived) (not $d.Vehicle.Archived)) "Halfway" "0" "Listed" $d.Listed)}}
@@ -79,40 +138,7 @@
   </div>
 
   <div class="stack">
-    <section class="card">
-      <div class="card-head"><h2>{{icon "clock"}} Schedule</h2></div>
-      <div class="card-body">
-      <dl class="facts">
-        {{if $k.Halfway}}
-        <div><dt>Full every</dt><dd>{{template "kit-interval" (dict "Distance" $k.IntervalDistance "Months" $k.IntervalMonths "Unit" $k.VehicleDistanceUnit)}}</dd></div>
-        <div><dt>Halfway every</dt><dd>{{template "kit-interval" (dict "Distance" $k.HalfwayStep "Months" $k.HalfwayMonths "Unit" $k.VehicleDistanceUnit)}}</dd></div>
-        <div><dt>Next up</dt><dd>{{template "kit-next-up" (dict "V" $d.View "Next" (and $d.View.NextHalfway "Halfway"))}}</dd></div>
-        <div><dt>Last full</dt><dd>{{with $k.LastFullService}}<a href="/services/{{.ID}}">{{date .PerformedOn}}</a> <span class="muted small">({{distance .Odometer $k.VehicleDistanceUnit}})</span>{{else}}Never{{end}}</dd></div>
-        {{else if gt $k.Inspections 0}}
-        <div><dt>Full every</dt><dd>{{template "kit-interval" (dict "Distance" $k.IntervalDistance "Months" $k.IntervalMonths "Unit" $k.VehicleDistanceUnit)}}</dd></div>
-        <div><dt>Inspection every</dt><dd>{{template "step-interval" (dict "Distance" $k.InspectionStep "Months" $k.InspectionMonths "Unit" $k.VehicleDistanceUnit)}} <span class="muted small">({{$k.Inspections}} between full services)</span></dd></div>
-        <div><dt>Next up</dt><dd>{{template "kit-next-up" (dict "V" $d.View "Next" (and $d.View.NextInsp "Inspection"))}}</dd></div>
-        <div><dt>Last full</dt><dd>{{with $k.LastFullService}}<a href="/services/{{.ID}}">{{date .PerformedOn}}</a> <span class="muted small">({{distance .Odometer $k.VehicleDistanceUnit}})</span>{{else}}Never{{end}}</dd></div>
-        <div><dt>Last inspection</dt><dd>{{with $k.LastInspection}}<a href="/services/{{.ID}}">{{date .PerformedOn}}</a> <span class="muted small">({{distance .Odometer $k.VehicleDistanceUnit}})</span>{{else}}{{if $k.LastFullService}}Not since the last full{{else}}Never{{end}}{{end}}</dd></div>
-        {{else}}
-        <div><dt>Every</dt><dd>{{template "kit-interval" (dict "Distance" $k.IntervalDistance "Months" $k.IntervalMonths "Unit" $k.VehicleDistanceUnit)}}</dd></div>
-        {{/* Only while the break-in is waited for: then the next is it or the Full in its place. */}}
-        {{if or $d.View.NextBreakIn $d.View.BreakInMissed}}<div><dt>Next up</dt><dd>{{template "kit-next-up" (dict "V" $d.View)}}</dd></div>{{end}}
-        {{end}}
-        {{if $k.HasBreakIn}}<div><dt>Break-in</dt><dd>{{template "kit-interval" (dict "Distance" $k.BreakInAt "Months" $k.BreakInTime "Unit" $k.VehicleDistanceUnit)}}</dd></div>{{end}}
-        {{if $k.WarrantyRequired}}<div><dt>Warranty</dt><dd>Required</dd></div>{{end}}
-        <div><dt>Last done</dt><dd>{{with $k.LastDone}}<a href="/services/{{.ID}}">{{date .PerformedOn}}</a>{{if and $k.Halfway .Halfway}} <span class="muted small">(halfway)</span>{{else if .BreakIn}} <span class="muted small">(break-in)</span>{{else if .Inspection}} <span class="muted small">(inspection)</span>{{end}} <span class="muted small">({{distance .Odometer $k.VehicleDistanceUnit}})</span>{{else}}Never{{end}}</dd></div>
-        {{if $due.DueOdometer}}<div><dt>Due at</dt><dd>{{distance $due.DueOdometer $k.VehicleDistanceUnit}}</dd></div>{{end}}
-        {{if $due.DueDate}}<div><dt>Due by</dt><dd>{{date $due.DueDate}}</dd></div>{{end}}
-        {{if or (and $k.Halfway $d.View.NextHalfway) $d.View.NextInsp}}{{with $d.View.FullDue}}{{if or .DueOdometer .DueDate}}<div><dt>Full due</dt><dd>{{with .DueOdometer}}{{distance . $k.VehicleDistanceUnit}}{{end}}{{if and .DueOdometer .DueDate}} or {{end}}{{with .DueDate}}{{date .}}{{end}}</dd></div>{{end}}{{end}}{{end}}
-        {{if and (ne $due.State "none") (not $d.Vehicle.Archived)}}{{with $d.View.Warranty}}{{if .Runs}}<div><dt>Warranty ends</dt><dd>{{with .EndsOn}}{{date .}}{{end}}{{if and .EndsOn .EndsAt}} · {{end}}{{with .EndsAt}}{{distance . $k.VehicleDistanceUnit}}{{end}}{{if eq .State "soon"}} {{template "warranty-badge" .}}{{end}}</dd></div>{{end}}{{end}}{{end}}
-        <div><dt>Odometer now</dt><dd>{{distance $d.Vehicle.Odometer $k.VehicleDistanceUnit}}</dd></div>
-        {{with $due.Summary}}<div><dt>Status</dt><dd>{{.}}</dd></div>{{end}}
-      </dl>
-      {{with $k.Notes}}<hr><p class="notes">{{.}}</p>{{end}}
-      </div>
-    </section>
-
+    {{template "kit-schedule" $d}}
     {{template "services-card" (dict "Services" $d.Services "Here" $k.VehicleID "Meta" (and $d.Services (plural (len $d.Services) "service"))
       "Empty" (or (and $d.Book "No services logged with this kit since you bought the vehicle.") "No services logged with this kit yet."))}}
     {{if $d.Book}}{{template "services-card" (dict "Book" true "Services" $d.Book "Here" $k.VehicleID "Meta" (plural (len $d.Book) "service"))}}{{end}}

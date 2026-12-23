@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"sort"
 	"strconv"
 	"time"
 
@@ -224,7 +223,7 @@ func (s *Server) vehicleList(w http.ResponseWriter, r *http.Request) error {
 				continue
 			}
 			cards[i].Kits++
-			if !kv.Kit.Archived() && kv.Due.State != stock.DueNone && (cards[i].Next == nil || kv.Due.State.Rank() < cards[i].Next.Due.State.Rank()) {
+			if !kv.Kit.Archived() && kv.Due.State != stock.DueNone && cards[i].Next == nil {
 				cards[i].Next = kv
 			}
 		}
@@ -535,7 +534,7 @@ type kitView struct {
 	FullReadiness    stock.Readiness
 	HalfwayReadiness stock.Readiness
 	Due              stock.Due
-	FullDue          stock.Due
+	Next             stock.KitTier // stock.Kit.NextTier: which service Due is
 	NextHalfway      bool
 	NextInsp         bool // stock.Kit.NextIsInspection
 	NextBreakIn      bool // stock.Kit.NextIsBreakIn
@@ -548,11 +547,24 @@ type kitView struct {
 	HideVehicle bool
 }
 
-// NothingNeeded says a row's next service takes no parts: an inspection,
-// on a vehicle that isn't archived. The row judges only the next service,
-// as with Halfway: a green check and no parts badge, while the kit page
-// shows the Full's parts beside "Next: Inspection".
-func (v kitView) NothingNeeded() bool { return v.NextInsp && !v.VehicleArchived }
+// Reminds reports whether the kit's next service is shown: it has an
+// interval, and neither it nor its vehicle is archived (nothing is due on
+// a vehicle no longer kept).
+func (v kitView) Reminds() bool {
+	return !v.Kit.Archived() && !v.VehicleArchived && v.Due.State != stock.DueNone
+}
+
+// NextName is the next service's name ("Halfway"), empty for a kit with one
+// kind to do, which needs none: its sentence is "Due in 2 000 km".
+func (v kitView) NextName() string {
+	if v.Kit.Halfway || v.Kit.Inspections > 0 || v.NextBreakIn || v.BreakInMissed {
+		return v.Next.Label()
+	}
+	return ""
+}
+
+// Sentence is what is next and when: "Halfway in 2 000 km".
+func (v kitView) Sentence() string { return v.Due.Sentence(v.NextName()) }
 
 // soleVehicle is the id of the only active vehicle, or 0 when there are
 // none or several. With just one, every row would show its chip: it is the
@@ -581,7 +593,9 @@ func scopeKits(kvs []kitView, here int64) []kitView {
 	return kvs
 }
 
-// kitViews computes readiness and due state, most urgent first.
+// kitViews computes readiness and due state, most urgent first: overdue,
+// due soon, on track, no interval, and in each the most used up first (a
+// kit every two months is due soon at 50%, before one on track at 90%).
 func (s *Server) kitViews(kits []stock.Kit, vehicles []stock.Vehicle) []kitView {
 	byVehicle := vehicleMap(vehicles)
 	today := s.now()
@@ -589,29 +603,24 @@ func (s *Server) kitViews(kits []stock.Kit, vehicles []stock.Vehicle) []kitView 
 	for i, k := range kits {
 		odo := k.VehicleOdometer
 		v := byVehicle[k.VehicleID]
-		full, insp := stock.ReadinessOf(k.Lines), k.NextIsInspection(odo, today)
-		ready := k.ReadinessAt(odo, today)
-		if insp && v.Archived() {
-			// An archived vehicle's kit has no reminders, so its row doesn't
-			// name the inspection: it says whether the full service's parts
-			// are in stock, as the kit page does, not "No parts".
-			ready = full
-		}
+		next := k.NextTier(odo, today)
 		out[i] = kitView{
 			Kit:              k,
-			Readiness:        ready,
-			FullReadiness:    full,
+			Readiness:        k.ReadinessAt(odo, today),
+			FullReadiness:    stock.ReadinessOf(k.Lines),
 			HalfwayReadiness: stock.ReadinessOf(k.HalfwayLines),
 			Due:              k.Due(odo, today),
-			FullDue:          k.FullDue(odo, today),
-			NextHalfway:      k.NextIsHalfway(odo, today),
-			NextInsp:         insp,
-			NextBreakIn:      k.NextIsBreakIn(odo, today),
+			Next:             next,
+			NextHalfway:      next == stock.TierHalfway,
+			NextInsp:         next == stock.TierInspection,
+			NextBreakIn:      next == stock.TierBreakIn,
 			BreakInMissed:    k.BreakInMissed(odo, today),
 			VehicleArchived:  v.Archived(),
 			Warranty:         k.Warranty(odo, today),
 		}
 	}
-	sort.SliceStable(out, func(a, b int) bool { return out[a].Due.State.Rank() < out[b].Due.State.Rank() })
+	slices.SortStableFunc(out, func(a, b kitView) int {
+		return cmp.Or(cmp.Compare(a.Due.State.Rank(), b.Due.State.Rank()), cmp.Compare(b.Due.Used(), a.Due.Used()))
+	})
 	return out
 }

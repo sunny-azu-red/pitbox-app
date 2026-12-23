@@ -242,7 +242,7 @@ func TestArchiveKitFlow(t *testing.T) {
 	page = a.get(kit)
 	expect(t, page, http.StatusOK, "Archived", `action="`+kit+`/restore"`)
 	expectNot(t, page, `href="/services/new?kit=`)
-	expect(t, a.get("/vehicles/"+itoa(k390)), http.StatusOK, "Oil service", "badge badge-muted", "status-muted")
+	expect(t, a.get("/vehicles/"+itoa(k390)), http.StatusOK, "Oil service", "badge badge-muted", `class="kit-row muted"`)
 	expect(t, a.get("/services"), http.StatusOK, "1 archived kit →")
 	expect(t, a.get("/services?archived=1"), http.StatusOK, "Oil service", "← Active kits")
 	// Archiving the vehicle hides its kits from the all-vehicles services page,
@@ -344,7 +344,9 @@ func TestKitAndServiceSuggestions(t *testing.T) {
 	expect(t, a.get("/services/new"), http.StatusOK, `<option value="Fork seals">`)
 }
 
-func TestKitStatusIcons(t *testing.T) {
+// What a kit's rows and page say of its parts: nothing in a list unless
+// some are missing; its page always, with an icon for each part.
+func TestKitPartsShown(t *testing.T) {
 	a := newApp(t)
 	k390, _ := a.seed()
 	oil := itemID(t, a.store, "Silkolene")
@@ -357,13 +359,14 @@ func TestKitStatusIcons(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	valvesPath := rec.Header().Get("Location")
 
-	// On /services: empty kit has status-muted with minus and "No parts" badge.
-	svcPage := a.get("/services")
-	expect(t, svcPage, http.StatusOK,
-		"Valve check",
-		`<span class="status-icon status-muted" role="img" aria-label="No parts"><svg class="icon" aria-hidden="true"><use href="#i-minus"></use></svg></span>`,
-		`<span class="badge badge-muted">No parts</span>`,
-	)
+	row := func(kit, want string) {
+		t.Helper()
+		if got := kitRow(t, a.get("/services"), kit); got != want {
+			t.Errorf("row %q, want %q", got, want)
+		}
+	}
+	row(valvesPath, "[No interval] – Valve check KTM 390 Not done yet")
+	kitSays(t, a.get(valvesPath), "No parts yet")
 
 	// 2. Kit with short parts.
 	rec = a.post("/kits", url.Values{
@@ -375,12 +378,8 @@ func TestKitStatusIcons(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	shortPath := rec.Header().Get("Location")
 
-	svcPage = a.get("/services")
-	expect(t, svcPage, http.StatusOK,
-		"Brake kit",
-		`<span class="status-icon status-short" role="img" aria-label="Parts missing"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></span>`,
-		`<span class="badge badge-danger"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg> 1 part missing</span>`,
-	)
+	row(shortPath, "[No interval] – Brake kit KTM 390 Not done yet 1 part missing")
+	kitSays(t, a.get(shortPath), "1 part missing Add 1 missing")
 	expect(t, a.get(shortPath), http.StatusOK,
 		`<td class="status-col"><span class="status-icon status-short" role="img" data-hint="`,
 	)
@@ -395,12 +394,8 @@ func TestKitStatusIcons(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	readyPath := rec.Header().Get("Location")
 
-	svcPage = a.get("/services")
-	expect(t, svcPage, http.StatusOK,
-		"Oil service",
-		`<span class="status-icon status-ok" role="img" aria-label="Parts ready"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span>`,
-		`<span class="badge badge-ok"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg> Parts ready</span>`,
-	)
+	row(readyPath, "[No interval] – Oil service KTM 390 Not done yet")
+	kitSays(t, a.get(readyPath), "Parts ready")
 	expect(t, a.get(readyPath), http.StatusOK,
 		`<td class="status-col"><span class="status-icon status-ok" role="img" data-hint="Enough in stock" aria-label="Enough in stock"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span></td>`,
 		`<h2><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg> Parts</h2>`,
@@ -426,10 +421,9 @@ func TestKitStatusIcons(t *testing.T) {
 	)
 	expect(t, a.postV(readyPath+"/archive", nil), http.StatusSeeOther)
 	expect(t, a.get(fmt.Sprintf("/items/%d", oil)), http.StatusOK,
-		`<span class="title-row"><a class="title" href="`+readyPath+`">Oil service</a><span class="badge badge-muted" data-hint="Archived `,
-		`<svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> Archived</span></span>`,
+		`<a class="kit-row muted" href="`+readyPath+`">`,
+		`<svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> Archived</span>`,
 	)
-	_ = valvesPath
 }
 
 func TestVehiclePurchaseBaselineEnforcedAcrossServicesAndOdometer(t *testing.T) {
@@ -676,8 +670,8 @@ func TestKitPerTierShortfall(t *testing.T) {
 	}
 }
 
-// A kit's Add missing is its parts card's, also on a kit without an
-// halfway service; the header has none. The button counts what isn't
+// A kit's Add missing is at the top, beside what its next service misses,
+// and in the foot of each parts card. The button counts what isn't
 // on the shopping list yet, and once all is, the card says so instead.
 func TestKitAddMissingInPartsCard(t *testing.T) {
 	a := newApp(t)
@@ -700,15 +694,12 @@ func TestKitAddMissingInPartsCard(t *testing.T) {
 	page := a.get(kitURL)
 	expect(t, page, http.StatusOK, `<input type="hidden" name="halfway" value="0">`, "Add 2 missing</button>",
 		"data-hint=\"1\u202f175 ml missing\"", `data-hint="2 pcs missing"`, `aria-label="2 pcs missing"`)
-	if !strings.Contains(pageHead(t, page), "2 parts missing") {
-		t.Errorf("the header doesn't say 2 parts missing:\n%s", pageHead(t, page))
+	kitSays(t, page, "2 parts missing Add 2 missing")
+	if n := shortfallForms(page); n != 2 {
+		t.Errorf("the kit page has %d Add missing forms, want the top's and the Parts card's", n)
 	}
-	if n := shortfallForms(page); n != 1 {
-		t.Errorf("the kit page has %d Add missing forms, want the Parts card's only", n)
-	}
-	// It is under the parts, in the card's footer, not in its heading.
-	body := page.Body.String()
-	if foot, form := strings.Index(body, `<div class="card-foot card-actions">`), strings.Index(body, `/shortfall"`); foot < 0 || form < foot {
+	// The card's is under the parts, in its footer, not in its heading.
+	if !strings.Contains(part(page, `<div class="card-foot card-actions">`, "</div>"), `/shortfall"`) {
 		t.Errorf("Add missing isn't in the card's footer")
 	}
 
@@ -727,6 +718,7 @@ func TestKitAddMissingInPartsCard(t *testing.T) {
 
 	// All listed: the card links to the list, and both rows say so.
 	page = a.get(kitURL)
+	kitSays(t, page, "2 parts missing On shopping list")
 	expect(t, page, http.StatusOK, `<a class="badge badge-accent" href="/shopping"`, "On shopping list</a>")
 	if n := shortfallForms(page); n != 0 {
 		t.Errorf("Add missing still offered with everything listed")
@@ -735,7 +727,7 @@ func TestKitAddMissingInPartsCard(t *testing.T) {
 		t.Errorf("%d rows marked as listed, want 2", n)
 	}
 
-	// A kit with two schedules names the one its header counts.
+	// A kit with two schedules: the top counts the next one's parts.
 	rec = a.post("/kits", url.Values{
 		"vehicle_id": {itoa(k390)}, "name": {"Major & Minor"}, "interval_distance": {"15000"},
 		"between":   {"halfway"},
@@ -748,8 +740,9 @@ func TestKitAddMissingInPartsCard(t *testing.T) {
 	// Never done, no warranty: the halfway one is next (by distance
 	// only: the seed's vehicle was bought in 2020, so a year's months would
 	// make the full one overdue, and it would take over).
-	if head := pageHead(t, page); !strings.Contains(head, "Halfway: 1 part missing") {
-		t.Errorf("the header doesn't name the schedule:\n%s", head)
+	kitSays(t, page, "Halfway in 5 000 km", "1 part missing Add 1 missing")
+	if top := part(page, `<section class="card kit-hero">`, "</section>"); !strings.Contains(top, `name="halfway" value="1"`) {
+		t.Errorf("the top adds another schedule's parts:\n%s", top)
 	}
 }
 
@@ -804,19 +797,14 @@ func TestKitMissingStates(t *testing.T) {
 	expect(t, a.getWorking(rec.Header().Get("Location"), cookie), http.StatusOK, "Brake Pads", "Silkolene")
 
 	// Two schedules: the halfway one is next (no warranty: they take
-	// turns) and misses 2 pads (the list asks for 2 of the 4); the header
-	// names only it, as the full one is ready.
+	// turns) and misses 2 pads (the list asks for 2 of the 4): the top
+	// counts only it.
 	halfwayURL, _ := kitOf(url.Values{"vehicle_id": {itoa(k390)}, "name": {"Major & Minor"}, "interval_distance": {"15000"},
 		"between":   {"halfway"},
 		"line_item": {itoa(oil)}, "line_qty": {"100 ml"}, "halfway_line_item": {itoa(pads)}, "halfway_line_qty": {"4"}})
 	page = a.get(halfwayURL)
 	expect(t, page, http.StatusOK, "1 part · all in stock", "Add 1 missing</button>", `name="halfway" value="1"`)
-	head := pageHead(t, page)
-	for _, s := range []string{"Next: Halfway", "Halfway: 1 part missing"} {
-		if !strings.Contains(head, s) {
-			t.Errorf("the header has no %q:\n%s", s, head)
-		}
-	}
+	kitSays(t, page, "Halfway in ", "1 part missing Add 1 missing", "| Halfway (next)")
 
 	// Archived: nothing to add, the count says what is missing, the rows
 	// still what is listed.
@@ -853,13 +841,10 @@ func TestKitMissingStates(t *testing.T) {
 	page = a.get(otherURL)
 	expect(t, page, http.StatusOK, "1 part · 1 missing", `<a class="chip" href="/vehicles/`+itoa(k1290)+`"`, "Restore KTM 1290 to log this service.")
 	expectNot(t, page, `/shortfall"`)
-	// Its readiness names its schedule, as on an active vehicle's kit; with
-	// no reminders, there is no Next.
+	// No reminders: its schedule is there, with nothing next or due.
 	page = a.get(twoURL)
-	expect(t, page, http.StatusOK)
-	if head := pageHead(t, page); !strings.Contains(head, "Halfway: parts ready") || strings.Contains(head, "Next:") {
-		t.Errorf("archived vehicle's kit with two schedules: header\n%s", head)
-	}
+	expectNot(t, page, "kit-hero", "(next)")
+	kitSays(t, page, "| Full 15 000 km Never — | Halfway 7 500 km Never —")
 }
 
 // A post without a schedule (from a kit page opened before each parts card
@@ -1118,7 +1103,7 @@ func TestServiceFormFromAKit(t *testing.T) {
 	})
 	expect(t, rec, http.StatusSeeOther)
 	svc := rec.Header().Get("Location")
-	expect(t, a.get(kitPath(kitID)), http.StatusOK, "(halfway)", "Next up")
+	kitSays(t, a.get(kitPath(kitID)), "| Halfway 12 months 7 500 km 20 Oct 2026 10 600 km —")
 	edit := a.get(svc + "/edit")
 	expect(t, edit, http.StatusOK, `value="halfway" autocomplete="off" data-kit-tier="halfway" data-kit-title="Oil Service (Halfway)" checked`,
 		`<input type="hidden" name="kit_id" value="`+itoa(kitID)+`">`)

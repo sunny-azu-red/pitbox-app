@@ -208,7 +208,7 @@ func TestDistanceUnit(t *testing.T) {
 	// Its kit's interval and due are in mi, and so is a message about it.
 	rec = a.post("/kits", url.Values{"vehicle_id": {vID}, "name": {"Oil service"}, "interval_distance": {"10000"}})
 	expect(t, rec, http.StatusSeeOther)
-	expect(t, a.get(rec.Header().Get("Location")), http.StatusOK, "10\u202f000 mi", "Odometer now</dt><dd>12\u202f000 mi")
+	kitSays(t, a.get(rec.Header().Get("Location")), "Due", "10 000 mi")
 	expect(t, a.post("/kits", url.Values{"vehicle_id": {vID}, "name": {"Long"}, "interval_distance": {"9999999"}}),
 		http.StatusUnprocessableEntity, "That is more than 1 000 000 mi")
 	rec = a.post(vPath+"/odometer", url.Values{"odometer": {"12500"}})
@@ -254,18 +254,15 @@ func TestVehiclePurchaseBaselineFlow(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	kitPath := rec.Header().Get("Location")
 
-	// Services list shows "On track" with the remaining distance
-	services := a.get("/services")
-	expect(t, services, http.StatusOK, "Valve check", "On track", "in 14\u202f500 km")
-	expectNot(t, services, "Valve check.*last")
+	// Services and the dashboard count it from the purchase.
+	for _, list := range []string{"/services", "/"} {
+		if got, want := kitRow(t, a.get(list), kitPath), "[3% of the interval used] 3% Valve check Due in 14 500 km 15 000 km"; got != want {
+			t.Errorf("%s: row %q, want %q", list, got, want)
+		}
+	}
 
-	// Kit detail page shows Never under Last done, but accurate Due at and Status
-	kitShow := a.get(kitPath)
-	expect(t, kitShow, http.StatusOK, "Never", "15\u202f000 km", "in 14\u202f500 km")
-
-	// Dashboard includes the kit in upcoming
-	dash := a.get("/")
-	expect(t, dash, http.StatusOK, "Valve check", "On track")
+	// Its page: never done, and due from the purchase.
+	kitSays(t, a.get(kitPath), "Due in 14 500 km", "| Full 15 000 km Never 15 000 km")
 }
 
 // A vehicle in mi reads in mi everywhere its distances show: the
@@ -283,7 +280,7 @@ func TestDistanceUnitEverywhere(t *testing.T) {
 	expect(t, page, http.StatusOK, "Under warranty", "12 800 mi")
 	expectNot(t, page, "Warranty ends soon")
 	expect(t, a.post("/kits", url.Values{"vehicle_id": {vID}, "name": {"Oil service"}, "interval_distance": {"10000"}}), http.StatusSeeOther)
-	expect(t, a.get("/"), http.StatusOK, "2 000 mi overdue")
+	expect(t, a.get("/"), http.StatusOK, "Overdue by 2 000 mi")
 	rec = a.post("/services", url.Values{"vehicle_id": {vID}, "title": {"Chain"}, "performed_on": {"2026-10-20"}, "odometer": {"12100"}})
 	expect(t, rec, http.StatusSeeOther)
 	expect(t, a.get(rec.Header().Get("Location")), http.StatusOK, "12 100 mi")

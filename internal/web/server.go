@@ -144,6 +144,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /trash/empty", h(s.trashEmpty))
 	mux.HandleFunc("POST /theme", h(s.setTheme))
 	mux.HandleFunc("POST /accent", h(s.setAccent))
+	mux.HandleFunc("POST /history-view", h(s.setHistoryView))
 	mux.HandleFunc("POST /working-on", h(s.setWorkingOn))
 	mux.HandleFunc("GET /settings", h(s.settingsEdit))
 	mux.HandleFunc("POST /settings", h(s.settingsUpdate))
