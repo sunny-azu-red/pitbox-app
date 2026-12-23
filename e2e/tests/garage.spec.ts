@@ -5362,6 +5362,11 @@ test("a table's columns stand 20px apart, the rest goes to one", async ({ page }
   await page.goto("/stock");
   const coded = (await page.locator("li, tr, article").filter({ has: page.locator(".sku-link") }).locator('a[href^="/items/"]').first().getAttribute("href"))!;
   await page.goto(coded);
+  // An item's quantity and its button share a line, at the card's edges.
+  expect(await page.locator(".card-body > .flex.between").first().evaluate((r) => {
+    const body = r.parentElement!, s = getComputedStyle(r), left = body.getBoundingClientRect().left + parseFloat(getComputedStyle(body).paddingLeft);
+    return [s.display, s.justifyContent, r.firstElementChild!.getBoundingClientRect().left - left];
+  })).toEqual(["flex", "space-between", 0]);
   const size = page.viewportSize()!;
   for (const width of phone(testInfo) ? [size.width, 360] : [size.width, 1260, 1100, 960]) {
     await page.setViewportSize({ width, height: size.height });
@@ -5380,8 +5385,21 @@ test("a table's columns stand 20px apart, the rest goes to one", async ({ page }
     expect(over, `${coded}'s long part number at ${width}px`).toBe(0);
   }
   await page.setViewportSize(size);
-  // The parts' bars fill their column, whatever the names over them.
+  // A kit's three figures take what they need on a narrow card and are
+  // spread evenly over a wide one, never huddled at its far right.
   await page.goto(kit);
+  for (const width of phone(testInfo) ? [size.width] : [2560, 1920, 1100]) {
+    await page.setViewportSize({ width, height: size.height });
+    const [card, ...cols] = await page.locator(".kit-lines").first().evaluate((t: HTMLTableElement) => [t, ...t.tHead!.rows[0].cells].map((e) => e.getBoundingClientRect().width));
+    const [name, need, have, missing] = cols;
+    if (width >= 1920) {
+      expect([have, missing], `${width}px`).toEqual([need, need]);
+      expect(need, `${width}px`).toBeGreaterThan(card * 0.15);
+      expect(name, `${width}px`).toBeGreaterThan(need);
+    } else expect(Math.max(need, have, missing), `${width}px`).toBeLessThan(110);
+  }
+  await page.setViewportSize(size);
+  // The parts' bars fill their column, whatever the names over them.
   for (const [bar, room] of await page.locator("meter.meter").evaluateAll((all) => all.map((m) => { const td = m.closest("td")!, s = getComputedStyle(td); return [m.getBoundingClientRect().width, td.getBoundingClientRect().width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)]; }))) expect(bar).toBeCloseTo(room, 1);
   if (!phone(testInfo)) return;
   for (const width of [412, 360]) {
@@ -5429,14 +5447,15 @@ test("a kit's notes are beside what is next, or under it, and the app has one re
       const box = (s: string) => hero.querySelector(s)!.getBoundingClientRect();
       const ring = box(".ring-lg"), text = box(".kit-hero-text"), notes = hero.querySelector(".kit-hero-notes")!, n = notes.getBoundingClientRect(), css = getComputedStyle(notes), h = hero.getBoundingClientRect();
       return {
-        main: document.querySelector(".main")!.clientWidth, beside: n.left >= text.right, under: n.top >= Math.max(ring.bottom, text.bottom),
+        main: document.querySelector(".main")!.clientWidth, beside: n.left >= text.right, top: Math.round(ring.top - h.top), under: n.top >= Math.max(ring.bottom, text.bottom),
         line: n.width - parseFloat(css.paddingLeft), inside: n.right <= h.right && n.bottom <= h.bottom && notes.scrollWidth <= notes.clientWidth,
         text: text.width, over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     });
-    expect(got.beside, `${width}px`).toBe(got.main >= 1000);
-    expect(got.under, `${width}px`).toBe(got.main < 1000);
+    expect(got.beside, `${width}px`).toBe(got.main >= 1100);
+    expect(got.under, `${width}px`).toBe(got.main < 1100);
     if (got.beside) expect(got.line, `${width}px`).toBeLessThanOrEqual(720);
+    expect(got.top, `${width}px: the circle at the top`).toBeLessThanOrEqual(24);
     expect([got.inside, got.over], `${width}px`).toEqual([true, 0]);
     expect(got.text, `${width}px`).toBeGreaterThan(200);
     expect([...(await offGrid(page)), ...(await misaligned(page))], `${width}px`).toEqual([]);

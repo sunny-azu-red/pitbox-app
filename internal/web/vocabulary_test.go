@@ -69,6 +69,8 @@ func TestVocabulary(t *testing.T) {
 		{re: `\bCreated (kit|item|vehicle|service)\b|\bPhoto saved\b|Added to the shopping list`, use: `the verb, then the thing: "Added X", "Saved the photo of X", "Added X to the shopping list"`},
 		{re: `(Manage|All) (→|›|\{\{icon)`, use: `where the link goes: "All services ›", "All activity ›"`},
 		{re: `Full history|History of `, use: `"Activity": an item's stock changes too ("All activity ›", "X activity"); History is a kit's services`},
+		{re: `[Ss]tock history|Its history (stays|is kept)`, use: `"stock changes": History is a kit's services`},
+		{re: `\}\}Never( done)?\{\{`, use: `"Not done yet", as the kit's top card and the lists say`, uiOnly: true},
 		{re: `[→←]\s*<|>\s*[→←]`, use: `the chevron, as everywhere: {{icon "chevron-right"}}`, uiOnly: true},
 		{re: `>\s*Update( vehicle| odometer)?\s*<`, use: `"Save <thing>": "Save vehicle", "Save odometer"`, uiOnly: true},
 		{re: `>\s*(Home|Cart|Menu)\s*<`, use: `the tab bar's "Dash", "Shop", "More"`, uiOnly: true},

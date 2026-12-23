@@ -159,7 +159,9 @@ func ExportShoppingText(entries []ShoppingEntry, names map[int64]string) string 
 		}
 		b.WriteString(e.Title())
 		if e.Note != "" {
-			b.WriteString(" (" + e.Note + ")")
+			b.WriteString(" (")
+			b.WriteString(e.Note)
+			b.WriteByte(')')
 		}
 		var whose []string
 		for _, id := range e.VehicleIDs() {
@@ -168,7 +170,9 @@ func ExportShoppingText(entries []ShoppingEntry, names map[int64]string) string 
 			}
 		}
 		if len(whose) > 0 {
-			b.WriteString(" [" + strings.Join(whose, ", ") + "]")
+			b.WriteString(" [")
+			b.WriteString(strings.Join(whose, ", "))
+			b.WriteByte(']')
 		}
 		b.WriteByte('\n')
 	}

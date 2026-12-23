@@ -128,6 +128,9 @@ One name for each thing, everywhere: pages, messages, comments and docs. `TestVo
 | Short for the Air Filter kit · Short for the Oil change service (a shopping reason or note, `stock.ShortNote`: what needs the part; its vehicle is a chip, never text) | Short for Falcon: Air Filter |
 | Service history (a vehicle's or all services, and a kit page's list of them) · History (the graph of a kit's services, as Timeline or by Distance) · Activity (stock changes: the page, the dashboard's Recent activity and an item's own) · No services yet | Service log, Nothing logged yet |
 | Visit (a vehicle's services on one day at one workshop, your own work a workshop of its own: a row of Service history that opens to them; *Visits per page*) · 2 services (its count) | Trip, appointment, job |
+| Not done yet (a kit, or a kind of its service, with nothing logged: the lists, its top card and its Schedule alike) · Missed (a break-in no longer waited for) · Not logged (the Warranty lost card: there is no record of it, which isn't that it wasn't done) | Never, Never done |
+| 2 between fulls (the Schedule's short form, in a narrow column, of the kit form's *2 between full services*) | 2 inspections, ×2 |
+| Its stock changes stay (an archived item) | Its history stays, stock history |
 | 300 km overdue · overdue by 3 days (a kit's sentence) · done overdue | over, late, too late |
 | Empty trash · Delete permanently · Save odometer | Empty, Update |
 | All vehicles · All types · All categories · All years · Clear filters | All, Everything, clear filters |

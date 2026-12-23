@@ -42,7 +42,7 @@ Ideas to come back to, with why they were left for later. Nothing here is decide
 ## Small things
 
 - **A purchase dated tomorrow.** Activity lists it at once, while "Spent in YEAR" counts it only from its date (`store.GetVehicleStats` stops at today). That is meant, but the two can disagree for a day. Either leave it, or keep tomorrow's purchases out of the Spent link's list too.
-- **A long press on a History graph's mark.** Untested on a real phone: on a kit's page a tap on a mark shows its card and **Open service** opens it, but a long press may bring up Chrome's own link menu, the card, or both. Try it on the Pixel, on a service's mark and on Bought and Now (which aren't links): nothing should overlap or stay open.
+- **A long press on a History graph's mark.** Untested on a real phone: on a kit's page a tap on a mark shows its card and **Open service** opens it, but a long press may bring up Chrome's own link menu, the card, or both. Try it on the Pixel, on a service's mark and on the others (Bought, Now and the next one due, which aren't links): nothing should overlap or stay open.
 
 ## Renaming a spelling many records share
 

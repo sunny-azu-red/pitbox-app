@@ -22,10 +22,9 @@ func useSettings(t *testing.T, edit func(*Settings)) {
 func TestCurrentIsACopy(t *testing.T) {
 	useSettings(t, func(*Settings) {})
 	c := Current()
-	c.Currency = "XXX"
 	c.Categories[0] = "Changed"
-	if got := Current(); got.Currency != "EUR" || got.Categories[0] != "Oil & Fluids" {
-		t.Errorf("Currency, Categories[0] = %q, %q after changing a copy", got.Currency, got.Categories[0])
+	if got := Current().Categories[0]; got != "Oil & Fluids" {
+		t.Errorf("Categories[0] = %q after changing a copy", got)
 	}
 	set := DefaultSettings()
 	Use(set)

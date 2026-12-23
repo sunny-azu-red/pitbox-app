@@ -38,6 +38,9 @@ func validMoney(p *float64) bool { return p == nil || (*p >= 0 && *p <= MaxMoney
 // Errors maps form field names to a validation message.
 type Errors map[string]string
 
+// The value is the error, never a pointer to it: errors.As looks for Errors.
+var _ error = Errors(nil)
+
 // Add records msg for field unless the field already has an error.
 func (e Errors) Add(field, msg string) {
 	if _, ok := e[field]; !ok {

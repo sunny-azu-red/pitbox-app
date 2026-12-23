@@ -105,7 +105,7 @@
     <tbody>
     {{range $d.Schedule}}
     <tr{{if .Next}} class="next {{$d.View.Due.State}}"{{end}}>
-      <th scope="row"><span class="schedule-kind">{{template "tier-mark" (dict "Tier" .Tier)}} {{.Tier.Label}}{{if .Next}}<span class="sr-only"> (next)</span>{{end}}</span>{{with .Between}}<span class="between">{{.}} between fulls</span>{{end}}</th>
+      <th scope="row"><span class="schedule-kind">{{template "tier-mark" (dict "Tier" .Tier)}} {{.Tier.Label}}{{if .Next}}<span class="sr-only"> (next)</span>{{end}}</span>{{with .Between}}<span class="schedule-count">{{.}} between fulls</span>{{end}}</th>
       <td>{{if .Months}}{{months .Months}}{{end}}{{with .Distance}}<span>{{distance . $unit}}</span>{{end}}{{if .Past}}—{{else if not (or .Months .Distance)}}No interval{{end}}</td>
       <td>{{with .Last}}<a href="/services/{{.ID}}">{{date .PerformedOn}}</a><span>{{distance .Odometer $unit}}</span>{{else}}{{if .Missed}}Missed{{else}}Not done yet{{end}}{{end}}</td>
       <td>{{with .Due.DueDate}}{{date .}}{{end}}{{with .Due.DueOdometer}}<span>{{distance . $unit}}</span>{{end}}{{if not (or .Due.DueDate .Due.DueOdometer)}}—{{end}}</td>
@@ -131,9 +131,9 @@
 </div>{{end}}
 <div class="split">
   <div class="stack">
-    {{template "kit-parts-card" (dict "Title" (or (and $k.Halfway "Full parts") "Parts") "KitID" $k.ID "Lines" $d.Lines "Readiness" $fr "Sort" $d.Sort "EmptyText" "No parts yet." "EmptyAdd" "this job needs." "CanShop" (and (not $k.Archived) (not $d.Vehicle.Archived)) "Halfway" "0" "Listed" $d.Listed)}}
+    {{template "kit-parts-card" (dict "Title" (or (and $k.Halfway "Full parts") "Parts") "KitID" $k.ID "Lines" $d.Lines "Readiness" $fr "Sort" $d.Sort "EmptyText" "No parts yet." "EmptyAdd" "this job needs." "CanShop" $d.Active "Halfway" "0" "Listed" $d.Listed)}}
     {{if $k.Halfway}}
-    {{template "kit-parts-card" (dict "Title" "Halfway parts" "KitID" $k.ID "Lines" $d.HalfwayLines "Readiness" $ir "Sort" $d.Sort "EmptyText" "No halfway parts yet." "EmptyAdd" "the halfway service needs." "CanShop" (and (not $k.Archived) (not $d.Vehicle.Archived)) "Halfway" "1" "Listed" $d.Listed)}}
+    {{template "kit-parts-card" (dict "Title" "Halfway parts" "KitID" $k.ID "Lines" $d.HalfwayLines "Readiness" $ir "Sort" $d.Sort "EmptyText" "No halfway parts yet." "EmptyAdd" "the halfway service needs." "CanShop" $d.Active "Halfway" "1" "Listed" $d.Listed)}}
     {{end}}
   </div>
 

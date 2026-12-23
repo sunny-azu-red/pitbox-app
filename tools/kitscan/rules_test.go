@@ -202,7 +202,7 @@ func TestR10Pace(t *testing.T) {
 
 	s, st := newScen(sh, v, light, ""), &state{}
 	sim(sh, v, light, nil, v.Purchased, v.Podo, 60, func(d int, today time.Time, odo int, a ans, k stock.Kit, all []svc) {
-		s.check(st, d, today, odo, a, k, all, 0)
+		s.check(st, d, today, odo, a, k, all)
 	})
 	if n := s.broken["R10"]; n != 0 {
 		t.Errorf("R10 broken on %d days: %v", n, s.examples)
@@ -227,7 +227,7 @@ func TestR10Pace(t *testing.T) {
 		t.Fatalf("day 40: next %s, want an inspection", a.Next)
 	}
 	s = newScen(sh, v, light, "")
-	s.check(&state{prev: &full, prevD: 39, prevOdo: odo - 10}, 40, today, odo, a, k, nil, 0)
+	s.check(&state{prev: &full, prevD: 39, prevOdo: odo - 10}, 40, today, odo, a, k, nil)
 	if s.broken["R10"] != 1 {
 		t.Errorf("Full → Inspection with the pace known and unchanged: R10 not broken")
 	}

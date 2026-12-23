@@ -319,7 +319,7 @@ func inspections(all []svc) []svc {
 }
 
 // check runs the per-day rules on one day's answer.
-func (s *scen) check(st *state, d int, today time.Time, odo int, a ans, k stock.Kit, all []svc, bookN int) {
+func (s *scen) check(st *state, d int, today time.Time, odo int, a ans, k stock.Kit, all []svc) {
 	sh, v := s.sh, s.v
 	s.days++
 	kit := kitServices(all)
@@ -544,7 +544,7 @@ func (s *scen) check(st *state, d int, today time.Time, odo int, a ans, k stock.
 	if s.r.Late == 0 && len(all) > st.prevN && d > 0 {
 		// A service was logged yesterday: all[len-1] is it.
 		last := all[len(all)-1]
-		s.r9(st, last, a, k)
+		s.r9(st, last, a)
 	}
 	if sh.Insp > 0 {
 		s.checkInsp(st, d, today, odo, a, k, all)
@@ -665,7 +665,7 @@ func (s *scen) paceChanged(st *state, d, odo int) bool {
 // while the warranty ran: from the last Full (or a break-in that is the
 // first Full by time, its distance from 0; or the manual's milestone before
 // the purchase) to the next.
-func (s *scen) r9(st *state, last svc, a ans, k stock.Kit) {
+func (s *scen) r9(st *state, last svc, a ans) {
 	sh := s.sh
 	if st.fullRef == nil {
 		return
@@ -733,7 +733,7 @@ func runOne(R *results, sh shape, v veh, r rider, bname string, b []svc, days in
 		}
 		lost := -1
 		final := sim(s2, v, r, b, v.Purchased, v.Podo, days, func(d int, today time.Time, odo int, a ans, k stock.Kit, all []svc) {
-			t.s.check(t.st, d, today, odo, a, k, all, len(b))
+			t.s.check(t.st, d, today, odo, a, k, all)
 			if req && lost < 0 && a.W.State == stock.WarrantyLost {
 				lost = d
 			}

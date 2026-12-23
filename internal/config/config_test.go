@@ -37,7 +37,8 @@ func tzif(abbr string, offset int32) []byte {
 	}
 	_ = binary.Write(&b, binary.BigEndian, offset)
 	b.Write([]byte{0, 0}) // not DST, the abbreviation at 0
-	b.WriteString(abbr + "\x00")
+	b.WriteString(abbr)
+	b.WriteByte(0)
 	return b.Bytes()
 }
 

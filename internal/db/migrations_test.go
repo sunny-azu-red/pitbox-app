@@ -78,7 +78,10 @@ func dump(t *testing.T, pool *pgxpool.Pool, except string) string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		b.WriteString(table + ": " + rows + "\n")
+		b.WriteString(table)
+		b.WriteString(": ")
+		b.WriteString(rows)
+		b.WriteByte('\n')
 	}
 	return b.String()
 }

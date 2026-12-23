@@ -1844,17 +1844,19 @@
     display: flex; flex-wrap: wrap; align-items: center; gap: 20px 32px; padding: 22px var(--inset);
     @container main (width < 560px) { justify-content: center; padding-block: 20px; }
   }
-  /* The kit's notes: at the card's right behind a line, as tall as it, or
-     in a narrow window under everything. Its lines stop at 720px, a length
-     that reads well, however wide the window. */
-  .kit-hero-notes {
-    flex: 1 1 100%; margin: 0; padding-top: 18px; border-top: 1px solid var(--border);
-    @container main (width >= 960px) {
-      flex: 1 0 340px; max-width: 752px; align-self: stretch; align-content: center; padding: 0 0 0 32px; border: 0; border-left: 1px solid var(--border);
+  /* The kit's notes: under everything, or with room for both, at the card's
+     right behind a line as tall as it, in lines of 720px at most, a length
+     that reads well. Beside long ones the circle stays at the top. */
+  .kit-hero-notes { flex: 1 1 100%; margin: 0; padding-top: 18px; border-top: 1px solid var(--border); }
+  @media screen {
+    @container main (width >= 1060px) {
+      .kit-hero:has(.kit-hero-notes) {
+        flex-wrap: nowrap;
+        & .ring-lg { align-self: start; }
+        & .kit-hero-text { flex: 0 1 auto; align-self: start; align-content: center; min-height: 188px; }
+      }
+      .kit-hero-notes { flex: 1 0 340px; max-width: 752px; align-self: stretch; align-content: center; padding: 0 0 0 32px; border: 0; border-left: 1px solid var(--border); }
     }
-  }
-  .kit-hero:has(.kit-hero-notes) {
-    @container main (width >= 960px) { flex-wrap: nowrap; & .kit-hero-text { flex: 0 1 auto; } }
   }
   .kit-hero-text { flex: 1 1 300px; min-width: 0; display: grid; gap: 18px; & p { margin: -10px 0 0; } }
   .kit-hero-next { font-size: var(--text-hero); font-weight: 650; --lh: 1.1; letter-spacing: -.03em; &.overdue { color: var(--danger); } }
@@ -1902,7 +1904,7 @@
   .schedule-kind { display: flex; align-items: center; gap: 6px; font-weight: 600; }
   .schedule-warranty { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px var(--inset); border-top: 1px solid var(--border); color: var(--muted); & > :is(.icon, .badge) { flex: none; } }
   /* How many inspections, under the name; it wraps before the table scrolls. */
-  .between { display: block; padding-left: 26px; color: var(--muted); font-weight: 500; white-space: normal; }
+  .schedule-count { display: block; padding-left: 26px; color: var(--muted); font-weight: 500; white-space: normal; }
   .schedule-notes { border-top: 1px solid var(--border); }
 
   /* A service's mark, a shape and a colour for each kind: 16px, a
@@ -2054,11 +2056,13 @@
 
   .title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; & + .meta { margin-top: 4px; } }
   /* A kit's parts: four short columns fit a phone's card too, so no least
-     width; the figures take what they need, the name the rest, and
-     its bar is as wide as that: all alike, so how full each is can be
-     compared. */
+     width; the name takes what the figures leave, and its bar is as wide
+     as that: all alike, so how full each is can be compared. The figures
+     take what they need on a narrow card, and past about 750px more and
+     more, all three alike, or on a big screen they would huddle at the far
+     right. */
   .table.kit-lines {
-    & th:first-child { width: 100%; }
+    & th:not(:first-child) { width: max(1px, 28cqw - 120px); }
     & td:first-child { overflow-wrap: anywhere; }
     @container (width < 440px) { & :is(th, td):not(:first-child) { padding-left: 5px; } & :is(th, td):not(:last-child) { padding-right: 5px; } }
     /* On a small phone only the column sorted by has its arrow. */
@@ -2343,6 +2347,8 @@
        short one isn't worth its heading alone at a sheet's foot: Chrome
        breaks between a heading and a table, whatever .card-head says. */
     .card:has(:is(li, tr, .kit-row):nth-of-type(8)) { break-inside: auto; }
+    /* A kit's long notes go on too, not the whole top card. */
+    .kit-hero:has(.kit-hero-notes) { break-inside: auto; }
     .results-head, .card-head { break-after: avoid; }
     .kit-row, .list > li, .item-list > li { break-inside: avoid; }
     .main { padding-bottom: 0; } /* or it alone takes one more sheet */

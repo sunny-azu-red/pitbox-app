@@ -241,7 +241,7 @@ func TestKitMemoAsBefore(t *testing.T) {
 						if fresh {
 							s.twin = kitMemo{} // I0's twin kit built afresh too
 						}
-						s.check(st, d, today, odo, a, k, all, len(b))
+						s.check(st, d, today, odo, a, k, all)
 					})
 					return out, s, final
 				}

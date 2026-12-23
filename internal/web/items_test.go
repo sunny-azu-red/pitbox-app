@@ -397,7 +397,7 @@ func TestArchiveItemFlow(t *testing.T) {
 	if f := flashOf(t, rec); !strings.HasSuffix(f.Message, ". Its stock changes stay; restore it any time.") {
 		t.Errorf("flash = %+v", f)
 	}
-	expect(t, a.get(path), http.StatusOK, "Archived", "Its stock changes are kept, and so are the 1 kit", `action="`+path+`/restore"`)
+	expect(t, a.get(path), http.StatusOK, "Archived", "Its stock changes are kept, and it stays in 1 kit.", `action="`+path+`/restore"`)
 	stockPage := a.get("/stock")
 	expectNot(t, stockPage, "15W50 PRO 4 XP")
 	expect(t, a.get("/stock?archived=1"), http.StatusOK, "15W50 PRO 4 XP", `<span class="badge badge-muted" data-hint="Archived `, `<svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> Archived</span>`)
