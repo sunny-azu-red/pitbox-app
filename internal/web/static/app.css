@@ -113,21 +113,19 @@
     --info:          light-dark(oklch(55% .08 235), oklch(74% .06 235));
     --info-soft:     light-dark(oklch(95% .02 235), oklch(31.5% .035 235));
     /* Badges: the status colours with 1.35 times the chroma, so a state
-       reads at a glance while the rest of the page stays quiet. */
+       reads at a glance while the rest of the page stays quiet. Red has
+       no brighter one: the app has one red, --danger. */
     --badge-ok:          light-dark(oklch(55% .108 155),   oklch(74% .108 155));
     --badge-ok-soft:     light-dark(oklch(94.5% .04 155),  oklch(31.5% .047 155));
     --badge-warn:        light-dark(oklch(58% .12 60),     oklch(78% .108 75));
     --badge-warn-soft:   light-dark(oklch(95% .04 75),     oklch(32.5% .047 70));
-    --badge-danger:      light-dark(oklch(56% .15 22),     oklch(72% .12 20));
-    --badge-danger-soft: light-dark(oklch(95% .027 20),    oklch(32.5% .054 20));
     --badge-info:        light-dark(oklch(55% .108 235),   oklch(74% .081 235));
     --badge-info-soft:   light-dark(oklch(95% .027 235),   oklch(31.5% .047 235));
     /* How much of a kit's interval is used (.ring, the History graph's
-       line): brighter than the status colours, as only what is overdue is
-       written in them: the percentage, the sentence, by how much. */
+       line): brighter than the status colours, as nothing is written in
+       them. What is overdue is --danger, the app's one red. */
     --ring-ok:       light-dark(oklch(65% .125 155), oklch(70% .11 155));
     --ring-soon:     light-dark(oklch(73% .15 62),   oklch(77% .125 70));
-    --ring-overdue:  light-dark(oklch(60% .165 23),  oklch(68% .14 22));
     /* A kit's kinds of service, a colour and a shape each (.tier-mark). */
     --tier-full:       light-dark(oklch(50.6% .143 260), oklch(66% .125 260));
     --tier-halfway:    light-dark(oklch(67.8% .114 221), oklch(75% .1 221));
@@ -541,10 +539,10 @@
 
   .grid { display: grid; gap: var(--gap); }
   /* auto-fill, not auto-fit: two cards keep a card's width on a wide window.
-     The narrowest a card gets grows with the window, a quarter of the row
-     from 340px to 420px: three a row on a laptop, 4-5 wider ones on a big
-     screen instead of more narrow ones whose text ends in "…". */
-  .grid-3 { grid-template-columns: repeat(auto-fill, minmax(min(clamp(340px, 24%, 420px), 100%), 1fr)); }
+     A card is 400px or wider, so its text isn't cut, but for one a row in
+     a window too narrow for that: two a row on a laptop, five on a 2K
+     screen. */
+  .grid-3 { grid-template-columns: repeat(auto-fill, minmax(min(400px, 100%), 1fr)); }
   :is(.grid, .tiles, .split) > .card + .card { margin-top: 0; }
   /* The page's main column and a side column of details: the side one
      stays 300-480px, so the main column keeps its tables' 660px on a
@@ -1467,7 +1465,7 @@
   }
   .badge-ok { background: var(--badge-ok-soft); color: var(--badge-ok); }
   .badge-warn { background: var(--badge-warn-soft); color: var(--badge-warn); }
-  .badge-danger { background: var(--badge-danger-soft); color: var(--badge-danger); }
+  .badge-danger { background: var(--danger-soft); color: var(--danger); }
   .badge-info { background: var(--badge-info-soft); color: var(--badge-info); }
   .badge-muted { background: var(--surface-2); color: var(--muted); }
   .badge-accent { background: var(--accent-soft); color: var(--accent-strong); }
@@ -1771,8 +1769,8 @@
     & .stock-line { display: flex; margin-block: 4px; }
     & .end { text-align: right; white-space: nowrap; font-weight: 600; }
     /* A visit ("visit-list"): a row that opens to its services, closed at
-       first. The whole row is the toggle, a kit row's chevron at its end
-       turning down. */
+       first. The whole row is the toggle, a chevron at its end pointing
+       down, and up once open (a › leads to another page). */
     & > li.visit {
       display: block; padding: 0;
       & > details > summary {
@@ -1785,7 +1783,7 @@
         & .title { white-space: nowrap; }
       }
       & .go { width: 16px; height: 16px; flex: none; color: var(--muted); transition: rotate .15s; }
-      & > details[open] .go { rotate: 90deg; }
+      & > details[open] .go { rotate: 180deg; }
       /* Its services, a line each, on a tree under the visit's title: a
          rail with a branch to each, its last turning into it. The branch
          meets a line's middle, half of an even height. */
@@ -1814,13 +1812,13 @@
     & circle { fill: none; stroke-width: 11; }
     & b { position: relative; font-weight: 650; font-size: 1rem; --lh: 1.25; letter-spacing: -.03em; word-spacing: 0; }
     & .icon { width: 18px; height: 18px; color: var(--muted); }
-    &.overdue b { color: var(--ring-overdue); font-size: .875rem; }
+    &.overdue b { color: var(--danger); font-size: .875rem; }
     &.long b { font-size: .72rem; }
     &.ring-lg { width: 188px; height: 188px; & b { font-size: var(--text-hero); --lh: 1.1; } }
   }
   .ring-track { stroke: var(--surface-3); &.none { stroke-dasharray: 4 5; } }
   .ring-fill { stroke: var(--ring-ok); &.soon { stroke: var(--ring-soon); } }
-  .ring-over { stroke: var(--ring-overdue); }
+  .ring-over { stroke: var(--danger); }
 
   /* A kit in a list: its circle, what is next and when, what is missing. */
   .kit-row {
@@ -1837,7 +1835,7 @@
     & > .go { width: 16px; height: 16px; flex: none; color: var(--muted); }
     &:is(a):hover > .go { color: var(--accent-strong); }
   }
-  .kit-next.overdue { color: var(--ring-overdue); }
+  .kit-next.overdue { color: var(--danger); }
   .kit-missing { color: var(--danger); white-space: nowrap; }
 
   /* The top of a kit's page: its circle, its sentence, and its two limits. */
@@ -1846,8 +1844,20 @@
     display: flex; flex-wrap: wrap; align-items: center; gap: 20px 32px; padding: 22px var(--inset);
     @container main (width < 560px) { justify-content: center; padding-block: 20px; }
   }
+  /* The kit's notes: at the card's right behind a line, as tall as it, or
+     in a narrow window under everything. Its lines stop at 720px, a length
+     that reads well, however wide the window. */
+  .kit-hero-notes {
+    flex: 1 1 100%; margin: 0; padding-top: 18px; border-top: 1px solid var(--border);
+    @container main (width >= 960px) {
+      flex: 1 0 340px; max-width: 752px; align-self: stretch; align-content: center; padding: 0 0 0 32px; border: 0; border-left: 1px solid var(--border);
+    }
+  }
+  .kit-hero:has(.kit-hero-notes) {
+    @container main (width >= 960px) { flex-wrap: nowrap; & .kit-hero-text { flex: 0 1 auto; } }
+  }
   .kit-hero-text { flex: 1 1 300px; min-width: 0; display: grid; gap: 18px; & p { margin: -10px 0 0; } }
-  .kit-hero-next { font-size: var(--text-hero); font-weight: 650; --lh: 1.1; letter-spacing: -.03em; &.overdue { color: var(--ring-overdue); } }
+  .kit-hero-next { font-size: var(--text-hero); font-weight: 650; --lh: 1.1; letter-spacing: -.03em; &.overdue { color: var(--danger); } }
   .kit-limits { display: flex; flex-wrap: wrap; gap: 14px 36px; }
   .kit-limit {
     display: flex; align-items: center; gap: 12px;
@@ -1855,7 +1865,7 @@
     & > .icon { --icon-line: 1.5; width: 40px; height: 40px; color: var(--muted); }
     & > span:last-child { display: grid; }
     & strong { font-size: 1rem; font-weight: 650; --lh: 1.3; }
-    & .overdue { color: var(--ring-overdue); font-weight: 600; }
+    & .overdue { color: var(--danger); font-weight: 600; }
   }
   .kit-parts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: var(--control-sm); font-size: var(--text-sm); }
   /* Whether the next service's parts are there: the Parts card's icon, in
@@ -1885,12 +1895,14 @@
     & a { text-decoration: underline; text-decoration-color: alpha(from currentColor / 40%); text-underline-offset: 3px; &:hover { color: var(--accent-strong); } }
     & .next { --row: color-mix(in oklab, var(--ring-ok) 9%, var(--surface)); }
     & .next.soon { --row: color-mix(in oklab, var(--ring-soon) 14%, var(--surface)); }
-    & .next.overdue { --row: color-mix(in oklab, var(--ring-overdue) 9%, var(--surface)); }
+    & .next.overdue { --row: color-mix(in oklab, var(--danger) 9%, var(--surface)); }
     @container (width < 440px) { & th, & td { padding-inline: 6px; } }
-    @container (width < 410px) { & th, & td { padding-inline: 4px; } }
+    @container (width < 420px) { & th, & td { padding-inline: 4px; } }
   }
   .schedule-kind { display: flex; align-items: center; gap: 6px; font-weight: 600; }
   .schedule-warranty { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px var(--inset); border-top: 1px solid var(--border); color: var(--muted); & > :is(.icon, .badge) { flex: none; } }
+  /* How many inspections, under the name; it wraps before the table scrolls. */
+  .between { display: block; padding-left: 26px; color: var(--muted); font-weight: 500; white-space: normal; }
   .schedule-notes { border-top: 1px solid var(--border); }
 
   /* A service's mark, a shape and a colour for each kind: 16px, a
@@ -1959,7 +1971,7 @@
     & .grid { stroke: var(--border); stroke-width: 1; stroke-linecap: butt; }
     & :is(.ok, .soon, .overdue) { stroke: var(--ring-ok); stroke-width: 3; }
     & .soon { stroke: var(--ring-soon); }
-    & .overdue { stroke: var(--ring-overdue); }
+    & .overdue { stroke: var(--danger); }
     [data-view="timeline"] & path { stroke-width: 4; &:not(.ok, .soon, .overdue) { stroke: var(--surface-3); } }
   }
   .graph-date { position: absolute; bottom: 0; translate: -50%; width: 40px; text-align: center; font-size: .75rem; --lh: 1.35; color: var(--muted); }
@@ -2349,7 +2361,7 @@
        parts and labour, as it did before visits. */
     .list > li.visit > details {
       &::details-content { content-visibility: visible; }
-      & .go { rotate: 90deg; }
+      & .go { rotate: 180deg; }
     }
   }
 }

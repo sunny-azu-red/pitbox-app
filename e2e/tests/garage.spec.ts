@@ -3987,7 +3987,7 @@ test("a kit's inspections come between its full ones", async ({ page }) => {
   await expect(page.locator(".kit-hero").getByRole("heading")).toHaveText(/^Inspection in /);
   await expect(page.locator(".kit-hero")).toContainText("No parts needed");
   await expect(inspection).toHaveClass(/\bnext\b/);
-  await expect(inspection.locator("td").nth(1)).toHaveText("Never");
+  await expect(inspection.locator("td").nth(1)).toHaveText("Not done yet");
 
   // Log service from the kit picks Inspection: no parts from the kit,
   // and the note says so; Full brings back the hint.
@@ -4095,8 +4095,13 @@ test("a list's rows fit their card, light under the pointer and open from anywhe
     const card = (await history.boundingBox())!;
     const rights = await history.locator(".list > li, .list > li .meta").evaluateAll((es) => es.map((e) => e.getBoundingClientRect().right));
     expect(rights.filter((r) => r > card.x + card.width + 0.5)).toEqual([]);
-    // Its chevron is where a kit's is, 16px in its card's inset, and turns
-    // down when open; the vehicle's chip, on Services, is by the title.
+    // Its chevron is where a kit's is, 16px in its card's inset, and points
+    // down, up once open; the vehicle's chip, on Services, is by the title.
+    await expect(visit.locator("summary > .go use")).toHaveAttribute("href", "#i-chevron-down");
+    await expect(visit.locator("summary > .go")).toHaveCSS("rotate", "none");
+    await visit.locator("summary").click();
+    await expect(visit.locator("summary > .go")).toHaveCSS("rotate", "180deg");
+    await visit.locator("summary").click();
     const go = (await visit.locator("summary > .go").boundingBox())!;
     const inset = await visit.locator("summary").evaluate((s) => parseFloat(getComputedStyle(s).paddingRight));
     expect(Math.abs(go.x + go.width - (card.x + card.width - inset))).toBeLessThanOrEqual(0.5);
@@ -5383,4 +5388,82 @@ test("a table's columns stand 20px apart, the rest goes to one", async ({ page }
     await page.setViewportSize({ width, height: 800 });
     expect(await page.locator(".table-wrap").first().evaluate((w) => w.scrollWidth - w.clientWidth), `${width}px`).toBe(0);
   }
+});
+
+test("a vehicle's card is 400px or wider, but for one a row", async ({ page }, testInfo) => {
+  const size = page.viewportSize()!;
+  await page.goto("/vehicles");
+  for (const width of phone(testInfo) ? [size.width, 360] : [size.width, 1360, 1180, 1090, 1024, 820]) {
+    await page.setViewportSize({ width, height: size.height });
+    const rows = await page.locator(".vehicle-card").evaluateAll((all) => {
+      const row = getComputedStyle(all[0].parentElement!).gridTemplateColumns.split(" ").map(parseFloat);
+      return { row, room: all[0].parentElement!.clientWidth, over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    });
+    if (rows.row.length > 1) expect(Math.min(...rows.row), `${width}px`).toBeGreaterThanOrEqual(400);
+    else expect(rows.row[0], `${width}px: one a row fills it`).toBe(rows.room);
+    // As many as fit.
+    expect(rows.room, `${width}px`).toBeLessThan((rows.row.length + 1) * 400 + rows.row.length * 30);
+    expect(rows.over, `${width}px`).toBe(0);
+  }
+  if (!phone(testInfo)) {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    expect(await page.locator(".vehicle-card").first().evaluate((c) => getComputedStyle(c.parentElement!).gridTemplateColumns.split(" ").length), "two a row on a laptop").toBe(2);
+  }
+});
+
+test("a kit's notes are beside what is next, or under it, and the app has one red", async ({ page }, testInfo) => {
+  const long = "Drain it warm, then let it drip for ten minutes.\n\nDrain plug 20 Nm, a new seal each time. " + "Fill in two goes and check the glass between them. ".repeat(14) + "https://example.com/" + "manual".repeat(20);
+  await page.goto("/vehicles");
+  const vehicle = (await page.locator("a.vehicle-card").first().getAttribute("href"))!.match(/\d+/)![0];
+  await page.goto(`/kits/new?vehicle=${vehicle}`);
+  await page.getByLabel("Name", { exact: true }).fill("Notes kit");
+  await page.locator("#notes").fill(long);
+  await page.getByRole("button", { name: "Save kit" }).click();
+  await expect(page.locator(".flash-success")).toBeVisible();
+  const kit = page.url(), size = page.viewportSize()!;
+  await page.goto(kit); // without the message, still sliding in
+  await expect(page.locator(".notes")).toHaveCount(1);
+  for (const width of phone(testInfo) ? [size.width, 360] : [size.width, 1360, 1180, 1100, 820]) {
+    await page.setViewportSize({ width, height: size.height });
+    const got = await page.locator(".kit-hero").evaluate((hero) => {
+      const box = (s: string) => hero.querySelector(s)!.getBoundingClientRect();
+      const ring = box(".ring-lg"), text = box(".kit-hero-text"), notes = hero.querySelector(".kit-hero-notes")!, n = notes.getBoundingClientRect(), css = getComputedStyle(notes), h = hero.getBoundingClientRect();
+      return {
+        main: document.querySelector(".main")!.clientWidth, beside: n.left >= text.right, under: n.top >= Math.max(ring.bottom, text.bottom),
+        line: n.width - parseFloat(css.paddingLeft), inside: n.right <= h.right && n.bottom <= h.bottom && notes.scrollWidth <= notes.clientWidth,
+        text: text.width, over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    });
+    expect(got.beside, `${width}px`).toBe(got.main >= 1000);
+    expect(got.under, `${width}px`).toBe(got.main < 1000);
+    if (got.beside) expect(got.line, `${width}px`).toBeLessThanOrEqual(720);
+    expect([got.inside, got.over], `${width}px`).toEqual([true, 0]);
+    expect(got.text, `${width}px`).toBeGreaterThan(200);
+    expect([...(await offGrid(page)), ...(await misaligned(page))], `${width}px`).toEqual([]);
+  }
+  await page.setViewportSize(size);
+
+  // What is overdue, missing or out of stock is one red, as an error is.
+  const reds = await page.evaluate(() => {
+    const colour = (html: string, css = "color") => {
+      const box = document.createElement("div");
+      box.innerHTML = html;
+      document.querySelector("main")!.append(box);
+      const c = getComputedStyle(box.querySelector("[data-red]")!).getPropertyValue(css);
+      box.remove();
+      return c;
+    };
+    return [
+      colour('<p class="field-error" data-red>x</p>'), colour('<span class="badge badge-danger" data-red>x</span>'),
+      colour('<p class="kit-next overdue" data-red>x</p>'), colour('<p class="kit-hero-next overdue" data-red>x</p>'),
+      colour('<span class="kit-missing" data-red>x</span>'), colour('<span class="kit-state missing" data-red>x</span>'),
+      colour('<span class="ring overdue"><b data-red>x</b></span>'), colour('<div class="kit-limit"><span class="overdue" data-red>x</span></div>'),
+      colour('<svg><circle class="ring-over" data-red /></svg>', "stroke"), colour('<svg class="graph-lines"><path class="overdue" data-red /></svg>', "stroke"),
+    ];
+  });
+  expect(new Set(reds).size, reds.join(" ")).toBe(1);
+
+  await page.goto(kit);
+  await (await headAction(page, "button", "Delete")).click();
+  await expect(page.locator(".flash-success")).toBeVisible();
 });

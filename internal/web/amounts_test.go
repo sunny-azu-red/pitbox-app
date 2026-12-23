@@ -323,7 +323,7 @@ func TestSystemChangeRefusedAtInStock(t *testing.T) {
 	form := url.Values{"name": {"15W50 PRO 4 XP"}, "brand": {"Silkolene"}, "unit": {"ml"}, "quantity": {"16"},
 		"quantity_unit": {"floz"}, "quantity_was": {"525"}}
 	expect(t, a.postV(path, form), http.StatusUnprocessableEntity, `id="quantity-err"`,
-		"This item is counted in ml, which cannot be changed once the item has stock history")
+		"This item is counted in ml, which cannot be changed once the item has stock changes")
 	form.Set("unit", "g")
 	form.Set("quantity_unit", "g")
 	expect(t, a.postV(path, form), http.StatusUnprocessableEntity, `id="unit-err"`, "The unit cannot be changed")

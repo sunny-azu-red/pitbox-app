@@ -9,6 +9,7 @@ import (
 // comes, when it was last done and when it is due.
 type ScheduleRow struct {
 	Tier     KitTier
+	Between  int // how many come between two full ones: an inspection's
 	Distance *int
 	Months   *int
 	Last     *ServiceRef // nil: never
@@ -39,7 +40,7 @@ func (k Kit) Schedule(services []ServiceRecord, currentOdo int, today time.Time,
 		rows = append(rows, ScheduleRow{Tier: TierHalfway, Distance: k.HalfwayStep(), Months: k.HalfwayMonths()})
 	}
 	if k.Inspections > 0 {
-		rows = append(rows, ScheduleRow{Tier: TierInspection, Distance: k.InspectionStep(), Months: k.InspectionMonths()})
+		rows = append(rows, ScheduleRow{Tier: TierInspection, Between: k.Inspections, Distance: k.InspectionStep(), Months: k.InspectionMonths()})
 	}
 	if k.HasBreakIn() {
 		// A full service done in its time is the break-in, as the warranty

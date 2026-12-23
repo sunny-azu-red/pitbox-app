@@ -571,9 +571,9 @@ func (s *Server) itemArchive(w http.ResponseWriter, r *http.Request) error {
 	} else if err != nil {
 		return err
 	}
-	msg := "Archived " + it.DisplayName() + ". Its history stays; restore it any time."
+	msg := "Archived " + it.DisplayName() + ". Its stock changes stay; restore it any time."
 	if listTrash != 0 {
-		msg = "Archived " + it.DisplayName() + ". Its history stays; restore it any time. Its shopping list entry is in the trash."
+		msg = "Archived " + it.DisplayName() + ". Its stock changes stay; restore it any time. Its shopping list entry is in the trash."
 	}
 	s.redirect(w, r, itemPath(id), msg)
 	return nil

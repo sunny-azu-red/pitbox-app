@@ -393,8 +393,11 @@ func TestArchiveItemFlow(t *testing.T) {
 		t.Fatalf("item in a kit was deleted: %v", err)
 	}
 
-	expect(t, a.postV(path+"/archive", nil), http.StatusSeeOther)
-	expect(t, a.get(path), http.StatusOK, "Archived", `action="`+path+`/restore"`)
+	rec = a.postV(path+"/archive", nil)
+	if f := flashOf(t, rec); !strings.HasSuffix(f.Message, ". Its stock changes stay; restore it any time.") {
+		t.Errorf("flash = %+v", f)
+	}
+	expect(t, a.get(path), http.StatusOK, "Archived", "Its stock changes are kept, and so are the 1 kit", `action="`+path+`/restore"`)
 	stockPage := a.get("/stock")
 	expectNot(t, stockPage, "15W50 PRO 4 XP")
 	expect(t, a.get("/stock?archived=1"), http.StatusOK, "15W50 PRO 4 XP", `<span class="badge badge-muted" data-hint="Archived `, `<svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> Archived</span>`)
@@ -510,7 +513,7 @@ func TestArchivedItemHistoryAndExports(t *testing.T) {
 	}
 	rec := a.get("/movements/" + itoa(moves[0].ID) + "/edit")
 	expect(t, rec, http.StatusSeeOther)
-	if f := flashOf(t, rec); f.Kind != "error" {
+	if f := flashOf(t, rec); f.Kind != "error" || !strings.HasSuffix(f.Message, " to change its stock") {
 		t.Errorf("flash = %+v", f)
 	}
 	// A hand-made POST, as the page isn't shown.

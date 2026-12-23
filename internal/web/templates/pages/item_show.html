@@ -6,7 +6,7 @@
 {{with $it.Category}}<span class="badge badge-muted">{{icon "tag"}} {{.}}</span>{{end}}
 {{template "stock-badge" (stockBadge $it false)}}
 {{if $d.ExpiryState}}{{template "expiry-badge" $it}}{{end}}
-{{if $it.Archived}}<span>Left out of stock, part lists and suggestions. Its history is kept{{with $d.Usage.String}}, and so are the {{.}} it is part of{{end}}.</span>{{end}}
+{{if $it.Archived}}<span>Left out of stock, part lists and suggestions. Its stock changes are kept{{with $d.Usage.String}}, and so are the {{.}} it is part of{{end}}.</span>{{end}}
 {{end}}
 {{define "head-actions"}}{{$d := .Data}}{{$it := $d.Item}}
 <a class="btn" href="/items/{{$it.ID}}/edit" data-more="3">{{icon "pencil"}} Edit</a>

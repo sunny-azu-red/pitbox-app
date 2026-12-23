@@ -708,6 +708,11 @@ func (p kitPage) Schedules() int {
 	return n
 }
 
+// Active reports whether the kit can be done: neither it nor its vehicle is
+// archived. Only then has its page the top card, with the kit's notes; else
+// they are under the Schedule.
+func (p kitPage) Active() bool { return !p.View.Kit.Archived() && !p.Vehicle.Archived() }
+
 func (s *Server) kitShow(w http.ResponseWriter, r *http.Request) error {
 	id, err := pathID(r, "id")
 	if err != nil {

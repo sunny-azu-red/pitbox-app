@@ -994,7 +994,7 @@ func TestKitHalfwayWebFlow(t *testing.T) {
 		`<meter class="meter" min="0" max="3600" value="`,
 	)
 
-	kitSays(t, a.get(kitPath), "| Full (next) 1 year 4 000 km Never", "| Halfway 1 year 2 000 km Never —")
+	kitSays(t, a.get(kitPath), "| Full (next) 1 year 4 000 km Not done yet", "| Halfway 1 year 2 000 km Not done yet —")
 
 	// New service from kit pre-selects Full schedule and pre-fills Full parts.
 	expect(t, a.get("/services/new?kit="+kitID), http.StatusOK,

@@ -146,7 +146,7 @@ func TestKitPageSaysWhatIsNext(t *testing.T) {
 	// turns, the halfway one first.
 	page := a.get(kit)
 	kitSays(t, page, "[160% of the interval used] 160% Halfway overdue by 7 months", "[9% of the distance used] 9% 7 500 km 6 800 km to go", "20 May 2026 7 months overdue", "1 part missing",
-		"| Full 2 years 15 000 km Never 20 May 2027 15 000 km", "| Halfway (next) 1 year 7 500 km Never 20 May 2026 7 500 km")
+		"| Full 2 years 15 000 km Not done yet 20 May 2027 15 000 km", "| Halfway (next) 1 year 7 500 km Not done yet 20 May 2026 7 500 km")
 	if g := graphWords(page); !strings.Contains(g, "Halfway overdue 20 May 2026 Halfway overdue 7 months overdue by distance, not until 7 500 km") {
 		t.Errorf("graph: %s", g)
 	}
@@ -176,7 +176,7 @@ func TestKitPageSaysWhatIsNext(t *testing.T) {
 	rec = a.postV(full+"/delete", nil)
 	expect(t, rec, http.StatusSeeOther)
 	page = a.get(kit)
-	kitSays(t, page, "[92% of the interval used] 92% Full in 28 days", "Parts ready", "| Full (next) 2 years 15 000 km Never 20 Jan 2027 15 650 km", "| Halfway 1 year 7 500 km 20 Jan 2026 8 150 km —")
+	kitSays(t, page, "[92% of the interval used] 92% Full in 28 days", "Parts ready", "| Full (next) 2 years 15 000 km Not done yet 20 Jan 2027 15 650 km", "| Halfway 1 year 7 500 km 20 Jan 2026 8 150 km —")
 	if strings.Contains(graphWords(page), "14 May 2026 12 400 km") {
 		t.Error("the deleted service is still on the graph")
 	}
@@ -246,7 +246,7 @@ func TestKitPageLimits(t *testing.T) {
 	}
 	pads := kitWith("Brake Pads", url.Values{})
 	page := a.get(pads)
-	kitSays(t, page, "[No interval] – Whenever it needs it Not done yet No parts yet", "| Full No interval Never —")
+	kitSays(t, page, "[No interval] – Whenever it needs it Not done yet No parts yet", "| Full No interval Not done yet —")
 	kitHeads(t, page, "Schedule | ")
 	expectNot(t, page, "graph-plot") // nothing to draw yet
 	expect(t, a.post("/services", url.Values{"vehicle_id": {bike}, "kit_id": {itoa(mustID(t, pads))}, "kit_tier": {"full"}, "title": {"Brake Pads"},
@@ -267,7 +267,7 @@ func TestKitPageLimits(t *testing.T) {
 	expect(t, page, http.StatusOK, `class="ring-fill soon"`, `data-state="soon"`)
 
 	fluid := kitWith("Brake Fluid", url.Values{"interval_months": {"60"}})
-	kitSays(t, a.get(fluid), "Due in 3.4 years 20 May 2030 3.4 years to go", "| Full 5 years Never 20 May 2030")
+	kitSays(t, a.get(fluid), "Due in 3.4 years 20 May 2030 3.4 years to go", "| Full 5 years Not done yet 20 May 2030")
 
 	// Most urgent first, the most used up first in each state: 35%
 	// before 32%, though its name comes last.
@@ -384,7 +384,22 @@ func TestKitPageMarksAndColours(t *testing.T) {
 	page := a.get(oil)
 	kitSays(t, page, "Inspection overdue by 1 400 km", "No parts needed")
 	expect(t, page, http.StatusOK, `<h2 class="kit-hero-next overdue">`, `<span class="overdue">1`, `<use href="#i-gauge"></use></svg><span><strong>5`,
-		`<td><a href="`+full+`">1 Mar 2026</a>`, `<p class="notes">Warm the engine up first.</p>`)
+		`<td><a href="`+full+`">1 Mar 2026</a>`)
+	// Its notes are in the top card, and under the Schedule once that is gone.
+	const notes = "Warm the engine up first.</p>"
+	notesIn := func(card string) {
+		t.Helper()
+		p := a.get(oil)
+		if got := part(p, card, "</section>"); !strings.Contains(got, notes) || strings.Count(p.Body.String(), notes) != 1 {
+			t.Errorf("the notes aren't in %s, once: %s", card, got)
+		}
+	}
+	notesIn(`<section class="card kit-hero">`)
+	for _, archived := range []string{oil, "/vehicles/" + bike} {
+		expect(t, a.postV(archived+"/archive", nil), http.StatusSeeOther)
+		notesIn(`<table class="schedule">`)
+		expect(t, a.postV(archived+"/restore", nil), http.StatusSeeOther)
+	}
 	legend := wordsOf(part(page, `<div class="graph-legend">`, "</div>"))
 	if legend != "Bought Break-in Full Inspection" {
 		t.Errorf("legend %q", legend)
@@ -461,7 +476,7 @@ func TestKitScheduleKeepsWhatWasDone(t *testing.T) {
 	form.Set("inspections", "1")
 	expect(t, a.postV(air, form), http.StatusSeeOther)
 	page := a.get(air)
-	kitNext(t, page, "Inspection (next) 1 year 6 000 km Never", "1 Feb 2027 12 000 km")
+	kitNext(t, page, "Inspection (next) 1 between fulls 1 year 6 000 km Not done yet", "1 Feb 2027 12 000 km")
 	kitSays(t, page, "| Halfway — 1 Feb 2026 6 000 km —")
 	kitHeads(t, page, "Schedule 2 schedules") // not the one it no longer has
 	kitSays(t, page, "| Type Every Last done Due | Full")

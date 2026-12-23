@@ -501,7 +501,7 @@
           <span class="title-row"><span class="title">{{.Titles}}</span>{{if ne $f.VehicleID $here}}{{template "chip" $f.VehicleChip}}{{end}}</span>
           <span class="meta">{{date $f.PerformedOn}} · {{distance .Odometer $f.VehicleDistanceUnit}}{{with $f.Workshop}} · {{.}}{{end}}{{with .Labor}} · {{money .}} labour{{end}} · {{plural (len .Services) "service"}}</span>
         </span>
-        {{icon "chevron-right" "go"}}
+        {{icon "chevron-down" "go"}}
       </summary>
       <ul class="list">
       {{range .Services}}

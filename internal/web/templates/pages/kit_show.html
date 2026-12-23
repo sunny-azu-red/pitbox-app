@@ -65,7 +65,7 @@
 {{end}}
 {{/* What is next, how far off it is and whether its parts are there: a big
      circle and its sentence, then a small circle for each of its two limits,
-     in their own colours (kitPage). */}}
+     in their own colours (kitPage), and the kit's notes beside it all. */}}
 {{define "kit-hero"}}{{$v := .View}}{{$k := $v.Kit}}{{$due := $v.Due}}
 <section class="card kit-hero">
   {{template "ring" (bigRing $due)}}
@@ -89,6 +89,7 @@
       {{else}}<span class="kit-state">{{icon "package"}} {{if .NextLines}}Only archived parts{{else}}No parts yet{{end}}</span>{{end}}
     </div>
   </div>
+  {{with $k.Notes}}<p class="notes kit-hero-notes">{{.}}</p>{{end}}
 </section>
 {{end}}
 {{define "kit-limit"}}{{$l := .L}}
@@ -104,16 +105,16 @@
     <tbody>
     {{range $d.Schedule}}
     <tr{{if .Next}} class="next {{$d.View.Due.State}}"{{end}}>
-      <th scope="row"><span class="schedule-kind">{{template "tier-mark" (dict "Tier" .Tier)}} {{.Tier.Label}}{{if .Next}}<span class="sr-only"> (next)</span>{{end}}</span></th>
+      <th scope="row"><span class="schedule-kind">{{template "tier-mark" (dict "Tier" .Tier)}} {{.Tier.Label}}{{if .Next}}<span class="sr-only"> (next)</span>{{end}}</span>{{with .Between}}<span class="between">{{.}} between fulls</span>{{end}}</th>
       <td>{{if .Months}}{{months .Months}}{{end}}{{with .Distance}}<span>{{distance . $unit}}</span>{{end}}{{if .Past}}—{{else if not (or .Months .Distance)}}No interval{{end}}</td>
-      <td>{{with .Last}}<a href="/services/{{.ID}}">{{date .PerformedOn}}</a><span>{{distance .Odometer $unit}}</span>{{else}}{{if .Missed}}Missed{{else}}Never{{end}}{{end}}</td>
+      <td>{{with .Last}}<a href="/services/{{.ID}}">{{date .PerformedOn}}</a><span>{{distance .Odometer $unit}}</span>{{else}}{{if .Missed}}Missed{{else}}Not done yet{{end}}{{end}}</td>
       <td>{{with .Due.DueDate}}{{date .}}{{end}}{{with .Due.DueOdometer}}<span>{{distance . $unit}}</span>{{end}}{{if not (or .Due.DueDate .Due.DueOdometer)}}—{{end}}</td>
     </tr>
     {{end}}
     </tbody>
   </table></div>
   {{template "kit-warranty" .}}
-  {{with $k.Notes}}<div class="card-body schedule-notes"><p class="notes">{{.}}</p></div>{{end}}
+  {{if not $d.Active}}{{with $k.Notes}}<div class="card-body schedule-notes"><p class="notes">{{.}}</p></div>{{end}}{{end}}
 </section>
 {{end}}
 {{/* The vehicle's warranty where it matters to the kit: it asks for it, or
@@ -124,9 +125,8 @@
   {{- else}}The warranty ends {{template "warranty-end" $w}}{{end}}</span>{{if and $runs (eq $w.State "soon")}} {{template "warranty-badge" $w}}{{end}}</p>{{end}}{{end}}
 {{define "warranty-end"}}{{with .EndsOn}}{{date .}}{{end}}{{if and .EndsOn .EndsAt}} or {{end}}{{with .EndsAt}}at {{distance . $.Unit}}{{end}}{{end}}
 {{define "content"}}{{$d := .Data}}{{$k := $d.View.Kit}}{{$fr := $d.View.FullReadiness}}{{$ir := $d.View.HalfwayReadiness}}
-{{$active := not (or $k.Archived $d.Vehicle.Archived)}}
-{{if or $active $d.History}}<div class="stack kit-top">
-  {{if $active}}{{template "kit-hero" $d}}{{end}}
+{{if or $d.Active $d.History}}<div class="stack kit-top">
+  {{if $d.Active}}{{template "kit-hero" $d}}{{end}}
   {{with $d.History}}{{template "history-card" (dict "H" . "View" $d.HistoryView "Vehicle" $d.Vehicle)}}{{end}}
 </div>{{end}}
 <div class="split">

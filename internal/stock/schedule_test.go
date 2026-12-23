@@ -29,6 +29,9 @@ func scheduleText(rows []ScheduleRow) string {
 			due = r.Due.Targets()
 		}
 		fmt.Fprintf(&b, "%s %s/%s %s, %s", r.Tier.Label(), num(r.Distance), num(r.Months), last, due)
+		if r.Between > 0 {
+			fmt.Fprintf(&b, " %d between", r.Between)
+		}
 		if r.Next {
 			b.WriteString(" next")
 		}
@@ -144,6 +147,10 @@ Break-in 1000/12 never, -
 Full 15000/12 never, -
 Halfway 7500/12 never, -
 Break-in 1000/12 never, -
+`},
+		"inspections": {with(oil, func(k *Kit) { serviced(k); k.Halfway, k.Inspections = false, 2 }), 12400, []ServiceRecord{rec(full)}, false, `
+Full 15000/12 #3, 14 May 2027 or 27400 km
+Inspection 5000/4 never, was due 14 Sep 2026 2 between next
 `},
 		// The latest service is a halfway one, which the kit no longer has.
 		"halfway no longer": {with(oil, func(k *Kit) { k.Halfway = false; k.FirstService, k.LastService, k.HalfwaySinceFull = half, half, true }), 12400, []ServiceRecord{rec(half)}, false, `

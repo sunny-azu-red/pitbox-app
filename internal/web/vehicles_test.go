@@ -262,7 +262,7 @@ func TestVehiclePurchaseBaselineFlow(t *testing.T) {
 	}
 
 	// Its page: never done, and due from the purchase.
-	kitSays(t, a.get(kitPath), "Due in 14 500 km", "| Full 15 000 km Never 15 000 km")
+	kitSays(t, a.get(kitPath), "Due in 14 500 km", "| Full 15 000 km Not done yet 15 000 km")
 }
 
 // A vehicle in mi reads in mi everywhere its distances show: the

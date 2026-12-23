@@ -863,7 +863,7 @@ func TestKitMissingStates(t *testing.T) {
 	// No reminders: its schedule is there, with nothing next or due.
 	page = a.get(twoURL)
 	expectNot(t, page, "kit-hero", "(next)")
-	kitSays(t, page, "| Full 15 000 km Never — | Halfway 7 500 km Never —")
+	kitSays(t, page, "| Full 15 000 km Not done yet — | Halfway 7 500 km Not done yet —")
 }
 
 // A post without a schedule (from a kit page opened before each parts card
