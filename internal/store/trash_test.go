@@ -832,3 +832,177 @@ func TestTrashDatesFollowTheFormat(t *testing.T) {
 		t.Errorf("restored %q", res.Label)
 	}
 }
+
+// Undoing a Bought puts back what it covered of what the list asked for,
+// whatever became of the entry and of the purchase since.
+func TestUndoBoughtPutsBackWhatItCovered(t *testing.T) {
+	ctx := context.Background()
+	type list struct {
+		s     *store.Store
+		pads  int64
+		trash []int64
+		buys  []int64
+	}
+	add := func(t *testing.T, l *list, qty *float64) {
+		t.Helper()
+		if _, err := l.s.AddShopping(ctx, stock.ShoppingInput{ItemID: &l.pads, Quantity: qty}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	buy := func(t *testing.T, l *list, qty float64) {
+		t.Helper()
+		es, err := l.s.ListShopping(ctx)
+		if err != nil || len(es) != 1 {
+			t.Fatalf("list = %+v, %v", es, err)
+		}
+		_, id, err := l.s.MarkBought(ctx, es[0].ID, es[0].Version, &stock.MovementInput{Delta: qty})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ms, err := l.s.ListMovements(ctx, store.MovementFilter{ItemID: l.pads, Kind: stock.MoveBought})
+		if err != nil {
+			t.Fatal(err)
+		}
+		l.trash, l.buys = append(l.trash, id), append(l.buys, ms[0].ID)
+	}
+	undo := func(t *testing.T, l *list, n int, want float64) {
+		t.Helper()
+		if _, err := l.s.RestoreTrash(ctx, l.trash[n]); err != nil {
+			t.Fatal(err)
+		}
+		es, _ := l.s.ListShopping(ctx)
+		if len(es) != 1 || es[0].Quantity == nil || *es[0].Quantity != want {
+			t.Fatalf("after undoing purchase %d the list = %+v, want %v", n+1, es, want)
+		}
+	}
+	correct := func(t *testing.T, l *list, qty float64) {
+		t.Helper()
+		m, err := l.s.GetMovement(ctx, l.buys[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := l.s.UpdateMovement(ctx, m.ID, stock.MovementEdit{Amount: qty, OccurredOn: &m.OccurredOn, Version: m.Version}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drop := func(t *testing.T, l *list, n int) {
+		t.Helper()
+		if _, _, err := l.s.DeleteMovement(ctx, l.buys[n], cur(t, l.s, store.WhatMovement, l.buys[n])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		run  func(t *testing.T, l *list)
+	}{
+		{"in part, then more than the rest", func(t *testing.T, l *list) {
+			add(t, l, ptr(5.0))
+			buy(t, l, 2)
+			buy(t, l, 10)
+			undo(t, l, 0, 2)
+			undo(t, l, 1, 5)
+		}},
+		{"more than asked, then listed again", func(t *testing.T, l *list) {
+			add(t, l, ptr(2.0))
+			buy(t, l, 10)
+			add(t, l, ptr(1.0))
+			undo(t, l, 0, 3)
+		}},
+		{"the purchase corrected to more", func(t *testing.T, l *list) {
+			add(t, l, ptr(5.0))
+			buy(t, l, 2)
+			correct(t, l, 20)
+			undo(t, l, 0, 5)
+		}},
+		{"the purchase corrected to less", func(t *testing.T, l *list) {
+			add(t, l, ptr(5.0))
+			buy(t, l, 5)
+			correct(t, l, 1)
+			undo(t, l, 0, 5)
+		}},
+		{"the purchase deleted, the rest still listed", func(t *testing.T, l *list) {
+			add(t, l, ptr(5.0))
+			buy(t, l, 2)
+			drop(t, l, 0)
+			undo(t, l, 0, 5)
+		}},
+		{"both purchases deleted", func(t *testing.T, l *list) {
+			add(t, l, ptr(5.0))
+			buy(t, l, 2)
+			buy(t, l, 3)
+			drop(t, l, 0)
+			drop(t, l, 1)
+			undo(t, l, 0, 2)
+			undo(t, l, 1, 5)
+		}},
+		{"no amount asked for, listed again with one", func(t *testing.T, l *list) {
+			add(t, l, nil)
+			buy(t, l, 4)
+			add(t, l, ptr(1.0))
+			undo(t, l, 0, 1)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := newStore(t)
+			tc.run(t, &list{s: s, pads: mustItem(t, s, stock.ItemInput{Name: "Pads", Unit: stock.UnitPiece})})
+			assertLedger(t, s)
+		})
+	}
+}
+
+// Undoing a Bought of an item listed again brings its first note along, and
+// names the item as it is called now.
+func TestUndoBoughtKeepsTheNoteAndTheNewName(t *testing.T) {
+	s, ctx := newStore(t)
+	pads := mustItem(t, s, stock.ItemInput{Name: "Pads", Unit: stock.UnitPiece})
+	first, _ := s.AddShopping(ctx, stock.ShoppingInput{ItemID: &pads, Quantity: ptr(2.0), Note: "front ones" + stock.NoteSep + "sintered"})
+	_, bought, err := s.MarkBought(ctx, first, cur(t, s, store.WhatShopping, first), &stock.MovementInput{Delta: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// "front" is part of the first note's words, but a note of its own.
+	if _, err := s.AddShopping(ctx, stock.ShoppingInput{ItemID: &pads, Quantity: ptr(1.0), Note: "front" + stock.NoteSep + "sintered"}); err != nil {
+		t.Fatal(err)
+	}
+	in := itemV(t, s, pads, stock.ItemInput{Name: "Brembo Pads", Brand: "Brembo", Unit: stock.UnitPiece, QuantityWas: ptr(2.0), Quantity: 2})
+	in.Normalize()
+	if err := s.UpdateItem(ctx, pads, in, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.RestoreTrash(ctx, bought)
+	if err != nil || res.Name != "Brembo Pads" {
+		t.Fatalf("undo = %+v, %v", res, err)
+	}
+	list, _ := s.ListShopping(ctx)
+	if len(list) != 1 || list[0].Note != "front"+stock.NoteSep+"sintered"+stock.NoteSep+"front ones" || *list[0].Quantity != 3 {
+		t.Errorf("list = %+v", list)
+	}
+	// A removed entry too.
+	gone, err := s.DeleteShopping(ctx, list[0].ID, list[0].Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res, err = s.RestoreTrash(ctx, gone); err != nil || res.Name != "Brembo Pads" {
+		t.Errorf("restore = %+v, %v", res, err)
+	}
+}
+
+// A note whose text is inside another's words is still added; one that is
+// there already isn't.
+func TestShoppingNotesAreWholeParts(t *testing.T) {
+	s, ctx := newStore(t)
+	pads := mustItem(t, s, stock.ItemInput{Name: "Pads", Unit: stock.UnitPiece})
+	for _, c := range []struct{ add, want string }{
+		{"front left", "front left"},
+		{"left", "front left" + stock.NoteSep + "left"},
+		{"left", "front left" + stock.NoteSep + "left"},
+		{"front left", "front left" + stock.NoteSep + "left"},
+	} {
+		if _, err := s.AddShopping(ctx, stock.ShoppingInput{ItemID: &pads, Quantity: ptr(1.0), Note: c.add}); err != nil {
+			t.Fatal(err)
+		}
+		if list, _ := s.ListShopping(ctx); len(list) != 1 || list[0].Note != c.want {
+			t.Errorf("after %q the note is %q, want %q", c.add, list[0].Note, c.want)
+		}
+	}
+}

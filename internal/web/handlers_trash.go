@@ -135,9 +135,9 @@ func (s *Server) trashRestore(w http.ResponseWriter, r *http.Request) error {
 	case store.TrashMovement:
 		msg = "Restored the " + changeName(res.Movement) + " of " + res.Name
 	case store.TrashShopping:
-		msg = "Restored " + name + " to the shopping list"
+		msg = "Restored " + res.Name + " to the shopping list"
 	case store.TrashBought:
-		msg = "Undid buying " + name + ". It's back on the shopping list."
+		msg = "Undid buying " + res.Name + ". It's back on the shopping list."
 	case store.TrashPhoto:
 		msg = "Restored the photo of " + res.Name
 	}

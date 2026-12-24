@@ -398,11 +398,21 @@ func (u ItemUsage) String() string {
 
 // DisplayName is "Brand Name", unless the name already starts with the brand.
 func (it Item) DisplayName() string {
-	b, n := strings.TrimSpace(it.Brand), strings.TrimSpace(it.Name)
-	if b == "" || strings.HasPrefix(strings.ToLower(n), strings.ToLower(b)) {
-		return n
+	n := strings.TrimSpace(it.Name)
+	if b := it.BrandShown(); b != "" {
+		return b + " " + n
 	}
-	return b + " " + n
+	return n
+}
+
+// BrandShown is the brand written before the name: "" without one, or when
+// the name starts with it.
+func (it Item) BrandShown() string {
+	b := strings.TrimSpace(it.Brand)
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(it.Name)), strings.ToLower(b)) {
+		return ""
+	}
+	return b
 }
 
 // Fits reports whether the item fits the vehicle: tagged with it, or with

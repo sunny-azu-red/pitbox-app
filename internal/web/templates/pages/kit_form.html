@@ -6,7 +6,7 @@
 {{define "head-line"}}{{with .Data.Vehicle}}{{template "chip" .}}{{end}}{{end}}
 {{define "content"}}{{$d := .Data}}{{$f := $d.Form}}{{$e := $f.Errors}}
 {{if not $d.Vehicles}}
-<div class="card">{{template "empty" (dict "Icon" "warehouse" "Title" "Add a vehicle first" "Text" "Kits belong to a vehicle." "Href" "/vehicles/new" "Action" "Add vehicle")}}</div>
+<div class="card">{{template "empty-no-vehicles" (dict "OnlyArchived" $d.OnlyArchived "Text" "Kits belong to a vehicle.")}}</div>
 {{else}}
 <form class="card page-form" method="post" action="{{if $d.IsNew}}/kits{{else}}/kits/{{$f.ID}}{{end}}" novalidate>
   {{if not $d.IsNew}}<input type="hidden" name="version" value="{{$f.Version}}">{{else}}<input type="hidden" name="back" value="{{$f.Back}}">{{with $f.CopyOf}}<input type="hidden" name="copy_of" value="{{.}}">{{end}}{{end}}
@@ -105,7 +105,7 @@
       <fieldset class="field span-all{{if index $e "inspections"}} has-error{{end}}" id="inspections-field" data-steps data-max="{{$d.Steps.Max}}" data-min-km="{{$d.Steps.MinKm}}" data-min-mi="{{$d.Steps.MinMi}}" data-min-months="{{$d.Steps.MinMonths}}" data-months-up-to="{{$d.Steps.MonthsUpTo}}"{{with index $e "inspections"}} aria-describedby="inspections-err"{{end}}>
         <legend>Inspection every<span class="muted" data-step-count>{{with $picked}} · {{.}} between full services{{end}}</span></legend>
         <span class="step-chips">{{range $d.InspectionSteps}}<label><input type="radio" name="inspections" value="{{.Count}}" autocomplete="off"{{if eq (print .Count) $picked}} checked{{end}}><span>{{.Top}}</span>{{with .Bottom}}<span class="step-time">{{.}}</span>{{end}}</label>{{end}}</span>
-        <p class="muted small" data-steps-none{{if $d.InspectionSteps}} hidden{{end}}>Enter an interval that divides into equal steps: at least 1 000 km (600 mi) and 6 months apart.</p>
+        <p class="muted small" data-steps-none{{if $d.InspectionSteps}} hidden{{end}}>Enter an interval that divides into equal steps: at least {{distance $d.Steps.MinKm "km"}} ({{distance $d.Steps.MinMi "mi"}}) and {{$d.Steps.MinMonths}} months apart.</p>
         {{template "field-err" (fieldErr (index $e "inspections") "inspections")}}
       </fieldset>
     </div>

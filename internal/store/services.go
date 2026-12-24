@@ -696,7 +696,34 @@ func moveOdometer(ctx context.Context, tx pgx.Tx, serviceID, vehicleID int64, re
 // or changed: if the service moved the odometer and nothing changed it
 // since, it goes back to the highest of its earlier reading, the readings
 // of the vehicle's other services and the purchase reading.
+//
+// The reading it moved from is handed on, or deleting another service later
+// would leave a reading no record has: to a service that moved the odometer
+// on from this one's reading, and to the one whose reading the odometer now
+// falls back to (or shares). One being changed at this moment is left out:
+// its transaction holds it and waits for the vehicle, held here, so waiting
+// for it would be a deadlock.
 func restoreOdometer(ctx context.Context, tx pgx.Tx, serviceID int64) error {
+	if _, err := tx.Exec(ctx, `
+		WITH later AS (
+			SELECT o.id, sr.odometer_before FROM service_records sr
+			JOIN service_records o ON o.vehicle_id = sr.vehicle_id AND o.id <> sr.id AND o.odometer_before = sr.odometer
+			WHERE sr.id = $1 AND sr.odometer_before IS NOT NULL
+			FOR NO KEY UPDATE OF o SKIP LOCKED)
+		UPDATE service_records o SET odometer_before = later.odometer_before FROM later WHERE o.id = later.id`, serviceID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		WITH next AS (
+			SELECT o.id, sr.odometer_before FROM service_records sr
+			JOIN vehicles v ON v.id = sr.vehicle_id AND v.odometer = sr.odometer
+			JOIN service_records o ON o.vehicle_id = sr.vehicle_id AND o.id <> sr.id AND o.odometer > sr.odometer_before
+			WHERE sr.id = $1
+			  AND o.odometer = (SELECT max(m.odometer) FROM service_records m WHERE m.vehicle_id = sr.vehicle_id AND m.id <> sr.id)
+			FOR NO KEY UPDATE OF o SKIP LOCKED)
+		UPDATE service_records o SET odometer_before = GREATEST(o.odometer_before, next.odometer_before) FROM next WHERE o.id = next.id`, serviceID); err != nil {
+		return err
+	}
 	// No new version, like moveOdometer.
 	_, err := tx.Exec(ctx, `
 		UPDATE vehicles v SET odometer = GREATEST(back.odo, v.odometer_at_purchase), updated_at = now()

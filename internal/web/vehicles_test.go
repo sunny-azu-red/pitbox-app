@@ -87,6 +87,8 @@ func TestOdometerOfADeletedVehicle(t *testing.T) {
 // With every vehicle archived, no page says there never was one.
 func TestOnlyArchivedVehicles(t *testing.T) {
 	a := newApp(t)
+	expect(t, a.get("/kits/new"), http.StatusOK, "Add a vehicle first")
+	expect(t, a.get("/services/new"), http.StatusOK, "Add a vehicle first")
 	k390, k1290 := a.seed()
 	expect(t, a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Chain"}}), http.StatusSeeOther)
 	for _, id := range []int64{k390, k1290} {
@@ -102,9 +104,17 @@ func TestOnlyArchivedVehicles(t *testing.T) {
 	services := a.get("/services")
 	expect(t, services, http.StatusOK, "<h3>No active kits</h3>")
 	expectNot(t, services, "No kits yet")
-	form := a.get("/services/new")
-	expect(t, form, http.StatusOK, "Add a vehicle first")
-	expectNot(t, form, "The parts below")
+	// Its empty cards don't lead to forms without a vehicle to pick.
+	_, cards, _ := strings.Cut(services.Body.String(), `<div class="stack">`)
+	if cards == "" || strings.Contains(cards, `href="/services/new`) || strings.Contains(cards, `href="/kits/new`) {
+		t.Error("Services' empty cards lead to a form without vehicles")
+	}
+	// The forms themselves say why, and lead to the archived ones.
+	for _, page := range []string{"/services/new", "/kits/new"} {
+		form := a.get(page)
+		expect(t, form, http.StatusOK, "No active vehicles", `href="/vehicles?archived=1"`)
+		expectNot(t, form, "Add a vehicle first", "The parts below")
+	}
 }
 
 // The edit form has no odometer (Add vehicle has, then the vehicle's page

@@ -452,6 +452,14 @@ type MovementInput struct {
 	FormKey   string // see ItemInput.FormKey
 }
 
+// CheckNote checks a stock change's note on its own, as MovementInput.Validate
+// does: for an adjustment, whose amount is worked out as it is saved.
+func CheckNote(note string) Errors {
+	errs := Errors{}
+	limitText(errs, maxShortText, "Note", note)
+	return errs
+}
+
 // Validate checks the input.
 func (in MovementInput) Validate() Errors {
 	errs := Errors{}

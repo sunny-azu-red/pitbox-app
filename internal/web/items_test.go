@@ -1064,3 +1064,78 @@ func TestRefusedPackSize(t *testing.T) {
 	}
 	expectNot(t, a.post("/items", url.Values{"name": {"Oil"}, "unit": {"ml"}, "sku_code": {""}, "sku_brand": {"Motorex"}, "sku_kind": {"oem"}}), `aria-invalid="true"`)
 }
+
+// A name that starts with its brand shows it once in the stock list, and
+// sorts by what it shows.
+func TestABrandInTheNameShowsOnce(t *testing.T) {
+	a := newApp(t)
+	for _, it := range []stock.ItemInput{
+		{Name: "Motul Chain Lube", Brand: "Motul", Unit: stock.UnitPiece},
+		{Name: "Air Filter", Brand: "Motul", Unit: stock.UnitPiece},
+		{Name: "Grease", Brand: "Motul", Unit: stock.UnitPiece},
+	} {
+		it.Normalize()
+		if _, err := a.store.CreateItem(context.Background(), it); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec := a.get("/stock")
+	expect(t, rec, http.StatusOK, `<span class="brand">Motul</span> Air Filter`)
+	expectNot(t, rec, `<span class="brand">Motul</span> Motul Chain Lube`)
+	body := rec.Body.String()
+	air, chain, grease := strings.Index(body, "> Air Filter"), strings.Index(body, "Motul Chain Lube"), strings.Index(body, "> Grease")
+	if air < 0 || air > chain || chain > grease {
+		t.Errorf("Air Filter at %d, Chain Lube at %d, Grease at %d", air, chain, grease)
+	}
+}
+
+// Shown in follows In stock's unit until another is picked: a refused save
+// and "add another" keep what it was.
+func TestShownInFollowsUntilPicked(t *testing.T) {
+	a := newApp(t)
+	field := func(rec *httptest.ResponseRecorder) string {
+		t.Helper()
+		m := regexp.MustCompile(`<select[^>]*name="shown_in"[^>]*>`).FindString(rec.Body.String())
+		if m == "" {
+			t.Fatal("no Shown in on the form")
+		}
+		return m
+	}
+	if s := field(a.get("/items/new")); !strings.Contains(s, "data-follow") {
+		t.Errorf("a new item's: %s", s)
+	}
+	// As the browser sends it: Counted in is the kind, the unit beside the
+	// amount says which system.
+	form := url.Values{"name": {""}, "unit": {"ml"}, "quantity": {"5"}, "quantity_unit": {"qt"}}
+	for _, c := range []struct {
+		shown   string
+		follows bool
+	}{{"qt", true}, {"gal", false}, {"", false}} {
+		form.Set("shown_in", c.shown)
+		rec := a.post("/items", form)
+		expect(t, rec, http.StatusUnprocessableEntity)
+		if s := field(rec); strings.Contains(s, "data-follow") != c.follows {
+			t.Errorf("sent back with %q picked: %s", c.shown, s)
+		}
+	}
+	form.Set("name", "Oil")
+	form.Set("shown_in", "qt")
+	form.Set("next", "new")
+	rec := a.post("/items", form)
+	expect(t, rec, http.StatusSeeOther)
+	next := a.get(rec.Header().Get("Location"))
+	if s := regexp.MustCompile(`(?s)<select[^>]*name="shown_in".*?</select>`).FindString(next.Body.String()); !strings.Contains(s, `value="floz" data-base="fl_oz" data-kind="ml" data-imperial selected`) {
+		t.Errorf("the next item's Shown in = %s", s)
+	}
+}
+
+// An adjustment's note has the length every stock change's has.
+func TestAdjustNoteLength(t *testing.T) {
+	a := newApp(t)
+	a.seed()
+	oil := itemID(t, a.store, "Silkolene")
+	form := url.Values{"kind": {"adjusted"}, "amount": {"1"}, "amount_unit": {"l"}, "note": {strings.Repeat("x", 201)}}
+	expect(t, a.post(itemPath(oil)+"/movements", form), http.StatusUnprocessableEntity, "Note is too long")
+	form.Set("note", strings.Repeat("x", 200))
+	expect(t, a.post(itemPath(oil)+"/movements", form), http.StatusSeeOther)
+}

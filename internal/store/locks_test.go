@@ -905,3 +905,55 @@ func waitAdvisory(t *testing.T, pool *pgxpool.Pool, n int, key int64) {
 	}
 	t.Fatalf("fewer than %d sessions wait for advisory lock %d", n, key)
 }
+
+// Deleting a vehicle while an item tagged with it is saved again and again:
+// both lock the vehicle, then its tags. One once held the tag the other
+// waited for, with the vehicle the first needed next.
+func TestDeletingAVehicleAndSavingItsItemTakeTurns(t *testing.T) {
+	s, pool, ctx := newStorePool(t)
+	v := mustVehicle(t, s, "KTM 390")
+	pads := mustItem(t, s, stock.ItemInput{Name: "Pads", Unit: stock.UnitPiece, VehicleIDs: []int64{v}})
+	in := itemV(t, s, pads, stock.ItemInput{Name: "Pads", Unit: stock.UnitPiece, QuantityWas: ptr(0.0), VehicleIDs: []int64{v}})
+	in.Normalize()
+	version := cur(t, s, store.WhatVehicle, v)
+
+	// A first save is running: it has replaced the tag, so a delete that
+	// locked the tags first sees the old one only.
+	first := hold(t, pool, `WITH gone AS (DELETE FROM item_vehicles WHERE item_id = $1) SELECT 1`, pads)
+	if _, err := first.tx.Exec(ctx, `INSERT INTO item_vehicles VALUES ($1, $2)`, pads, v); err != nil {
+		t.Fatal(err)
+	}
+	// And the delete stops at its trash entry, the vehicle locked.
+	trash := hold(t, pool, `LOCK TABLE trash IN SHARE MODE`)
+	var c calls
+	var deleted, saved error
+	c.run(func() { _, deleted = s.DeleteVehicle(ctx, v, version) })
+	waitBlocked(t, pool, 1, []string{first.xid}, "vehicles", "item_vehicles")
+	first.commit(t)
+	waitRelation(t, pool, "trash")
+	c.run(func() { saved = s.UpdateItem(ctx, pads, in, time.Now()) })
+	time.Sleep(200 * time.Millisecond) // it waits for the delete, whichever row it stops at
+	trash.release(t)
+	c.wait()
+	noDeadlock(t, "delete", deleted)
+	noDeadlock(t, "save", saved)
+	if deleted != nil {
+		t.Errorf("delete: %v", deleted)
+	}
+	wantConflict(t, "tag a deleted vehicle", saved, "deleted meanwhile")
+}
+
+// waitRelation waits until a session waits for a lock on the whole table.
+func waitRelation(t *testing.T, pool *pgxpool.Pool, table string) {
+	t.Helper()
+	for start := time.Now(); time.Since(start) < 10*time.Second; time.Sleep(5 * time.Millisecond) {
+		var n int
+		if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM pg_locks WHERE NOT granted AND locktype = 'relation' AND relation = $1::text::regclass`, table).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n > 0 {
+			return
+		}
+	}
+	t.Fatalf("no session waits for %s", table)
+}

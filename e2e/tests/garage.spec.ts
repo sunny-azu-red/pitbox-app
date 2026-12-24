@@ -6442,3 +6442,71 @@ test("an item's prices print whole, in the view they are in", async ({ page }) =
     await expect.poll(place, { message: `${view} after printing` }).toBe(before);
   }
 });
+
+// Saving a stock change comes back to the item's page, so Back is a new copy
+// of it, under a new form key: with the boxes filled in again, one more press
+// would record the purchase twice.
+test("Back after a purchase shows its boxes empty", async ({ page }, testInfo) => {
+  await addItem(page, { name: `Back Test ${testInfo.project.name}`, qty: "1", vehicles: [] });
+  const item = page.url(), amount = page.locator('#panel-bought input[name="amount"]');
+  await buy(page, "2026-10-01", "3", "30", "Moto24");
+  await page.goBack();
+  await expect(page).toHaveURL(item);
+  await expect(amount).toHaveValue("");
+  await expect(page.locator('#panel-bought input[name="total_price"]')).toHaveValue("");
+  // The shopping list's Add form too.
+  await page.goto("/shopping");
+  await page.locator("#item").fill(`Rags ${testInfo.project.name}`);
+  await page.locator("#quantity").fill("7");
+  await page.locator('form[action="/shopping"]').getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.locator(".flash-success")).toBeVisible();
+  await page.goBack();
+  await expect(page.locator("#quantity")).toHaveValue("");
+});
+
+// A second filter picked while the first one's answer is on its way.
+test("Stock's filters all count, however fast they are picked", async ({ page }) => {
+  await page.goto("/stock");
+  let held = 0;
+  await page.route(/\/stock\?/, async (route) => {
+    if (!held++) await new Promise((done) => setTimeout(done, 600));
+    await route.continue().catch(() => {}); // replaced by the next one
+  });
+  await page.locator("#filters #q").fill("oil");
+  await expect.poll(() => held).toBe(1);
+  await page.locator("#filters #q").fill("oil filter");
+  await expect(page).toHaveURL(/q=oil(\+|%20)filter/);
+  await expect(page.locator("#filters #q")).toHaveValue("oil filter");
+});
+
+test("long names stay inside their cards and buttons", async ({ page }, testInfo) => {
+  const long = `Before the long trip across the mountains and all the way back home again ${testInfo.project.name}`;
+  await page.goto("/kits/new");
+  await pickVehicle(page, "KTM 1290");
+  await page.locator("#name").fill(long);
+  await page.getByRole("button", { name: "Save kit" }).click();
+  await expect(page.locator("main h1")).toContainText("Before the long trip");
+  await page.goto("/services/new");
+  await pickVehicle(page, "KTM 1290");
+  const start = page.locator("#kit-starts a", { hasText: "Before the long trip" });
+  await expect(start).toBeVisible();
+  const got = await start.evaluate((a) => {
+    const name = document.createRange(), box = a.getBoundingClientRect();
+    name.selectNode([...a.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim())!);
+    const n = name.getBoundingClientRect();
+    return { across: n.left >= box.left && n.right <= box.right, down: n.top >= box.top && n.bottom <= box.bottom, onScreen: box.right <= innerWidth };
+  });
+  expect(got).toEqual({ across: true, down: true, onScreen: true });
+});
+
+test("a date box keeps its ring on its calendar button", async ({ page }) => {
+  await page.goto("/services/new");
+  const date = page.locator("#performed_on");
+  await date.focus();
+  const ring = () => date.evaluate((d) => getComputedStyle(d).boxShadow);
+  await expect.poll(ring).toMatch(/ 0px 0px 0px 4px$/); // faded in
+  const want = await ring();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Tab"); // day, month, year, then the calendar
+  expect(await date.evaluate((d) => d.matches(":focus-within"))).toBe(true);
+  await expect.poll(ring).toBe(want);
+});

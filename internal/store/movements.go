@@ -112,6 +112,9 @@ func applyStockChange(ctx context.Context, tx pgx.Tx, in stock.MovementInput) (i
 func (s *Store) SetStock(ctx context.Context, itemID int64, target float64, note string, on time.Time, formKey string) (float64, error) {
 	var delta float64
 	err := s.inFormTx(ctx, formKey, WhatItem, &itemID, func(tx pgx.Tx) error {
+		if errs := stock.CheckNote(note); errs.Any() {
+			return errs
+		}
 		var qty float64
 		if err := tx.QueryRow(ctx, `SELECT quantity FROM items WHERE id = $1 FOR NO KEY UPDATE`, itemID).Scan(&qty); err != nil {
 			return notFound(err)
@@ -193,7 +196,7 @@ func movementOrder(args *sqlArgs, key string, desc bool) string {
 	case "":
 		return newest
 	case MoveSortItem:
-		return "lower(btrim(i.brand || ' ' || i.name))" + dir + ", i.id" + dir + ", " + newest
+		return itemNameOrder + dir + ", i.id" + dir + ", " + newest
 	case MoveSortKind:
 		return "array_position(" + args.add(kindsByLabel) + "::text[], m.kind::text)" + dir + ", " + newest
 	case MoveSortChange:

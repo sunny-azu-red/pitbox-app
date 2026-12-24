@@ -39,7 +39,8 @@
 
     <section class="card">
       <div class="card-head"><h2>{{icon "plus"}} Add to the list</h2></div>
-      <form class="card-body form" method="post" action="/shopping" novalidate>
+      {{/* No autocomplete: as the item page's forms (item_show.html, move-form). */}}
+      <form class="card-body form" method="post" action="/shopping" autocomplete="off" novalidate>
         {{template "form-key" $d.Form.FormKey}}
         {{with $d.VehicleID}}<input type="hidden" name="v" value="{{.}}">{{end}}
         {{template "error-summary" $e}}

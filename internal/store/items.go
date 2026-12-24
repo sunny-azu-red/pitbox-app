@@ -163,6 +163,11 @@ func amountOrder(unit, amount string) string {
 		unit, amount, strconv.FormatFloat(stock.MlPerFlOz, 'f', -1, 64), strconv.FormatFloat(stock.GramsPerOz, 'f', -1, 64))
 }
 
+// itemNameOrder is the name an item i is shown by (stock.Item.DisplayName:
+// the brand first, unless the name starts with it), to sort by.
+const itemNameOrder = `lower(CASE WHEN starts_with(lower(btrim(i.name)), lower(btrim(i.brand))) THEN btrim(i.name)
+	ELSE btrim(i.brand) || ' ' || btrim(i.name) END)`
+
 // itemOrder is the ORDER BY of ListItems for a sort key, whitelisted: an
 // unknown key sorts by name, and nothing from the request reaches the SQL.
 // Blanks (no category, location or best-before date) come last in both
@@ -172,7 +177,7 @@ func itemOrder(key string, desc bool) string {
 	if desc {
 		dir = " DESC"
 	}
-	name := "lower(btrim(i.brand || ' ' || i.name))"
+	name := itemNameOrder
 	byName := name + ", i.id"
 	switch key {
 	case SortCategory:
@@ -499,6 +504,13 @@ func replaceSKUsAndTags(ctx context.Context, tx pgx.Tx, id int64, in stock.ItemI
 		}
 	}
 	if err := checkNewTags(ctx, tx, id, in.VehicleIDs); err != nil {
+		return err
+	}
+	// The vehicles, those it had and those picked, before their tags, in id
+	// order: a vehicle being deleted holds its row and waits for the tags.
+	if _, err := tx.Exec(ctx, `
+		SELECT id FROM vehicles WHERE id = ANY($2) OR id IN (SELECT vehicle_id FROM item_vehicles WHERE item_id = $1)
+		ORDER BY id FOR KEY SHARE`, id, in.VehicleIDs); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM item_vehicles WHERE item_id = $1`, id); err != nil {

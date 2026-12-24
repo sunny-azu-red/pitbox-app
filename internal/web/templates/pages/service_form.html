@@ -16,7 +16,7 @@
 {{end}}
 {{define "content"}}{{$d := .Data}}{{$f := $d.Form}}{{$e := $f.Errors}}
 {{if not $d.Vehicles}}
-<div class="card">{{template "empty" (dict "Icon" "warehouse" "Title" "Add a vehicle first" "Href" "/vehicles/new" "Action" "Add vehicle")}}</div>
+<div class="card">{{template "empty-no-vehicles" (dict "OnlyArchived" $d.OnlyArchived "Text" "Services belong to a vehicle.")}}</div>
 {{else}}
 {{if and $f.ShortParts (not $d.Book)}}
 {{/* hx-sync: a tap while one is on its way isn't sent again. */}}

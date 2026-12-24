@@ -385,7 +385,7 @@ func TestMovementsOfAVehicle(t *testing.T) {
 	buy(onlyA, 2030, 10)
 	buy(onlyB, 2028, 20)
 	buy(shared, 2030, 40)
-	buy(general, 2030, 80)
+	buy(general, 2027, 80) // a year of its own
 	// B's service uses the shared part: a change of B's, not of A's.
 	if _, err := s.CreateService(ctx, stock.ServiceInput{Odometer: ptr(0), VehicleID: b, Title: "B job", PerformedOn: time.Date(2030, 4, 1, 0, 0, 0, 0, time.UTC),
 		Parts: []stock.KitLineInput{{ItemID: shared, Quantity: 1}}}); err != nil {
@@ -417,7 +417,7 @@ func TestMovementsOfAVehicle(t *testing.T) {
 			t.Errorf("stock changes of vehicle %d, General %v = %v, want %v", c.v, c.general, got, c.want)
 		}
 	}
-	if years, err := s.MovementYears(ctx, store.MovementFilter{VehicleID: a, General: true}); err != nil || !slices.Equal(years, []int{2030}) {
+	if years, err := s.MovementYears(ctx, store.MovementFilter{VehicleID: a, General: true}); err != nil || !slices.Equal(years, []int{2030, 2029, 2028, 2027}) {
 		t.Errorf("A's years = %v, %v", years, err)
 	}
 	if years, _ := s.MovementYears(ctx, store.MovementFilter{VehicleID: b}); !slices.Equal(years, []int{2030, 2029, 2028}) {
@@ -428,9 +428,9 @@ func TestMovementsOfAVehicle(t *testing.T) {
 		v            int64
 		value, spent float64
 	}{
-		{0, 10 + 20 + 30 + 80, 10 + 40 + 80}, // the shared part: 3 of 4 left at 10 each
-		{a, 10 + 30 + 80, 10 + 40 + 80},
-		{b, 20 + 30 + 80, 40 + 80},
+		{0, 10 + 20 + 30 + 80, 10 + 40}, // the shared part: 3 of 4 left at 10 each
+		{a, 10 + 30 + 80, 10 + 40},
+		{b, 20 + 30 + 80, 40},
 	} {
 		st, err := s.GetVehicleStats(ctx, today, c.v)
 		if err != nil || math.Abs(st.StockValue-c.value) > 0.001 || math.Abs(st.SpentThisYear-c.spent) > 0.001 {

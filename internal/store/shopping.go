@@ -102,7 +102,7 @@ func (s *Store) AddShopping(ctx context.Context, in stock.ShoppingInput) (int64,
 			    quantity = CASE WHEN shopping_entries.quantity IS NULL OR excluded.quantity IS NULL
 			                    THEN COALESCE(excluded.quantity, shopping_entries.quantity)
 			                    ELSE LEAST(shopping_entries.quantity + excluded.quantity, $6) END,
-			    note = CASE WHEN excluded.note = '' OR strpos(shopping_entries.note, excluded.note) > 0 THEN shopping_entries.note
+			    note = CASE WHEN excluded.note = '' OR `+noteHas("shopping_entries.note", "excluded.note")+` THEN shopping_entries.note
 			                WHEN shopping_entries.note = '' THEN excluded.note
 			                ELSE shopping_entries.note || '`+stock.NoteSep+`' || excluded.note END
 			RETURNING id`,
@@ -157,7 +157,7 @@ func (s *Store) EnsureShopping(ctx context.Context, itemID int64, qty float64, n
 			ON CONFLICT (item_id) WHERE item_id IS NOT NULL DO UPDATE
 			SET version = shopping_entries.version + 1,
 			    quantity = excluded.quantity,
-			    note = CASE WHEN excluded.note = '' OR strpos(shopping_entries.note, excluded.note) > 0 THEN shopping_entries.note
+			    note = CASE WHEN excluded.note = '' OR `+noteHas("shopping_entries.note", "excluded.note")+` THEN shopping_entries.note
 			                WHEN shopping_entries.note = '' THEN excluded.note
 			                ELSE shopping_entries.note || '`+stock.NoteSep+`' || excluded.note END
 			WHERE shopping_entries.quantity IS NULL OR shopping_entries.quantity < excluded.quantity
@@ -226,10 +226,7 @@ func (s *Store) DeleteShopping(ctx context.Context, id int64, version int) (tras
 // trashShopping puts a snapshot of a shopping list entry in the trash.
 // detail says why it left the list, when it wasn't removed.
 func trashShopping(ctx context.Context, tx pgx.Tx, id int64, detail string) (int64, error) {
-	var title string
-	err := tx.QueryRow(ctx, `
-		SELECT COALESCE(NULLIF(btrim(i.brand || ' ' || i.name), ''), e.free_text)
-		FROM shopping_entries e LEFT JOIN items i ON i.id = e.item_id WHERE e.id = $1`, id).Scan(&title)
+	title, err := shoppingTitle(ctx, tx, id)
 	if err != nil {
 		return 0, notFound(err)
 	}
@@ -238,6 +235,22 @@ func trashShopping(ctx context.Context, tx pgx.Tx, id int64, detail string) (int
 		return 0, err
 	}
 	return putTrash(ctx, tx, TrashShopping, trashLabel("Shopping list", title, detail), p)
+}
+
+// shoppingTitle is what an entry asks for: its item's name, or its text.
+func shoppingTitle(ctx context.Context, tx pgx.Tx, id int64) (string, error) {
+	var brand, name string
+	err := tx.QueryRow(ctx, `
+		SELECT COALESCE(i.brand, ''), COALESCE(i.name, e.free_text)
+		FROM shopping_entries e LEFT JOIN items i ON i.id = e.item_id WHERE e.id = $1`, id).Scan(&brand, &name)
+	return displayName(brand, name), err
+}
+
+// noteHas is SQL for whether an entry's note has the note add as a whole
+// part (stock.NoteSep between them), not inside another's words.
+func noteHas(note, add string) string {
+	const sep = "'" + stock.NoteSep + "'"
+	return "strpos(" + sep + " || " + note + " || " + sep + ", " + sep + " || " + add + " || " + sep + ") > 0"
 }
 
 // MarkBought ticks an entry off the list. For entries linked to an item,
@@ -282,7 +295,12 @@ func (s *Store) MarkBought(ctx context.Context, id int64, version int, purchase 
 			if qty != nil {
 				left = stock.RoundQty(*qty - in.Delta)
 			}
-			if trashID, err = putBought(ctx, tx, id, before, movementID, in.FormKey); err != nil {
+			var covered *float64
+			if qty != nil {
+				c := min(*qty, in.Delta)
+				covered = &c
+			}
+			if trashID, err = putBought(ctx, tx, id, before, movementID, covered, in.FormKey); err != nil {
 				return err
 			}
 		} else if trashID, err = trashShopping(ctx, tx, id, stock.TrashTickedOff); err != nil {
@@ -304,17 +322,17 @@ func (s *Store) MarkBought(ctx context.Context, id int64, version int, purchase 
 }
 
 // putBought records a purchase made by ticking an entry off, with the
-// entry as it was before, so it can be undone, and the key of the form
-// that made it, which undoing it frees.
-func putBought(ctx context.Context, tx pgx.Tx, entryID int64, before json.RawMessage, movementID int64, formKey string) (int64, error) {
-	var title string
-	err := tx.QueryRow(ctx, `
-		SELECT btrim(i.brand || ' ' || i.name) FROM shopping_entries e JOIN items i ON i.id = e.item_id WHERE e.id = $1`, entryID).Scan(&title)
+// entry as it was before, so it can be undone, how much of what the entry
+// asked for it covered (nil when it asked for no amount), and the key of the
+// form that made it, which undoing it frees.
+func putBought(ctx context.Context, tx pgx.Tx, entryID int64, before json.RawMessage, movementID int64, covered *float64, formKey string) (int64, error) {
+	title, err := shoppingTitle(ctx, tx, entryID)
 	if err != nil {
 		return 0, err
 	}
 	m, _ := json.Marshal(movementID)
-	p := trashPayload{"shopping_entries": before, "movement_id": m}
+	c, _ := json.Marshal(covered)
+	p := trashPayload{"shopping_entries": before, "movement_id": m, "covered": c}
 	if formKey != "" {
 		p["form_key"], _ = json.Marshal(formKey)
 	}
@@ -423,7 +441,7 @@ func (s *Store) LinkShopping(ctx context.Context, entryID int64, version int, it
 			  version = version + 1,
 			  quantity = CASE WHEN quantity IS NULL OR $2::numeric IS NULL THEN COALESCE($2, quantity)
 			                  ELSE LEAST(quantity + $2, $4) END,
-			  note = CASE WHEN $3 = '' OR strpos(note, $3) > 0 THEN note WHEN note = '' THEN $3 ELSE note || '`+stock.NoteSep+`' || $3 END
+			  note = CASE WHEN $3 = '' OR `+noteHas("note", "$3")+` THEN note WHEN note = '' THEN $3 ELSE note || '`+stock.NoteSep+`' || $3 END
 			WHERE id = $1`, id, qty, note, stock.MaxQuantity)
 		if err != nil {
 			return err

@@ -84,3 +84,25 @@ func TestUpcomingShown(t *testing.T) {
 		t.Errorf("the dashboard lists %d overdue kits, want all 8", n)
 	}
 }
+
+// The Expiring card starts with the first to expire.
+func TestDashboardExpiringOrder(t *testing.T) {
+	a := newApp(t)
+	for _, it := range []struct {
+		name string
+		days int
+	}{{"Aaa sealant", 9}, {"Zzz fluid", 2}, {"Mmm glue", 5}} {
+		on := time.Date(2026, 11, it.days, 0, 0, 0, 0, time.UTC)
+		in := stock.ItemInput{Name: it.name, Unit: stock.UnitPiece, Quantity: 1, ExpiresOn: &on}
+		in.Normalize()
+		if _, err := a.store.CreateItem(context.Background(), in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body := a.get("/").Body.String()
+	_, card, ok := strings.Cut(body, "Expiring</h2>")
+	z, m, first := strings.Index(card, "Zzz fluid"), strings.Index(card, "Mmm glue"), strings.Index(card, "Aaa sealant")
+	if !ok || z < 0 || z > m || m > first {
+		t.Errorf("Zzz at %d, Mmm at %d, Aaa at %d", z, m, first)
+	}
+}

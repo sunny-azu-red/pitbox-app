@@ -376,11 +376,8 @@ func vehicleUsage(ctx context.Context, q queryRower, id int64) (services, kits i
 // *StaleError.
 func (s *Store) DeleteVehicle(ctx context.Context, id int64, version int) (trashID int64, err error) {
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
-		// The tags the delete cascades to before the vehicle: saving an item
-		// replaces its tags, then checks each tag's vehicle (KEY SHARE).
-		if _, err := tx.Exec(ctx, `SELECT 1 FROM item_vehicles WHERE vehicle_id = $1 FOR UPDATE`, id); err != nil {
-			return err
-		}
+		// The vehicle before the tags the delete cascades to, as saving an
+		// item locks them (replaceSKUsAndTags).
 		var name string
 		var have int
 		err := tx.QueryRow(ctx, `SELECT version, name FROM vehicles WHERE id = $1 FOR UPDATE`, id).Scan(&have, &name)

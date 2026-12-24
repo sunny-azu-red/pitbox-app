@@ -58,7 +58,7 @@
       {{/* Pieces have one unit: no Shown in (app.css), still posted as Auto. Its tip's example is Counted in's. */}}
       <div class="field span-2 shown-in{{if index $e "shown_in"}} has-error{{end}}">
         <div class="label-row"><label for="shown_in">Shown in</label>{{template "tip" (dict "For" "Shown in" "ID" "shown-tip" "Text" (shownTip))}}</div>
-        {{template "unit-select" (dict "ID" "shown_in" "Name" "shown_in" "Label" "Shown in" "Units" $d.ShownUnits "Value" $f.ShownIn "Shown" true "Follow" $d.IsNew "Attrs" (invalid (index $e "shown_in") "shown_in" "shown-tip"))}}
+        {{template "unit-select" (dict "ID" "shown_in" "Name" "shown_in" "Label" "Shown in" "Units" $d.ShownUnits "Value" $f.ShownIn "Shown" true "Follow" (and $d.IsNew $f.ShownFollows) "Attrs" (invalid (index $e "shown_in") "shown_in" "shown-tip"))}}
         {{template "field-err" (fieldErr (index $e "shown_in") "shown_in")}}
       </div>
     </div>

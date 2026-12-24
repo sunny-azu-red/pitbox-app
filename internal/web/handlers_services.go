@@ -152,6 +152,7 @@ func breakInMissedWhen(k stock.Kit, now time.Time) string {
 type serviceFormPage struct {
 	Form          serviceForm
 	Vehicles      []stock.Vehicle
+	OnlyArchived  bool // with no Vehicles: there are archived ones
 	Vehicle       *stock.Vehicle
 	Picker        itemPicker // the part rows' items
 	ServiceTitles []string
@@ -219,7 +220,7 @@ func (s *Server) renderServiceForm(w http.ResponseWriter, r *http.Request, statu
 		}
 	}
 	describeRows(f.Parts, items, true)
-	p := serviceFormPage{Vehicles: activeVehicles(vehicles, f.VehicleID), ServiceTitles: titles, Workshops: workshops}
+	p := serviceFormPage{Vehicles: activeVehicles(vehicles, f.VehicleID), OnlyArchived: len(vehicles) > 0, ServiceTitles: titles, Workshops: workshops}
 	var notes []Flash // the kit's parts it doesn't fill in
 	if f.KitID != 0 {
 		k, err := s.store.GetKit(ctx, f.KitID)

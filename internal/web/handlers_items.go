@@ -62,6 +62,13 @@ type itemForm struct {
 // (a volume in fl oz is Volume, as one in ml).
 func (f itemForm) UnitKind() string { return string(stock.Unit(f.Unit).Kind()) }
 
+// ShownFollows reports whether Shown in is still what In stock's unit starts
+// it as (stock.DefaultShown), so it goes on following it; not once another
+// was picked.
+func (f itemForm) ShownFollows() bool {
+	return f.ShownIn == stock.DefaultShown(itemUnit(f.Unit, f.Quantity, f.QuantityUnit), f.QuantityUnit)
+}
+
 type itemFormPage struct {
 	Form            itemForm
 	IsNew           bool
@@ -289,6 +296,7 @@ func (s *Server) itemNew(w http.ResponseWriter, r *http.Request) error {
 		f.Unit = string(u)
 		_, f.QuantityUnit = stock.SplitForInput(0, u)
 		f.MinUnit = f.QuantityUnit
+		f.ShownIn = stock.DefaultShown(u, f.QuantityUnit)
 	}
 	f.Category = q.Get("category")
 	f.Location = q.Get("location")

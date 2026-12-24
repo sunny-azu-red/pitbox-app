@@ -20,7 +20,7 @@
   {{/* The user's own, then the previous owners' (only with a vehicle
        chosen, and only when there are any) under it, in one column. */}}
   <div class="stack">
-    {{$empty := dict "Sub" true "Icon" "wrench" "Title" "No services logged yet" "Text" "Log a service to keep the history and take the parts from stock." "Href" "/services/new" "Action" "Log service" "ActionIcon" "wrench"}}
+    {{$empty := dict "Sub" true "Icon" "wrench" "Title" "No services logged yet" "Text" "Log a service to keep the history and take the parts from stock." "Href" (or (and $d.Vehicles "/services/new") "") "Action" "Log service" "ActionIcon" "wrench"}}
     {{if gt $d.Total 0}}{{$empty = dict "Sub" true "Icon" "wrench" "Title" "Nothing on this page" "Text" "There are no older services." "Href" (withQuery "/services" ($d.PageQuery 1)) "Action" "Back to the newest" "ActionIcon" "chevron-left"}}
     {{else if $d.Archived}}{{$empty = dict "Sub" true "Icon" "wrench" "Title" (or (and $d.BookTotal "No services logged since you bought it") (print "No services logged for " $d.VehicleName)) "Text" "It is archived; restore it to log services."}}
     {{else if $d.VehicleID}}{{$empty = dict "Sub" true "Icon" "wrench" "Title" (or (and $d.BookTotal "No services logged since you bought it") (print "No services logged for " $d.VehicleName " yet")) "Text" "Log a service to keep the history and take the parts from stock." "Href" (print "/services/new?vehicle=" $d.VehicleID) "Action" "Log service" "ActionIcon" "wrench"}}{{end}}
@@ -43,7 +43,7 @@
     </div>
     {{if $d.Kits}}{{range $d.Kits}}{{template "kit-row" .}}{{end}}
     {{else if $d.ShowArchivedKits}}{{template "empty" (dict "Sub" true "Icon" "archive" "Title" "No archived kits" "Text" "A kit you archive shows up here, ready to restore.")}}
-    {{else}}{{template "empty-kits" (dict "Archived" $d.Archived "OnlyArchived" (or $d.ArchivedKitsCount $d.OnlyArchived) "Href" (print "/kits/new" (or (and $d.VehicleID (print "?vehicle=" $d.VehicleID)) "")))}}{{end}}
+    {{else}}{{template "empty-kits" (dict "Archived" $d.Archived "OnlyArchived" (or $d.ArchivedKitsCount $d.OnlyArchived) "Href" (or (and $d.Vehicles (print "/kits/new" (or (and $d.VehicleID (print "?vehicle=" $d.VehicleID)) ""))) ""))}}{{end}}
     {{/* The header has it too: with a long history the card is far down. */}}
     {{if and $d.Kits (not $d.ShowArchivedKits) (not $d.Archived)}}<div class="card-foot card-actions"><a class="btn btn-sm" href="/kits/new{{with $d.VehicleID}}?vehicle={{.}}{{end}}">{{icon "plus"}} Add kit</a></div>{{end}}
   </section>

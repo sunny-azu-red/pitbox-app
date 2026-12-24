@@ -190,7 +190,7 @@ var settingDefs = []settingDef{
 		"Shown with every price and total. Only a label: prices stay as typed, nothing is converted. Up to 10 characters, such as LEI, €, USD.",
 		"", func(s *stock.Settings) *string { return &s.Currency }, same),
 	selectSetting("number_format", "Numbers",
-		"Thousands and decimals on every page. Forms take a dot or a comma as the decimal mark whatever this says, and the CSV exports' number columns always write 1500.50 (their display columns follow this).",
+		"Thousands and decimals on every page. Forms take a dot as the decimal mark, and a comma too, except with 1,500.50, where a comma groups thousands. The CSV exports' number columns always write 1500.50 (their display columns follow this).",
 		func(s *stock.Settings) *string { return (*string)(&s.NumberFormat) },
 		func() []settingOption {
 			var o []settingOption

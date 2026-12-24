@@ -96,9 +96,14 @@
      archived one takes no new items. */}}
 {{define "empty-vehicle"}}{{template "empty" (dict "Sub" true "Icon" "package" "Title" (print "Nothing in stock for " .Name) "Text" (or (and (not .Archived) "Add the parts and fluids you keep for it.") "") "Href" (or (and (not .Archived) (print "/items/new?vehicle=" .ID)) "") "Action" "Add item")}}{{end}}
 
+{{/* A form that needs a vehicle, with none to pick: dict "OnlyArchived" (there
+     are archived ones) "Text" (without any). */}}
+{{define "empty-no-vehicles"}}{{if .OnlyArchived}}{{template "empty" (dict "Icon" "warehouse" "Title" "No active vehicles" "Text" "All of yours are archived. Restore one, or add another." "Href" "/vehicles/new" "Action" "Add vehicle" "AltHref" "/vehicles?archived=1" "AltAction" "Archived vehicles" "AltIcon" "archive")}}
+{{- else}}{{template "empty" (dict "Icon" "warehouse" "Title" "Add a vehicle first" "Text" .Text "Href" "/vehicles/new" "Action" "Add vehicle")}}{{end}}{{end}}
+
 {{/* A list of kits with none, on every page that has one: dict "Archived"
      (an archived vehicle's), "OnlyArchived" (there are archived ones),
-     "Href" the Add kit form. */}}
+     "Href" the Add kit form ("" without an active vehicle to add one for). */}}
 {{define "empty-kits"}}{{if .Archived}}{{template "empty" (dict "Sub" true "Icon" "list-checks" "Title" "No kits")}}
 {{- else if .OnlyArchived}}{{template "empty" (dict "Sub" true "Icon" "list-checks" "Title" "No active kits" "Text" "An active kit can remind you when its job is due." "Href" .Href "Action" "Add kit")}}
 {{- else}}{{template "empty" (dict "Sub" true "Icon" "list-checks" "Title" "No kits yet" "Text" "A kit lists the parts of a recurring job (oil service, brake pads…). It shows what you have and what is missing, and can remind you when the job is due." "Href" .Href "Action" "Add kit")}}{{end}}{{end}}
@@ -317,7 +322,7 @@
 <li class="item-row{{if .Flash}} flash-ok{{end}}" id="item-{{$it.ID}}">
   <div class="qty{{if $it.IsOut}} zero{{else if $it.IsLow}} low{{end}}">{{$it.Qty $it.Quantity}}</div>
   <div class="item-main">
-    <a class="item-name" href="/items/{{$it.ID}}">{{if $it.HasPhoto}}<img class="thumb" src="/items/{{$it.ID}}/photo?size=thumb" alt="" loading="lazy" width="36" height="36">{{end}}<span>{{if $it.Brand}}<span class="brand">{{$it.Brand}}</span> {{end}}{{$it.Name}}</span></a>
+    <a class="item-name" href="/items/{{$it.ID}}">{{if $it.HasPhoto}}<img class="thumb" src="/items/{{$it.ID}}/photo?size=thumb" alt="" loading="lazy" width="36" height="36">{{end}}<span>{{with $it.BrandShown}}<span class="brand">{{.}}</span> {{end}}{{$it.Name}}</span></a>
     <div class="item-meta">
       {{if $it.Archived}}{{template "archived-badge" $it.ArchivedAt}}{{end}}
       {{template "stock-badge" (stockBadge $it false)}}

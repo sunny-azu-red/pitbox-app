@@ -131,8 +131,11 @@
 {{template "unit-config"}}
 {{end}}
 
+{{/* No autocomplete: saving one comes back to this page, whose Back is a
+     new copy of it. Chrome would type the amount again under a new form
+     key, and the next press would record it twice. */}}
 {{define "move-form"}}{{$m := .Move}}{{$e := $m.Errors}}{{$active := eq $m.Kind .Kind}}
-<form class="card-body form" id="panel-{{.Kind}}" role="tabpanel" aria-labelledby="tab-{{.Kind}}" method="post" action="/items/{{.Item.ID}}/movements" novalidate {{if .Hidden}}hidden{{end}}>
+<form class="card-body form" id="panel-{{.Kind}}" role="tabpanel" aria-labelledby="tab-{{.Kind}}" method="post" action="/items/{{.Item.ID}}/movements" autocomplete="off" novalidate {{if .Hidden}}hidden{{end}}>
   <input type="hidden" name="kind" value="{{.Kind}}">
   {{/* Only the form that came back with errors keeps its key. */}}
   {{template "form-key" (and $active $m.FormKey)}}

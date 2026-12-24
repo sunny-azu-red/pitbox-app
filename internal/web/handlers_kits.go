@@ -234,9 +234,10 @@ type kitForm struct {
 }
 
 type kitFormPage struct {
-	Form     kitForm
-	IsNew    bool
-	Vehicles []stock.Vehicle
+	Form         kitForm
+	IsNew        bool
+	Vehicles     []stock.Vehicle
+	OnlyArchived bool // with no Vehicles: there are archived ones
 	// Vehicle is an edited kit's: it stays with it (store.UpdateKit), so
 	// the form shows it as a chip, as an edited service's form does.
 	Vehicle  *stock.Vehicle
@@ -325,7 +326,7 @@ func (s *Server) renderKitForm(w http.ResponseWriter, r *http.Request, status in
 	if !isNew {
 		title = "Edit " + f.Stored
 	}
-	p := kitFormPage{Form: f, IsNew: isNew, Vehicles: activeVehicles(vehicles, f.VehicleID), Picker: newItemPicker("part-items", items, vehicles, nil, true),
+	p := kitFormPage{Form: f, IsNew: isNew, Vehicles: activeVehicles(vehicles, f.VehicleID), OnlyArchived: len(vehicles) > 0, Picker: newItemPicker("part-items", items, vehicles, nil, true),
 		KitNames: names, Betweens: betweens,
 		Steps: stepRules{Max: stock.MaxInspections, MinKm: stock.MinInspectionKm, MinMi: stock.MinInspectionMi, MinMonths: stock.MinInspectionMonths,
 			MonthsUpTo: stock.Current().MonthsUpTo}}

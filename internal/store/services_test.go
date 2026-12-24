@@ -988,3 +988,154 @@ func TestBreakInByTime(t *testing.T) {
 		t.Errorf("a break-in on 10 Aug on a 12-month kit: %v, want it saved", err)
 	}
 }
+
+// A reading corrected or deleted never comes back to the odometer, and one
+// typed by hand is never lost, whichever order the services that moved it go
+// in.
+func TestOdometerNeverGoesBackToAGoneReading(t *testing.T) {
+	type garage struct {
+		log     func(name string, odo int)
+		edit    func(name string, odo int)
+		del     func(name string)
+		restore func(name string)
+		typed   func(odo int)
+		reads   func(odo int)
+	}
+	for _, tc := range []struct {
+		name string
+		run  func(g garage)
+	}{
+		{"A corrected, then B and A deleted", func(g garage) {
+			g.log("A", 5000)
+			g.log("B", 5100)
+			g.edit("A", 1500)
+			g.reads(5100)
+			g.del("B")
+			g.reads(1500)
+			g.del("A")
+			g.reads(1000)
+		}},
+		{"A then B deleted", func(g garage) {
+			g.log("A", 5000)
+			g.log("B", 5100)
+			g.del("A")
+			g.reads(5100)
+			g.del("B")
+			g.reads(1000)
+		}},
+		{"B then A deleted", func(g garage) {
+			g.log("A", 5000)
+			g.log("B", 5100)
+			g.del("B")
+			g.reads(5000)
+			g.del("A")
+			g.reads(1000)
+		}},
+		{"A saved as it was, B then A deleted", func(g garage) {
+			g.log("A", 5000)
+			g.log("B", 5100)
+			g.edit("A", 5000)
+			g.del("B")
+			g.del("A")
+			g.reads(1000)
+		}},
+		{"a typed reading between them", func(g garage) {
+			g.log("A", 5000)
+			g.typed(5300)
+			g.log("B", 5400)
+			g.edit("A", 5350)
+			g.del("B")
+			g.reads(5350)
+			g.del("A")
+			g.reads(5300)
+		}},
+		{"a typed reading while A was in the trash", func(g garage) {
+			g.log("A", 5000)
+			g.del("A")
+			g.typed(3500)
+			g.log("B", 5100)
+			g.restore("A")
+			g.del("B")
+			g.reads(5000)
+			g.del("A")
+			g.reads(3500)
+		}},
+		{"falling back to one that never moved it", func(g garage) {
+			g.log("A", 5000)
+			g.log("B", 4000)
+			g.del("A")
+			g.reads(4000)
+			g.del("B")
+			g.reads(1000)
+		}},
+		{"two at one reading", func(g garage) {
+			g.log("A", 5000)
+			g.log("B", 5000)
+			g.del("A")
+			g.reads(5000)
+			g.del("B")
+			g.reads(1000)
+		}},
+		{"B corrected to below A", func(g garage) {
+			g.log("A", 5000)
+			g.log("B", 5100)
+			g.edit("B", 4000)
+			g.reads(5000)
+			g.del("A")
+			g.reads(4000)
+			g.del("B")
+			g.reads(1000)
+		}},
+		{"deleted, undone and deleted again", func(g garage) {
+			g.log("A", 5000)
+			g.log("B", 5100)
+			g.del("A")
+			g.restore("A")
+			g.del("B")
+			g.reads(5000)
+			g.del("A")
+			g.reads(1000)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, ctx := newStore(t)
+			in := stock.VehicleInput{Name: "Bike", Odometer: ptr(1000)}
+			in.Normalize()
+			v, err := s.CreateVehicle(ctx, anchored(in))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ok := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			ids, trash := map[string]int64{}, map[string]int64{}
+			tc.run(garage{
+				log: func(name string, odo int) {
+					ids[name], err = s.CreateService(ctx, stock.ServiceInput{VehicleID: v, Title: name, PerformedOn: time.Now(), Odometer: &odo})
+					ok(err)
+				},
+				edit: func(name string, odo int) {
+					ok(s.UpdateService(ctx, ids[name], stock.ServiceInput{Title: name, PerformedOn: time.Now(), Odometer: &odo, Version: cur(t, s, store.WhatService, ids[name])}))
+				},
+				del: func(name string) {
+					trash[name], err = s.DeleteService(ctx, ids[name], cur(t, s, store.WhatService, ids[name]))
+					ok(err)
+				},
+				restore: func(name string) {
+					_, err := s.RestoreTrash(ctx, trash[name])
+					ok(err)
+				},
+				typed: func(odo int) { ok(s.SetOdometer(ctx, v, odo)) },
+				reads: func(odo int) {
+					t.Helper()
+					if got, err := s.GetVehicle(ctx, v); err != nil || got.Odometer != odo {
+						t.Errorf("odometer = %d, %v; want %d", got.Odometer, err, odo)
+					}
+				},
+			})
+		})
+	}
+}

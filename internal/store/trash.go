@@ -522,7 +522,7 @@ type Restored struct {
 	Kind     string
 	ID       int64
 	Label    string
-	Name     string             // a restored kit's or service's; for a photo or a stock change its item's, as named now
+	Name     string             // a restored kit's or service's; for a photo, a stock change or a shopping list entry its item's, as named now
 	Movement stock.MovementKind // a restored stock change's kind
 	Dropped  int
 	Replaced int64
@@ -555,7 +555,9 @@ func (s *Store) RestoreTrash(ctx context.Context, id int64) (Restored, error) {
 		case TrashMovement:
 			out.ID, out.Movement, out.Name, err = restoreMovement(ctx, tx, p)
 		case TrashShopping:
-			out.ID, err = restoreShopping(ctx, tx, p)
+			if out.ID, err = restoreShopping(ctx, tx, p); err == nil {
+				out.Name, err = shoppingTitle(ctx, tx, out.ID)
+			}
 		case TrashItem:
 			out.ID, err = restoreItem(ctx, tx, p, &out.Dropped)
 		case TrashVehicle:
@@ -563,7 +565,9 @@ func (s *Store) RestoreTrash(ctx context.Context, id int64) (Restored, error) {
 		case TrashPhoto:
 			out.ID, out.Replaced, out.Name, err = restorePhoto(ctx, tx, p)
 		case TrashBought:
-			out.ID, err = undoBought(ctx, tx, p)
+			if out.ID, err = undoBought(ctx, tx, p); err == nil {
+				out.Name, err = shoppingTitle(ctx, tx, out.ID)
+			}
 		default:
 			err = fmt.Errorf("unknown trash kind %q", out.Kind)
 		}
@@ -952,26 +956,52 @@ func undoBought(ctx context.Context, tx pgx.Tx, p trashPayload) (int64, error) {
 		}
 		undone = &m.Delta
 	}
-	var before *float64
-	if _, ok := e["quantity"].(json.Number); ok {
+	// What the purchase covered of what the entry asked for, whatever became
+	// of the purchase since; nil when it asked for no amount.
+	var covered *float64
+	if raw, ok := p["covered"]; ok {
+		if err := json.Unmarshal(raw, &covered); err != nil {
+			return 0, err
+		}
+	} else if _, ok := e["quantity"].(json.Number); ok {
+		// Bought before that was kept: worked out from the purchase.
 		q := e.float("quantity")
-		before = &q
+		switch {
+		case undone != nil:
+			q = min(q, *undone)
+			covered = &q
+		case !onList:
+			covered = &q
+		}
 	}
 	if onList {
 		// Still listed (bought in part, or listed again): it needs what the
-		// purchase covered once more.
-		if listed != nil && undone != nil {
-			// It asks for more again: a new version.
-			_, err := tx.Exec(ctx, `UPDATE shopping_entries SET quantity = LEAST(quantity + $2, $3), version = version + 1 WHERE id = $1`,
-				current, *undone, stock.MaxQuantity)
-			return current, err
+		// purchase covered once more. It asks for more again: a new version.
+		if listed != nil && covered != nil {
+			if _, err := tx.Exec(ctx, `UPDATE shopping_entries SET quantity = LEAST(quantity + $2, $3), version = version + 1 WHERE id = $1`,
+				current, *covered, stock.MaxQuantity); err != nil {
+				return 0, err
+			}
 		}
-		return current, nil
+		note, _ := e["note"].(string)
+		if current == entryID || note == "" {
+			return current, nil
+		}
+		// Listed again: what the first entry's note said joins it, each part
+		// once.
+		for part := range strings.SplitSeq(note, stock.NoteSep) {
+			if _, err := tx.Exec(ctx, `UPDATE shopping_entries SET version = version + 1,
+					note = CASE WHEN note = '' THEN $2 ELSE note || '`+stock.NoteSep+`' || $2 END
+				WHERE id = $1 AND NOT `+noteHas("note", "$2::text"), current, part); err != nil {
+				return 0, err
+			}
+		}
+		return current, tidyShoppingNote(ctx, tx, current)
 	}
 	// Gone from the list: it comes back asking for what this purchase
-	// covered (no more than it asked for then).
-	if before != nil && undone != nil && *undone < *before {
-		e["quantity"] = json.Number(strconv.FormatFloat(*undone, 'f', -1, 64))
+	// covered.
+	if covered != nil {
+		e["quantity"] = json.Number(strconv.FormatFloat(*covered, 'f', -1, 64))
 	}
 	return entryID, restoreRows(ctx, tx, "shopping_entries", encodeRows([]snapshotRow{e}))
 }
