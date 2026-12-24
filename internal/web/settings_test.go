@@ -143,7 +143,7 @@ func TestSaveSettings(t *testing.T) {
 	item := rec.Header().Get("Location")
 	expect(t, a.post(item+"/movements", url.Values{"kind": {"bought"}, "amount": {"1500"}, "total_price": {"2469"},
 		"occurred_on": {"2026-10-20"}}), http.StatusSeeOther)
-	expect(t, a.get(item), http.StatusOK, "<strong>1,65</strong> <span>LEI / piece</span>", "20.10.2026", "1.500 pcs", "q=CL1&#43;site%3Aro")
+	expect(t, a.get(item), http.StatusOK, "<dt>Last price</dt><dd>1,65 <span class=\"nowrap\">LEI / piece</span></dd>", "20.10.2026", "1.500 pcs", "q=CL1&#43;site%3Aro")
 	expect(t, a.get("/items/new"), http.StatusOK, `<option value="Lubricants">`)
 	expectNot(t, a.get("/items/new"), `<option value="Filters">`)
 

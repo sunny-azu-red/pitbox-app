@@ -39,7 +39,7 @@ func TestBuySomethingNewFromShoppingList(t *testing.T) {
 	if list, _ := a.store.ListShopping(ctx); len(list) != 0 {
 		t.Errorf("entry should be gone: %+v", list)
 	}
-	expect(t, a.get("/items/"+itoa(itemID(t, a.store, "Chain lube"))), http.StatusOK, "<strong>30.00</strong> <span>EUR / piece</span>", "· 1 purchase</span>")
+	expect(t, a.get("/items/"+itoa(itemID(t, a.store, "Chain lube"))), http.StatusOK, "<dt>Last price</dt><dd>30.00 <span class=\"nowrap\">EUR / piece</span></dd>")
 
 	// Submitting again creates no second item.
 	rec = a.post("/items", form)

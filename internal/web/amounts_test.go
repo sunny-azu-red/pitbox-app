@@ -194,7 +194,7 @@ func TestImperialItem(t *testing.T) {
 	if err != nil || it.Unit != stock.UnitFlOz || it.Quantity != 64 || it.MinQuantity == nil || *it.MinQuantity != 16 {
 		t.Fatalf("item = %s %v min %v (%v), want 64 fl oz, min 16", it.Unit, it.Quantity, it.MinQuantity, err)
 	}
-	expect(t, a.get(path), http.StatusOK, "2 qt", "<strong>15.00</strong> <span>EUR / qt</span>")
+	expect(t, a.get(path), http.StatusOK, "2 qt", "<dt>Last price</dt><dd>15.00 <span class=\"nowrap\">EUR / qt</span></dd>")
 	expect(t, a.post(path+"/movements", url.Values{"kind": {"bought"}, "amount": {"12 fl oz"}}), http.StatusSeeOther)
 	expect(t, a.get(path), http.StatusOK, "76 fl oz")
 	expect(t, a.post(path+"/movements", url.Values{"kind": {"used"}, "amount": {"1"}, "amount_unit": {"l"}}),
@@ -347,7 +347,7 @@ func TestItemsShownInTheirUnit(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	fluid := rec.Header().Get("Location")
 
-	expect(t, a.get(oil), http.StatusOK, `id="item-qty">5 qt<`, "<strong>4.80</strong> <span>EUR / qt</span>")
+	expect(t, a.get(oil), http.StatusOK, `id="item-qty">5 qt<`, "<dt>Last price</dt><dd>4.80 <span class=\"nowrap\">EUR / qt</span></dd>")
 	expect(t, a.get(fluid), http.StatusOK, `id="item-qty">32 fl oz<`)
 	stockPage := a.get("/stock?view=list")
 	expect(t, stockPage, http.StatusOK, ">5 qt<", ">32 fl oz<", `">Use 8 fl oz</span>`)

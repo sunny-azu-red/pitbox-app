@@ -300,7 +300,7 @@ func TestNewItemBoughtJustNow(t *testing.T) {
 	rec := a.post("/items", form)
 	expect(t, rec, http.StatusSeeOther)
 	page := a.get(rec.Header().Get("Location"))
-	expect(t, page, http.StatusOK, "<strong>67.00</strong> <span>EUR / L</span>", "Prices <span class=\"muted small\">· 1 purchase</span>", "moto24", "promo pack")
+	expect(t, page, http.StatusOK, "<dt>Last price</dt><dd>67.00 <span class=\"nowrap\">EUR / L</span></dd>", "moto24", "promo pack")
 	// The app clock, which the purchase is dated by: not the real one.
 	if st, _ := a.store.GetVehicleStats(context.Background(), time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC), 0); st.StockValue != 67 || st.SpentThisYear != 67 {
 		t.Errorf("stats = %+v, want 67 value and spending", st)
@@ -316,7 +316,7 @@ func TestNewItemBoughtJustNow(t *testing.T) {
 	expect(t, a.post("/items", url.Values{"name": {"Old grease"}, "unit": {"g"}, "quantity": {"300"}, "bought_on": {"2026-10-29"}}), http.StatusSeeOther)
 	grease := a.get("/items/" + itoa(itemID(t, a.store, "Old grease")))
 	expect(t, grease, http.StatusOK, "Starting stock")
-	expectNot(t, grease, "Prices <span")
+	expectNot(t, grease, "Prices <span", "Last price")
 }
 
 func TestItemEditForm(t *testing.T) {
@@ -971,7 +971,7 @@ func TestAFreePurchaseIsNotThePrice(t *testing.T) {
 	page := made.Header().Get("Location")
 	expect(t, a.post(page+"/movements", url.Values{"kind": {"bought"}, "amount": {"1"}, "total_price": {"0"}, "occurred_on": {"2026-10-20"}}), http.StatusSeeOther)
 	rec := a.get(page)
-	expect(t, rec, http.StatusOK, "3 pcs", "worth about 30.00", "<strong>10.00</strong> <span>EUR / piece</span>", "· 1 purchase</span>", `<td class="num">0.00`)
+	expect(t, rec, http.StatusOK, "3 pcs", "worth about 30.00", "<dt>Last price</dt><dd>10.00 <span class=\"nowrap\">EUR / piece</span></dd>", `<td class="num">0.00`)
 	expect(t, a.get("/"), http.StatusOK, `Stock value</span><span class="value money">30.00`)
 	expect(t, a.get("/stock/export.csv"), http.StatusOK, ",10.00,piece,30.00,2026-10-01,Moto24")
 	// Only ever free: no price, and nothing it is worth.
@@ -979,7 +979,7 @@ func TestAFreePurchaseIsNotThePrice(t *testing.T) {
 	expect(t, made, http.StatusSeeOther)
 	rec = a.get(made.Header().Get("Location"))
 	expect(t, rec, http.StatusOK, "2 pcs")
-	expectNot(t, rec, "worth about", "Prices <span")
+	expectNot(t, rec, "worth about", "Prices <span", "Last price")
 	expect(t, a.get("/"), http.StatusOK, `Stock value</span><span class="value money">30.00`)
 }
 

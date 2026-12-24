@@ -28,7 +28,7 @@ func (p *Prices) text() string {
 		}
 		b.WriteByte('\n')
 	}
-	fmt.Fprintf(&b, "average %.2f per %s, %s\n", p.Average, p.Per, p.Change())
+	fmt.Fprintf(&b, "average %.2f per %s\n", p.Average, p.Per)
 	for _, t := range p.Ticks {
 		b.WriteString(t.Label + " ")
 	}
@@ -55,7 +55,7 @@ func TestPrices(t *testing.T) {
 		want  string
 	}{
 		{"once", UnitPiece, "", []Purchase{paid(2025, 4, 8, 2, 18.4, "Louis")}, `0 9.20 Louis lowest last 2025 named
-average 9.20 per piece, 
+average 9.20 per piece
 7 8 9 10 11 12 
 [Louis] 9.20*
 `},
@@ -67,7 +67,7 @@ average 9.20 per piece,
 423 16.50 moto24 2025 named under
 708 14.90 FC-Moto lowest 2026 named under
 966 17.80 Moto24 last named
-average 16.28 per L, 19% more than the time before
+average 16.28 per L
 12 14 16 18 20 
 [FC-Moto] 14.90*
 [Moto24] 15.50 16.50 17.80*
@@ -78,7 +78,7 @@ average 16.28 per L, 19% more than the time before
 		{"one day", UnitPiece, "", []Purchase{paid(2026, 3, 14, 1, 42, "A"), paid(2026, 3, 14, 1, 38.5, "B"), paid(2026, 3, 14, 2, 77, "")}, `0 42.00 A 2026 named
 0 38.50 B named under
 0 38.50  lowest last named
-average 39.38 per piece, the same as the time before
+average 39.38 per piece
 30 35 40 45 50 
 [] 38.50*
 [B] 38.50*
@@ -87,14 +87,14 @@ average 39.38 per piece, the same as the time before
 		{"cents", UnitPiece, "", []Purchase{paid(2024, 6, 2, 100, 9, "A"), paid(2025, 4, 19, 50, 6, "B"), paid(2026, 8, 11, 100, 14, "A")}, `0 0.09 A lowest 2024 named under
 321 0.12 B 2025 named
 800 0.14 A last 2026 named
-average 0.12 per piece, 17% more than the time before
+average 0.12 per piece
 0.06 0.08 0.10 0.12 0.14 0.16 
 [B] 0.12*
 [A] 0.09 0.14*
 `},
 		{"dear", UnitPiece, "", []Purchase{paid(2024, 1, 1, 1, 1240, "A"), paid(2024, 1, 2, 1, 1420.5, "A")}, `0 1240.00 A lowest 2024 named under
 1 1420.50 A last named
-average 1330.25 per piece, 15% more than the time before
+average 1330.25 per piece
 1` + narrowSpace + `000 1` + narrowSpace + `200 1` + narrowSpace + `400 1` + narrowSpace + `600 
 [A] 1240.00 1420.50*
 `},
@@ -102,18 +102,18 @@ average 1330.25 per piece, 15% more than the time before
 		{"far out", UnitPiece, "", []Purchase{paid(2024, 1, 1, 1, 11.9, "A"), paid(2024, 1, 2, 1, 48, "A"), paid(2024, 1, 3, 1, 12.9, "A")}, `0 11.90 A lowest 2024 named under
 1 48.00 A named
 2 12.90 A last named under
-average 24.27 per piece, 73% less than the time before
+average 24.27 per piece
 0 20 40 60 
 [A] 11.90 12.90* 48.00
 `},
 		// In the unit the item is shown in, else the one shops quote.
 		{"gallons", UnitFlOz, "gal", []Purchase{paid(2024, 1, 1, 128, 20, "A")}, `0 20.00 A lowest last 2024 named
-average 20.00 per gal, 
+average 20.00 per gal
 16 18 20 22 24 
 [A] 20.00*
 `},
 		{"grams", UnitGram, "g", []Purchase{paid(2024, 1, 1, 500, 10, "A")}, `0 20.00 A lowest last 2024 named
-average 20.00 per kg, 
+average 20.00 per kg
 16 18 20 22 24 
 [A] 20.00*
 `},
@@ -124,30 +124,6 @@ average 20.00 per kg,
 	}
 	if PricesOf(nil, UnitML, "") != nil {
 		t.Error("prices without a purchase")
-	}
-}
-
-func TestPricesChange(t *testing.T) {
-	for _, c := range []struct {
-		before, last float64
-		want         string
-	}{
-		{10, 10, "the same as the time before"},
-		{10, 10.004, "the same as the time before"}, // reads 10.00 too
-		{17.8, 17.82, "about the same as the time before"},
-		{10, 10.1, "1% more than the time before"},
-		{10, 5, "50% less than the time before"},
-		{100, .05, "99% less than the time before"}, // never 100%: it cost something
-		{1, 10.99, "999% more than the time before"},
-		{1, 31, "more than 10 times the time before"},
-		{1e-10, 1e8, "more than 10 times the time before"},
-		{9.125, 9.13, "the same as the time before"}, // written 9.13 too
-		{9.125, 9.12, "about the same as the time before"},
-	} {
-		p := PricesOf([]Purchase{paid(2024, 1, 1, 1, c.before, ""), paid(2024, 1, 2, 1, c.last, "")}, UnitPiece, "")
-		if got := p.Change(); got != c.want {
-			t.Errorf("%v then %v: %q, want %q", c.before, c.last, got, c.want)
-		}
 	}
 }
 
@@ -240,7 +216,7 @@ func TestPricesPer100Pieces(t *testing.T) {
 	if got, want := p.text(), `0 0.70 Moto24 lowest 2026 named under
 41 1.20 Louis named
 80 1.40 Moto24 last named
-average 1.04 per 100 pcs, 17% more than the time before
+average 1.04 per 100 pcs
 0.5 1.0 1.5 2.0 
 [Louis] 1.20*
 [Moto24] 0.70 1.40*

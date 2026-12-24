@@ -170,6 +170,12 @@ function priceFigure(page: Page, name: string) {
   return page.locator(`.price-figures dt:text-is("${name}") + dd`);
 }
 
+// lastPrice is the facts' Last price, which an item bought once has in place
+// of the Prices card.
+function lastPrice(page: Page) {
+  return page.locator('.facts dt:text-is("Last price") + dd');
+}
+
 // buy adds a purchase on the item's page, which is open.
 async function buy(page: Page, on: string, amount: string, total: string, shop: string) {
   const bought = page.locator("#panel-bought");
@@ -485,7 +491,7 @@ test("fix a wrong price in the history", async ({ page }) => {
   await page.getByRole("button", { name: "Save purchase" }).click();
   await expect(page.locator(".flash-success")).toContainText("Saved the purchase");
   await expect(page.locator("#item-qty")).toHaveText("1\u202f525 ml");
-  await expect(priceFigure(page, "Last")).toHaveText(/^16\.50\s*EUR \/ L$/);
+  await expect(lastPrice(page)).toHaveText(/^16\.50\s*EUR \/ L$/);
 });
 
 test("plan an oil service, shop for what is missing and log it", async ({ page }, testInfo) => {
@@ -591,8 +597,8 @@ test("buy something new from the shopping list", async ({ page }) => {
   await page.goto("/stock");
   await row(page, "Chain lube").getByRole("link").first().click();
   await expect(page.locator("#item-qty")).toHaveText("2 pcs");
-  await expect(priceFigure(page, "Last")).toHaveText(/^29\.90\s*EUR \/ piece$/);
-  await expect(page.locator(".prices h2")).toHaveText(/· 1 purchase$/);
+  await expect(lastPrice(page)).toHaveText(/^29\.90\s*EUR \/ piece$/);
+  await expect(page.locator(".prices")).toHaveCount(0);
 });
 
 test("Shopping's Item suggests your stock, and the units and the badge follow it", async ({ page }) => {
@@ -2241,22 +2247,23 @@ test("the photo opens larger on the page, and Close, Esc or a tap outside closes
   expect(page.url()).toBe(item);
 });
 
-// Bought once an item's Prices card is the price alone, twice a line, and at
-// a second shop it has the switch to Shops.
+// Bought once an item has its price in the facts, twice the Prices card with
+// a line, and at a second shop the card has the switch to Shops.
 test("an item's prices grow into a graph, then a row for each shop", async ({ page }) => {
   await addItem(page, { name: PRICED, qty: "0", vehicles: [] });
   await page.goto(await priced(page));
   const card = page.locator(".prices"), dots = card.locator(".graph-plot .price-dot");
   await expect(card).toHaveCount(0);
-  await expect(page.locator("dt", { hasText: /^(Last price|Purchases)$/ })).toHaveCount(0);
+  await expect(lastPrice(page)).toHaveCount(0);
 
   await buy(page, "2023-02-11", "2", "4,80", "Moto24");
-  await expect(card.getByRole("heading")).toHaveText(/Prices\s*· 1 purchase$/);
-  await expect(card.locator(".price-figures")).toHaveText(/^\s*Last\s*2\.40\s*EUR \/ piece\s*Moto24, 11 Feb 2023\s*$/);
-  await expect(card.locator(".graph, .view-switch")).toHaveCount(0);
+  await expect(lastPrice(page)).toHaveText(/^2\.40\s*EUR \/ piece$/);
+  await expect(card).toHaveCount(0);
 
   await buy(page, "2023-08-02", "1", "2,60", "moto24");
   await expect(dots).toHaveCount(2);
+  await expect(lastPrice(page)).toHaveCount(0);
+  await expect(card.getByRole("heading")).toHaveText(/Prices\s*· 2 purchases$/);
   await expect(card).toHaveClass(/\blaid\b/);
   await expect(card.locator(".view-switch, .price-shops")).toHaveCount(0);
   await expect(priceFigure(page, "Lowest")).toHaveText(/^2\.40/);
@@ -2269,7 +2276,13 @@ test("an item's prices grow into a graph, then a row for each shop", async ({ pa
   await buy(page, "2026-10-18", "1", "0", "Louis");
   await expect(card.getByRole("heading")).toHaveText(/· 10 purchases$/);
   await expect(dots).toHaveCount(10);
-  await expect(card.locator(".price-figures")).toContainText("3% more than the time before");
+  await expect(card.locator(".price-figures")).toHaveText(/^\s*Last\s*3\.05\s*EUR \/ piece\s*Lowest\s*2\.30\s*EUR \/ piece\s*Average\s*2\.\d\d\s*EUR \/ piece\s*$/);
+  // A third of the card each, a line between them and none at its edge.
+  const thirds = await card.locator(".card").evaluate((c) => {
+    const box = c.getBoundingClientRect();
+    return { third: Math.floor(box.width / 3), lines: [...c.querySelectorAll(".price-figures > div")].map((d) => d.getBoundingClientRect().left - box.left) };
+  });
+  expect(thirds.lines).toEqual([-1, thirds.third - 1, 2 * thirds.third - 1]);
   await expect(page.locator("#history tbody tr")).toHaveCount(11);
 
   // Delete the last one paid for: its dot goes, and Undo brings it back.
@@ -6348,7 +6361,7 @@ test("an item's awkward prices keep to their place", async ({ page }, testInfo) 
   const card = page.locator(".prices"), view = (name: string) => card.getByRole("button", { name }).click();
   // Nothing of the figures over the next one, or off the card.
   const figures = () => card.evaluate((c) => {
-    const text = [...c.querySelectorAll(".price-figures dd:not(.price-note) > *, .price-note")].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); });
+    const text = [...c.querySelectorAll(".price-figures dd > *")].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); });
     const box = c.querySelector(".card")!.getBoundingClientRect();
     return text.filter((a, i) => a.right > box.right || text.some((b, j) => i < j && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 3 && b.top < a.bottom - 3)).length;
   });

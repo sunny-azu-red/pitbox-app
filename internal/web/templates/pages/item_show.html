@@ -50,7 +50,7 @@
       {{end}}
     </section>
 
-    {{with $d.Prices}}{{template "prices-card" (dict "P" . "View" $d.PricesView "Unit" (print $.Currency " / " .Per))}}{{end}}
+    {{with $d.Prices}}{{if .Graph}}{{template "prices-card" (dict "P" . "View" $d.PricesView "Unit" (print $.Currency " / " .Per))}}{{end}}{{end}}
 
     <section class="card" id="history">
       <div class="card-head">
@@ -101,6 +101,8 @@
         <div><dt>Best before</dt><dd>{{date $it.ExpiresOn}}</dd></div>
         <div><dt>Added</dt><dd>{{date $it.CreatedAt}}</dd></div>
         <div><dt>Updated</dt><dd data-hint="{{ago $it.UpdatedAt}}">{{date $it.UpdatedAt}}</dd></div>
+        {{/* Bought once: nothing to compare, so no Prices card. */}}
+        {{with $d.Prices}}{{if not .Graph}}<div><dt>Last price</dt><dd>{{figure .Last.Value}} <span class="nowrap">{{$.Currency}} / {{.Per}}</span></dd></div>{{end}}{{end}}
       </dl>
       {{with $it.Notes}}<hr><p class="notes">{{.}}</p>{{end}}
     </section>
@@ -173,11 +175,12 @@
 </form>
 {{end}}
 
-{{/* What the item cost each time it was bought (stock.Prices): the last,
+{{/* What the item cost each time it was bought (stock.Prices), once there
+     are two to compare (Graph; a single one is in the facts): the last,
      lowest and average price, then each one by day, or a row for each shop
-     when there are two to compare. dict "P" *stock.Prices "View" "timeline"
-     or "shops" "Unit" "EUR / L". app.js (layPrices, layShops) puts the dots
-     in place, as a kit's History graph's marks. */}}
+     when it was bought at two. dict "P" *stock.Prices "View" "timeline" or
+     "shops" "Unit" "EUR / L". app.js (layPrices, layShops) puts the dots in
+     place, as a kit's History graph's marks. */}}
 {{define "prices-card"}}{{$p := .P}}{{$unit := .Unit}}{{$last := $p.Last}}{{$low := $p.Lowest}}
 <section class="prices" data-view="{{.View}}">
 <div class="results-head">
@@ -189,11 +192,10 @@
 </div>
 <div class="card">
   <dl class="price-figures">
-    <div><dt>Last</dt><dd><strong>{{figure $last.Value}}</strong> <span>{{$unit}}</span></dd><dd class="price-note">{{or $p.Change (print $last.Shop (and $last.Shop ", ") (date $last.On))}}</dd></div>
-    {{if $p.Graph}}<div><dt>Lowest</dt><dd><strong>{{figure $low.Value}}</strong> <span>{{$unit}}</span></dd><dd class="price-note">{{with $low.Shop}}{{.}}, {{end}}<span class="nowrap">{{date $low.On}}</span></dd></div>
-    <div><dt>Average</dt><dd><strong>{{figure $p.Average}}</strong> <span>{{$unit}}</span></dd><dd class="price-note">over all of them</dd></div>{{end}}
+    <div><dt>Last</dt><dd><strong>{{figure $last.Value}}</strong> <span>{{$unit}}</span></dd></div>
+    <div><dt>Lowest</dt><dd><strong>{{figure $low.Value}}</strong> <span>{{$unit}}</span></dd></div>
+    <div><dt>Average</dt><dd><strong>{{figure $p.Average}}</strong> <span>{{$unit}}</span></dd></div>
   </dl>
-  {{if $p.Graph}}
   <div class="graph">
     <div class="graph-scroll scroll-x" role="group" aria-label="Prices by date">
       <div class="graph-axis" aria-hidden="true">{{range $p.Ticks}}<span data-height="{{.Height}}">{{.Label}}</span>{{end}}</div>
@@ -212,7 +214,7 @@
     </li>{{end}}
     <li class="price-ends" aria-hidden="true"><div><span>cheaper</span><span>dearer</span></div></li>
   </ul>
-  {{end}}{{end}}
+  {{end}}
 </div>
 </section>
 {{end}}

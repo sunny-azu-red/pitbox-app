@@ -19,6 +19,7 @@ type Purchase struct {
 
 // Prices is what an item page's Prices card shows: what the item cost each
 // time it was bought, per the unit it is shown in, over time and by shop.
+// With one purchase (no Graph) the page has its price in the facts instead.
 // All are for one unit, the last price's (priceUnit). Display only.
 type Prices struct {
 	List    []Price     // by day, oldest first
@@ -131,28 +132,6 @@ func (p *Prices) ByShop() bool {
 		}
 	}
 	return named > 1
-}
-
-// Change says how the last price compares with the one before: "19% more
-// than the time before". "" for a first purchase.
-func (p *Prices) Change() string {
-	if !p.Graph() {
-		return ""
-	}
-	last, before := p.Last(), p.List[len(p.List)-2]
-	if last.Cents() == before.Cents() {
-		return "the same as the time before"
-	}
-	percent := math.Round((last.Value/before.Value - 1) * 100)
-	switch {
-	case percent > 999:
-		return "more than 10 times the time before"
-	case percent == 0:
-		return "about the same as the time before"
-	case percent < 0:
-		return FormatInt(int(min(99, -percent))) + "% less than the time before"
-	}
-	return FormatInt(int(percent)) + "% more than the time before"
 }
 
 // scale sets the prices beside the timeline, on round steps (1, 2 or 5 of a

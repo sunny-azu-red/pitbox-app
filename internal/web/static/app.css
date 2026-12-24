@@ -2136,17 +2136,16 @@
     & .graph-name { display: block; }
   }
   .price-figures {
-    /* A third each, in whole pixels; a figure too long for that takes the next line. */
-    display: flex; flex-wrap: wrap; gap: var(--gap); margin: 0; padding: 14px var(--inset);
-    &:has(+ .graph) { padding-bottom: 0; }
-    & > div { flex: 0 0 round(down, (100cqw - 2 * var(--inset) - 2 * var(--gap)) / 3, 1px); &:only-child { flex-basis: 100%; } }
-    & dt, & .price-note { font-size: .75rem; --lh: 1.35; color: var(--muted); }
-    & dd { margin: 0; }
+    /* A third of the card each, in whole pixels, a line between them; a
+       figure too long for that takes the next line, where its own line falls
+       off the card's edge. */
+    display: flex; flex-wrap: wrap; row-gap: var(--gap); margin: 0; padding-top: 14px; overflow: clip;
+    & > div { flex: 0 0 calc(round(down, 100cqw / 3, 1px) + 1px); margin-left: -1px; padding-left: var(--inset); border-left: 1px solid var(--border); }
+    & dt { font-size: .75rem; --lh: 1.35; color: var(--muted); }
     /* On a phone a long price has its unit right under it. */
-    & dd:not(.price-note) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; }
+    & dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; margin: 0; }
     & strong { font-size: 1.19rem; --lh: 1.37; font-weight: 650; }
-    & dd > span:not(.nowrap) { font-size: .75rem; --lh: 1.35; color: var(--muted); white-space: nowrap; }
-    & .price-note { text-wrap: balance; overflow-wrap: anywhere; }
+    & dd > span { font-size: .75rem; --lh: 1.35; color: var(--muted); white-space: nowrap; }
   }
   .price-dot {
     & .graph-dot { width: 12px; height: 12px; border: 2px solid var(--accent); background: var(--surface); &::before { inset: -6px; } }
