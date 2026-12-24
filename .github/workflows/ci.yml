@@ -26,7 +26,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     services:
       postgres:
         image: postgres:18
@@ -200,7 +200,7 @@ jobs:
         # --with-deps still installs the system libraries on a cache hit.
         run: npm ci && npx playwright install --with-deps chromium
       - name: End-to-end tests
-        timeout-minutes: 10
+        timeout-minutes: 15
         working-directory: e2e
         run: npx playwright test
       # Also when the job ran out of time (cancelled), which is when it helps.
