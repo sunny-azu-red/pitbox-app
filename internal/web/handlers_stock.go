@@ -238,9 +238,19 @@ func (p stockPage) Chosen() string {
 	return strings.Join(of, "")
 }
 
-// AllArchived reports whether the stock is only that of archived vehicles.
+// AllArchived reports whether the stock is only that of archived vehicles
+// (General with them is not).
 func (p stockPage) AllArchived() bool {
-	return len(p.Selected) > 0 && !slices.ContainsFunc(p.Selected, func(v stock.Vehicle) bool { return !v.Archived() })
+	return len(p.Selected) > 0 && !p.Filter.General && !slices.ContainsFunc(p.Selected, func(v stock.Vehicle) bool { return !v.Archived() })
+}
+
+// AddHref is the form Add item opens: for the one vehicle the stock is
+// filtered to, unless it is archived.
+func (p stockPage) AddHref() string {
+	if len(p.Selected) == 1 && !p.Selected[0].Archived() {
+		return "/items/new?vehicle=" + strconv.FormatInt(p.Selected[0].ID, 10)
+	}
+	return "/items/new"
 }
 
 // Here is the one vehicle the stock is filtered to, or 0: the page names it

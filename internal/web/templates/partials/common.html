@@ -42,7 +42,7 @@
 {{define "field-err"}}{{with .Msg}}<p class="field-error" id="{{$.ID}}">{{.}}</p>{{end}}{{end}}
 
 {{/* The banner over a form sent back with errors: Errors. */}}
-{{define "error-summary"}}{{if .}}<div class="error-summary" role="alert">{{icon "triangle-alert"}}<span>Fix the fields marked below.{{with index . "form"}} {{.}}{{end}}</span></div>{{end}}{{end}}
+{{define "error-summary"}}{{if .}}<div class="error-summary" role="alert">{{icon "triangle-alert"}}<span>{{$form := index . "form"}}{{if or (not $form) (gt (len .) 1)}}Fix the fields marked below.{{with $form}} {{end}}{{end}}{{$form}}</span></div>{{end}}{{end}}
 
 {{/* The banner of an edit form refused because its record changed or was
      deleted since it was opened: *staleNote, or nil for none. */}}

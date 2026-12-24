@@ -31,6 +31,7 @@ type dashboardPage struct {
 	// VehicleName its name; Working the vehicle being worked on.
 	VehicleID   int64
 	VehicleName string
+	Archived    bool // it is archived: no new work
 	Working     int64
 	// TitleName is the vehicle the title names: VehicleName, unless it is
 	// the one worked on, which the bar names.
@@ -107,7 +108,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 	p.ShoppingCount = len(part)
 	// The rest is the vehicle's too: what fits it, and its own kits.
 	if vid != 0 {
-		p.VehicleName = v.Name
+		p.VehicleName, p.Archived = v.Name, v.Archived()
 		items = slices.DeleteFunc(items, func(it stock.Item) bool { return !it.Fits(vid) })
 		kits = slices.DeleteFunc(kits, func(k stock.Kit) bool { return k.VehicleID != vid })
 	}
@@ -117,7 +118,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		p.ArchivedKits = slices.ContainsFunc(all, func(k stock.Kit) bool { return p.VehicleMap[k.VehicleID].ArchivedAt == nil })
+		p.ArchivedKits = slices.ContainsFunc(all, func(k stock.Kit) bool { return p.Archived || p.VehicleMap[k.VehicleID].ArchivedAt == nil })
 	}
 	today := s.now()
 	for _, it := range items {

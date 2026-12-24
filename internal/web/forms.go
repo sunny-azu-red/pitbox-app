@@ -214,7 +214,9 @@ func (s *Server) back(r *http.Request, fallback string) string {
 // formBack is where Cancel on the form for something new goes: the page
 // that opened it, whatever that was. The form posts it (back) and says it in
 // the address when it opens itself again (Save and add another, Start from a
-// kit); coming from itself without that, it is the fallback.
+// kit). Coming from a form whose own Cancel goes back too (itself, another of
+// these by the nav, Settings), it is the fallback: two could lead to each
+// other for ever.
 func (s *Server) formBack(r *http.Request, fallback string) string {
 	if q := r.URL.Query().Get("back"); q != "" {
 		u, err := url.Parse(q)
@@ -224,7 +226,8 @@ func (s *Server) formBack(r *http.Request, fallback string) string {
 		return s.shown(r, localPath(u, fallback), fallback)
 	}
 	target := s.back(r, fallback)
-	if path, _, _ := strings.Cut(target, "?"); path == r.URL.Path {
+	switch path, _, _ := strings.Cut(target, "?"); path {
+	case "/items/new", "/kits/new", "/services/new", "/settings":
 		return fallback
 	}
 	return target

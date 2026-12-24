@@ -59,6 +59,26 @@ type View struct {
 	Data any
 }
 
+// FormBack is where Cancel goes on a form for something new, "" elsewhere:
+// Work on carries it, as it opens the form again (setWorkingOn).
+func (v View) FormBack() string {
+	switch p := v.Data.(type) {
+	case itemFormPage:
+		if p.IsNew {
+			return p.Form.Back
+		}
+	case kitFormPage:
+		if p.IsNew {
+			return p.Form.Back
+		}
+	case serviceFormPage:
+		if p.Form.ID == 0 {
+			return p.Form.Back
+		}
+	}
+	return ""
+}
+
 // PageHead is a page's header, rendered from its template's blocks:
 // head-title (required), head-line, head-actions and head-lead. The layout
 // writes the header's markup once (docs/design.md#7-page-headers), so every

@@ -827,6 +827,10 @@ func TestItemsForAnArchivedVehicle(t *testing.T) {
 		t.Fatalf("oil = %+v, %v", before, err)
 	}
 	stockOf := "/stock?v=" + itoa(k390)
+	made := a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Chain"}})
+	expect(t, made, http.StatusSeeOther)
+	kit := made.Header().Get("Location")
+	expect(t, a.get(kit+"/edit"), http.StatusOK, `href="/items/new?vehicle=`+itoa(k390)+`" target="_blank"`)
 	add := `href="/items/new?vehicle=` + itoa(k390) + `"`
 	expect(t, a.get(stockOf), http.StatusOK, add)
 	if err := a.store.ArchiveVehicle(context.Background(), k390, cur(t, a.store, store.WhatVehicle, k390)); err != nil {
@@ -836,6 +840,15 @@ func TestItemsForAnArchivedVehicle(t *testing.T) {
 	// No button for it; with an active one too, there is.
 	expectNot(t, a.get(stockOf), add, `class="btn btn-primary" href="/items/new`)
 	expect(t, a.get(stockOf+"&v="+itoa(k1290)), http.StatusOK, `class="btn btn-primary" href="/items/new"`)
+	// General has one too, for no vehicle.
+	expect(t, a.get(stockOf+"&general=1"), http.StatusOK, `class="btn btn-primary" href="/items/new"`)
+	// Its dashboard, from an old address, offers nothing new either.
+	rec := a.get("/?v=" + itoa(k390))
+	expect(t, rec, http.StatusOK, "KTM 390 dashboard", "No active kits", "Nothing is due on an archived vehicle.")
+	expectNot(t, rec, `class="btn btn-primary" href="/items/new`, "new?vehicle="+itoa(k390), "No kits yet")
+	// Its kit's edit form names the item form without it.
+	rec = a.get(kit + "/edit")
+	expect(t, rec, http.StatusOK, `href="/items/new" target="_blank"`)
 	// An old address goes to its page, which says so.
 	for _, form := range []string{"/items/new?vehicle=", "/kits/new?vehicle=", "/services/new?vehicle="} {
 		rec := a.get(form + itoa(k390))
@@ -845,8 +858,8 @@ func TestItemsForAnArchivedVehicle(t *testing.T) {
 		}
 	}
 	// A form opened before is refused, keeping what was typed.
-	rec := a.post("/items", url.Values{"name": {"Chain Lube"}, "unit": {"piece"}, "vehicle": {itoa(k390)}})
-	expect(t, rec, http.StatusUnprocessableEntity, "KTM 390 is archived; restore it first, or untick it.", `value="Chain Lube"`)
+	rec = a.post("/items", url.Values{"name": {"Chain Lube"}, "unit": {"piece"}, "vehicle": {itoa(k390)}})
+	expect(t, rec, http.StatusUnprocessableEntity, "<span>KTM 390 is archived; restore it first, or untick it.</span>", `value="Chain Lube"`)
 	// An item it fits already is edited and keeps it; another doesn't get it.
 	edit := func(id int64, name string, vehicles ...int64) *httptest.ResponseRecorder {
 		it, err := a.store.GetItem(context.Background(), id)
@@ -890,5 +903,10 @@ func TestArchivedItemWarnsOfNothing(t *testing.T) {
 		rec := a.get(page)
 		expect(t, rec, http.StatusOK, "Grease")
 		expectNot(t, rec, "Low · min", "Expired", "big-qty low", `class="qty low"`, "badge-warn", "badge-danger")
+	}
+	// Nor do the filters find it.
+	for _, filter := range []string{"low=1", "exp=1"} {
+		expectNot(t, a.get("/stock?archived=1&"+filter), "Grease")
+		expectNot(t, a.get("/stock/export.txt?archived=1&"+filter), "Grease")
 	}
 }

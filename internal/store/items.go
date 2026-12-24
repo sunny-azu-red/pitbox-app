@@ -117,14 +117,15 @@ func (s *Store) ListItems(ctx context.Context, f ItemFilter) ([]stock.Item, erro
 		where = append(where, "lower(i.category) = lower("+args.add(c)+")")
 	}
 	if f.LowStock {
-		where = append(where, "i.min_quantity IS NOT NULL AND i.quantity < i.min_quantity")
+		// As stock.Item.IsLow: an archived item isn't kept in stock.
+		where = append(where, "i.archived_at IS NULL AND i.min_quantity IS NOT NULL AND i.quantity < i.min_quantity")
 	}
 	if f.Expiring {
 		today := f.Today
 		if today.IsZero() {
 			today = appToday()
 		}
-		where = append(where, "i.quantity > 0 AND i.expires_on IS NOT NULL AND i.expires_on <= "+
+		where = append(where, "i.archived_at IS NULL AND i.quantity > 0 AND i.expires_on IS NOT NULL AND i.expires_on <= "+
 			args.add(stock.DateOnly(today))+"::date + "+args.add(stock.Current().ExpiringDays)+"::int")
 	}
 	if f.InStock {

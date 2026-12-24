@@ -72,7 +72,7 @@
   </div>
   <div class="form-section">
     <h2>Parts</h2>
-    <p class="hint">The parts the job needs, so you see at a glance what is on the shelf and what to buy. Missing an item? Save the kit, <a href="/items/new{{with $f.VehicleID}}?vehicle={{.}}{{end}}" target="_blank" data-vehicle-href="/items/new">add the item</a> (with 0 in stock), then edit the kit to include it.</p>
+    <p class="hint">The parts the job needs, so you see at a glance what is on the shelf and what to buy. Missing an item? Save the kit, <a href="/items/new{{if and $f.VehicleID (not (and $d.Vehicle $d.Vehicle.Archived))}}?vehicle={{$f.VehicleID}}{{end}}" target="_blank" data-vehicle-href="/items/new">add the item</a> (with 0 in stock), then edit the kit to include it.</p>
     {{template "err" (index $e "lines")}}
     <div class="rows" id="kit-lines" data-row-template="kit-line-template">
       {{template "part-line-head"}}

@@ -157,6 +157,7 @@
      the one worked on stops. dict "View" View "Label" (id of its label).
      See working.go. */}}
 {{define "work-on"}}{{$on := .View.WorkingOn}}<form class="chips work-on" method="post" action="/working-on" role="group" aria-labelledby="{{.Label}}">
+  {{with .View.FormBack}}<input type="hidden" name="back" value="{{.}}">{{end}}
   {{range .View.NavVehicles}}{{$this := and $on (eq .ID $on.ID)}}<button class="chip" type="submit" name="vehicle" value="{{if not $this}}{{.ID}}{{end}}" aria-pressed="{{if $this}}true{{else}}false{{end}}" style="{{chipStyle .Color}}"><span class="dot"></span>{{.Name}}</button>{{end}}
 </form>{{end}}
 
@@ -178,7 +179,7 @@
        drops its Vehicles card meanwhile, which says them. */}}
   <span class="working-name">{{icon .Kind.Icon}}<span>Working on <strong>{{.Name}}</strong>{{with (.Warranty $.Today).State.Label}} <span class="working-meta">· {{.}}</span>{{end}}</span></span>
   <span class="working-actions">
-    <form class="inline-form" method="post" action="/working-on">{{$h := hint "All vehicles"}}<button class="close-btn" type="submit" name="vehicle" value="" {{$h.Attrs}}>{{icon "x"}}<span class="working-btn-label">All vehicles</span></button>{{template "hint" $h}}</form>
+    <form class="inline-form" method="post" action="/working-on">{{with $.FormBack}}<input type="hidden" name="back" value="{{.}}">{{end}}{{$h := hint "All vehicles"}}<button class="close-btn" type="submit" name="vehicle" value="" {{$h.Attrs}}>{{icon "x"}}<span class="working-btn-label">All vehicles</span></button>{{template "hint" $h}}</form>
   </span>
 </section>{{else}}{{template "work-on-offer" .}}{{end}}{{end}}
 

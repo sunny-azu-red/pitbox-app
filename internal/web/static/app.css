@@ -1117,10 +1117,10 @@
     }
   }
   /* (⋯ has its hint before it. Only its own: the hint before any other
-     control is the control before's.) Nor does ⋯'s show while its menu is
-     open, or the palette button's (and the gear's beside it) while Appearance
+     control is the control before's.) Nor do the header's show while the ⋯
+     menu is open (a link's stays in the row when the link moves in), or the palette button's (and the gear's beside it) while Appearance
      is: it would lie on what the click has just opened. */
-  .float:has(> .hint-text):has(+ .more-btn + .float:popover-open), body:has(#appearance:popover-open) .appearance-btn:not(.appearance-back) + .float { visibility: hidden; }
+  .actions:has(> .more-btn + .float:popover-open) > .float:has(> .hint-text), body:has(#appearance:popover-open) .appearance-btn:not(.appearance-back) + .float { visibility: hidden; }
   :focus:not(:focus-visible, :hover, :active) + .float:has(> .hint-text):not(:has(+ .more-btn)), .float:has(> .hint-text):has(+ .more-btn:focus:not(:focus-visible, :hover, :active)) { visibility: hidden; }
 
   /* Fields: 36px, a light border, the ring on any focus (design.md#14-focus-rings):

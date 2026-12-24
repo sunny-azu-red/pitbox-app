@@ -272,6 +272,9 @@ func (s *Server) itemNew(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	back := "/stock"
+	if ids := parseIDs(q["vehicle"]); len(ids) == 1 {
+		back = vehiclePath(ids[0])
+	}
 	f := itemForm{
 		Unit: string(stock.UnitPiece), QuantityUnit: "pcs", MinUnit: "pcs", VehicleIDs: parseIDs(q["vehicle"]),
 		BoughtOn: s.now().Format("2006-01-02"),
@@ -1082,6 +1085,10 @@ func (s *Server) itemToShopping(w http.ResponseWriter, r *http.Request) error {
 			in.Quantity, in.Note = &sugg.Quantity, strings.Join(sugg.Reasons, "; ")
 		}
 	}
+	was, err := s.listedNote(r, &id)
+	if err != nil {
+		return err
+	}
 	entry, err := s.store.AddShopping(r.Context(), in)
 	if s.savedAlready(w, r, err, nil, back) {
 		return nil
@@ -1097,7 +1104,7 @@ func (s *Server) itemToShopping(w http.ResponseWriter, r *http.Request) error {
 	} else if err != nil {
 		return err
 	}
-	if done := s.toppedUp(w, r, entry, in, it.DisplayName(), back); done {
+	if done := s.toppedUp(w, r, entry, in, was, it.DisplayName(), back); done {
 		return nil
 	}
 	msg := "Added " + it.DisplayName() + " to the shopping list"

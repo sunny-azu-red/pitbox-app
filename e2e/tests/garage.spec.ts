@@ -4042,17 +4042,20 @@ test("an empty list's buttons stand 12px under the text, on whole pixels", async
 // A button's hint lay over the one under it in the menu.
 test("the ⋯ menu's buttons show no hints", async ({ page }, testInfo) => {
   test.skip(phone(testInfo), "a hint of the mouse and the keyboard");
-  await page.setViewportSize({ width: 480, height: 800 });
+  await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/services");
   await page.goto((await page.locator("a.kit-row").first().getAttribute("href"))!);
   await page.locator(".page-head .actions > .more-btn").click();
   const menu = page.locator("#head-more");
-  const button = menu.locator("[interestfor]").first();
   await menu.evaluate((m) => Promise.all(m.getAnimations({ subtree: true }).map((a) => a.finished))); // no hint opens over a moving button
-  const hint = page.locator("#" + (await button.getAttribute("interestfor")));
-  await button.hover();
-  await expect.poll(() => hint.evaluate((h) => h.matches(":popover-open")), "the browser still opens it").toBe(true);
-  await expect(hint).toBeHidden();
+  // A link's hint stays in the header when the link moves in, a form's moves with it.
+  await expect(menu.getByRole("link", { name: "Duplicate" })).toBeVisible();
+  for (const button of await menu.locator("[interestfor]").all()) {
+    const hint = page.locator("#" + (await button.getAttribute("interestfor")));
+    await button.hover();
+    await expect.poll(() => hint.evaluate((h) => h.matches(":popover-open")), "the browser still opens it").toBe(true);
+    await expect(hint).toBeHidden();
+  }
 });
 
 // Clicked before its hint had shown, the button's hint came .4s later over

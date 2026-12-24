@@ -403,6 +403,7 @@ func TestAddingToAnEntrySaysTheTotal(t *testing.T) {
 	add("/shopping", list("2", ""), Flash{Kind: "success", Message: "Added 2 pcs of " + name + ": 6 pcs on the shopping list"})
 	add(itemPath(pads)+"/shopping", url.Values{"quantity": {"1"}, "quantity_unit": {"pcs"}}, Flash{Kind: "success", Message: "Added 1 pcs of " + name + ": 7 pcs on the shopping list"})
 	add("/shopping", list("", "sintered"), Flash{Kind: "success", Message: "Added the note to " + name + " on the shopping list"})
+	add("/shopping", list("", "sintered"), Flash{Kind: "info", Message: name + " is already on the shopping list"})
 	add("/shopping", list("", ""), Flash{Kind: "info", Message: name + " is already on the shopping list"})
 	// Free text is an entry of its own each time.
 	for range 2 {

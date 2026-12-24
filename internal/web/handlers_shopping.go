@@ -96,8 +96,8 @@ func shoppingVehicle(r *http.Request, vehicles []stock.Vehicle) (vid int64, redi
 
 // toppedUp answers adding in to the list when its item was on it already:
 // the entry id then holds both amounts, and the message says so. It reports
-// whether it did.
-func (s *Server) toppedUp(w http.ResponseWriter, r *http.Request, id int64, in stock.ShoppingInput, title, back string) bool {
+// whether it did. was is the entry's note before, "" for none.
+func (s *Server) toppedUp(w http.ResponseWriter, r *http.Request, id int64, in stock.ShoppingInput, was, title, back string) bool {
 	if in.ItemID == nil {
 		return false // free text is always an entry of its own
 	}
@@ -108,12 +108,29 @@ func (s *Server) toppedUp(w http.ResponseWriter, r *http.Request, id int64, in s
 	switch {
 	case in.Quantity != nil && e.Quantity != nil:
 		s.redirect(w, r, back, "Added "+e.Qty(*in.Quantity)+" of "+title+": "+e.Qty(*e.Quantity)+" on the shopping list")
-	case in.Note != "":
+	case e.Note != was:
 		s.redirect(w, r, back, "Added the note to "+title+" on the shopping list")
 	default:
 		s.redirectInfo(w, r, back, title+" is already on the shopping list")
 	}
 	return true
+}
+
+// listedNote is the note of the item's entry on the list, "" without one.
+func (s *Server) listedNote(r *http.Request, itemID *int64) (string, error) {
+	if itemID == nil {
+		return "", nil
+	}
+	entries, err := s.store.ListShopping(r.Context())
+	if err != nil {
+		return "", err
+	}
+	for _, e := range entries {
+		if e.ItemID != nil && *e.ItemID == *itemID {
+			return e.Note, nil
+		}
+	}
+	return "", nil
 }
 
 // shoppingListPath is the list an action on it goes back to: the part its
@@ -297,9 +314,13 @@ func (s *Server) shoppingAdd(w http.ResponseWriter, r *http.Request) error {
 		f.Errors.Add(k, v)
 	}
 	if !f.Errors.Any() {
+		was, err := s.listedNote(r, in.ItemID)
+		if err != nil {
+			return err
+		}
 		id, err := s.store.AddShopping(r.Context(), in)
 		if err == nil {
-			if s.toppedUp(w, r, id, in, title, shoppingListPath(r)) {
+			if s.toppedUp(w, r, id, in, was, title, shoppingListPath(r)) {
 				return nil
 			}
 			s.redirect(w, r, shoppingListPath(r), "Added "+title+" to the shopping list")

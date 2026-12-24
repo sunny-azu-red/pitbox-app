@@ -3,7 +3,7 @@
 {{define "head-line"}}<span>Everything on the shelf{{if ne .Data.Filter.View "list"}}, grouped by the vehicles it fits{{end}}.</span>{{end}}
 {{define "head-actions"}}{{$d := .Data}}
 {{/* An archived vehicle takes nothing new, as on its own page. */}}
-{{if not $d.AllArchived}}<a class="btn btn-primary" href="/items/new{{if eq (len $d.Selected) 1}}?vehicle={{(index $d.Selected 0).ID}}{{end}}">{{icon "plus"}} Add item</a>{{end}}
+{{if not $d.AllArchived}}<a class="btn btn-primary" href="{{$d.AddHref}}">{{icon "plus"}} Add item</a>{{end}}
 {{end}}
 {{define "content"}}{{$d := .Data}}{{$f := $d.Filter}}
 {{/* A <search> landmark: the stock's search and filters. */}}
