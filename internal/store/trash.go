@@ -956,6 +956,21 @@ func undoBought(ctx context.Context, tx pgx.Tx, p trashPayload) (int64, error) {
 		}
 		undone = &m.Delta
 	}
+	// The best-before date it set goes back to the one before, unless it was
+	// changed or more was bought since: the date may be that stock's too. The
+	// item's edit form shows it: a new version.
+	if raw, ok := p["expires"]; ok {
+		var expires boughtExpiry
+		if err := json.Unmarshal(raw, &expires); err != nil {
+			return 0, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE items SET version = version + 1, expires_on = $2, updated_at = now()
+			WHERE id = $1 AND expires_on = $3 AND expires_on IS DISTINCT FROM $2
+				AND NOT EXISTS (SELECT 1 FROM stock_movements WHERE item_id = $1 AND kind = 'bought' AND id > $4)`,
+			itemID, expires.Was, expires.Set, movementID); err != nil {
+			return 0, err
+		}
+	}
 	// What the purchase covered of what the entry asked for, whatever became
 	// of the purchase since; nil when it asked for no amount.
 	var covered *float64

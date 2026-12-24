@@ -115,6 +115,9 @@
     document.querySelectorAll("select[data-submit-on-change]").forEach(function (s) { s.form.reset(); });
     document.querySelectorAll("form[data-submitting]").forEach(function (f) {
       delete f.dataset.submitting;
+      // Saved: what was typed left with it. Not when it was refused, nor
+      // when another form was sent (Work on, a quick +).
+      if (f === typedIn && savedSince()) dirty = false;
     });
     document.querySelectorAll("[data-photo-label][data-text]").forEach(function (l) {
       l.textContent = l.dataset.text; // not "Uploading…" any more
@@ -125,14 +128,24 @@
   // Typing in a form (other than the stock filters) marks the page as
   // having unsaved changes, so the "a" and "l" shortcuts ask before leaving.
   var dirty = false;
+  var typedIn = null; // the only form typed in, null for more than one
+  function typed(form) {
+    typedIn = !dirty || typedIn === form ? form : null;
+    dirty = true;
+  }
+  // Whether something was saved since the page was rendered (saved.go).
+  function savedSince() {
+    var s = document.cookie.match(/(?:^|;\s*)saved="?([0-9a-z]+)"?(?:;|$)/);
+    return (s ? s[1] : "") !== (document.documentElement.getAttribute("data-saved") || "");
+  }
   document.addEventListener("input", function (e) {
     // The Appearance panel saves as it goes: trying a colour isn't typing.
-    if (e.target.form && e.target.form.method === "post" && !e.target.closest(".appearance")) dirty = true;
+    if (e.target.form && e.target.form.method === "post" && !e.target.closest(".appearance")) typed(e.target.form);
     if (e.target.matches("input[data-part-qty]")) updateStockBadges(e.target);
   });
   // A form sent back with errors still holds what was typed, unsaved.
   document.querySelectorAll('form[method="post"]').forEach(function (f) {
-    if (f.querySelector(".has-error, .error-summary")) dirty = true;
+    if (f.querySelector(".has-error, .error-summary")) typed(f);
   });
 
   // ---- Repeating form rows ------------------------------------------------
@@ -166,7 +179,7 @@
     var row = rm.closest(".row-line");
     var container = row && row.parentElement;
     if (!row) return;
-    dirty = true;
+    typed(row.closest("form"));
     // Keep at least one row: clear it instead of removing it. (Rows
     // put aside for another vehicle, followVehicle, don't count.)
     if (container && visibleRows(container).length <= 1) {
@@ -489,6 +502,11 @@
     showKitStarts(form);
     followVehicle(form);
     syncBook(form);
+    // A copied kit's numbers are in its own vehicle's unit.
+    document.querySelectorAll("[data-copied-unit]").forEach(function (note) {
+      var unit = pickedUnit(form);
+      note.hidden = !unit || unit === note.getAttribute("data-copied-unit");
+    });
   }
   // restored: Back reloaded the page (when it isn't in the browser's page
   // cache), and the browser put back something else in the fields than the
@@ -1766,10 +1784,14 @@
   // list pages show, and the bar says so. A page from before a switch
   // reloads, unless it holds unsaved typing. Only the plain digits the
   // server counts (no leading zero), so the two never disagree in a loop.
+  // And for what was saved since (saved.go): a list would show the amounts
+  // from before. Not a page that is a form: its key says whether it was
+  // saved already, and a new copy of it would have a new one.
   window.addEventListener("pageshow", function () {
     var m = document.cookie.match(/(?:^|;\s*)working_on="?([1-9]\d*)"?(?:;|$)/);
-    var now = m ? m[1] : "";
-    if (now !== (document.documentElement.getAttribute("data-working-on") || "") && !dirty) location.reload();
+    var switched = (m ? m[1] : "") !== (document.documentElement.getAttribute("data-working-on") || "");
+    var saved = savedSince() && !document.querySelector("form.page-form");
+    if ((switched || saved) && !dirty) location.reload();
   });
 
   // Whatever popover is open (the phone's More sheet, the header's ⋯ menu, a

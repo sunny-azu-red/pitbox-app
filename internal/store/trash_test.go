@@ -1006,3 +1006,56 @@ func TestShoppingNotesAreWholeParts(t *testing.T) {
 		}
 	}
 }
+
+// Undoing a Bought puts the item's best-before date back too, unless it was
+// changed or more was bought since.
+func TestUndoBoughtPutsTheBestBeforeDateBack(t *testing.T) {
+	ctx := context.Background()
+	day := func(m time.Month) *time.Time { return ptr(time.Date(2030, m, 1, 0, 0, 0, 0, time.UTC)) }
+	for _, tc := range []struct {
+		name              string
+		was, bought, then *time.Time // then: changed on the item's form after it
+		more              bool       // bought again after it, with the same date
+		want              *time.Time
+	}{
+		{"an earlier one", day(2), day(8), nil, false, day(2)},
+		{"none", nil, day(8), nil, false, nil},
+		{"changed since", day(2), day(8), day(5), false, day(5)},
+		{"bought without one", day(2), nil, nil, false, day(2)},
+		{"more of it bought since", nil, day(8), nil, true, day(8)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := newStore(t)
+			glue := mustItem(t, s, stock.ItemInput{Name: "Glue", Unit: stock.UnitPiece, ExpiresOn: tc.was})
+			entry, _ := s.AddShopping(ctx, stock.ShoppingInput{ItemID: &glue, Quantity: ptr(2.0)})
+			_, trash, err := s.MarkBought(ctx, entry, cur(t, s, store.WhatShopping, entry), &stock.MovementInput{Delta: 2, ExpiresOn: tc.bought})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.then != nil {
+				in := itemV(t, s, glue, stock.ItemInput{Name: "Glue", Unit: stock.UnitPiece, QuantityWas: ptr(2.0), Quantity: 2, ExpiresOn: tc.then})
+				in.Normalize()
+				if err := s.UpdateItem(ctx, glue, in, time.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.more {
+				if err := s.AddMovement(ctx, stock.MovementInput{ItemID: glue, Kind: stock.MoveBought, Delta: 3, ExpiresOn: tc.bought}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			version := cur(t, s, store.WhatItem, glue)
+			if _, err := s.RestoreTrash(ctx, trash); err != nil {
+				t.Fatal(err)
+			}
+			got := mustGet(t, s, glue).ExpiresOn
+			if (got == nil) != (tc.want == nil) || got != nil && !got.Equal(*tc.want) {
+				t.Errorf("best before %v, want %v", got, tc.want)
+			}
+			if changed := cur(t, s, store.WhatItem, glue) != version; changed != (tc.then == nil && tc.bought != nil && !tc.more) {
+				t.Errorf("a new version: %v", changed)
+			}
+			assertLedger(t, s)
+		})
+	}
+}

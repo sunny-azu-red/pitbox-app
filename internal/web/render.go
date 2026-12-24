@@ -53,6 +53,8 @@ type View struct {
 	// after this response (see workingFor).
 	WorkingOn     *stock.Vehicle
 	WorkingCookie string
+	// Saved is the saved cookie this page was rendered with (saved.go).
+	Saved string
 	// Head is the page header, which the layout writes from the page's
 	// head-* blocks (see renderHead).
 	Head PageHead
@@ -313,6 +315,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 	v.Theme = themeFrom(r)
 	v.Accent = accentFrom(r)
 	v.Path = r.URL.Path
+	v.Saved = savedCookieValue(r)
 	if v.Flash == nil {
 		v.Flash = s.popFlash(w, r)
 	}

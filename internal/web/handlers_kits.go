@@ -250,6 +250,10 @@ type kitFormPage struct {
 	Betweens        []betweenOption
 	InspectionSteps []inspectionStep
 	Steps           stepRules
+	// CopiedUnit is the unit of the distances copied from another kit
+	// (Duplicate), "" without any: with a vehicle in the other unit picked,
+	// a note says to check them (copiedUnit; app.js follows a new pick).
+	CopiedUnit stock.DistanceUnit
 }
 
 // inspectionStep is a chip of the kit form's Inspection every: Count
@@ -347,27 +351,31 @@ func (s *Server) renderKitForm(w http.ResponseWriter, r *http.Request, status in
 	if isNew && f.CopyOf != 0 {
 		// Also when the form comes back with something to correct: it is
 		// still a copy.
-		if note, err = s.kitCopyNote(ctx, f, findVehicle(vehicles, f.VehicleID)); err != nil {
+		k, err := s.store.GetKit(ctx, f.CopyOf)
+		switch {
+		case errors.Is(err, store.ErrNotFound): // deleted meanwhile: nothing to compare with
+		case err != nil:
 			return err
+		default:
+			if k.IntervalDistance != nil || k.BreakInAt != nil {
+				p.CopiedUnit = k.VehicleDistanceUnit
+			}
+			if note, err = s.kitCopyNote(ctx, k, f, findVehicle(vehicles, f.VehicleID)); err != nil {
+				return err
+			}
 		}
 	}
 	s.render(w, r, status, "kit_form", View{Title: title, Nav: "services", Flash: note, Data: p})
 	return nil
 }
 
-// kitCopyNote says which parts of the kit it is a copy of the form f is
+// kitCopyNote says which parts of the kit k it is a copy of the form f is
 // without: the archived ones, and those that don't fit v, its vehicle (nil
 // when none is chosen yet: then they are there), unless v has its own item
 // of that name, which took the row (fittingRows). Not one in its rows, as on
 // a form that came back over it or whose item was archived since. nil
 // without any.
-func (s *Server) kitCopyNote(ctx context.Context, f kitForm, v *stock.Vehicle) (*Flash, error) {
-	k, err := s.store.GetKit(ctx, f.CopyOf)
-	if errors.Is(err, store.ErrNotFound) {
-		return nil, nil // deleted meanwhile: nothing to compare with
-	} else if err != nil {
-		return nil, err
-	}
+func (s *Server) kitCopyNote(ctx context.Context, k stock.Kit, f kitForm, v *stock.Vehicle) (*Flash, error) {
 	rows := slices.Concat(f.Lines, f.HalfwayLines)
 	// Its lines the form is without. (A refused row has only its text.)
 	lines := slices.DeleteFunc(slices.Concat(k.Lines, k.HalfwayLines), func(l stock.KitLine) bool {

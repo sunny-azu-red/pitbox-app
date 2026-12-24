@@ -305,7 +305,8 @@ Chips and badges do different jobs and look different, but both are **24px** tal
 ### Vehicle Chips (`.chip`, `a.chip`)
 * **Purpose**: names a vehicle or a set of vehicles.
 * **Shape**: a pill, a 1px border of the vehicle's colour at 35%, a 13% tint behind, text 55% of the colour into the text colour.
-* **Dot**: an 8px `.dot` in the vehicle's colour (`--chip`, from `chipStyle`).
+* **Dot**: an 8px `.dot` in the vehicle's colour.
+* **Two tokens for one colour**: `--chip` is the colour as picked (`chipStyle`), for a wash under text; `--chip-ink` is for what must be seen on a card or the page: the dot, icon, borders, coloured text, the History graph's marks and the bar's ×. It is the picked colour too, except one too close to the page: in light, one lighter than 80% (oklch) gets darker the lighter it is (white becomes a 72% grey); in dark, none is darker than 55%. So a white or a black vehicle doesn't disappear.
 * **Size**: 24px (`--text-xs`, weight 600, an 18px line in 2px padding and the border).
 * **Hover (as a link)**: the border takes the full colour. **No underline.**
 * **Chips you pick** (`.chip-toggle`: the filter bars, the item form's Vehicles, a kit's and a service's Vehicle) are 30px, `--text-sm`, with a 10px radius like the other toggles; picked, they take the vehicle's colour. A kit or service form's Vehicle is one pick (radios, the `vehicle-pick` partial, a `fieldset` with its legend). A filter's picked chip is taken off by a second click, a link's too (`VehicleChip`, `KindChip`, …).

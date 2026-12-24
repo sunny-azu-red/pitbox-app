@@ -381,8 +381,13 @@ func (k Kit) HalfwayDue(currentOdo int, today time.Time) Due {
 // counted is the service the schedules count from: the latest one, unless
 // that is the break-in, which no schedule counts from (the manual's
 // intervals run from new): then the milestones (Start), or, for a break-in
-// that is also the first full service, its date (breakInFull).
+// that is also the first full service, its date (breakInFull). A halfway
+// service of a kit no longer on Halfway counts for nothing, so the last full
+// one does, as if they were never logged.
 func (k Kit) counted() *ServiceRef {
+	if !k.Halfway && k.LastService != nil && k.LastService.Tier == TierHalfway {
+		return k.lastFull()
+	}
 	if k.LastService != nil && k.LastService.Tier == TierBreakIn {
 		return k.breakInFull()
 	}
@@ -463,7 +468,7 @@ func BreakInIsFull(breakIn ServiceRef, start Start, months *int) bool {
 // Before the first service, every case counts from its own interval's last
 // milestone before the purchase (Start.base).
 //   - Without a warranty and without a halfway service, from the
-//     last service.
+//     last service (never a halfway one, logged while the kit had them).
 //   - Otherwise (no warranty, or it has ended) services take turns, each a
 //     step (HalfwayStep and HalfwayMonths) after the one before: after an
 //     halfway service the full one is a step on, after anything else

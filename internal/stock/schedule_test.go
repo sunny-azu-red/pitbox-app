@@ -152,9 +152,10 @@ Break-in 1000/12 never, -
 Full 15000/12 #3, 14 May 2027 or 27400 km
 Inspection 5000/4 never, was due 14 Sep 2026 2 between next
 `},
-		// The latest service is a halfway one, which the kit no longer has.
+		// The latest service is a halfway one, which the kit no longer has:
+		// the full one was never done, so it counts from new.
 		"halfway no longer": {with(oil, func(k *Kit) { k.Halfway = false; k.FirstService, k.LastService, k.HalfwaySinceFull = half, half, true }), 12400, []ServiceRecord{rec(half)}, false, `
-Full 15000/12 never, 20 Jan 2027 or 23150 km next
+Full 15000/12 never, was due 20 May 2026 next
 Halfway -/- #2, - past
 `},
 	} {

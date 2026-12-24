@@ -287,7 +287,7 @@
       &[aria-current="page"] .icon { color: var(--accent); }
       & .icon { width: 18px; height: 18px; }
       /* The vehicle worked on: its kind icon in its colour, as on its page. */
-      &.nav-vehicle .icon, &.nav-vehicle[aria-current="page"] .icon { color: var(--chip); }
+      &.nav-vehicle .icon, &.nav-vehicle[aria-current="page"] .icon { color: var(--chip-ink); }
     }
     & .kbd { margin-left: auto; }
   }
@@ -433,7 +433,7 @@
       --chip: var(--accent);
       grid-row: 1 / span 2; grid-column: 1; align-self: start;
       width: 64px; height: 64px; border-radius: 19px; display: grid; place-items: center;
-      background: color-mix(in oklab, var(--chip) 16%, var(--surface)); color: var(--chip);
+      background: color-mix(in oklab, var(--chip) 16%, var(--surface)); color: var(--chip-ink);
       & .icon { width: 34px; height: 34px; }
       @container main (width < 680px) {
         width: 52px; height: 52px; align-self: center; border-radius: 16px;
@@ -664,7 +664,7 @@
     transition: background-color .15s, color .15s;
     & .icon { width: 16px; height: 16px; }
     &:hover { background: alpha(from var(--x) / 18%); color: color-mix(in oklab, var(--x) 85%, var(--text)); }
-    .working-on & { --x: var(--chip); }
+    .working-on & { --x: var(--chip-ink); }
     :is(.lightbox, .scanner) & { position: absolute; top: 8px; right: 8px; background: alpha(from var(--surface) / 72%); backdrop-filter: blur(8px); }
     :is(.lightbox, .scanner) &:hover { background: alpha(from var(--surface) / 72%); color: var(--danger); }
   }
@@ -1447,19 +1447,28 @@
   /* ---- Chips (vehicles) ------------------------------------------- */
   /* Pills, 24px wherever they are, at the badges' size, so a chip and a
      badge share a baseline: an 18px line in 2px padding and the border. */
+  /* A vehicle's colour is any colour: --chip as picked, for a wash under
+     text, and --chip-ink for what must be seen on a card or the page (its
+     icon, dot, marks, borders and the bar's ×): as picked too, but for one
+     too near the page's own: on a light page, one lighter than 80% gets
+     darker the lighter it is (white 72%, a grey); on a dark one, none is
+     darker than 55%. On whatever sets --chip. */
+  .chip, .vehicle-card, .section-shared, [style*="--chip:"] {
+    --chip-ink: light-dark(oklch(from var(--chip) calc(l - max(0, l - .8) * 1.4) c h), oklch(from var(--chip) max(l, .55) c h));
+  }
   .chip {
     --chip: var(--muted);
     display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 99px; corner-shape: round;
     font-size: var(--text-xs); --lh: 1.75; font-weight: 600; white-space: nowrap;
     background: alpha(from var(--chip) / 13%);
-    color: color-mix(in oklab, var(--chip) 55%, var(--text));
-    border: 1px solid alpha(from var(--chip) / 35%);
+    color: color-mix(in oklab, var(--chip-ink) 55%, var(--text));
+    border: 1px solid alpha(from var(--chip-ink) / 35%);
     transition: background-color .15s, border-color .15s;
-    &:is(a, button):hover { border-color: var(--chip); }
+    &:is(a, button):hover { border-color: var(--chip-ink); }
     &:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
     & .dot { width: 8px; height: 8px; }
   }
-  .dot { width: 10px; height: 10px; border-radius: 50%; corner-shape: round; background: var(--chip, var(--muted)); flex: none; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; corner-shape: round; background: var(--chip-ink, var(--muted)); flex: none; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   /* Chips you pick (filters): 30px, a small button's height, easier to
      tap. */
@@ -1468,11 +1477,11 @@
     position: relative; cursor: pointer; border-radius: var(--radius-sm);
     max-width: 100%; white-space: normal; overflow-wrap: anywhere; /* a very long name wraps in it */
     background: var(--surface); color: var(--text); border-color: var(--field-border);
-    &:hover { border-color: var(--chip); background: var(--surface-2); }
+    &:hover { border-color: var(--chip-ink); background: var(--surface-2); }
     & input { position: absolute; margin: 0; opacity: 0; pointer-events: none; }
     &:has(input:checked), &.active {
-      background: color-mix(in oklab, var(--chip) 16%, var(--surface)); border-color: var(--chip);
-      color: color-mix(in oklab, var(--chip) 65%, var(--text));
+      background: color-mix(in oklab, var(--chip) 16%, var(--surface)); border-color: var(--chip-ink);
+      color: color-mix(in oklab, var(--chip-ink) 65%, var(--text));
     }
   }
   button.chip { margin: 0; cursor: pointer; }
@@ -1508,7 +1517,7 @@
   .working-on {
     position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
     margin-bottom: 18px; padding: 5px 5px 5px 14px; border-radius: var(--radius);
-    border: 1px solid alpha(from var(--chip) / 35%);
+    border: 1px solid alpha(from var(--chip-ink) / 35%);
     background: color-mix(in oklab, var(--chip) 12%, var(--surface));
     @media (width <= 820px) {
       position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20;
@@ -1518,7 +1527,7 @@
   }
   .working-name {
     display: inline-flex; align-items: center; gap: 8px; font-size: var(--text-sm);
-    & .icon { color: var(--chip); }
+    & .icon { color: var(--chip-ink); }
     /* After the name, quieter: its warranty. */
     & .working-meta { color: var(--muted); }
     @media (width <= 820px) {
@@ -1573,7 +1582,7 @@
     & .chip[aria-pressed="true"] {
       color: var(--text); font-weight: 600;
       background: color-mix(in oklab, var(--chip) 14%, var(--surface));
-      border-color: alpha(from var(--chip) / 45%);
+      border-color: alpha(from var(--chip-ink) / 45%);
     }
   }
 
@@ -1637,7 +1646,7 @@
     border-bottom: 1px solid transparent;
     background: color-mix(in oklab, var(--chip, var(--muted)) 11%, var(--surface));
     & :is(h2, h3) { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; font-size: 1rem; font-weight: 650; }
-    & :is(h2, h3) .icon { color: color-mix(in oklab, var(--chip, var(--muted)) 70%, var(--text)); }
+    & :is(h2, h3) .icon { color: color-mix(in oklab, var(--chip-ink, var(--muted)) 70%, var(--text)); }
     & .n { margin-left: auto; color: var(--muted); font-size: var(--text-sm); font-weight: 500; white-space: nowrap; }
   }
   .section-shared { --chip: var(--accent); }
@@ -1805,7 +1814,7 @@
       & a.title::after { content: ""; position: absolute; inset: 0; }
       & :is(a:not(.title), button, form, label, input, select, [data-hint]) { position: relative; z-index: 1; }
       &:hover a.title { color: var(--accent-strong); }
-      &:hover a.title.vehicle-title { color: var(--chip, var(--accent)); }
+      &:hover a.title.vehicle-title { color: var(--chip-ink, var(--accent)); }
     }
     & .title { font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; }
     /* A service's title stays on one line, cut with …, as a visit's does;
@@ -1825,8 +1834,8 @@
     & a.title:hover { color: var(--accent-strong); }
     & .title.vehicle-title {
       display: flex; align-items: center; gap: 8px;
-      & .icon { color: var(--chip); }
-      &:hover { color: var(--chip, var(--accent)); }
+      & .icon { color: var(--chip-ink); }
+      &:hover { color: var(--chip-ink, var(--accent)); }
       & span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     }
     & .meta { color: var(--muted); font-size: .75rem; margin-top: 2px; overflow-wrap: anywhere; /* a note's long link */ }
@@ -1992,7 +2001,9 @@
   /* The vehicle's own marks: now, its kind's icon on its colour, and
      bought, a key. */
   .own-mark {
-    display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; corner-shape: round; background: var(--chip); color: var(--on-mark);
+    display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; corner-shape: round; background: var(--chip-ink);
+    /* White on it, or near black where it is too light for that. */
+    color: oklch(from var(--chip-ink) clamp(.22, (.805 - l) * 1000, 1) 0 0);
     & .icon { width: 16px; height: 16px; }
     &.bought { width: 20px; height: 20px; & svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; } }
   }
@@ -2211,7 +2222,7 @@
     /* The edge light: a 1px ring cut out of the same disc. */
     &::after {
       z-index: 2; border-radius: inherit; padding: 1px;
-      background: radial-gradient(200px circle at var(--x) var(--y), alpha(from var(--chip) / 75%), transparent 70%);
+      background: radial-gradient(200px circle at var(--x) var(--y), alpha(from var(--chip-ink) / 75%), transparent 70%);
       mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
       mask-composite: exclude;
     }
@@ -2219,7 +2230,7 @@
     & .top { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; }
     & .avatar {
       width: 40px; height: 40px; border-radius: 16px; display: grid; place-items: center;
-      background: color-mix(in oklab, var(--chip) 14%, var(--surface)); color: var(--chip);
+      background: color-mix(in oklab, var(--chip) 14%, var(--surface)); color: var(--chip-ink);
       transition: background-color .3s;
       & .icon { width: 20px; height: 20px; }
     }
@@ -2238,15 +2249,15 @@
        cursor 70%, a little under the edge light's brightest (75%). */
     & .card-foot {
       margin-top: auto; flex-wrap: nowrap; justify-content: flex-start; gap: 8px;
-      border-top-color: color-mix(in oklab, var(--chip) 20%, var(--border)); transition: border-color .3s;
+      border-top-color: color-mix(in oklab, var(--chip-ink) 20%, var(--border)); transition: border-color .3s;
       /* The kit's name is cut with … first, down to a few letters, then how
          far off; never which service. */
       & .what { flex: 0 99999 auto; min-width: 4ch; }
       & :is(.which, .when) { flex: none; margin-left: -4px; color: var(--muted); white-space: nowrap; }
       & .when { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     }
-    &:is(:hover, .touched) .card-foot { border-top-color: alpha(from var(--chip) / 70%); }
-    & .go { margin-left: auto; color: var(--chip); opacity: 0; translate: -4px 0; transition: opacity .3s, translate .3s; }
+    &:is(:hover, .touched) .card-foot { border-top-color: alpha(from var(--chip-ink) / 70%); }
+    & .go { margin-left: auto; color: var(--chip-ink); opacity: 0; translate: -4px 0; transition: opacity .3s, translate .3s; }
     &:is(:hover, :focus-visible, .touched)::before { opacity: 1; }
     &:is(:hover, .touched)::after { opacity: 1; }
     &:hover .avatar { background: color-mix(in oklab, var(--chip) 22%, var(--surface)); }

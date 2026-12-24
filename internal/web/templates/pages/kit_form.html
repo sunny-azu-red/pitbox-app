@@ -8,19 +8,22 @@
 {{if not $d.Vehicles}}
 <div class="card">{{template "empty-no-vehicles" (dict "OnlyArchived" $d.OnlyArchived "Text" "Kits belong to a vehicle.")}}</div>
 {{else}}
+{{/* While a vehicle is worked on, a new kit is for it: the Working on bar
+     names it, and the form doesn't ask (a link that names another vehicle
+     still shows the field). */}}
+{{$byBar := and $d.IsNew .WorkingOn (eq $f.VehicleID .WorkingOn.ID)}}
+{{/* The vehicle's unit for the distance boxes' examples: the one
+     picked or fixed (app.js follows a new pick). */}}
+{{$u := "km"}}{{range $d.Vehicles}}{{if eq .ID $f.VehicleID}}{{$u = .DistanceUnit}}{{end}}{{end}}{{if $byBar}}{{$u = .WorkingOn.DistanceUnit}}{{end}}{{with $d.Vehicle}}{{$u = .DistanceUnit}}{{end}}
+{{/* A copy keeps its numbers: with a vehicle in the other unit, they may not
+     fit it (app.js shows and hides it as the vehicle is picked). */}}
+{{with $d.CopiedUnit}}<div class="flash flash-info" role="status" data-copied-unit="{{.}}"{{if or (not $f.VehicleID) (eq . $u)}} hidden{{end}}>{{icon "info"}}<span>The distances were in {{.}}. Check them for this vehicle.</span></div>{{end}}
 <form class="card page-form" method="post" action="{{if $d.IsNew}}/kits{{else}}/kits/{{$f.ID}}{{end}}" novalidate>
   {{if not $d.IsNew}}<input type="hidden" name="version" value="{{$f.Version}}">{{else}}<input type="hidden" name="back" value="{{$f.Back}}">{{with $f.CopyOf}}<input type="hidden" name="copy_of" value="{{.}}">{{end}}{{end}}
   {{template "form-key" $f.FormKey}}
   {{template "form-banners" $f}}
-  {{/* While a vehicle is worked on, a new kit is for it: the Working on bar
-       names it, and the form doesn't ask (a link that names another vehicle
-       still shows the field). */}}
-  {{$byBar := and $d.IsNew .WorkingOn (eq $f.VehicleID .WorkingOn.ID)}}
   {{if $byBar}}<input type="hidden" name="vehicle_id" value="{{$f.VehicleID}}" data-name="{{.WorkingOn.Name}}" data-unit="{{.WorkingOn.DistanceUnit}}">{{end}}
   {{with $d.Vehicle}}<input type="hidden" name="vehicle_id" value="{{.ID}}" data-name="{{.Name}}" data-unit="{{.DistanceUnit}}">{{end}}
-  {{/* The vehicle's unit for the distance boxes' examples: the one
-       picked or fixed (app.js follows a new pick). */}}
-  {{$u := "km"}}{{range $d.Vehicles}}{{if eq .ID $f.VehicleID}}{{$u = .DistanceUnit}}{{end}}{{end}}{{if $byBar}}{{$u = .WorkingOn.DistanceUnit}}{{end}}{{with $d.Vehicle}}{{$u = .DistanceUnit}}{{end}}
   <div class="form-section form-rows">
     {{if and (not $byBar) $d.IsNew}}
     <div class="form-grid">

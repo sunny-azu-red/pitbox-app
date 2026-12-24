@@ -477,7 +477,7 @@ func TestKitScheduleKeepsWhatWasDone(t *testing.T) {
 	form.Set("inspections", "1")
 	expect(t, a.postV(air, form), http.StatusSeeOther)
 	page := a.get(air)
-	kitNext(t, page, "Inspection (next) 1 between fulls 1 year 6 000 km Not done yet", "1 Feb 2027 12 000 km")
+	kitNext(t, page, "Full (next) 2 years 12 000 km Not done yet", "20 May 2027 12 000 km") // from new: the halfway one counts for nothing now
 	kitSays(t, page, "| Halfway — 1 Feb 2026 6 000 km —")
 	kitHeads(t, page, "Schedule 2 schedules") // not the one it no longer has
 	kitSays(t, page, "| Type Every Last done Due | Full")
@@ -690,4 +690,27 @@ func TestKitCount(t *testing.T) {
 	}
 	expect(t, a.get(vehiclePath(k390)), http.StatusOK, meta("3 kits"))
 	expect(t, a.get("/vehicles?archived=1"), http.StatusOK, "<strong>3</strong> kits")
+}
+
+// A vehicle archived under warranty keeps it: a service that fell due after
+// that isn't missed. Restored, it is judged today again.
+func TestArchivedVehicleKeepsItsWarranty(t *testing.T) {
+	now := time.Now()
+	clock := now
+	a := newAppAt(t, func() time.Time { return clock })
+	rec := a.post("/vehicles", url.Values{"name": {"Curlew"}, "kind": {"motorcycle"}, "color": {"#8f3a6d"}, "odometer": {"400"}, "odometer_at_purchase": {"0"},
+		"purchased_on": {now.AddDate(0, -1, 0).Format("2006-01-02")}, "has_warranty": {"1"}, "warranty_ends_on": {now.AddDate(4, 0, 0).Format("2006-01-02")}})
+	expect(t, rec, http.StatusSeeOther)
+	bike := rec.Header().Get("Location")
+	rec = a.post("/kits", url.Values{"vehicle_id": {itoa(mustID(t, bike))}, "name": {"Oil Service"}, "interval_months": {"12"}, "warranty_required": {"1"}})
+	expect(t, rec, http.StatusSeeOther)
+	expect(t, a.postV(bike+"/archive", url.Values{}), http.StatusSeeOther)
+
+	clock = now.AddDate(2, 0, 0)
+	rec = a.get(bike)
+	expect(t, rec, http.StatusOK, "Curlew", "<dt>Warranty ends</dt>")
+	expectNot(t, rec, "Warranty lost")
+
+	expect(t, a.postV(bike+"/restore", url.Values{}), http.StatusSeeOther)
+	expect(t, a.get(bike), http.StatusOK, "Warranty lost")
 }

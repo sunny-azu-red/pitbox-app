@@ -1017,3 +1017,80 @@ func TestBookBreakInIsFull(t *testing.T) {
 		}
 	}
 }
+
+// Once Halfway is taken off a kit, the halfway services logged while it had
+// them count for nothing.
+func TestHalfwayTakenOff(t *testing.T) {
+	bought := date(2024, 1, 1)
+	full := ServiceRef{ID: 1, PerformedOn: date(2025, 1, 10), Odometer: 10000, Tier: TierFull}
+	half := ServiceRef{ID: 2, PerformedOn: date(2025, 6, 10), Odometer: 15000, Tier: TierHalfway}
+	kit := func(services ...ServiceRef) Kit {
+		k := Kit{IntervalDistance: ptr(10000), IntervalMonths: ptr(12), VehiclePurchasedOn: bought, VehicleDistanceUnit: UnitKm}
+		for _, s := range services {
+			k.LastService = &s
+			if k.FirstService == nil {
+				k.FirstService = &s
+			}
+			switch s.Tier {
+			case TierFull:
+				k.LastFullService, k.HalfwaySinceFull = &s, false
+			case TierHalfway:
+				k.HalfwaySinceFull = true
+			case TierBreakIn:
+				k.BreakIn = &s
+			}
+		}
+		return k
+	}
+	for _, tc := range []struct {
+		name string
+		k    Kit
+		odo  int
+		date string
+	}{
+		{"after a full and a halfway one", kit(full, half), 20000, "2026-01-10"},
+		{"only a halfway one: the milestone", kit(half), 10000, "2025-01-01"},
+		{"a break-in and a halfway one: the milestone", kit(ServiceRef{ID: 3, PerformedOn: date(2024, 2, 1), Odometer: 1000, Tier: TierBreakIn}, half), 10000, "2025-01-01"},
+		{"a full one since", kit(half, ServiceRef{ID: 4, PerformedOn: date(2025, 9, 1), Odometer: 18000, Tier: TierFull}), 28000, "2026-09-01"},
+	} {
+		due := tc.k.FullDue(15500, date(2025, 7, 1))
+		if due.DueOdometer == nil || *due.DueOdometer != tc.odo || due.DueDate == nil || due.DueDate.Format("2006-01-02") != tc.date {
+			t.Errorf("%s: due %v, %v; want %d, %s", tc.name, deref(due.DueOdometer), due.DueDate, tc.odo, tc.date)
+		}
+	}
+	// Whatever was done before, it is as if the halfway services weren't.
+	kinds := []KitTier{TierFull, TierHalfway, TierInspection}
+	for mix := range 81 {
+		var all, rest []ServiceRef
+		for n, m := 0, mix; n < 4; n, m = n+1, m/3 {
+			s := ServiceRef{ID: int64(n + 1), PerformedOn: date(2024, 6+5*n, 10), Odometer: 4000 * (n + 1), Tier: kinds[m%3]}
+			if s.Tier == TierInspection {
+				continue // no service was logged then
+			}
+			all = append(all, s)
+			if s.Tier == TierFull {
+				rest = append(rest, s)
+			}
+		}
+		for _, required := range []*time.Time{nil, ptr(date(2027, 1, 1))} {
+			a, b := kit(all...), kit(rest...)
+			a.VehicleWarrantyEndsOn, b.VehicleWarrantyEndsOn = required, required
+			x, y := a.FullDue(17000, date(2025, 12, 1)), b.FullDue(17000, date(2025, 12, 1))
+			if *x.DueOdometer != *y.DueOdometer || !x.DueDate.Equal(*y.DueDate) || x.State != y.State {
+				t.Errorf("after %v: due %d, %v; without the halfway ones %d, %v", all, *x.DueOdometer, x.DueDate, *y.DueOdometer, y.DueDate)
+			}
+		}
+	}
+	// With Halfway still on, services take turns as before.
+	k := kit(full, half)
+	k.Halfway = true
+	if due := k.FullDue(15500, date(2025, 7, 1)); *due.DueOdometer != 20000 {
+		t.Errorf("with Halfway: due at %d", *due.DueOdometer)
+	}
+	// And inspections in its place count from the full one too.
+	k = kit(full, half)
+	k.Inspections = 1
+	if due := k.InspectionDue(15500, date(2025, 7, 1)); *due.DueOdometer != 15000 {
+		t.Errorf("inspection due at %d, want 15000", *due.DueOdometer)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -288,6 +289,15 @@ func (s *Store) MarkBought(ctx context.Context, id int64, version int, purchase 
 			// Rounded like applyMovement rounds it, so left matches what was
 			// recorded.
 			in.Delta = stock.RoundQty(in.Delta)
+			// Its best-before date replaces the item's: undoing it puts the
+			// one before back.
+			var expires *boughtExpiry
+			if in.ExpiresOn != nil {
+				expires = &boughtExpiry{Set: *in.ExpiresOn}
+				if err := tx.QueryRow(ctx, `SELECT expires_on FROM items WHERE id = $1 FOR NO KEY UPDATE`, in.ItemID).Scan(&expires.Was); err != nil {
+					return notFound(err)
+				}
+			}
 			movementID, err := applyStockChange(ctx, tx, in)
 			if err != nil {
 				return err
@@ -300,7 +310,7 @@ func (s *Store) MarkBought(ctx context.Context, id int64, version int, purchase 
 				c := min(*qty, in.Delta)
 				covered = &c
 			}
-			if trashID, err = putBought(ctx, tx, id, before, movementID, covered, in.FormKey); err != nil {
+			if trashID, err = putBought(ctx, tx, id, before, movementID, covered, expires, in.FormKey); err != nil {
 				return err
 			}
 		} else if trashID, err = trashShopping(ctx, tx, id, stock.TrashTickedOff); err != nil {
@@ -321,11 +331,19 @@ func (s *Store) MarkBought(ctx context.Context, id int64, version int, purchase 
 	return left, trashID, nil
 }
 
+// boughtExpiry is an item's best-before date before a purchase and the one
+// the purchase set.
+type boughtExpiry struct {
+	Was *time.Time `json:"was"`
+	Set time.Time  `json:"set"`
+}
+
 // putBought records a purchase made by ticking an entry off, with the
 // entry as it was before, so it can be undone, how much of what the entry
-// asked for it covered (nil when it asked for no amount), and the key of the
-// form that made it, which undoing it frees.
-func putBought(ctx context.Context, tx pgx.Tx, entryID int64, before json.RawMessage, movementID int64, covered *float64, formKey string) (int64, error) {
+// asked for it covered (nil when it asked for no amount), the
+// best-before date it changed (nil for none), and the key of the form that
+// made it, which undoing it frees.
+func putBought(ctx context.Context, tx pgx.Tx, entryID int64, before json.RawMessage, movementID int64, covered *float64, expires *boughtExpiry, formKey string) (int64, error) {
 	title, err := shoppingTitle(ctx, tx, entryID)
 	if err != nil {
 		return 0, err
@@ -333,6 +351,9 @@ func putBought(ctx context.Context, tx pgx.Tx, entryID int64, before json.RawMes
 	m, _ := json.Marshal(movementID)
 	c, _ := json.Marshal(covered)
 	p := trashPayload{"shopping_entries": before, "movement_id": m, "covered": c}
+	if expires != nil {
+		p["expires"], _ = json.Marshal(expires)
+	}
 	if formKey != "" {
 		p["form_key"], _ = json.Marshal(formKey)
 	}

@@ -1479,3 +1479,42 @@ func TestOnlyArchivedKits(t *testing.T) {
 		t.Errorf("to %s, %+v", to, f)
 	}
 }
+
+// A copy of a kit keeps its numbers: for a vehicle in the other unit a note
+// says to check them (app.js shows it as one is picked on the form).
+func TestKitCopyNoteNamesTheUnit(t *testing.T) {
+	a := newApp(t)
+	k390, k1290 := a.seed()
+	rec := a.post("/vehicles", url.Values{"name": {"Miles"}, "distance_unit": {"mi"}})
+	expect(t, rec, http.StatusSeeOther)
+	miles := mustID(t, rec.Header().Get("Location"))
+	kit := func(form url.Values) string {
+		t.Helper()
+		form.Set("vehicle_id", itoa(k390))
+		rec := a.post("/kits", form)
+		expect(t, rec, http.StatusSeeOther)
+		return itoa(mustID(t, rec.Header().Get("Location")))
+	}
+	oil := kit(url.Values{"name": {"Oil"}, "interval_distance": {"10000"}, "interval_months": {"12"}})
+	timed := kit(url.Values{"name": {"Brake fluid"}, "interval_months": {"24"}})
+	const says = "<span>The distances were in km. Check them for this vehicle.</span>"
+	for _, c := range []struct {
+		kit     string
+		vehicle int64
+		hidden  bool
+	}{{oil, miles, false}, {oil, k1290, true}, {oil, 0, true}} {
+		form := url.Values{"copy_of": {c.kit}, "name": {""}, "interval_distance": {"10000"}}
+		if c.vehicle != 0 {
+			form.Set("vehicle_id", itoa(c.vehicle))
+		}
+		rec := a.post("/kits", form)
+		expect(t, rec, http.StatusUnprocessableEntity, says)
+		if got := strings.Contains(rec.Body.String(), `data-copied-unit="km" hidden>`); got != c.hidden {
+			t.Errorf("for vehicle %d: hidden %v, want %v", c.vehicle, got, c.hidden)
+		}
+	}
+	expectNot(t, a.get("/kits/new?from="+timed), says)
+	expect(t, a.get("/kits/new?from="+oil), http.StatusOK, `data-copied-unit="km" hidden>`)
+	expectNot(t, a.get("/kits/"+oil+"/edit"), says)
+	expectNot(t, a.get("/kits/new"), says)
+}

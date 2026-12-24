@@ -567,6 +567,8 @@ type Kit struct {
 	VehicleOdometerAtPurchase int
 	VehicleWarrantyEndsOn     *time.Time
 	VehicleWarrantyEndsAt     *int
+	// VehicleArchivedAt is Vehicle.ArchivedAt, for its warranty (judgedOn).
+	VehicleArchivedAt *time.Time
 	// VehicleWarrantyKits are the vehicle's kits the warranty asks for on
 	// time (Vehicle.WarrantyKits), this one too if it is.
 	VehicleWarrantyKits []WarrantyKit

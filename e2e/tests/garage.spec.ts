@@ -1784,7 +1784,7 @@ test("work on a vehicle", async ({ page }, testInfo) => {
   await stop.hover();
   await expect.poll(() => stop.evaluate((b) => {
     const probe = document.createElement("i");
-    probe.style.background = `alpha(from ${getComputedStyle(b).getPropertyValue("--chip")} / 18%)`;
+    probe.style.background = "alpha(from var(--chip-ink) / 18%)";
     b.append(probe);
     const want = getComputedStyle(probe).backgroundColor;
     probe.remove();
@@ -4660,18 +4660,17 @@ test("a list's rows fit their card, light under the pointer and open from anywhe
   await page.goto("/");
   const row = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "Vehicles" }) }).locator(".list > li").filter({ hasText: "KTM 1290" });
   const name = row.locator("a.title");
-  const chip = await name.evaluate((e) => getComputedStyle(e).getPropertyValue("--chip"));
   const restName = await color(name);
   await row.hover(spot);
   await expect.poll(() => color(name)).not.toBe(restName);
-  expect(await name.evaluate((e, c) => {
+  await expect.poll(() => name.evaluate((e) => {
     const probe = document.createElement("span");
-    probe.style.color = c;
-    document.body.append(probe);
+    probe.style.color = "var(--chip-ink)";
+    e.append(probe);
     const same = getComputedStyle(probe).color === getComputedStyle(e).color;
     probe.remove();
     return same;
-  }, chip)).toBe(true);
+  })).toBe(true);
   await row.getByRole("link", { name: "Stock", exact: true }).click();
   await expect(page).toHaveURL(/\/stock\?v=\d+$/);
   await page.goto("/");
@@ -6509,4 +6508,140 @@ test("a date box keeps its ring on its calendar button", async ({ page }) => {
   for (let i = 0; i < 3; i++) await page.keyboard.press("Tab"); // day, month, year, then the calendar
   expect(await date.evaluate((d) => d.matches(":focus-within"))).toBe(true);
   await expect.poll(ring).toBe(want);
+});
+
+// Back to a page from before a save shows what was saved, whether Chrome
+// kept the page (page cache) or its HTML (the HTTP cache).
+test("Back shows what was saved since", async ({ page }, testInfo) => {
+  const check = async (p: Page, kept: boolean) => {
+    const name = `Tape ${testInfo.project.name}${kept ? " kept" : ""}`;
+    await addItem(p, { name, qty: "9", vehicles: [] });
+    const item = p.url();
+    await p.goto("/stock?q=" + encodeURIComponent(name));
+    const amount = row(p, name);
+    await expect(amount).toContainText("9 pcs");
+    await p.evaluate(() => ((window as unknown as { first: boolean }).first = true));
+    const first = () => p.evaluate(() => "first" in window);
+
+    // From inside the page: goBack loses its session as a kept page returns.
+    const back = async (to: RegExp) => {
+      await p.evaluate(() => void setTimeout(() => history.back()));
+      await expect(p).toHaveURL(to);
+      await expect(p.locator("main h1")).toBeVisible();
+    };
+
+    // Only looking keeps the page as it was.
+    await p.goto(item);
+    await back(/\/stock\?/);
+    await expect(amount).toContainText("9 pcs");
+    expect(await first()).toBe(kept);
+
+    await p.goto(item);
+    await p.getByRole("tab", { name: "Used" }).click();
+    await p.locator('#panel-used input[name="amount"]').fill("1");
+    await p.locator("#panel-used").getByRole("button", { name: "Take from stock" }).click();
+    await expect(p.locator(".flash-success")).toContainText("Used");
+    await back(/\/items\/\d+$/);
+    await back(/\/stock\?/);
+    await expect(amount).toContainText("8 pcs");
+    if (!kept) return;
+
+    // What is typed stays, though another form was sent or it was refused,
+    // whatever is saved meanwhile.
+    const elsewhere = async () => {
+      await p.goto("/stock?q=" + encodeURIComponent(name));
+      const plus = row(p, name).getByRole("button", { name: /^Add/ });
+      const had = await amount.innerText();
+      await plus.click();
+      await expect(amount).not.toHaveText(had);
+    };
+    await p.goto("/items/new");
+    await p.getByLabel("Name", { exact: true }).fill("Half typed");
+    await (await sidebar(p)).locator(".work-on button").first().click();
+    await expect(p.locator(".working-on")).toBeVisible();
+    await elsewhere();
+    await back(/\/items\/new\?/); // for the vehicle picked, empty
+    await expect(p.getByLabel("Name", { exact: true })).toHaveValue("");
+    await back(/\/items\/new$/);
+    await expect(p.getByLabel("Name", { exact: true })).toHaveValue("Half typed");
+    await p.context().clearCookies({ name: "working_on" });
+
+    await p.goto(item);
+    await p.getByRole("tab", { name: "Used" }).click();
+    await p.locator('#panel-used input[name="amount"]').fill("999");
+    await p.locator("#panel-used").getByRole("button", { name: "Take from stock" }).click();
+    await expect(p.getByText(/Only .* in stock/).first()).toBeVisible();
+    await back(new RegExp(new URL(item).pathname + "$"));
+    await expect(p.locator('#panel-used input[name="amount"]')).toHaveValue("999");
+    await elsewhere();
+    await back(new RegExp(new URL(item).pathname + "$"));
+    await expect(p.locator('#panel-used input[name="amount"]')).toHaveValue("999");
+  };
+  await check(page, false);
+  const browser = await chromium.launch({ channel: "chromium", ignoreDefaultArgs: ["--disable-back-forward-cache"] });
+  try {
+    const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
+    await check(await context.newPage(), true);
+  } finally {
+    await browser.close();
+  }
+});
+
+// app.js follows the vehicle picked: the copied numbers are in the unit of
+// the kit's own one.
+test("a kit copied for a vehicle in the other unit says to check its distances", async ({ page }, testInfo) => {
+  const miles = `Miles ${testInfo.project.name}`;
+  await page.goto("/vehicles/new");
+  await field(page, "Name").fill(miles);
+  await page.locator("label", { hasText: exact("mi") }).click();
+  await page.getByRole("textbox", { name: "Odometer (mi)", exact: true }).fill("100");
+  await field(page, "Purchased on").fill("2026-01-10");
+  await page.locator("label", { hasText: exact("New") }).click();
+  await page.getByRole("button", { name: "Save vehicle" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: miles })).toBeVisible();
+  await page.goto("/kits/new");
+  await pickVehicle(page, "KTM 390");
+  await page.locator("#name").fill(`Chain ${testInfo.project.name}`);
+  await page.locator("#interval_distance").fill("1000");
+  await page.getByRole("button", { name: "Save kit" }).click();
+  await expect(page.locator(".flash-success")).toBeVisible();
+  await page.goto("/kits/new?from=" + new URL(page.url()).pathname.split("/").pop());
+  const note = page.getByText("The distances were in km. Check them for this vehicle.");
+  await expect(note).toBeHidden();
+  await pickVehicle(page, miles);
+  await expect(note).toBeVisible();
+  await pickVehicle(page, "KTM 1290");
+  await expect(note).toBeHidden();
+});
+
+// A vehicle as dark or as light as the page: what is drawn in its colour
+// moves away from it, and other colours stay as picked.
+test("a black or white vehicle can be seen in either theme", async ({ page }) => {
+  for (const scheme of ["dark", "light"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/vehicles");
+    const seen = await page.locator("a.vehicle-card").first().evaluate((card: HTMLElement) => {
+      const canvas = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!;
+      const rgb = (color: string) => {
+        canvas.fillStyle = color;
+        canvas.fillRect(0, 0, 1, 1);
+        return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3);
+      };
+      const lum = (c: number[]) => c.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const probe = document.createElement("span");
+      card.append(probe);
+      const ink = (chip: string) => {
+        card.style.setProperty("--chip", chip);
+        probe.style.color = "var(--chip-ink)";
+        return rgb(getComputedStyle(probe).color);
+      };
+      const page = lum(rgb(getComputedStyle(document.body).backgroundColor));
+      const contrast = (c: number[]) => (Math.max(lum(c), page) + 0.05) / (Math.min(lum(c), page) + 0.05);
+      return { black: contrast(ink("#000000")), white: contrast(ink("#ffffff")), orange: ink("#f97316"), lime: ink("#84cc16") };
+    });
+    expect(seen.black, `black in ${scheme}`).toBeGreaterThan(2);
+    expect(seen.white, `white in ${scheme}`).toBeGreaterThan(2);
+    [0xf9, 0x73, 0x16].forEach((v, i) => expect(Math.abs(seen.orange[i] - v), `orange in ${scheme}`).toBeLessThanOrEqual(1));
+    [0x84, 0xcc, 0x16].forEach((v, i) => expect(Math.abs(seen.lime[i] - v), `lime in ${scheme}`).toBeLessThanOrEqual(1));
+  }
 });

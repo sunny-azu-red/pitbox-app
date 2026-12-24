@@ -28,7 +28,7 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 	var args sqlArgs
 	sql := `
 		SELECT k.id, k.version, k.vehicle_id, v.name, v.distance_unit, v.color, v.odometer, v.first_registered_on, v.purchased_on, v.odometer_at_purchase,
-		       v.warranty_ends_on, v.warranty_ends_at,
+		       v.warranty_ends_on, v.warranty_ends_at, v.archived_at,
 		       k.name, k.interval_distance, k.interval_months, k.halfway, k.inspections, k.break_in_at, k.break_in_months, k.warranty_required, k.notes,
 		       ls.id, ls.performed_on, ls.odometer, ls.kit_tier,
 		       lf.id, lf.performed_on, lf.odometer,
@@ -100,7 +100,7 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 		var lsOdo, lfOdo, fsOdo, biOdo *int
 		var lsTier, fsTier *stock.KitTier
 		err := r.Scan(&k.ID, &k.Version, &k.VehicleID, &k.VehicleName, &k.VehicleDistanceUnit, &k.VehicleColor, &k.VehicleOdometer,
-			&k.VehicleFirstRegisteredOn, &k.VehiclePurchasedOn, &k.VehicleOdometerAtPurchase, &k.VehicleWarrantyEndsOn, &k.VehicleWarrantyEndsAt,
+			&k.VehicleFirstRegisteredOn, &k.VehiclePurchasedOn, &k.VehicleOdometerAtPurchase, &k.VehicleWarrantyEndsOn, &k.VehicleWarrantyEndsAt, &k.VehicleArchivedAt,
 			&k.Name, &k.IntervalDistance, &k.IntervalMonths, &k.Halfway, &k.Inspections, &k.BreakInAt, &k.BreakInMonths, &k.WarrantyRequired, &k.Notes,
 			&lsID, &lsDate, &lsOdo, &lsTier,
 			&lfID, &lfDate, &lfOdo,

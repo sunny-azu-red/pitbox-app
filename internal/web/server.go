@@ -152,7 +152,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("/", h(func(w http.ResponseWriter, r *http.Request) error { return store.ErrNotFound }))
 
-	var handler http.Handler = mux
+	handler := markSaves(mux)
 	handler = http.NewCrossOriginProtection().Handler(handler)
 	handler = s.recoverPanics(handler)
 	handler = securityHeaders(handler)
