@@ -105,19 +105,21 @@
     --accent-line:   light-dark(oklch(85% calc(var(--ac) * .55) var(--h)), oklch(45% calc(var(--ac) * .5) var(--h)));
     --on-accent:     light-dark(oklch(99% 0 0), oklch(19% calc(var(--ac) * .4) var(--h)));
     /* One colour for each state, everywhere it shows: text, badges, bars,
-       circles, tints. Never a brighter one for one place. The amber is
-       livelier than the rest, as a calm one reads brown. */
-    --ok:            light-dark(oklch(55% .08 155),   oklch(74% .08 155));
-    --ok-soft:       light-dark(oklch(94.5% .03 155), oklch(31.5% .035 155));
-    --warn:          light-dark(oklch(66% .135 61),   oklch(78% .11 72));
-    --warn-soft:     light-dark(oklch(95% .04 73),    oklch(32.5% .045 70));
-    --danger:        light-dark(oklch(56% .11 22),    oklch(72% .09 20));
-    --danger-soft:   light-dark(oklch(95% .02 20),    oklch(32.5% .04 20));
+       circles, tints. Never a brighter one for one place. Light and clean
+       enough to fill a large circle, still deep enough for small text, and
+       the four close in lightness and chroma, so none looks dull beside
+       another; amber is a step lighter, as a deeper one reads brown. */
+    --ok:            light-dark(oklch(63% .12 160),   oklch(78% .105 160));
+    --ok-soft:       light-dark(oklch(96% .035 160),  oklch(32.5% .04 160));
+    --warn:          light-dark(oklch(71% .145 63),   oklch(81% .11 70));
+    --warn-soft:     light-dark(oklch(96% .035 75),   oklch(33% .045 70));
+    --danger:        light-dark(oklch(63% .145 18),   oklch(75% .115 18));
+    --danger-soft:   light-dark(oklch(96% .02 18),    oklch(33% .045 18));
     /* Info (best before, and messages that nothing was done): a sky blue of its own. The
        preset accents keep 30° from it (TestAccentPresets), so it never
        reads as a button. */
-    --info:          light-dark(oklch(55% .08 235), oklch(74% .06 235));
-    --info-soft:     light-dark(oklch(95% .02 235), oklch(31.5% .035 235));
+    --info:          light-dark(oklch(63% .11 235),   oklch(78% .085 235));
+    --info-soft:     light-dark(oklch(96% .022 235),  oklch(32.5% .04 235));
     /* A kit's kinds of service, a colour and a shape each (.tier-mark). */
     --tier-full:       light-dark(oklch(50.6% .143 260), oklch(66% .125 260));
     --tier-halfway:    light-dark(oklch(67.8% .114 221), oklch(75% .1 221));
