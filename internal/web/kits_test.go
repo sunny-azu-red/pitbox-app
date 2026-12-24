@@ -146,7 +146,7 @@ func TestKitPageSaysWhatIsNext(t *testing.T) {
 	// Never done, bought new 19 months ago: no warranty, so they take
 	// turns, the halfway one first.
 	page := a.get(kit)
-	kitSays(t, page, "[160% of the interval used] 160% Halfway overdue by 7 months", "[9% of the distance used] 9% 7 500 km 6 800 km to go", "20 May 2026 7 months overdue", "1 part missing",
+	kitSays(t, page, "[Overdue] Halfway overdue by 7 months", "[9% of the distance used] 9% 7 500 km 6 800 km to go", "20 May 2026 7 months overdue", "1 part missing",
 		"| Full 2 years 15 000 km Not done yet 20 May 2027 15 000 km", "| Halfway (next) 1 year 7 500 km Not done yet 20 May 2026 7 500 km")
 	if g := graphWords(page); !strings.Contains(g, "Halfway overdue 20 May 2026 Halfway overdue 7 months overdue by distance, not until 7 500 km") {
 		t.Errorf("graph: %s", g)
@@ -187,10 +187,10 @@ func TestKitPageSaysWhatIsNext(t *testing.T) {
 	// Ridden past it: overdue by distance, the date still ahead.
 	expect(t, a.post(bike+"/odometer", url.Values{"odometer": {"21775"}}), http.StatusSeeOther)
 	page = a.get(kit)
-	kitSays(t, page, "[125% of the interval used] 125% Halfway overdue by 1 875 km", "19 900 km 1 875 km overdue", "[61% of the time used] 61% 14 May 2027 5 months to go")
-	expect(t, page, http.StatusOK, `data-state="overdue"`, `class="ring ring-lg overdue"`, `<tr class="next overdue">`)
+	kitSays(t, page, "[Overdue] Halfway overdue by 1 875 km", "[Overdue] 19 900 km 1 875 km overdue", "[61% of the time used] 61% 14 May 2027 5 months to go")
+	expect(t, page, http.StatusOK, `data-state="overdue"`, `class="ring ring-lg overdue"`, `class="ring-over"`, `href="#i-exclamation"`, `<tr class="next overdue">`)
 	for _, list := range []string{"/", "/services", bike, "/items/" + filter} {
-		if got, want := kitRow(t, a.get(list), kit), "[125% of the interval used] 125% Oil Service Halfway overdue by 1 875 km was due at 19 900 km · 1 part missing"; got != want {
+		if got, want := kitRow(t, a.get(list), kit), "[Overdue] Oil Service Halfway overdue by 1 875 km was due at 19 900 km · 1 part missing"; got != want {
 			t.Errorf("%s: row %q, want %q", list, got, want)
 		}
 	}
@@ -316,7 +316,7 @@ func TestKitOrderIsByState(t *testing.T) {
 	}
 	kitSays(t, a.get(onTrack), "] 84% Due in 8 000 km")
 	kitSays(t, a.get(soon), "] 80% Due in 400 km")
-	kitSays(t, a.get(late), "] 134% Overdue by 100 km")
+	kitSays(t, a.get(late), "[Overdue] Overdue by 100 km")
 	order("/services", late, soon, onTrack)
 	order(bike, late, soon, onTrack)
 	order("/", late, soon)
@@ -583,44 +583,35 @@ func TestHistoryView(t *testing.T) {
 	}
 }
 
-// The circle's arcs: green up to its share, then red over it from the top.
+// The circle's arc is its share of the interval, until it is overdue: then
+// there is none, and it says so, the same however far overdue.
 func TestRing(t *testing.T) {
 	for _, c := range []struct {
-		used       int
-		fill, over bool
-		text       string
-	}{{-1, false, false, "–"}, {0, false, false, "0%"}, {1, true, false, "1%"}, {100, true, false, "100%"}, {101, true, true, "101%"},
-		{199, true, true, "199%"}, {200, false, true, "200%"}, {1400, false, true, ">999%"}} {
+		used          int
+		fill, overdue bool
+		label         string
+	}{{-1, false, false, "No interval"}, {0, false, false, "0% of the interval used"}, {1, true, false, "1% of the interval used"},
+		{100, true, false, "100% of the interval used"}, {101, false, true, "Overdue"}, {257, false, true, "Overdue"}, {1400, false, true, "Overdue"}} {
 		r := ring{Used: c.used, State: stock.DueOK}
-		if (r.Fill() != nil) != c.fill || (r.Over() != nil) != c.over || r.Text() != c.text {
-			t.Errorf("%d%%: fill %v, over %v, %q", c.used, r.Fill(), r.Over(), r.Text())
+		if (r.Fill() != nil) != c.fill || r.Overdue() != c.overdue || r.Label() != c.label {
+			t.Errorf("%d%%: fill %v, overdue %v, %q", c.used, r.Fill(), r.Overdue(), r.Label())
 		}
 	}
 	// A limit's circle has its own state's colour, and says what it is of.
 	if r := limitRing(&stock.Limit{Used: 95, State: stock.DueSoon, ByDistance: true}); r.State != stock.DueSoon || r.Label() != "95% of the distance used" {
 		t.Errorf("a distance due soon: %s, %q", r.State, r.Label())
 	}
-	// All of it is a circle without a dash, whose ends would show a slit.
-	for _, a := range []*ringArc{ring{Used: 100}.Fill(), ring{Used: 103}.Fill(), ring{Used: 200}.Over()} {
-		if a.Dash != "" {
-			t.Errorf("a whole circle has a dash: %+v", *a)
+	for used, want := range map[int]ringArc{
+		// All of it is a circle without a dash, whose ends would show a slit.
+		100: {},
+		// Its round ends reach where the share does, not past it.
+		50: {Dash: "46.07 200", Offset: "-1.97"},
+		// Too little for its round ends to fit is a dot, never a negative dash.
+		1: {Dash: "0.01 200", Offset: "-1.97"},
+	} {
+		if got := *(ring{Used: used}).Fill(); got != want {
+			t.Errorf("%d%%: %+v, want %+v", used, got, want)
 		}
-	}
-	// Its round ends reach where the share does, not past it.
-	if got := *(ring{Used: 50}).Fill(); got != (ringArc{Dash: "46.07 200", Offset: "-1.97", Turn: "-90", Round: true}) {
-		t.Errorf("50%%: %+v", got)
-	}
-	// Too little for its round ends to fit is a dot, never a negative dash;
-	// and past the limit green starts under the red's end.
-	if got := (ring{Used: 1}).Fill(); got.Dash != "0.01 200" {
-		t.Errorf("1%%: %+v", *got)
-	}
-	if got := (ring{Used: 150}).Fill(); got.Dash != "57.87 200" || got.Turn != "75.84" {
-		t.Errorf("150%%: green %+v", *got)
-	}
-	// Red covers only what is past the limit.
-	if over, half := *(ring{Used: 150}).Over(), *(ring{Used: 50}).Fill(); over != half {
-		t.Errorf("150%%: red %+v, want half the circle %+v", over, half)
 	}
 }
 

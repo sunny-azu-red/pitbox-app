@@ -5582,10 +5582,22 @@ test("the History switch is the Stock page's, over its card, and Schedule's rows
     await expect(page.locator(".history")).toHaveAttribute("data-view", "timeline");
     await page.mouse.move(1, 1);
     await expect.poll(() => shape(view)).toEqual(stock);
-    // Over 999% is centred in its circle too, the big one and the small.
-    const rings = await page.locator(".ring").evaluateAll((all) => all.map((r) => { const was = [r.className, r.innerHTML]; r.classList.add("long", "overdue"); r.querySelector("b")!.textContent = ">999%"; return was; }));
     expect(await misaligned(page)).toEqual([]);
-    await page.locator(".ring").evaluateAll((all, was) => all.forEach((r, i) => { r.className = was[i][0]; r.innerHTML = was[i][1]; }), rings);
+    // An overdue circle has a mark in it, no figure, in its very middle, the
+    // big one and the small; and no green is left in it.
+    const late = page.locator(".ring.overdue");
+    await expect(late).toHaveCount(name === "Graph kit" ? 3 : 0);
+    for (const ring of await late.all()) {
+      await expect(ring).toHaveAccessibleName("Overdue");
+      await expect(ring).toHaveText("");
+      await ring.scrollIntoViewIfNeeded();
+      const [off, seen, circles, colours] = await ring.evaluate((r) => {
+        const c = r.getBoundingClientRect(), i = r.querySelector(".icon")!.getBoundingClientRect(), m = getComputedStyle(r.querySelector("circle")!);
+        const of = (v: string) => { const p = document.createElement("i"); p.style.color = `var(${v})`; r.append(p); const got = getComputedStyle(p).color; p.remove(); return got; };
+        return [[i.left + i.right - c.left - c.right, i.top + i.bottom - c.top - c.bottom], !!document.elementFromPoint((c.left + c.right) / 2, (c.top + c.bottom) / 2)?.closest(".icon"), r.querySelectorAll("circle").length, [m.stroke === of("--danger"), m.fill === of("--danger-soft")]] as const;
+      });
+      expect([off, seen, circles, colours]).toEqual([[0, 0], true, 1, [true, true]]); // seen: over the fill, not under it
+    }
     // The icon of a kit with one limit, where two have circles, is as tall
     // as the two lines beside it.
     expect(await page.locator(".kit-limit").first().evaluate((l) => {
@@ -6171,7 +6183,7 @@ test("a kit's notes are beside what is next, or under it, and the app has one re
       colour('<p class="field-error" data-red>x</p>'), colour('<span class="badge badge-danger" data-red>x</span>'),
       colour('<p class="kit-next overdue" data-red>x</p>'), colour('<p class="kit-hero-next overdue" data-red>x</p>'),
       colour('<span class="kit-missing" data-red>x</span>'), colour('<span class="kit-state missing" data-red>x</span>'),
-      colour('<span class="ring overdue"><b data-red>x</b></span>'), colour('<div class="kit-limit"><span class="overdue" data-red>x</span></div>'),
+      colour('<span class="ring overdue"><svg class="icon" data-red></svg></span>'), colour('<div class="kit-limit"><span class="overdue" data-red>x</span></div>'),
       colour('<svg><circle class="ring-over" data-red /></svg>', "stroke"), colour('<svg class="graph-lines"><path class="overdue" data-red /></svg>', "stroke"),
     ];
   });

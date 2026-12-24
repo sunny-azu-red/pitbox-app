@@ -1887,10 +1887,13 @@
     & svg:not(.icon) { position: absolute; inset: 0; width: 100%; height: 100%; }
     & circle { fill: none; stroke-width: 11; }
     & b { position: relative; font-weight: 650; font-size: 1rem; --lh: 1.25; letter-spacing: -.03em; word-spacing: 0; }
-    & .icon { width: 18px; height: 18px; color: var(--muted); }
-    &.overdue b { color: var(--danger); font-size: .875rem; }
-    &.long b { font-size: .72rem; }
-    &.ring-lg { width: 188px; height: 188px; & b { font-size: var(--text-hero); --lh: 1.1; } }
+    & .icon { position: relative; width: 18px; height: 18px; color: var(--muted); }
+    /* Overdue: all red, soft red inside, round a bold exclamation mark. */
+    &.overdue {
+      & circle { fill: var(--danger-soft); }
+      & .icon { --icon-line: 3.4; width: 32px; height: 32px; color: var(--danger); }
+    }
+    &.ring-lg { width: 188px; height: 188px; & b { font-size: var(--text-hero); --lh: 1.1; } &.overdue .icon { width: 104px; height: 104px; } }
   }
   .ring-track { stroke: var(--surface-3); &.none { stroke-dasharray: 4 5; } }
   .ring-fill { stroke: var(--ok); &.soon { stroke: var(--warn); } }

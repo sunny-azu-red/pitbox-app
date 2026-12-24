@@ -9,9 +9,11 @@ import (
 )
 
 // ring is a progress circle (the "ring" partial): how much of a kit's
-// interval is used. Green fills it to 100%, amber once it is due soon;
-// overdue, red covers the green from the top, all of it at 200%. A dashed
-// circle is a kit without an interval, or one archived.
+// interval is used. Green fills it to 100%, amber once it is due soon.
+// Overdue there is nothing left to measure: it is all red with an
+// exclamation mark in it, the same however far overdue, and the words
+// beside it say by how much. A dashed circle is a kit without an interval,
+// or one archived.
 type ring struct {
 	Used  int // stock.Limit.Used, -1 without one
 	State stock.DueState
@@ -58,19 +60,10 @@ func (r ring) None() bool { return r.Used < 0 }
 // Overdue is past 100%.
 func (r ring) Overdue() bool { return r.Used > 100 }
 
-// maxRingText is the highest percentage written in full.
-const maxRingText = 999
-
-// Long is a text that needs a smaller size to fit.
-func (r ring) Long() bool { return r.Used > maxRingText }
-
-// Text is the percentage in it.
+// Text is the percentage in it, which one overdue doesn't show.
 func (r ring) Text() string {
-	switch {
-	case r.None():
+	if r.None() {
 		return "–"
-	case r.Long():
-		return ">" + strconv.Itoa(maxRingText) + "%"
 	}
 	return strconv.Itoa(r.Used) + "%"
 }
@@ -82,6 +75,8 @@ func (r ring) Label() string {
 		return "Archived"
 	case r.None():
 		return "No interval"
+	case r.Overdue():
+		return "Overdue"
 	}
 	return strconv.Itoa(r.Used) + "% of the " + cmp.Or(r.Of, "interval") + " used"
 }
@@ -94,51 +89,23 @@ const (
 	ringWidth  = 11.0
 	ringRadius = 50 - ringWidth/2
 	ringCap    = ringWidth / 2 / (2 * math.Pi * ringRadius) * 100
-	// ringFull is the share at which all of it is red: twice the interval.
-	// The drawing's shape, not a setting.
-	ringFull = 200
 )
 
-// ringArc is one arc of the circle, in percent of its length.
+// ringArc is the arc from the top, in percent of the circle's length.
 type ringArc struct {
 	Dash   string // stroke-dasharray, none for all of it: a dash's ends would show a slit
 	Offset string // stroke-dashoffset
-	Turn   string // where it starts, in degrees (-90 is the top)
-	Round  bool   // with round ends
-}
-
-func roundArc(share float64) *ringArc {
-	return &ringArc{Dash: num2(max(.01, share-2*ringCap)) + " 200", Offset: num2(-ringCap), Turn: "-90", Round: true}
 }
 
 func num2(f float64) string { return strconv.FormatFloat(math.Round(f*100)/100, 'f', -1, 64) }
 
 // Fill is the green or amber arc, nil for none.
 func (r ring) Fill() *ringArc {
-	over := float64(r.Used - 100)
 	switch {
-	case r.Used <= 0 || r.Used >= ringFull:
+	case r.Used <= 0 || r.Overdue():
 		return nil
-	case r.Used < 100:
-		return roundArc(float64(r.Used))
 	case r.Used == 100:
-		return &ringArc{Turn: "-90"}
+		return &ringArc{}
 	}
-	// What the red leaves, running a little under its round ends.
-	share := 100 - over + 4*ringCap
-	if share >= 100 {
-		return &ringArc{Turn: "-90"}
-	}
-	return &ringArc{Dash: num2(share) + " 200", Turn: num2(-90 + (over-2*ringCap)*3.6)}
-}
-
-// Over is the red arc, nil until it is overdue.
-func (r ring) Over() *ringArc {
-	switch {
-	case !r.Overdue():
-		return nil
-	case r.Used >= ringFull:
-		return &ringArc{Turn: "-90"}
-	}
-	return roundArc(float64(r.Used - 100))
+	return &ringArc{Dash: num2(max(.01, float64(r.Used)-2*ringCap)) + " 200", Offset: num2(-ringCap)}
 }
