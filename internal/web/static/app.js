@@ -2410,7 +2410,7 @@
     return end + beside;
   }
   // layShops places the dots of every shop's row: one price stands in one
-  // place in all of them, a dearer one never left of a cheaper one, and two
+  // place in all of them, a pricier one never left of a cheaper one, and two
   // in a row SHOP_GAP apart. Where there are more than fit, the shop with the
   // most keeps its lowest, its highest and its last, then the next one. So it says who is cheaper; by how
   // much is the timeline's to say. Printed, the places are parts of the

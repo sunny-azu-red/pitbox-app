@@ -6392,7 +6392,7 @@ test("an item's awkward prices keep to their place", async ({ page }, testInfo) 
   if (!phone(testInfo)) await page.setViewportSize({ width: 1360, height: 900 });
   await expect(card.locator(".price-shops > li").filter({ hasText: "Louis" }).locator(".price-dot:visible")).toHaveCount(5);
   await expect(card.locator(".price-shops > li").filter({ hasText: "Moto24" }).locator(".price-dot:visible")).toHaveCount(2); // the last is the highest
-  // On the narrowest phone the row under them read "cheaperdearer".
+  // On the narrowest phone the row under them read "cheaperpricier".
   const size = page.viewportSize()!;
   await page.setViewportSize({ width: 320, height: 800 });
   await expect.poll(() => card.locator(".price-ends span").evaluateAll(([a, b]) => b.getBoundingClientRect().left - a.getBoundingClientRect().right)).toBeGreaterThanOrEqual(8);

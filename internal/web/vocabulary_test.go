@@ -36,6 +36,7 @@ func TestVocabulary(t *testing.T) {
 		{re: `Something went wrong`, use: `what happened and what to do: "Pitbox hit an error. Try again."`},
 		{re: `\bService log\b`, use: `"Service history"`},
 		{re: `[Rr]unning low`, use: `"Low stock"`},
+		{re: `\b[Dd]earer\b`, use: `"pricier" (an item's Prices by shop)`},
 		{re: `Below minimum of`, use: `"Below the minimum of" (the stock badge's words)`},
 		{re: `"Short for "\s*\+`, use: `stock.ShortNote: "Short for the Air Filter kit" (what needs it; its vehicle is a chip, never text)`},
 		{re: `since you opened this`, use: `"since you opened it"`},

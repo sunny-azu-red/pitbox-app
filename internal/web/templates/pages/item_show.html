@@ -212,7 +212,7 @@
       <div class="price-track"><i></i>{{range .Prices}}{{template "price-dot" (dict "M" . "Unit" $unit "Name" false)}}{{end}}</div>
       <div class="price-latest"><strong>{{figure .Last.Value}}</strong><span>{{date .Last.On}}</span></div>
     </li>{{end}}
-    <li class="price-ends" aria-hidden="true"><div><span>cheaper</span><span>dearer</span></div></li>
+    <li class="price-ends" aria-hidden="true"><div><span>cheaper</span><span>pricier</span></div></li>
   </ul>
   {{end}}
 </div>
