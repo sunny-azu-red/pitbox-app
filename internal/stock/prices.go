@@ -19,10 +19,10 @@ type Purchase struct {
 
 // Prices is what an item page's Prices card shows: what the item cost each
 // time it was bought, per the unit it is shown in, over time and by shop.
-// Display only.
+// All are for one unit, the last price's (priceUnit). Display only.
 type Prices struct {
 	List    []Price     // by day, oldest first
-	Per     string      // the unit a price is for: "L", "piece"
+	Per     string      // the unit a price is for: "L", "piece", "100 pcs"
 	Average float64     // all that was paid over all that was bought
 	Ticks   []PriceTick // beside the timeline, lowest first
 	Shops   []PriceShop // the lowest last price first
@@ -76,13 +76,13 @@ func PricesOf(purchases []Purchase, u Unit, shown string) *Prices {
 		return nil
 	}
 	p := &Prices{}
+	var factor float64
+	factor, p.Per = priceUnit(purchases[len(purchases)-1].Unit, u, shown)
 	var paid, amount float64
 	lowest := 0
 	for i, b := range purchases {
-		var v float64
-		v, p.Per = PriceIn(b.Unit, u, shown)
 		on := DateOnly(b.On)
-		p.List = append(p.List, Price{On: on, Shop: strings.TrimSpace(b.Supplier), Value: v, Bought: FormatIn(b.Amount, u, shown), Total: b.Total,
+		p.List = append(p.List, Price{On: on, Shop: strings.TrimSpace(b.Supplier), Value: b.Unit * factor, Bought: FormatIn(b.Amount, u, shown), Total: b.Total,
 			Day: daysBetween(DateOnly(purchases[0].On), on), Last: i == len(purchases)-1})
 		if i == 0 || on.Year() != p.List[i-1].On.Year() {
 			p.List[i].Year = strconv.Itoa(on.Year())
@@ -92,7 +92,7 @@ func PricesOf(purchases []Purchase, u Unit, shown string) *Prices {
 		}
 		paid, amount = paid+b.Total, amount+b.Amount
 	}
-	p.Average, _ = PriceIn(paid/amount, u, shown)
+	p.Average = paid / amount * factor
 	p.List[lowest].Lowest = true
 	for i := range p.List {
 		m := &p.List[i]

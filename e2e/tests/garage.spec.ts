@@ -6368,6 +6368,15 @@ test("an item's awkward prices keep to their place", async ({ page }, testInfo) 
   if (!phone(testInfo)) await page.setViewportSize({ width: 1360, height: 900 });
   await expect(card.locator(".price-shops > li").filter({ hasText: "Louis" }).locator(".price-dot:visible")).toHaveCount(5);
   await expect(card.locator(".price-shops > li").filter({ hasText: "Moto24" }).locator(".price-dot:visible")).toHaveCount(2); // the last is the highest
+  // On the narrowest phone the row under them read "cheaperdearer".
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 800 });
+  await expect.poll(() => card.locator(".price-ends span").evaluateAll(([a, b]) => b.getBoundingClientRect().left - a.getBoundingClientRect().right)).toBeGreaterThanOrEqual(8);
+  // Priced per 100, the figures still stand in one row there.
+  await add("Cable Tie", [["2026-10-01", "0.07", "Moto24"], ["2026-10-20", "0.09", "Louis"]]);
+  await expect(card.locator(".price-figures")).toContainText("9.00 EUR / 100 pcs");
+  expect(new Set(await card.locator(".price-figures > div").evaluateAll((all) => all.map((d) => d.getBoundingClientRect().top))).size).toBe(1);
+  await page.setViewportSize(size);
 
   await add("Crankcase", [["2018-01-10", "9900000", "A"], ["2026-10-20", "9000000", "A"], ["2026-10-25", "9900000", "B"], ["2026-11-01", "9000001", "B"]]);
   for (const width of phone(testInfo) ? [0] : [1360, 380]) {

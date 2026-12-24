@@ -214,3 +214,27 @@ func TestItemPricesUnitAndWorth(t *testing.T) {
 	expect(t, a.get(bolt), http.StatusOK, "worth about 1.73 EUR")
 	expect(t, a.get("/stock/export.csv"), http.StatusOK, ",piece,1.73,2026-10-01")
 }
+
+// Zip ties at a cent or less are priced per 100 pieces on the card, its dots
+// and both CSVs, and per piece again once one costs 0.10.
+func TestPricesPer100Pieces(t *testing.T) {
+	useSettings(t, func(*stock.Settings) {})
+	a := newApp(t)
+	rec := a.post("/items", url.Values{"name": {"Cable Tie"}, "unit": {"piece"}, "quantity": {"0"}})
+	expect(t, rec, http.StatusSeeOther)
+	item := rec.Header().Get("Location")
+	buy(t, a, item, "2026-10-01", "1000", "7", "Moto24")
+	buy(t, a, item, "2026-10-11", "1000", "12", "Louis")
+	buy(t, a, item, "2026-10-20", "500", "7", "Moto24")
+	page := a.get(item)
+	if says, _, line, _ := prices(t, page); !strings.Contains(says, "1.40 EUR / 100 pcs 17% more than the time before") || !strings.Contains(says, "0.70 EUR / 100 pcs") || line != "70 120 140*" {
+		t.Errorf("the card says %q, its dots %q", says, line)
+	}
+	expect(t, a.get("/stock/export.csv"), http.StatusOK, ",1.40,100 pcs,35.00,2026-10-20,Moto24")
+	expect(t, a.get("/activity/export.csv"), http.StatusOK, ",7.00,0.70,100 pcs,Moto24,", ",12.00,1.20,100 pcs,Louis,")
+
+	buy(t, a, item, "2026-10-21", "10", "1", "Louis")
+	if says, _, line, _ := prices(t, a.get(item)); !strings.Contains(says, "0.10 EUR / piece") || strings.Contains(says, "100 pcs") || line != "1 1 1 10*" {
+		t.Errorf("at 0.10 each the card says %q, its dots %q", says, line)
+	}
+}

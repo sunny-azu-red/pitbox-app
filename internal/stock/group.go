@@ -211,14 +211,31 @@ func PricePer(p float64, u Unit) (float64, string) {
 	return p, "piece"
 }
 
-// PriceIn is PricePer for an item shown in shown: per that unit when it is
-// above the base (per gal for coolant shown in gal, per L, per qt), else
-// the unit shops quote (PricePer: per qt for brake fluid in fl oz).
+// PriceIn is a price per base unit in the unit an item's price is given for
+// (priceUnit), and that unit.
 func PriceIn(p float64, u Unit, shown string) (float64, string) {
+	factor, per := priceUnit(p, u, shown)
+	return p * factor, per
+}
+
+// cheapPiece is the price of a piece under which prices are for 100 pieces.
+// Not a setting: it comes from the two decimals prices have, in any currency.
+// A lower one keeps a single digit (0.007 and 0.014 both read 0.01).
+const cheapPiece = .1
+
+// priceUnit is the unit prices are given for when p is one (per base unit) of
+// an item shown in shown, and how many base units it is: the unit shown when
+// it is above the base (per gal for coolant shown in gal, per L, per qt), 100
+// pieces for pieces that read under cheapPiece each, else the unit shops
+// quote (PricePer: per qt for brake fluid in fl oz).
+func priceUnit(p float64, u Unit, shown string) (factor float64, per string) {
 	if su, ok := shownSub(u, shown); ok && su.Factor > 1 {
-		return p * su.Factor, su.Label
+		return su.Factor, su.Label
 	}
-	return PricePer(p, u)
+	if u == UnitPiece && p > 0 && roundCents(p) < cheapPiece {
+		return 100, "100 pcs"
+	}
+	return PricePer(1, u)
 }
 
 // FormatMoney renders an amount with two decimals and no separators, for
@@ -307,7 +324,8 @@ func WriteCSV(w io.Writer, items []Item, vehicles []Vehicle, last map[int64]Last
 }
 
 // WriteMovementsCSV writes stock changes as CSV with one row per change.
-// The unit price is per piece, litre or kilogram, as on the item page.
+// The unit price is per piece, litre or kilogram, as on the item page; for
+// pieces under cheapPiece per 100, each row by its own price.
 func WriteMovementsCSV(w io.Writer, moves []Movement) error {
 	cw := csv.NewWriter(w)
 	header := []string{"date", "item_id", "item", "kind", "change", "change_display", "unit",

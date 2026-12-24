@@ -177,7 +177,7 @@ var (
 // on a new page too: never a line of its own in a card.
 func TestEmptyLists(t *testing.T) {
 	re := regexp.MustCompile(`(?s)<(?:div|p|section|li)\b[^>]*>\s*(?:\{\{[^}]*\}\}\s*)*(?:No [a-z]|No SKUs|None of|Nothing |All your )[^<]*|` +
-		`\{\{else[^}]*\}\}\s*<div class="[^"]*card-body[^"]*muted[^>]*>[^<]*`) // and any other muted line in a list's place
+		`\{\{else[^}]*\}\}\s*<div class="[^"]*card-body[^>]*>[^<]*`) // and any other line in a list's place
 	files, err := filepath.Glob("templates/*/*.html")
 	if err != nil || len(files) < 20 {
 		t.Fatalf("%d templates, %v", len(files), err)

@@ -2146,7 +2146,8 @@
     display: grid; grid-template-columns: minmax(92px, auto) minmax(0, 1fr) minmax(66px, auto); column-gap: 16px; margin: 0; padding: 10px var(--inset); list-style: none;
     & > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
     & strong, & span:not(.float, .float *, .graph-mark *) { display: block; }
-    & > .price-ends { padding: 4px 0 0; border: 0; & > div { grid-column: 2; display: flex; justify-content: space-between; font-size: .75rem; --lh: 1.35; color: var(--muted); } }
+    /* Its two words reach into the gaps beside them on the narrowest phones, or they would touch. */
+    & > .price-ends { padding: 4px 0 0; border: 0; & > div { grid-column: 2; margin-inline: round(up, min(0px, (100% - 96px) / 2), 1px); display: flex; justify-content: space-between; font-size: .75rem; --lh: 1.35; color: var(--muted); } }
   }
   .price-shop, .price-latest { white-space: nowrap; & strong { font-weight: 650; } & > span { font-size: .75rem; --lh: 1.35; color: var(--muted); } }
   .price-shop { width: calc-size(max-content, min(round(up, size, 2px), var(--shop))); & strong { overflow: hidden; text-overflow: ellipsis; } }

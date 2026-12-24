@@ -232,3 +232,46 @@ func TestPricesScale(t *testing.T) {
 		t.Errorf("first tick %q, want 0,08", p.Ticks[0].Label)
 	}
 }
+
+// Pieces that read under 0.10 each are priced per 100, the whole card by the
+// last price: at two decimals 0.007 and 0.014 both read 0.01.
+func TestPricesPer100Pieces(t *testing.T) {
+	p := PricesOf([]Purchase{paid(2026, 10, 1, 1000, 7, "Moto24"), paid(2026, 11, 11, 1000, 12, "Louis"), paid(2026, 12, 20, 500, 7, "Moto24")}, UnitPiece, "")
+	if got, want := p.text(), `0 0.70 Moto24 lowest 2026 named under
+41 1.20 Louis named
+80 1.40 Moto24 last named
+average 1.04 per 100 pcs, 17% more than the time before
+0.5 1.0 1.5 2.0 
+[Louis] 1.20*
+[Moto24] 0.70 1.40*
+`; got != want {
+		t.Errorf("got\n%swant\n%s", got, want)
+	}
+	for _, c := range []struct {
+		before, last float64 // for one piece
+		value        float64 // the one before, as the card has it
+		per          string
+	}{
+		{.05, .10, .05, "piece"},
+		{.10, .09, 10, "100 pcs"},
+		{5, .02, 500, "100 pcs"},
+		{1, .096, 1, "piece"}, // reads 0.10
+		{1, .0949, 100, "100 pcs"},
+	} {
+		p := PricesOf([]Purchase{paid(2026, 1, 1, 1, c.before, ""), paid(2026, 1, 2, 1, c.last, "")}, UnitPiece, "")
+		if p.Per != c.per || math.Abs(p.List[0].Value-c.value) > 1e-9 {
+			t.Errorf("%v then %v: %v per %s, want %v per %s", c.before, c.last, p.List[0].Value, p.Per, c.value, c.per)
+		}
+	}
+	for _, c := range []struct {
+		price float64
+		unit  Unit
+		shown string
+		want  float64
+		per   string
+	}{{.007, UnitPiece, "", .7, "100 pcs"}, {0, UnitPiece, "", 0, "piece"}, {.007, UnitML, "", 7, "L"}, {.00005, UnitGram, "", .05, "kg"}, {.0005, UnitFlOz, "gal", .064, "gal"}} {
+		if got, per := PriceIn(c.price, c.unit, c.shown); math.Abs(got-c.want) > 1e-9 || per != c.per {
+			t.Errorf("PriceIn(%v, %s) = %v per %s, want %v per %s", c.price, c.unit, got, per, c.want, c.per)
+		}
+	}
+}
