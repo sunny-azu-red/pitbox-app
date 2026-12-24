@@ -161,8 +161,8 @@ func TestCreateItemFromShopping(t *testing.T) {
 	if it := mustGet(t, s, id); it.Name != "Chain lube" || it.Quantity != 1 {
 		t.Errorf("created item = %+v", it)
 	}
-	if n, _ := s.CountPurchases(ctx, id); n != 1 {
-		t.Errorf("purchases = %d, want 1", n)
+	if all, _ := s.Purchases(ctx, id); len(all) != 1 {
+		t.Errorf("purchases = %d, want 1", len(all))
 	}
 	if list, _ := s.ListShopping(ctx); len(list) != 1 || list[0].ID != linked {
 		t.Errorf("only the linked entry should be left: %+v", list)

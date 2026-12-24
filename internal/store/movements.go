@@ -497,13 +497,6 @@ func (s *Store) MovementYears(ctx context.Context, f MovementFilter) ([]int, err
 	return years, nil
 }
 
-// CountPurchases returns how many purchases have been recorded for an item.
-func (s *Store) CountPurchases(ctx context.Context, itemID int64) (int, error) {
-	var n int
-	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM stock_movements WHERE item_id = $1 AND kind = 'bought'`, itemID).Scan(&n)
-	return n, err
-}
-
 // LastPurchases returns the most recent purchase paid for of each of the
 // given items: one at a price of 0 (a gift, a warranty replacement) says
 // nothing about what the item is worth. Items never paid for are missing
@@ -533,18 +526,26 @@ func (s *Store) LastPurchases(ctx context.Context, itemIDs []int64) (map[int64]s
 	return out, rows.Err()
 }
 
-// LastUnitPrice returns the price per base unit of the item's most recent
-// purchase paid for (as LastPurchases), or nil.
-func (s *Store) LastUnitPrice(ctx context.Context, itemID int64) (*float64, error) {
-	var p *float64
-	err := s.pool.QueryRow(ctx, `
-		SELECT (total_price / delta)::float8 FROM stock_movements
+// Purchases returns the item's purchases paid for, oldest first, by the same
+// rule as LastPurchases (whose one is the last here).
+func (s *Store) Purchases(ctx context.Context, itemID int64) ([]stock.Purchase, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT occurred_on, delta::float8, total_price::float8, (total_price / delta)::float8, supplier FROM stock_movements
 		WHERE item_id = $1 AND kind = 'bought' AND total_price > 0 AND delta > 0
-		ORDER BY occurred_on DESC, id DESC LIMIT 1`, itemID).Scan(&p)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
+		ORDER BY occurred_on, id`, itemID)
+	if err != nil {
+		return nil, err
 	}
-	return p, err
+	defer rows.Close()
+	var out []stock.Purchase
+	for rows.Next() {
+		var p stock.Purchase
+		if err := rows.Scan(&p.On, &p.Amount, &p.Total, &p.Unit, &p.Supplier); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
 }
 
 // Suppliers returns the distinct shops in use across purchases and

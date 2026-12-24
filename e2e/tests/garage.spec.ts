@@ -165,6 +165,30 @@ function row(page: Page, name: string) {
   return page.locator(".item-row").filter({ hasText: name });
 }
 
+// A figure on an item's Prices card: "Last", "Lowest" or "Average".
+function priceFigure(page: Page, name: string) {
+  return page.locator(`.price-figures dt:text-is("${name}") + dd`);
+}
+
+// buy adds a purchase on the item's page, which is open.
+async function buy(page: Page, on: string, amount: string, total: string, shop: string) {
+  const bought = page.locator("#panel-bought");
+  await bought.getByLabel("Amount bought").fill(amount);
+  await bought.getByLabel("Bought on").fill(on);
+  await field(bought, "Total price (EUR)").fill(total);
+  await bought.getByLabel("Shop").fill(shop);
+  await bought.getByRole("button", { name: "Add to stock" }).click();
+  await expect(page.locator(".flash-success")).toContainText("Bought");
+}
+
+// An item bought ten times at three shops, for the tests of every page and
+// of the Prices card.
+const PRICED = "Hose Clamp";
+async function priced(page: Page): Promise<string> {
+  await page.goto("/stock?q=" + encodeURIComponent(PRICED));
+  return (await row(page, PRICED).getByRole("link").first().getAttribute("href"))!;
+}
+
 test("set up vehicles and the example inventory", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("Welcome to Pitbox")).toBeVisible();
@@ -461,7 +485,7 @@ test("fix a wrong price in the history", async ({ page }) => {
   await page.getByRole("button", { name: "Save purchase" }).click();
   await expect(page.locator(".flash-success")).toContainText("Saved the purchase");
   await expect(page.locator("#item-qty")).toHaveText("1\u202f525 ml");
-  await expect(page.locator('dt:text-is("Last price") + dd')).toHaveText("16.50 EUR / L");
+  await expect(priceFigure(page, "Last")).toHaveText(/^16\.50\s*EUR \/ L$/);
 });
 
 test("plan an oil service, shop for what is missing and log it", async ({ page }, testInfo) => {
@@ -567,8 +591,8 @@ test("buy something new from the shopping list", async ({ page }) => {
   await page.goto("/stock");
   await row(page, "Chain lube").getByRole("link").first().click();
   await expect(page.locator("#item-qty")).toHaveText("2 pcs");
-  await expect(page.locator('dt:text-is("Last price") + dd')).toHaveText("29.90 EUR / piece");
-  await expect(page.locator('dt:text-is("Purchases") + dd')).toHaveText("1");
+  await expect(priceFigure(page, "Last")).toHaveText(/^29\.90\s*EUR \/ piece$/);
+  await expect(page.locator(".prices h2")).toHaveText(/· 1 purchase$/);
 });
 
 test("Shopping's Item suggests your stock, and the units and the badge follow it", async ({ page }) => {
@@ -2217,6 +2241,51 @@ test("the photo opens larger on the page, and Close, Esc or a tap outside closes
   expect(page.url()).toBe(item);
 });
 
+// Bought once an item's Prices card is the price alone, twice a line, and at
+// a second shop it has the switch to Shops.
+test("an item's prices grow into a graph, then a row for each shop", async ({ page }) => {
+  await addItem(page, { name: PRICED, qty: "0", vehicles: [] });
+  await page.goto(await priced(page));
+  const card = page.locator(".prices"), dots = card.locator(".graph-plot .price-dot");
+  await expect(card).toHaveCount(0);
+  await expect(page.locator("dt", { hasText: /^(Last price|Purchases)$/ })).toHaveCount(0);
+
+  await buy(page, "2023-02-11", "2", "4,80", "Moto24");
+  await expect(card.getByRole("heading")).toHaveText(/Prices\s*· 1 purchase$/);
+  await expect(card.locator(".price-figures")).toHaveText(/^\s*Last\s*2\.40\s*EUR \/ piece\s*Moto24, 11 Feb 2023\s*$/);
+  await expect(card.locator(".graph, .view-switch")).toHaveCount(0);
+
+  await buy(page, "2023-08-02", "1", "2,60", "moto24");
+  await expect(dots).toHaveCount(2);
+  await expect(card).toHaveClass(/\blaid\b/);
+  await expect(card.locator(".view-switch, .price-shops")).toHaveCount(0);
+  await expect(priceFigure(page, "Lowest")).toHaveText(/^2\.40/);
+
+  await buy(page, "2024-01-15", "1", "2,30", "Louis");
+  await expect(card.locator(".view-switch button")).toHaveText(["Timeline", "Shops"]);
+  for (const [on, total, shop] of [["2024-06-30", "2,65", "FC-Moto"], ["2024-09-12", "2,80", "Moto24"], ["2025-03-29", "2,75", "Louis"],
+    ["2025-06-14", "2,90", "FC-Moto"], ["2025-06-14", "2,85", "Moto24"], ["2026-03-08", "2,95", "Louis"], ["2026-10-17", "3,05", "Moto24"]]) await buy(page, on, "1", total, shop);
+  // A gift isn't a price.
+  await buy(page, "2026-10-18", "1", "0", "Louis");
+  await expect(card.getByRole("heading")).toHaveText(/· 10 purchases$/);
+  await expect(dots).toHaveCount(10);
+  await expect(card.locator(".price-figures")).toContainText("3% more than the time before");
+  await expect(page.locator("#history tbody tr")).toHaveCount(11);
+
+  // Delete the last one paid for: its dot goes, and Undo brings it back.
+  await page.locator("#history tr").filter({ hasText: "17 Oct 2026" }).getByRole("link", { name: /Edit the purchase/ }).click();
+  await (await headAction(page, "button", "Delete")).click();
+  await page.goto(await priced(page));
+  await expect(dots).toHaveCount(9);
+  await expect(priceFigure(page, "Last")).toHaveText(/^2\.95/);
+  await page.goto("/trash");
+  await page.getByRole("listitem").filter({ hasText: PRICED }).getByRole("button", { name: "Restore" }).first().click();
+  await expect(page.locator(".flash-success")).toBeVisible();
+  await page.goto(await priced(page));
+  await expect(dots).toHaveCount(10);
+  await expect(priceFigure(page, "Last")).toHaveText(/^3\.05/);
+});
+
 test("no page scrolls sideways", async ({ page }) => {
   const paths = ["/", "/stock", "/stock?view=list", "/stock?sort=expiry&dir=desc", "/activity?sort=price", "/vehicles", "/services", "/shopping", "/activity", "/trash", "/items/new", "/kits/new", "/services/new", "/settings"];
   // Also every detail page linked from the stock list and vehicles.
@@ -2226,6 +2295,7 @@ test("no page scrolls sideways", async ({ page }) => {
   paths.push(await page.locator("a.vehicle-card").first().getAttribute("href") as string);
   await page.goto("/activity");
   paths.push(await page.locator('a[href^="/movements/"]').first().getAttribute("href") as string);
+  paths.push(await priced(page));
   const overflows = async (p: string) => {
     await page.goto(p);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -2702,11 +2772,15 @@ test("every box sits on whole pixels and its text lines up", async ({ page }) =>
   const paths = ["/", "/stock", "/stock?view=list", "/stock?low=1", "/stock?archived=1", "/stock?sort=expiry&dir=desc", item, "/items/new", item + "/edit",
     "/vehicles", "/vehicles?archived=1", vehicle, "/vehicles/new", vehicle + "/edit", "/services", "/services?archived=1", service, "/services/new", service + "/edit",
     "/services?v=" + vehicle.split("/").pop(), kit, kit + "?sort=missing", "/kits/new", kit + "/edit", "/shopping", "/shopping?v=" + vehicle.split("/").pop(), bought, "/activity", "/activity?sort=price",
-    "/activity?kind=bought&year=2026", movement, "/trash", "/settings", "/no-such-page"];
+    "/activity?kind=bought&year=2026", movement, "/trash", "/settings", "/no-such-page", await priced(page)];
   for (const p of paths) {
     await page.goto(p);
     await check(p);
   }
+  // The last one's prices by shop.
+  await page.locator(".prices").getByRole("button", { name: "Shops" }).click();
+  await check("an item's prices by shop");
+  await page.locator(".prices").getByRole("button", { name: "Timeline" }).click();
   // An open hint, and a form sent back with its errors.
   await page.goto("/items/new");
   await page.getByRole("button", { name: "More about Keep at least" }).click();
@@ -2896,7 +2970,7 @@ test("every page's spacing follows the scale", async ({ page }, testInfo) => {
   const movement = await link("/activity", 'a[href^="/movements/"]');
   const paths = ["/", "/stock", "/stock?view=list", "/stock?low=1", "/stock?archived=1", item, item.replace("/items/", "/activity?item="), "/items/new", item + "/edit",
     "/vehicles", "/vehicles?archived=1", vehicle, "/vehicles/new", vehicle + "/edit", "/services", "/services?archived=1", "/services?v=" + vehicle.split("/").pop(),
-    service, "/services/new", service + "/edit", kit, "/kits/new", kit + "/edit", "/shopping", "/activity", movement, "/trash", "/settings", "/no-such-page"];
+    service, "/services/new", service + "/edit", kit, "/kits/new", kit + "/edit", "/shopping", "/activity", movement, "/trash", "/settings", "/no-such-page", await priced(page)];
   const working = ["/", "/stock", "/services", "/activity", "/shopping", item];
   const problems: string[] = [];
   let cookie = false;
@@ -5262,6 +5336,14 @@ test("every hint has one look, its point on what it is about", async ({ page }, 
   await look("the graph's card", mark.locator(".graph-dot"), await float(mark, "interestfor"));
   await page.mouse.move(1, 1);
 
+  await page.goto(await priced(page));
+  await expect(page.locator(".prices")).toHaveClass(/\blaid\b/);
+  const dot = page.locator(".graph-plot .price-dot").last();
+  if (phone(testInfo)) await dot.tap();
+  else await dot.hover();
+  await look("a price's card", dot.locator(".graph-dot"), await float(dot, "interestfor"));
+  await page.mouse.move(1, 1);
+
   await page.goto("/settings");
   const tip = page.locator(".tip-btn:visible").first();
   await tip.click();
@@ -5316,7 +5398,7 @@ test("every hint has one look, its point on what it is about", async ({ page }, 
     await page.setViewportSize(size);
   }
   const all = Object.entries(looks);
-  expect(all.length).toBe(phone(testInfo) ? 2 : 4);
+  expect(all.length).toBe(phone(testInfo) ? 3 : 5);
   for (const [name, one] of all) expect(one, `${name} looks as ${all[0][0]}`).toEqual(all[0][1]);
 });
 
@@ -5638,15 +5720,15 @@ test("what scrolls sideways fades at an edge only while there is more past it", 
   await page.goto("/services");
   const kit = (await page.locator("a.kit-row").filter({ hasText: "Graph kit" }).first().getAttribute("href"))!;
   const size = page.viewportSize()!;
-  for (const [url, which] of [[kit, ".graph-scroll"], ["/activity", ".scroll-x:has(> .changes)"]] as const) {
+  for (const [url, which] of [[kit, ".graph-scroll"], [await priced(page), ".graph-scroll"], ["/activity", ".scroll-x:has(> .changes)"]] as const) {
     await page.goto(url);
     const box = page.locator(which);
     // How far its start and its end fade, and what is on the card's edge.
     const fade = () => box.evaluate((s) => [s.scrollWidth > s.clientWidth, ...["--fade-start", "--fade-end"].map((f) => Math.round(parseFloat(getComputedStyle(s).getPropertyValue(f))))]);
     const to = (x: number) => box.evaluate((s, x) => { s.scrollLeft = x < 0 ? s.scrollWidth : x; }, x);
     if (!phone(testInfo)) await page.setViewportSize({ width: 380, height: size.height });
-    await to(0);
-    await expect.poll(fade, { message: `${url} at its start` }).toEqual([true, 0, 36]);
+    // Again until it stays: made narrower, a graph goes to its end first.
+    await expect.poll(async () => { await to(0); return fade(); }, { message: `${url} at its start` }).toEqual([true, 0, 36]);
     await to(60);
     await expect.poll(fade, { message: `${url} on its way` }).toEqual([true, 36, expect.any(Number)]);
     await to(-1);
@@ -5830,8 +5912,9 @@ test("a printout has no buttons, filters or forms", async ({ page }) => {
   const vehicle = (await page.locator("a.vehicle-card").first().getAttribute("href"))!;
   await page.goto("/stock");
   const item = (await page.locator('a[href^="/items/"]:not([href="/items/new"])').first().getAttribute("href"))!;
+  const prices = await priced(page);
   await page.emulateMedia({ media: "print" });
-  for (const url of ["/", "/stock", "/shopping", "/activity", "/services", "/vehicles", "/trash", kit, service, vehicle, item]) {
+  for (const url of ["/", "/stock", "/shopping", "/activity", "/services", "/vehicles", "/trash", kit, service, vehicle, item, prices]) {
     await page.goto(url);
     const got = await page.evaluate(() => {
       const shown = (sel: string) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).map((e) => e.className + " " + e.textContent!.trim().slice(0, 30));
@@ -5985,4 +6068,214 @@ test("Log service says which of the kit's archived parts it leaves out, for the 
   await page.goto(kit);
   await (await headAction(page, "button", "Delete")).click();
   await expect(page.locator(".flash-success")).toBeVisible();
+});
+
+// An item's Prices card (app.js layPrices, layShops), as wide as it can be
+// and as narrow: no dot or price over another, the days and the prices in
+// order, the scale and the newest purchase in view, and one price in one
+// place in every shop's row.
+test("an item's prices never touch, at any width", async ({ page }, testInfo) => {
+  const url = await priced(page), size = page.viewportSize()!;
+  await page.goto(url);
+  const card = page.locator(".prices");
+  const look = () => card.evaluate((card) => {
+    const mid = (e: Element) => { const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, r: b.width / 2 }; };
+    const shown = (sel: string) => [...card.querySelectorAll<HTMLElement>(sel)].filter((e) => e.getClientRects().length);
+    const dots = shown(".graph-plot .price-dot").map((e) => ({ ...mid(e), cents: +e.dataset.cents!, keep: e.classList.contains("keep"), named: shown(".graph-name").some((n) => e.contains(n)) }));
+    const names = shown(".graph-name").map((e) => e.getBoundingClientRect());
+    const rows = shown(".price-track").map((t) => [...t.querySelectorAll<HTMLElement>(".price-dot:not([hidden])")].map((e) => ({ ...mid(e), cents: +e.dataset.cents! })));
+    const all = rows.flat(), bars = shown(".price-track > i").map((e) => e.getBoundingClientRect());
+    const box = card.querySelector(".card")!.getBoundingClientRect(), axis = shown(".graph-axis")[0]?.getBoundingClientRect();
+    const near = (l: { x: number; cents: number }[]) => l.slice(1).filter((d, i) => d.cents !== l[i].cents).map((d, i) => d.x - l[i].x);
+    return {
+      apart: dots.length ? Math.min(...dots.slice(1).map((d, i) => d.x - dots[i].x)) : 99,
+      climbs: dots.every((a) => dots.every((b) => a.cents <= b.cents || a.y <= b.y)),
+      kept: dots.every((d) => !d.keep || d.named),
+      meet: names.filter((a, i) => names.some((b, j) => i < j && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)).length,
+      axis: axis ? axis.left - box.left : 0,
+      last: dots.length ? dots.at(-1)!.x < box.right && dots.at(-1)!.x > box.left + 66 : true,
+      rows: Math.min(99, ...rows.flatMap(near)),
+      ordered: all.every((a) => all.every((b) => a.cents < b.cents ? a.x <= b.x : a.cents > b.cents || Math.abs(a.x - b.x) < .1)),
+      inside: rows.every((row, i) => row.every((d) => d.x - d.r >= shownTrack(i).left && d.x + d.r <= shownTrack(i).right)),
+      bars: rows.every((row, i) => Math.abs(bars[i].left - row[0].x) < .6 && Math.abs(bars[i].right - row.at(-1)!.x) < .6),
+      whole: [...dots, ...all].every((d) => Number.isInteger(+(d.x * 2).toFixed(2))),
+      sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+    function shownTrack(i: number) { return shown(".price-track")[i].getBoundingClientRect(); }
+  });
+  const good = { climbs: true, kept: true, meet: 0, axis: 0, last: true, ordered: true, inside: true, bars: true, whole: true, sideways: 0 };
+  // On a phone only its own width: its emulation scales a wider window.
+  for (const width of phone(testInfo) ? [size.width] : [size.width, 1100, 760, 380]) {
+    await page.setViewportSize({ width, height: size.height });
+    for (const view of ["Timeline", "Shops"]) {
+      await card.getByRole("button", { name: view }).click();
+      await expect(async () => {
+        const { apart, rows, ...got } = await look();
+        expect(got).toEqual(good);
+        expect(apart).toBeGreaterThanOrEqual(36);
+        expect(rows).toBeGreaterThanOrEqual(20);
+      }, `${view} at ${width}px`).toPass({ timeout: 5_000 });
+    }
+  }
+  await page.setViewportSize(size);
+
+  // The choice is this device's: kept over a reload, and on a page Back
+  // brings from before it was made.
+  const choose = async (view: string) => {
+    const saved = page.waitForResponse((r) => r.url().endsWith("/prices-view"));
+    await card.getByRole("button", { name: view }).click();
+    await saved;
+  };
+  await choose("Timeline");
+  await page.goto("/stock");
+  await page.goto(url);
+  await expect(card).toHaveAttribute("data-view", "timeline");
+  await choose("Shops");
+  await page.reload();
+  await expect(card).toHaveAttribute("data-view", "shops");
+  await expect(card.locator(".graph")).toBeHidden();
+  await expect(card.locator(".price-shop strong")).toHaveText(["FC-Moto", "Louis", "Moto24"]);
+  await page.goBack();
+  await page.goForward();
+  await expect(card).toHaveAttribute("data-view", "shops");
+
+  // A dot's card says the rest: with the pointer or a tap, and from the
+  // keyboard, in both views.
+  const says = async (dot: Locator) => {
+    const id = await dot.getAttribute("popovertarget");
+    return page.locator(`[id="${id}"]`);
+  };
+  for (const view of ["Shops", "Timeline"]) {
+    if (view === "Timeline") await choose(view);
+    const dot = card.locator(view === "Shops" ? ".price-track .price-dot:visible" : ".graph-plot .price-dot").last();
+    const float = await says(dot);
+    if (phone(testInfo)) await dot.tap(); else await dot.hover();
+    await expect(float).toBeVisible();
+    await expect(float).toHaveText(/3\.05 EUR \/ piece\s*17 Oct 2026\s*1 pcs from Moto24 for 3\.05 EUR/);
+    await page.keyboard.press("Escape");
+    await page.mouse.move(1, 1);
+    await expect(float).toBeHidden();
+    await card.getByRole("button", { name: "Shops" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(card.locator(".price-dot:focus")).toHaveCount(1);
+    await expect(await says(card.locator(".price-dot:focus"))).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+});
+
+// The awkward ones: a year whose first purchase is right after another
+// year's, a price paid again at one shop, one shop with more than fit beside
+// one with few, a long name, prices in the millions; and a tap on a dot
+// another one's card covers.
+test("an item's awkward prices keep to their place", async ({ page }, testInfo) => {
+  const add = async (name: string, all: [string, string, string][]) => {
+    await addItem(page, { name, qty: "0", vehicles: [] });
+    await page.goto("/stock?q=" + encodeURIComponent(name));
+    await row(page, name).getByRole("link").first().click();
+    const form = page.locator("#panel-bought"), action = (await form.getAttribute("action"))!;
+    for (const [occurred_on, total_price, supplier] of all) { // quicker than the page's form, of which others here are the test
+      const form_key = await page.evaluate(() => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""));
+      const sent = await page.request.post(action, { form: { form_key, kind: "bought", amount: "1", occurred_on, total_price, supplier } });
+      expect(sent.ok()).toBe(true);
+    }
+    await page.reload();
+  };
+  const card = page.locator(".prices"), view = (name: string) => card.getByRole("button", { name }).click();
+  // Nothing of the figures over the next one, or off the card.
+  const figures = () => card.evaluate((c) => {
+    const text = [...c.querySelectorAll(".price-figures dd:not(.price-note) > *, .price-note")].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); });
+    const box = c.querySelector(".card")!.getBoundingClientRect();
+    return text.filter((a, i) => a.right > box.right || text.some((b, j) => i < j && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 3 && b.top < a.bottom - 3)).length;
+  });
+
+  await add("Shim", [["2020-01-10", "10", "Motorradersatzteile24.com"], ["2025-12-20", "11", "Louis"], ["2026-01-05", "11", "Louis"], ["2026-02-01", "12", "Moto24"], ["2026-03-01", "11", "Louis"]]);
+  await view("Timeline");
+  await expect(card.locator(".graph-date")).toHaveText(["2020", "2025", "2026"]);
+  expect(await figures()).toBe(0);
+  await view("Shops");
+  const louis = card.locator(".price-shops > li").filter({ hasText: "Louis" });
+  await expect(louis.locator(".price-shop span")).toHaveText("3 purchases");
+  await expect(louis.locator(".price-dot")).toHaveCount(1);
+  // Rows are nearer than a card is high: the dot under one is still reached.
+  const covered = card.locator(".price-shops .price-dot").first();
+  const open = (dot: Locator) => dot.getAttribute("popovertarget").then((id) => page.locator(`[id="${id}"]`));
+  const to = async (dot: Locator) => { const b = (await dot.boundingBox())!, at = [b.x + b.width / 2, b.y + b.height / 2] as const; if (phone(testInfo)) await page.touchscreen.tap(...at); else await page.mouse.move(...at); };
+  await card.locator(".price-shops").evaluate((l) => l.scrollIntoView({ block: "center" }));
+  await to(louis.locator(".price-dot"));
+  await expect(await open(louis.locator(".price-dot"))).toBeVisible();
+  await expect(await open(louis.locator(".price-dot"))).toContainText(/1 Mar 2026\s*1 pcs from Louis for 11\.00 EUR\s*The same on 5 Jan 2026, and 1 time before/);
+  await to(covered);
+  await expect(await open(covered)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Thirty at one shop, five at another, which keeps them all.
+  await add("Cotter Pin", [...Array(30).keys()].map((i): [string, string, string] => ["2024-02-01", String(10 + i), "Moto24"]).concat([1, 7, 13, 19, 25].map((i) => ["2024-03-01", String(10 + i), "Louis"])));
+  await view("Shops");
+  if (!phone(testInfo)) await page.setViewportSize({ width: 1360, height: 900 });
+  await expect(card.locator(".price-shops > li").filter({ hasText: "Louis" }).locator(".price-dot:visible")).toHaveCount(5);
+  await expect(card.locator(".price-shops > li").filter({ hasText: "Moto24" }).locator(".price-dot:visible")).toHaveCount(2); // the last is the highest
+
+  await add("Crankcase", [["2018-01-10", "9900000", "A"], ["2026-10-20", "9000000", "A"], ["2026-10-25", "9900000", "B"], ["2026-11-01", "9000001", "B"]]);
+  for (const width of phone(testInfo) ? [0] : [1360, 380]) {
+    if (width) await page.setViewportSize({ width, height: 900 });
+    await view("Timeline");
+    await expect.poll(figures).toBe(0);
+    expect(await card.evaluate((c) => {
+      const names = [...c.querySelectorAll(".graph-name")].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect());
+      const box = c.querySelector(".card")!.getBoundingClientRect();
+      return {
+        meet: names.filter((a, i) => names.some((b, j) => i < j && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)).length,
+        cut: [...c.querySelectorAll(".graph-axis span")].filter((t) => t.getBoundingClientRect().left < box.left + 8).length,
+      };
+    })).toEqual({ meet: 0, cut: 0 });
+  }
+});
+
+// A kit's History by distance has its Timeline's line: as thick, as pale.
+// The Prices card's is as thick, in the accent.
+test("every graph's line is 4px", async ({ page }) => {
+  await page.goto("/services");
+  const kit = (await page.locator("a.kit-row").filter({ hasText: "Graph kit" }).first().getAttribute("href"))!;
+  const lines = () => page.locator(".graph-lines path:not(.grid)").evaluateAll((all) => [...new Set(all.map((p) => getComputedStyle(p).strokeWidth + ([...p.classList].length ? "" : " " + getComputedStyle(p).stroke)))].sort());
+  const seen: string[][] = [];
+  for (const view of ["Distance", "Timeline"]) {
+    await page.goto(kit);
+    const saved = page.waitForResponse((r) => r.url().endsWith("/history-view"));
+    await page.locator(".history").getByRole("button", { name: view }).click();
+    await saved;
+    seen.push(await lines());
+  }
+  expect(seen[0]).toEqual(seen[1]);
+  expect(seen[0].every((l) => l.startsWith("4px"))).toBe(true);
+  await page.goto(await priced(page));
+  expect((await lines()).map((l) => l.slice(0, 3))).toEqual(["4px"]);
+});
+
+// On paper: all of it, in the view it was in, without the switch.
+test("an item's prices print whole, in the view they are in", async ({ page }) => {
+  await page.goto(await priced(page));
+  const size = page.viewportSize()!, card = page.locator(".prices");
+  for (const view of ["Shops", "Timeline"]) {
+    await card.getByRole("button", { name: view }).click();
+    const place = () => card.evaluate((c) => [...c.querySelectorAll<HTMLElement>(".price-dot")].map((m) => m.style.left + " " + m.style.top).join() + c.querySelector(".graph-scroll")!.scrollLeft);
+    const before = await place();
+    await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
+    await page.emulateMedia({ media: "print" });
+    await page.setViewportSize({ width: 718, height: 1047 });
+    const got = await card.evaluate((c) => {
+      const box = c.querySelector(".card")!.getBoundingClientRect(), shown = (sel: string) => [...c.querySelectorAll(sel)].filter((e) => e.getClientRects().length);
+      const dots = shown(".price-dot .graph-dot");
+      return {
+        dots: dots.length, out: shown(".price-dot .graph-dot, .graph-name, .graph-axis span, .price-latest").filter((e) => { const b = e.getBoundingClientRect(); return b.left < box.left || b.right > box.right; }).length,
+        grey: [...dots, ...shown(".price-track > i")].filter((e) => getComputedStyle(e).printColorAdjust !== "exact").length,
+        apart: shown(".price-track").every((t) => { const xs = [...t.querySelectorAll(".graph-dot")].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect()); return xs.every((b, i) => !i || b.left >= xs[i - 1].right || b.left === xs[i - 1].left); }),
+        controls: shown(".view-switch, .float").length,
+      };
+    });
+    expect(got, view).toEqual({ dots: 10, out: 0, grey: 0, apart: true, controls: 0 });
+    await page.emulateMedia({ media: "screen" });
+    await page.setViewportSize(size);
+    await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+    await expect.poll(place, { message: `${view} after printing` }).toBe(before);
+  }
 });

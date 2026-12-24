@@ -20,7 +20,7 @@ func TestSumsInForms(t *testing.T) {
 	// A receipt's line: two of 17.3554, plus 21% TVA. 21.00 a piece.
 	buy := url.Values{"kind": {"bought"}, "amount": {"2"}, "amount_unit": {"pcs"}, "total_price": {"2*17.3554+21%"}}
 	expect(t, a.post(pads+"/movements", buy), http.StatusSeeOther)
-	expect(t, a.get(pads), http.StatusOK, "42.00 EUR", "21.00 EUR")
+	expect(t, a.get(pads), http.StatusOK, "42.00 EUR", "<strong>21.00</strong> <span>EUR / piece</span>")
 	// Saved to the cent, so the history adds up.
 	buy.Set("total_price", "10/3")
 	expect(t, a.post(pads+"/movements", buy), http.StatusSeeOther)

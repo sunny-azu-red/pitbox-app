@@ -711,7 +711,8 @@ type itemPage struct {
 	VehicleMap map[int64]stock.Vehicle
 	Movements  []stock.Movement
 	Kits       []kitView
-	UnitPrice  *float64
+	Prices     *stock.Prices // nil for one never paid for
+	PricesView string        // how this device shows them (pricesView)
 	StockValue *float64
 	Move       movementForm
 	OnShopping bool
@@ -721,7 +722,6 @@ type itemPage struct {
 	SubUnits          []stock.SubUnit
 	Suppliers         []string
 	ExpiryState       string
-	PurchaseCount     int
 	Usage             stock.ItemUsage
 	HistoryCapped     bool   // Movements holds only the first Settings.ItemHistory entries
 	Today             string // yyyy-mm-dd, the default date of a stock change
@@ -756,11 +756,7 @@ func (s *Server) loadItemPage(r *http.Request, id int64, move movementForm) (ite
 	if err != nil {
 		return itemPage{}, err
 	}
-	price, err := s.store.LastUnitPrice(ctx, id)
-	if err != nil {
-		return itemPage{}, err
-	}
-	purchases, err := s.store.CountPurchases(ctx, id)
+	purchases, err := s.store.Purchases(ctx, id)
 	if err != nil {
 		return itemPage{}, err
 	}
@@ -778,8 +774,8 @@ func (s *Server) loadItemPage(r *http.Request, id int64, move movementForm) (ite
 	}
 	p := itemPage{
 		Item: it, Vehicles: vehicles, VehicleMap: vehicleMap(vehicles), Movements: moves, Kits: s.kitViews(kits, vehicles),
-		UnitPrice: price, Move: move, SubUnits: stock.SubUnitsFor(it.Unit), Suppliers: suppliers,
-		ExpiryState: it.ExpiryState(s.now(), stock.Current().ExpiringDays), PurchaseCount: purchases, Usage: usage,
+		Prices: stock.PricesOf(purchases, it.Unit, it.ShownIn), PricesView: pricesView.usual, Move: move, SubUnits: stock.SubUnitsFor(it.Unit), Suppliers: suppliers,
+		ExpiryState: it.ExpiryState(s.now(), stock.Current().ExpiringDays), Usage: usage,
 		HistoryCapped: len(moves) > itemHistory, Today: s.now().Format("2006-01-02"),
 		History: sortHeads{Order: order, Path: itemPath(id), Anchor: "history"},
 	}
@@ -793,8 +789,12 @@ func (s *Server) loadItemPage(r *http.Request, id int64, move movementForm) (ite
 	if p.HistoryCapped {
 		p.Movements = moves[:itemHistory]
 	}
-	if price != nil && !it.IsOut() {
-		v := *price * it.Quantity
+	// With one shop there is nothing to switch to, whatever the device chose.
+	if p.Prices != nil && p.Prices.ByShop() {
+		p.PricesView = pricesView.from(r)
+	}
+	if n := len(purchases); n > 0 && !it.IsOut() {
+		v := purchases[n-1].Unit * it.Quantity
 		p.StockValue = &v
 	}
 	working := workingOn(r, vehicles)

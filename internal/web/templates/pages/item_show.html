@@ -50,6 +50,8 @@
       {{end}}
     </section>
 
+    {{with $d.Prices}}{{template "prices-card" (dict "P" . "View" $d.PricesView "Unit" (print $.Currency " / " .Per))}}{{end}}
+
     <section class="card" id="history">
       <div class="card-head">
         <h2>{{icon "activity"}} Activity</h2>
@@ -109,8 +111,6 @@
       <dl class="facts">
         <div><dt>Location</dt><dd>{{or $it.Location "—"}}</dd></div>
         <div><dt>Best before</dt><dd>{{date $it.ExpiresOn}}</dd></div>
-        <div><dt>Last price</dt><dd>{{with $d.UnitPrice}}{{unitPrice . $it}}{{else}}—{{end}}</dd></div>
-        <div><dt>Purchases</dt><dd>{{$d.PurchaseCount}}</dd></div>
         <div><dt>Added</dt><dd>{{date $it.CreatedAt}}</dd></div>
         <div><dt>Updated</dt><dd data-hint="{{ago $it.UpdatedAt}}">{{date $it.UpdatedAt}}</dd></div>
       </dl>
@@ -168,3 +168,54 @@
   </div>
 </form>
 {{end}}
+
+{{/* What the item cost each time it was bought (stock.Prices): the last,
+     lowest and average price, then each one by day, or a row for each shop
+     when there are two to compare. dict "P" *stock.Prices "View" "timeline"
+     or "shops" "Unit" "EUR / L". app.js (layPrices, layShops) puts the dots
+     in place, as a kit's History graph's marks. */}}
+{{define "prices-card"}}{{$p := .P}}{{$unit := .Unit}}{{$last := $p.Last}}{{$low := $p.Lowest}}
+<section class="prices" data-view="{{.View}}">
+<div class="results-head">
+  <h2>{{icon "tag"}} <span>Prices <span class="muted small">· {{plural (len $p.List) "purchase"}}</span></span></h2>
+  {{if $p.ByShop}}<form class="segmented view-switch" method="post" action="/prices-view" role="group" aria-label="Show the prices as">
+    <button type="submit" name="view" value="timeline" aria-pressed="{{eq .View "timeline"}}">{{icon "calendar"}}Timeline</button>
+    <button type="submit" name="view" value="shops" aria-pressed="{{eq .View "shops"}}">{{icon "store"}}Shops</button>
+  </form>{{end}}
+</div>
+<div class="card">
+  <dl class="price-figures">
+    <div><dt>Last</dt><dd><strong>{{figure $last.Value}}</strong> <span>{{$unit}}</span></dd><dd class="price-note">{{or $p.Change (print $last.Shop (and $last.Shop ", ") (date $last.On))}}</dd></div>
+    {{if $p.Graph}}<div><dt>Lowest</dt><dd><strong>{{figure $low.Value}}</strong> <span>{{$unit}}</span></dd><dd class="price-note">{{with $low.Shop}}{{.}}, {{end}}<span class="nowrap">{{date $low.On}}</span></dd></div>
+    <div><dt>Average</dt><dd><strong>{{figure $p.Average}}</strong> <span>{{$unit}}</span></dd><dd class="price-note">over all of them</dd></div>{{end}}
+  </dl>
+  {{if $p.Graph}}
+  <div class="graph">
+    <div class="graph-scroll scroll-x" role="group" aria-label="Prices by date">
+      <div class="graph-axis" aria-hidden="true">{{range $p.Ticks}}<span data-height="{{.Height}}">{{.Label}}</span>{{end}}</div>
+      <div class="graph-plot">
+        <svg class="graph-lines" aria-hidden="true"></svg>
+        {{range $p.List}}{{template "price-dot" (dict "M" . "Unit" $unit "Name" .Named)}}{{end}}
+      </div>
+    </div>
+  </div>
+  {{if $p.ByShop}}
+  <ul class="price-shops">
+    {{range $p.Shops}}<li>
+      <div class="price-shop"><strong>{{or .Name "No shop"}}</strong><span>{{plural .Count "purchase"}}</span></div>
+      <div class="price-track"><i></i>{{range .Prices}}{{template "price-dot" (dict "M" . "Unit" $unit "Name" false)}}{{end}}</div>
+      <div class="price-latest"><strong>{{figure .Last.Value}}</strong><span>{{.Last.On.Format "Jan 2006"}}</span></div>
+    </li>{{end}}
+    <li class="price-ends" aria-hidden="true"><div><span>cheaper</span><span>dearer</span></div></li>
+  </ul>
+  {{end}}{{end}}
+</div>
+</section>
+{{end}}
+
+{{/* A purchase on the Prices card and its card: dict "M" stock.Price "Unit"
+     "EUR / L" "Name" whether its price is written beside it (data-side is where
+     its card goes: the other side). */}}
+{{define "price-dot"}}{{$m := .M}}{{$id := hintID}}<button class="graph-mark price-dot{{if $m.Last}} last{{end}}{{if or $m.Last $m.Lowest}} keep{{end}}" type="button" data-day="{{$m.Day}}" data-height="{{$m.Height}}" data-cents="{{$m.Cents}}"{{with $m.Year}} data-year="{{.}}"{{end}}{{if .Name}} data-side="{{if $m.Under}}above{{else}}below{{end}}"{{end}} popovertarget="{{$id}}" popovertargetaction="show" interestfor="{{$id}}" aria-describedby="{{$id}}-text"><span class="graph-dot" data-anchor="--{{$id}}"></span><span class="sr-only">{{figure $m.Value}} {{.Unit}}, {{date $m.On}}</span>{{if .Name}}<span class="graph-name" aria-hidden="true">{{figure $m.Value}}</span>{{end}}</button><span class="float" id="{{$id}}" popover="hint"><span class="float-box graph-card" data-anchor="--{{$id}}">
+          <span class="graph-card-text"><b>{{figure $m.Value}} {{.Unit}}</b><span>{{date $m.On}}</span><span id="{{$id}}-text">{{$m.Bought}}{{with $m.Shop}} from {{.}}{{end}} for {{money $m.Total}}{{if $m.Before}}<br>The same on {{date $m.Also}}{{if gt $m.Before 1}}, and {{plural (add $m.Before -1) "time"}} before{{end}}{{end}}</span></span>
+        </span></span>{{end}}

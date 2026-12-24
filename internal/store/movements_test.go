@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"context"
 	"errors"
 	"math"
 	"slices"
@@ -38,9 +39,8 @@ func TestMovements(t *testing.T) {
 	}
 	assertLedger(t, s)
 
-	price, err := s.LastUnitPrice(ctx, id)
-	if err != nil || price == nil || *price != 0.015 {
-		t.Errorf("last unit price = %v, %v", price, err)
+	if p := lastPaid(t, s, id); p == nil || p.Total/p.Amount != 0.015 {
+		t.Errorf("last purchase = %+v", p)
 	}
 	st, err := s.GetVehicleStats(ctx, time.Now(), 0)
 	if err != nil {
@@ -52,6 +52,52 @@ func TestMovements(t *testing.T) {
 	all, _ := s.ListMovements(ctx, store.MovementFilter{Limit: 2})
 	if len(all) != 2 || all[0].ItemName != "Oil" {
 		t.Errorf("recent movements = %+v", all)
+	}
+}
+
+// lastPaid is the item's latest purchase paid for, nil without one.
+func lastPaid(t *testing.T, s *store.Store, item int64) *stock.Purchase {
+	t.Helper()
+	all, err := s.Purchases(context.Background(), item)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) == 0 {
+		return nil
+	}
+	return &all[len(all)-1]
+}
+
+// Only what was paid for, oldest first and in the order it was added on one
+// day, so that the last one is the last price everywhere else.
+func TestPurchases(t *testing.T) {
+	s, ctx := newStore(t)
+	pads := mustItem(t, s, stock.ItemInput{Name: "Brake Pads", Unit: stock.UnitPiece, Quantity: 5})
+	other := mustItem(t, s, stock.ItemInput{Name: "Chain lube", Unit: stock.UnitPiece, Quantity: 1, TotalPrice: ptr(9.0)})
+	day := func(d int) *time.Time { on := time.Date(2026, 3, d, 0, 0, 0, 0, time.UTC); return &on }
+	for _, in := range []stock.MovementInput{
+		{Kind: stock.MoveBought, Delta: 1, TotalPrice: ptr(30.0), Supplier: "B", OccurredOn: day(9)},
+		{Kind: stock.MoveBought, Delta: 1, TotalPrice: ptr(0.0), OccurredOn: day(20)}, // a gift
+		{Kind: stock.MoveBought, Delta: 1, OccurredOn: day(21)},                       // no price
+		{Kind: stock.MoveUsed, Delta: -1, OccurredOn: day(22)},
+		{Kind: stock.MoveBought, Delta: 2, TotalPrice: ptr(50.0), Supplier: "A", OccurredOn: day(1)},
+		{Kind: stock.MoveBought, Delta: 1, TotalPrice: ptr(28.0), Supplier: "C", OccurredOn: day(9)},
+	} {
+		in.ItemID = pads
+		if err := s.AddMovement(ctx, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.Purchases(ctx, pads)
+	want := []stock.Purchase{{On: *day(1), Amount: 2, Total: 50, Supplier: "A"}, {On: *day(9), Amount: 1, Total: 30, Supplier: "B"}, {On: *day(9), Amount: 1, Total: 28, Supplier: "C"}}
+	if err != nil || !slices.EqualFunc(got, want, func(a, b stock.Purchase) bool {
+		return a.On.Equal(b.On) && a.Amount == b.Amount && a.Total == b.Total && a.Supplier == b.Supplier
+	}) {
+		t.Errorf("purchases = %+v, %v; want %+v", got, err, want)
+	}
+	last, err := s.LastPurchases(ctx, []int64{pads, other})
+	if err != nil || last[pads].UnitPrice != 28 || got[2].Unit != 28 || last[pads].Supplier != "C" {
+		t.Errorf("last purchases = %+v, %v", last, err)
 	}
 }
 
@@ -214,8 +260,8 @@ func TestUpdateAndDeleteMovements(t *testing.T) {
 	if err := s.UpdateMovement(ctx, purchase, editV(t, s, purchase, stock.MovementEdit{Amount: 1000, TotalPrice: ptr(67.0), Supplier: "moto24"})); err != nil {
 		t.Fatal(err)
 	}
-	if p, _ := s.LastUnitPrice(ctx, oil); p == nil || *p != 0.067 {
-		t.Errorf("last unit price = %v, want 0.067", p)
+	if p := lastPaid(t, s, oil); p == nil || p.Total != 67 || p.Amount != 1000 {
+		t.Errorf("last purchase = %+v, want 1000 for 67", p)
 	}
 	if st, _ := s.GetVehicleStats(ctx, time.Now(), 0); math.Abs(st.StockValue-100.5) > 0.001 || math.Abs(st.SpentThisYear-67) > 0.001 {
 		t.Errorf("stats = %+v, want value 100.5 and spent 67", st)
@@ -253,8 +299,8 @@ func TestUpdateAndDeleteMovements(t *testing.T) {
 	if it := mustGet(t, s, oil); it.Quantity != 500 {
 		t.Errorf("quantity = %v, want 500", it.Quantity)
 	}
-	if n, _ := s.CountPurchases(ctx, oil); n != 0 {
-		t.Errorf("purchases = %d, want 0", n)
+	if p := lastPaid(t, s, oil); p != nil {
+		t.Errorf("last purchase = %+v, want none", p)
 	}
 	if _, err := s.GetMovement(ctx, purchase); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("deleted movement: want ErrNotFound, got %v", err)

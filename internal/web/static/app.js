@@ -2287,55 +2287,209 @@
       if (x > end - 20) break;
       if (x < 16 || x - before < 42) continue;
       before = x;
-      var label = document.createElement("span");
-      label.className = "graph-date";
-      label.setAttribute("aria-hidden", "true");
-      label.style.left = x + "px";
-      label.textContent = d.getUTCMonth() ? d.toLocaleString("en", { month: "short", timeZone: "UTC" }) : d.getUTCFullYear();
-      plot.append(label);
+      graphDate(plot, x, d.getUTCMonth() ? d.toLocaleString("en", { month: "short", timeZone: "UTC" }) : d.getUTCFullYear());
     }
   }
-  function showHistory(card, view) {
+  function graphDate(plot, x, text) {
+    var label = document.createElement("span");
+    label.className = "graph-date";
+    label.setAttribute("aria-hidden", "true");
+    label.style.left = x + "px";
+    label.textContent = text;
+    plot.append(label);
+  }
+  // ---- An item's Prices card ----------------------------------------------
+  // The Prices card (item_show.html): a dot for each purchase, by day and
+  // price, or a row for each shop. Dots are at least PRICE_GAP apart by day,
+  // room for a finger, and SHOP_GAP in a shop's row, so none ever touch.
+  var PRICE_GAP = 36, SHOP_GAP = 20;
+  function layPrices(card, toNow, paper) {
+    if (card.dataset.view === "shops") return layShops(card, paper);
+    var scroll = card.querySelector(".graph-scroll"), plot = card.querySelector(".graph-plot");
+    var labels = Array.from(card.querySelectorAll(".graph-axis span"));
+    if (!scroll.clientWidth) return;
+    card.style.setProperty("--axis", Math.max(50, 10 + Math.ceil(Math.max.apply(null, labels.map(function (t) { return t.offsetWidth; })))) + "px");
+    var style = getComputedStyle(scroll);
+    var beside = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + card.querySelector(".graph-axis").offsetWidth;
+    var width = Math.floor((paper || scroll.clientWidth) - beside);
+    if (width <= 0) return;
+    var marks = Array.prototype.map.call(plot.querySelectorAll(".graph-mark"), function (el) {
+      return { el: el, day: +el.dataset.day, height: +el.dataset.height, name: el.querySelector(".graph-name"), keep: el.classList.contains("keep") };
+    });
+    // Over the highest and under the lowest there is room for its price,
+    // and at the foot for the years: more where a price is written there.
+    var height = plot.clientHeight, side = 30;
+    var foot = marks.some(function (m) { return m.height < .08; }) ? 46 : 34;
+    var yOf = function (h) { return Math.round(height - foot - h * (height - 28 - foot)); };
+    if (marks[marks.length - 1].day) {
+      spreadDays(marks, width - 2 * side, function () { return PRICE_GAP; }, 0, !!paper);
+    } else { // all on one day: around the middle
+      var step = Math.max(PRICE_GAP, Math.min(110, Math.floor((width - 2 * side) / marks.length)));
+      var first = Math.max(0, Math.round((width - 2 * side - step * (marks.length - 1)) / 2));
+      marks.forEach(function (m, i) { m.x = first + i * step; });
+    }
+    marks.forEach(function (m) { m.x += side; m.y = yOf(m.height); });
+    var end = Math.max(width, marks[marks.length - 1].x + side);
+    plot.style.width = end + "px";
+
+    var lines = labels.map(function (t) {
+      var y = yOf(+t.dataset.height);
+      t.style.top = y - 8 + "px";
+      return graphPath([{ x: 0, y: y + .5 }, { x: end, y: y + .5 }], "grid");
+    });
+    lines.push(graphPath(marks));
+    var svg = plot.querySelector(".graph-lines");
+    svg.replaceChildren.apply(svg, lines);
+
+    plot.querySelectorAll(".graph-date").forEach(function (d) { d.remove(); });
+    marks.forEach(function (m) {
+      m.el.style.left = m.x + "px";
+      m.el.style.top = m.y + "px";
+      if (m.el.dataset.year) graphDate(plot, m.x, m.el.dataset.year); // PRICE_GAP holds one
+    });
+    // The lowest and the last price are always written, on the other side
+    // of the dot if they would meet, the others where they run into no
+    // price written already and no dot.
+    var written = [], dots = marks.map(function (m) { return { of: m, left: m.x - 7, right: m.x + 7, top: m.y - 7, bottom: m.y + 7 }; });
+    marks.filter(function (m) { return m.name; }).sort(function (a, b) { return b.keep - a.keep; }).forEach(function (m) {
+      m.name.hidden = false;
+      var w = Math.ceil(m.name.offsetWidth), h = m.name.offsetHeight, own = m.el.offsetWidth / 2;
+      var left = Math.max(2, Math.min(end - w - 2, Math.round(m.x - w / 2)));
+      var at = function (side) { // its card's, the price is on the other
+        var top = side === "above" ? m.y + own + 4 : m.y - own - 4 - h;
+        return { of: m, left: left, right: left + w, top: top, bottom: top + h };
+      };
+      var meets = function (box, others) {
+        return others.some(function (o) { return o.of !== m && o.left < box.right + 4 && box.left < o.right + 4 && o.top < box.bottom && box.top < o.bottom; });
+      };
+      var side = m.el.dataset.usual = m.el.dataset.usual || m.el.dataset.side;
+      if (m.keep && meets(at(side), written)) side = side === "above" ? "below" : "above";
+      m.el.dataset.side = side;
+      var box = at(side);
+      m.name.hidden = !m.keep && meets(box, written.concat(dots));
+      if (m.name.hidden) return;
+      m.name.style.left = left - m.x + own + "px";
+      written.push(box);
+    });
+    card.classList.add("laid");
+    if (toNow) scroll.scrollLeft = end;
+    return end + beside;
+  }
+  // layShops places the dots of every shop's row: one price stands in one
+  // place in all of them, a dearer one never left of a cheaper one, and two
+  // in a row SHOP_GAP apart. Where there are more than fit, the shop with the
+  // most keeps its lowest, its highest and its last, then the next one. So it says who is cheaper; by how
+  // much is the timeline's to say. Printed, the places are parts of the
+  // row's width, as the paper's is not known here.
+  function layShops(card, paper) {
+    var rows = Array.prototype.map.call(card.querySelectorAll(".price-track"), function (track) {
+      return { bar: track.querySelector("i"), dots: Array.prototype.map.call(track.querySelectorAll(".price-dot"), function (el) {
+        return { el: el, cents: +el.dataset.cents, height: +el.dataset.height, last: el.classList.contains("last") };
+      }) };
+    });
+    var width = paper ? 400 : card.querySelector(".price-track").clientWidth, edge = 7;
+    if (width <= 2 * edge) return;
+    var place = function (shown, gap) {
+      var by = new Map();
+      shown.forEach(function (dots, row) {
+        dots.forEach(function (d) {
+          if (!by.has(d.cents)) by.set(d.cents, { cents: d.cents, x: edge + d.height * (width - 2 * edge), rows: new Set() });
+          by.get(d.cents).rows.add(row);
+        });
+      });
+      var at = Array.from(by.values()).sort(function (a, b) { return a.cents - b.cents; });
+      // Right as far as those before need, then left as far as the edge.
+      var near = new Map(), x = 0;
+      at.forEach(function (p) {
+        x = p.x = Math.round(Math.max(p.x, x));
+        p.rows.forEach(function (r) { if (near.has(r)) x = p.x = Math.max(p.x, near.get(r) + gap); });
+        p.rows.forEach(function (r) { near.set(r, p.x); });
+      });
+      near = new Map(); x = width - edge;
+      at.reverse().forEach(function (p) {
+        x = p.x = Math.min(p.x, x);
+        p.rows.forEach(function (r) { if (near.has(r)) x = p.x = Math.min(p.x, near.get(r) - gap); });
+        p.rows.forEach(function (r) { near.set(r, p.x); });
+      });
+      return x < edge ? null : by;
+    };
+    var shown = rows.map(function (r) { return r.dots; }), at = place(shown, SHOP_GAP);
+    while (!at) {
+      var most = shown.reduce(function (m, dots, n) { return dots.length > shown[m].length ? n : m; }, 0);
+      if (shown[most].length <= 3) break;
+      shown[most] = shown[most].filter(function (d, i) { return d.last || !i || i === shown[most].length - 1; }); // lowest first (stock.PriceShop)
+      at = place(shown, SHOP_GAP);
+    }
+    for (var gap = SHOP_GAP - 1; !at && gap >= 0; gap--) at = place(shown, gap);
+    if (!at) return;
+    var to = function (x) { return paper ? x / width * 100 + "%" : x + "px"; };
+    rows.forEach(function (r, n) {
+      var xs = shown[n].map(function (d) { return at.get(d.cents).x; });
+      r.dots.forEach(function (d) {
+        d.el.hidden = !shown[n].includes(d);
+        if (!d.el.hidden) d.el.style.left = to(at.get(d.cents).x);
+      });
+      var from = Math.min.apply(null, xs);
+      r.bar.style.left = to(from);
+      r.bar.style.width = to(Math.max.apply(null, xs) - from);
+    });
+    card.classList.add("laid");
+  }
+
+  // ---- Cards with a graph -------------------------------------------------
+  // A kit's History and an item's Prices: lay(card, toNow, paper) puts it in
+  // place in the view the card is in, box is what holds that view, and
+  // cookie keeps the other view than the usual timeline (theme.go).
+  var GRAPHS = [
+    { cards: ".history", cookie: "history_view", other: "distance", lay: layGraph,
+      box: function (card) { return card.querySelector(".graph-scroll"); } },
+    { cards: ".prices:has(.graph)", cookie: "prices_view", other: "shops", lay: layPrices,
+      box: function (card) { return card.querySelector(card.dataset.view === "shops" ? ".price-shops" : ".graph-scroll"); } }
+  ];
+  function showGraph(graph, card, view) {
+    hideCards(card);
     card.dataset.view = view;
     card.querySelectorAll(".view-switch button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.value === view)); });
-    hideCards(card);
-    layGraph(card, true);
+    graph.lay(card, true);
   }
   function hideCards(card) {
-    card.querySelectorAll(".graph .float:popover-open").forEach(function (f) { f.hidePopover(); });
+    card.querySelectorAll(".graph-mark + .float:popover-open").forEach(function (f) { f.hidePopover(); });
   }
-  document.querySelectorAll(".history").forEach(function (card) {
-    // The scroller's width, not the card's: it may still be 0 when the
-    // card has its own.
+  function startGraph(kind, card) {
+    // The box's width, not the card's: it may still be 0 when the card has
+    // its own.
     var scroll = card.querySelector(".graph-scroll"), width = 0;
     // Printed, the whole graph is on the paper, scaled to it (app.css): it
     // is laid out 640px wide, or as wide as its marks need, then put back.
     var graph = card.querySelector(".graph"), printing = false, left = 0;
     addEventListener("beforeprint", function () {
-      if (!scroll.clientWidth) return;
+      if (!kind.box(card).clientWidth) return;
       printing = true;
       left = scroll.scrollLeft;
       graph.style.setProperty("--graph-h", card.querySelector(".graph-plot").clientHeight + "px");
-      graph.style.setProperty("--print-w", layGraph(card, false, 640));
+      graph.style.setProperty("--print-w", kind.lay(card, false, 640) || 640);
     });
     addEventListener("afterprint", function () {
       if (!printing) return;
       printing = false;
       graph.removeAttribute("style");
-      layGraph(card, false);
+      kind.lay(card, false);
       scroll.scrollLeft = left;
     });
-    new ResizeObserver(function () {
-      if (printing || scroll.clientWidth === width) return;
-      width = scroll.clientWidth;
-      layGraph(card, true);
-    }).observe(scroll);
-    // The names' widths change once their font is in, the scroller's doesn't.
-    document.fonts.ready.then(function () { if (!printing && scroll.clientWidth) layGraph(card, false); });
-    card.querySelector(".view-switch").addEventListener("submit", function (e) {
+    var resized = new ResizeObserver(function () {
+      var now = kind.box(card).clientWidth;
+      if (printing || now === width) return;
+      width = now;
+      kind.lay(card, true);
+    });
+    card.querySelectorAll(".graph-scroll, .price-shops").forEach(function (box) { resized.observe(box); });
+    // The names' widths change once their font is in, the box's doesn't.
+    document.fonts.ready.then(function () { if (!printing && kind.box(card).clientWidth) kind.lay(card, false); });
+    var views = card.querySelector(".view-switch");
+    if (views) views.addEventListener("submit", function (e) {
       if (!e.submitter) return;
       e.preventDefault();
-      showHistory(card, e.submitter.value);
+      showGraph(kind, card, e.submitter.value);
       save(this.action, "view=" + e.submitter.value, "graph");
     });
     scroll.addEventListener("scroll", function () { hideCards(card); }, { passive: true });
@@ -2348,12 +2502,17 @@
       var float = mark.nextElementSibling;
       if (!float.matches(":popover-open")) float.showPopover({ source: mark });
     });
+  }
+  GRAPHS.forEach(function (kind) {
+    document.querySelectorAll(kind.cards).forEach(function (card) { startGraph(kind, card); });
   });
   // Back may bring a page from before the choice changed on another one.
   window.addEventListener("pageshow", function () {
-    var view = /(?:^|;\s*)history_view=distance(?:;|$)/.test(document.cookie) ? "distance" : "timeline";
-    document.querySelectorAll(".history").forEach(function (card) {
-      if (card.dataset.view !== view) showHistory(card, view);
+    GRAPHS.forEach(function (kind) {
+      var view = document.cookie.split(/;\s*/).includes(kind.cookie + "=" + kind.other) ? kind.other : "timeline";
+      document.querySelectorAll(kind.cards).forEach(function (card) {
+        if (card.querySelector(".view-switch") && card.dataset.view !== view) showGraph(kind, card, view);
+      });
     });
   });
 

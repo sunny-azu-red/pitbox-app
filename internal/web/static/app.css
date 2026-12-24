@@ -102,6 +102,7 @@
     --accent:        light-dark(oklch(calc(42% + 14% * var(--tint)) var(--ac) var(--h)), oklch(calc(86% - 14% * var(--tint)) calc(var(--ac) * .8) var(--h)));
     --accent-strong: light-dark(oklch(calc(34% + 12% * var(--tint)) var(--ac) var(--h)), oklch(calc(90% - 12% * var(--tint)) calc(var(--ac) * .7) var(--h)));
     --accent-soft:   light-dark(oklch(93% calc(var(--ac) * .35) var(--h)), oklch(33% calc(var(--ac) * .55) var(--h)));
+    --accent-line:   light-dark(oklch(85% calc(var(--ac) * .55) var(--h)), oklch(45% calc(var(--ac) * .5) var(--h)));
     --on-accent:     light-dark(oklch(99% 0 0), oklch(19% calc(var(--ac) * .4) var(--h)));
     /* One colour for each state, everywhere it shows: text, badges, bars,
        circles, tints. Never a brighter one for one place. The amber is
@@ -1992,10 +1993,11 @@
     &.bought { width: 20px; height: 20px; & svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; } }
   }
 
-  /* A kit's History graph (the "history-card" partial). app.js (layGraph)
+  /* A kit's History graph (the "history-card" partial), whose parts an
+     item's Prices card uses too (.prices). app.js (layGraph)
      sets where each mark is and how wide the graph is; its height and
      everything else are here. Marks are laid out once shown (.laid). */
-  .history { --halo: alpha(from var(--text) / 11%); }
+  :is(.history, .prices) { --halo: alpha(from var(--text) / 11%); }
   .graph-legend {
     display: none; flex-wrap: wrap; gap: 6px 16px; padding: 12px var(--inset) 0; color: var(--muted);
     & > span { display: flex; align-items: center; gap: 6px; }
@@ -2020,12 +2022,11 @@
   .graph-plot { position: relative; flex: none; height: var(--graph-h); visibility: hidden; .laid & { visibility: visible; } }
   .graph-lines {
     position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible;
-    & path { fill: none; stroke: var(--field-border); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+    & path { fill: none; stroke: var(--surface-3); stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
     & .grid { stroke: var(--border); stroke-width: 1; stroke-linecap: butt; }
-    & :is(.ok, .soon, .overdue) { stroke: var(--ok); stroke-width: 3; }
+    & .ok { stroke: var(--ok); }
     & .soon { stroke: var(--warn); }
     & .overdue { stroke: var(--danger); }
-    [data-view="timeline"] & path { stroke-width: 4; &:not(.ok, .soon, .overdue) { stroke: var(--surface-3); } }
   }
   .graph-date { position: absolute; bottom: 0; translate: -50%; width: 40px; text-align: center; font-size: .75rem; --lh: 1.35; color: var(--muted); }
   .graph-mark {
@@ -2098,6 +2099,60 @@
   }
   /* Its point, when it is right under the link, lights up with it. */
   .graph-card:has(.graph-open:hover)::after { background: if(style(--point: down): color-mix(in srgb, var(--surface) 12%, var(--text)); else: var(--text)); }
+
+  /* An item's Prices card (item_show.html): its figures, then the kit's
+     graph with a dot for each purchase, or a row for each shop. app.js
+     (layPrices, layShops) puts the dots and the line in place. */
+  .prices {
+    &[data-view="shops"] .graph, &[data-view="timeline"] .price-shops { display: none; }
+    /* --axis: the widest price beside the graph (app.js). */
+    & .graph { --graph-h: 206px; }
+    & .graph-axis { display: block; width: calc(var(--inset) + var(--axis, 50px)); }
+    & .graph-scroll { --edge: calc(var(--inset) + var(--axis, 50px)); padding: 8px var(--inset) 12px 0; }
+    & .graph-lines path:not(.grid) { stroke: var(--accent-line); }
+    & .graph-name { display: block; }
+  }
+  .price-figures {
+    /* A third each, in whole pixels; a figure too long for that takes the next line. */
+    display: flex; flex-wrap: wrap; gap: var(--gap); margin: 0; padding: 14px var(--inset);
+    &:has(+ .graph) { padding-bottom: 0; }
+    & > div { flex: 0 0 round(down, (100cqw - 2 * var(--inset) - 2 * var(--gap)) / 3, 1px); &:only-child { flex-basis: 100%; } }
+    & dt, & .price-note { font-size: .75rem; --lh: 1.35; color: var(--muted); }
+    & dd { margin: 0; }
+    /* On a phone a long price has its unit right under it. */
+    & dd:not(.price-note) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; }
+    & strong { font-size: 1.19rem; --lh: 1.37; font-weight: 650; }
+    & dd > span:not(.nowrap) { font-size: .75rem; --lh: 1.35; color: var(--muted); white-space: nowrap; }
+    & .price-note { text-wrap: balance; overflow-wrap: anywhere; }
+  }
+  .price-dot {
+    & .graph-dot { width: 12px; height: 12px; border: 2px solid var(--accent); background: var(--surface); &::before { inset: -6px; } }
+    &.last .graph-dot { background: var(--accent); .graph-plot > & { width: 14px; height: 14px; } }
+    /* Room for a finger or the pointer round a small dot; in a shop's row
+       as much as the next one, 20px on, leaves. */
+    &::after { content: ""; position: absolute; inset: -10px; .price-track > & { inset: -10px -4px; } }
+    .price-track > & { top: 50%; }
+    /* Its card has nothing to click, so it is never in the way of the dot
+       it covers. */
+    & + .float > .graph-card { pointer-events: none; }
+  }
+  /* Whole pixels: the names and the prices are as wide as their text,
+     rounded, and every row shares the columns. */
+  .price-shops {
+    --shop: 92px;
+    @container (width >= 520px) { --shop: 220px; }
+    display: grid; grid-template-columns: minmax(92px, auto) minmax(0, 1fr) minmax(66px, auto); column-gap: 16px; margin: 0; padding: 10px var(--inset); list-style: none;
+    & > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    & strong, & span:not(.float, .float *, .graph-mark *) { display: block; }
+    & > .price-ends { padding: 4px 0 0; border: 0; & > div { grid-column: 2; display: flex; justify-content: space-between; font-size: .75rem; --lh: 1.35; color: var(--muted); } }
+  }
+  .price-shop, .price-latest { white-space: nowrap; & strong { font-weight: 650; } & > span { font-size: .75rem; --lh: 1.35; color: var(--muted); } }
+  .price-shop { width: calc-size(max-content, min(round(up, size, 2px), var(--shop))); & strong { overflow: hidden; text-overflow: ellipsis; } }
+  .price-latest { justify-self: end; width: calc-size(max-content, round(up, size, 2px)); text-align: right; & strong { font-size: .94rem; } }
+  .price-track {
+    position: relative; height: 20px; .prices:not(.laid) & { visibility: hidden; }
+    & > i { position: absolute; top: 8px; height: 4px; border-radius: 2px; background: var(--accent-line); }
+  }
 
   .title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; & + .meta { margin-top: 4px; } }
   /* A kit's parts: four short columns fit a phone's card too, so no least
@@ -2426,10 +2481,10 @@
     .scroll-x { overflow: visible; mask: none; animation: none; }
     .scroll-x > table.table { min-width: 0; }
     table.table { & tr { break-inside: avoid; } &:is(.changes, .skus) .rest { width: auto; } }
-    /* A kit's graph, all of it: app.js lays it out --print-w wide, which
+    /* A graph, all of it: app.js lays it out --print-w wide, which
        is scaled to the paper. Colours that say something are kept. */
     .graph { width: calc(var(--print-w, 640) * 1px); zoom: calc(100cqw / (var(--print-w, 640) * 1px)); }
-    .own-mark, .graph-name, .chip .dot, .meter { print-color-adjust: exact; } /* a name's clear edge isn't darkened for paper */
+    .own-mark, .graph-name, .graph-dot, .price-track > i, .chip .dot, .meter { print-color-adjust: exact; } /* a name's clear edge isn't darkened for paper */
     /* A visit prints open, so a printout lists every service with its own
        parts and labour, as it did before visits. */
     .list > li.visit > details {

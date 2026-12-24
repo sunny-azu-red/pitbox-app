@@ -408,8 +408,8 @@ func TestTrashUndoesBought(t *testing.T) {
 	if it := mustGet(t, s, pads); it.Quantity != 0 {
 		t.Errorf("pads = %v", it.Quantity)
 	}
-	if n, _ := s.CountPurchases(ctx, pads); n != 0 {
-		t.Errorf("purchases = %d", n)
+	if all, _ := s.Purchases(ctx, pads); len(all) != 0 {
+		t.Errorf("purchases = %d", len(all))
 	}
 
 	// Bought in full: the entry comes back. Used since: refused.

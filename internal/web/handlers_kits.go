@@ -809,7 +809,7 @@ type kitPage struct {
 	NextLines    []stock.KitLine // the next service's, none for an inspection
 	Schedule     []stock.ScheduleRow
 	History      *stock.History // the graph, nil without anything to draw
-	HistoryView  string         // how this device shows it (historyViewFrom)
+	HistoryView  string         // how this device shows it (historyView)
 }
 
 // Schedules counts the kinds of service the kit has now, each with its
@@ -890,7 +890,7 @@ func (s *Server) kitShow(w http.ResponseWriter, r *http.Request) error {
 		due = p.View.Due
 	}
 	p.History = k.History(services, due, p.View.Next, v.Odometer, s.now(), v.ArchivedAt)
-	p.HistoryView = historyViewFrom(r)
+	p.HistoryView = historyView.from(r)
 	s.render(w, r, http.StatusOK, "kit_show", View{Title: k.Name + " · " + v.Name, Nav: "services", Data: p})
 	return nil
 }

@@ -54,37 +54,40 @@ func (s *Server) keepChoice(w http.ResponseWriter, r *http.Request, c *http.Cook
 	http.Redirect(w, r, s.back(r, "/"), http.StatusSeeOther) //nolint:gosec // back returns only local paths
 }
 
-// How a kit's History graph is shown is a cookie as well: a phone may want
-// the timeline and a desktop the distance. No cookie means the timeline.
-const historyCookie = "history_view"
+// graphView is how this device shows a graph with a switch, a cookie as
+// well: a phone may want one view and a desktop the other. No cookie means
+// the usual one. app.js reads the cookie too (graphCard).
+type graphView struct{ cookie, usual, other string }
 
-// The two ways to show a kit's History graph.
-const (
-	historyTimeline = "timeline"
-	historyDistance = "distance"
+// The graphs with a switch: a kit's History and an item's Prices.
+var (
+	historyView = graphView{cookie: "history_view", usual: "timeline", other: "distance"}
+	pricesView  = graphView{cookie: "prices_view", usual: "timeline", other: "shops"}
 )
 
-// historyViewFrom is how this device shows the graph.
-func historyViewFrom(r *http.Request) string {
-	if c, err := r.Cookie(historyCookie); err == nil && c.Value == historyDistance {
-		return historyDistance
+// from is how this device shows the graph.
+func (g graphView) from(r *http.Request) string {
+	if c, err := r.Cookie(g.cookie); err == nil && c.Value == g.other {
+		return g.other
 	}
-	return historyTimeline
+	return g.usual
 }
 
-// setHistoryView stores the choice (the graph's switch).
-func (s *Server) setHistoryView(w http.ResponseWriter, r *http.Request) error {
-	if err := parseForm(w, r); err != nil {
-		return err
+// setGraphView stores the choice (the graph's switch).
+func (s *Server) setGraphView(g graphView) func(http.ResponseWriter, *http.Request) error {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		if err := parseForm(w, r); err != nil {
+			return err
+		}
+		// Not HttpOnly: app.js reads it to re-apply the choice on a page that
+		// Back restores from the browser's cache. It holds nothing secret.
+		c := &http.Cookie{Name: g.cookie, Path: "/", SameSite: http.SameSiteLaxMode, MaxAge: -1}
+		if r.PostFormValue("view") == g.other {
+			c.Value, c.MaxAge = g.other, 400*24*60*60 // the longest browsers keep a cookie
+		}
+		s.keepChoice(w, r, c)
+		return nil
 	}
-	// Not HttpOnly: app.js reads it to re-apply the choice on a page that
-	// Back restores from the browser's cache. It holds nothing secret.
-	c := &http.Cookie{Name: historyCookie, Path: "/", SameSite: http.SameSiteLaxMode, MaxAge: -1}
-	if r.PostFormValue("view") == historyDistance {
-		c.Value, c.MaxAge = historyDistance, 400*24*60*60 // the longest browsers keep a cookie
-	}
-	s.keepChoice(w, r, c)
-	return nil
 }
 
 // The accent colour is a cookie too, for the same reason: a preference of

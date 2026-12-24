@@ -39,16 +39,6 @@ Ideas to come back to, with why they were left for later. Nothing here is decide
 - **To decide in it:** which facts lead (the reading, the warranty and what is due next, or make, model and plate), which are looked up now and then (VIN, distance unit, first registered) and could be small or folded away, whether the Odometer box belongs in the card, and what becomes of long notes, which people fill with specifications (torque, tyre sizes and pressures).
 - **Every state:** new and used, no plate or VIN or notes, warranty running, ending, ended and lost, archived, km and mi, a long model name.
 
-## A graph of what an item cost
-
-**Now:** an item's page says its last price (`store.LastUnitPrice`), and its Activity lists each purchase's total. The totals are for different amounts, so whether the last one was dear takes working out.
-
-**Wanted (the owner, 2026-12-24):** a graph of the item's prices on its page, with Activity. The options (a line over time, a column for each purchase, a row for each shop) and the build plan are in an artifact, <https://claude.ai/artifact/PUCSUJS2j9Z6yRtCno41Y1>, for the owner to pick from; nothing is built before a pick.
-
-- **Settled:** the price is per unit in the item's Shown in, as Last price is; a purchase at 0 (a gift, a replacement) or without a price is left out.
-- **Proposed:** one priced purchase gets no graph; it reads every purchase, not only the rows Activity shows; its scale covers at least 40% of the price, so a small rise looks small. No migration: the prices are saved with each purchase.
-- **To decide:** which design, above or under Activity (up to 100 rows long), and whether the last, lowest and average price stand over it.
-
 ## Small things
 
 - **A purchase dated tomorrow.** Activity lists it at once, while "Spent in YEAR" counts it only from its date (`store.GetVehicleStats` stops at today). That is meant, but the two can disagree for a day. Either leave it, or keep tomorrow's purchases out of the Spent link's list too.

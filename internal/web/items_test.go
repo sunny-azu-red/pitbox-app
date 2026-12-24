@@ -300,7 +300,7 @@ func TestNewItemBoughtJustNow(t *testing.T) {
 	rec := a.post("/items", form)
 	expect(t, rec, http.StatusSeeOther)
 	page := a.get(rec.Header().Get("Location"))
-	expect(t, page, http.StatusOK, "67.00 EUR / L", "<dt>Purchases</dt><dd>1</dd>", "moto24", "Purchase", "promo pack")
+	expect(t, page, http.StatusOK, "<strong>67.00</strong> <span>EUR / L</span>", "Prices <span class=\"muted small\">· 1 purchase</span>", "moto24", "promo pack")
 	// The app clock, which the purchase is dated by: not the real one.
 	if st, _ := a.store.GetVehicleStats(context.Background(), time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC), 0); st.StockValue != 67 || st.SpentThisYear != 67 {
 		t.Errorf("stats = %+v, want 67 value and spending", st)
@@ -314,7 +314,9 @@ func TestNewItemBoughtJustNow(t *testing.T) {
 
 	// Without a price or shop it is stock that was already there.
 	expect(t, a.post("/items", url.Values{"name": {"Old grease"}, "unit": {"g"}, "quantity": {"300"}, "bought_on": {"2026-10-29"}}), http.StatusSeeOther)
-	expect(t, a.get("/items/"+itoa(itemID(t, a.store, "Old grease"))), http.StatusOK, "Starting stock", "<dt>Purchases</dt><dd>0</dd>")
+	grease := a.get("/items/" + itoa(itemID(t, a.store, "Old grease")))
+	expect(t, grease, http.StatusOK, "Starting stock")
+	expectNot(t, grease, "Prices <span")
 }
 
 func TestItemEditForm(t *testing.T) {
@@ -343,11 +345,11 @@ func TestItemPageCountsAllPurchases(t *testing.T) {
 	id := itemID(t, a.store, "Rear Brake")
 	// More purchases than the item page loads history rows for.
 	for range 101 {
-		if err := a.store.AddMovement(context.Background(), stock.MovementInput{ItemID: id, Kind: stock.MoveBought, Delta: 1}); err != nil {
+		if err := a.store.AddMovement(context.Background(), stock.MovementInput{ItemID: id, Kind: stock.MoveBought, Delta: 1, TotalPrice: ptr(9.5)}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	expect(t, a.get("/items/"+itoa(id)), http.StatusOK, "<dt>Purchases</dt><dd>101</dd>")
+	expect(t, a.get("/items/"+itoa(id)), http.StatusOK, "· 101 purchases</span>")
 }
 
 func TestEmptyItemsAreNotExpiring(t *testing.T) {
@@ -969,15 +971,15 @@ func TestAFreePurchaseIsNotThePrice(t *testing.T) {
 	page := made.Header().Get("Location")
 	expect(t, a.post(page+"/movements", url.Values{"kind": {"bought"}, "amount": {"1"}, "total_price": {"0"}, "occurred_on": {"2026-10-20"}}), http.StatusSeeOther)
 	rec := a.get(page)
-	expect(t, rec, http.StatusOK, "3 pcs", "worth about 30.00", "<dt>Last price</dt><dd>10.00", `<td class="num">0.00`)
+	expect(t, rec, http.StatusOK, "3 pcs", "worth about 30.00", "<strong>10.00</strong> <span>EUR / piece</span>", "· 1 purchase</span>", `<td class="num">0.00`)
 	expect(t, a.get("/"), http.StatusOK, `Stock value</span><span class="value money">30.00`)
 	expect(t, a.get("/stock/export.csv"), http.StatusOK, ",10.00,piece,30.00,2026-10-01,Moto24")
 	// Only ever free: no price, and nothing it is worth.
 	made = a.post("/items", url.Values{"name": {"Sticker"}, "unit": {"piece"}, "quantity": {"2"}, "total_price": {"0"}, "bought_on": {"2026-10-01"}})
 	expect(t, made, http.StatusSeeOther)
 	rec = a.get(made.Header().Get("Location"))
-	expect(t, rec, http.StatusOK, "<dt>Last price</dt><dd>—</dd>")
-	expectNot(t, rec, "worth about")
+	expect(t, rec, http.StatusOK, "2 pcs")
+	expectNot(t, rec, "worth about", "Prices <span")
 	expect(t, a.get("/"), http.StatusOK, `Stock value</span><span class="value money">30.00`)
 }
 

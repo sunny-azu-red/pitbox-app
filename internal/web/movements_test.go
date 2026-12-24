@@ -116,7 +116,7 @@ func TestEditAndDeleteMovement(t *testing.T) {
 	if l := rec.Header().Get("Location"); l != item {
 		t.Errorf("location = %q, want %q", l, item)
 	}
-	expect(t, a.get(item), http.StatusOK, "19.90 EUR / L", "2.5 L")
+	expect(t, a.get(item), http.StatusOK, "<strong>19.90</strong> <span>EUR / L</span>", "2.5 L")
 
 	// Opened from the activity page, the form returns there; a posted
 	// "back" pointing off-site falls back to the item.

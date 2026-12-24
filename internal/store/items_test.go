@@ -237,8 +237,8 @@ func TestNewItemWithPriceIsAPurchase(t *testing.T) {
 		moves[0].TotalPrice == nil || *moves[0].TotalPrice != 67 {
 		t.Errorf("antifreeze movements = %+v", moves)
 	}
-	if p, err := s.LastUnitPrice(ctx, antifreeze); err != nil || p == nil || *p != 0.067 {
-		t.Errorf("last unit price = %v, %v", p, err)
+	if p := lastPaid(t, s, antifreeze); p == nil || p.Total != 67 || p.Amount != 1000 {
+		t.Errorf("last purchase = %+v, want 1000 for 67", p)
 	}
 	if moves, _ := s.ListMovements(ctx, store.MovementFilter{ItemID: shelf}); len(moves) != 1 || moves[0].Kind != stock.MoveStarting {
 		t.Errorf("stock already on the shelf should be starting stock: %+v", moves)
@@ -247,8 +247,8 @@ func TestNewItemWithPriceIsAPurchase(t *testing.T) {
 		id   int64
 		want int
 	}{{antifreeze, 1}, {pads, 1}, {shelf, 0}} {
-		if n, err := s.CountPurchases(ctx, c.id); err != nil || n != c.want {
-			t.Errorf("CountPurchases(%d) = %d, %v; want %d", c.id, n, err, c.want)
+		if all, err := s.Purchases(ctx, c.id); err != nil || len(all) != c.want {
+			t.Errorf("Purchases(%d) = %+v, %v; want %d", c.id, all, err, c.want)
 		}
 	}
 

@@ -201,6 +201,7 @@ func (s *Server) funcs() template.FuncMap {
 			return km
 		},
 		"money":      s.formatMoney,
+		"figure":     stock.FormatDecimal, // an amount of money whose currency stands beside it
 		"date":       formatDate,
 		"dayEnds":    dayEnds,
 		"longDate":   stock.FormatLongDate, // a heading's: "Friday, 27 November 2026"
@@ -230,7 +231,6 @@ func (s *Server) funcs() template.FuncMap {
 		// rowPlaceholderFor is a part row's, one amount (a phone has room
 		// for little) with its unit, which can be typed.
 		"rowPlaceholderFor": func(it stock.Item) string { return "e.g. " + rowExampleFor(it) },
-		"unitPrice":         s.formatUnitPrice,
 		// withQuery joins a path and an already encoded query string
 		// (from url.Values.Encode), so html/template does not escape it again.
 		"withQuery": func(path, query string) template.URL {
@@ -523,17 +523,6 @@ func (s *Server) formatMoney(v any) string {
 		return "—"
 	}
 	return stock.FormatDecimal(f) + " " + stock.Current().Currency
-}
-
-// formatUnitPrice shows a price per base unit of it the way shops do: per
-// piece, per litre or per kilogram, per qt or lb, or per the unit the item
-// is shown in when that is a larger one (per gal for coolant in gal).
-func (s *Server) formatUnitPrice(p *float64, it stock.Item) string {
-	if p == nil {
-		return "—"
-	}
-	price, per := stock.PriceIn(*p, it.Unit, it.ShownIn)
-	return s.formatMoney(price) + " / " + per
 }
 
 // formatDistance writes a distance (an int or *int, "—" for none) in its

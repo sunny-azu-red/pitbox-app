@@ -576,7 +576,7 @@ func TestHistoryView(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	for value, want := range map[string]string{"distance": "distance", "": "timeline", "x": "timeline"} {
 		req := httptest.NewRequest(http.MethodGet, rec.Header().Get("Location"), nil)
-		req.AddCookie(&http.Cookie{Name: historyCookie, Value: value})
+		req.AddCookie(&http.Cookie{Name: historyView.cookie, Value: value})
 		expect(t, a.do(req), http.StatusOK,
 			`data-view="`+want+`"`, `value="`+want+`" aria-pressed="true"`)
 	}
