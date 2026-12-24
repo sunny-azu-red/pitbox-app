@@ -497,14 +497,56 @@ func TestAmountErrorsSayWhy(t *testing.T) {
 		http.StatusUnprocessableEntity, "Enter an amount, e.g. 2")
 }
 
-func TestStockFilterLinksKeepTheView(t *testing.T) {
+func TestStockFilterLinks(t *testing.T) {
 	a := newApp(t)
 	k390, _ := a.seed()
-	rec := a.get("/stock?v=" + itoa(k390) + "&q=oil&view=list&sort=quantity&cat=FILTERS")
+	rec := a.get("/stock?v=" + itoa(k390) + "&q=oil&sort=quantity&cat=FILTERS")
 	expect(t, rec, http.StatusOK,
-		`id="filter-all" href="/stock?cat=FILTERS&amp;q=oil&amp;sort=quantity&amp;view=list"`,
-		`href="/stock?sort=quantity&amp;view=list">Clear filters`,
+		`id="filter-all" href="/stock?cat=FILTERS&amp;q=oil&amp;sort=quantity"`,
+		`href="/stock?sort=quantity">Clear filters`,
 		`<option value="quantity" selected>Quantity</option>`, "<option selected>Filters</option>")
+}
+
+// Grouped or List is this device's choice, kept in a cookie as History's
+// view is, so every way to the stock keeps it: a chip's link used to go back
+// to Grouped.
+func TestStockView(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	rec := a.post("/stock-view", url.Values{"view": {"list"}}, "HX-Request", "true")
+	expect(t, rec, http.StatusNoContent)
+	if c := rec.Result().Cookies(); len(c) != 1 || c[0].Name != "stock_view" || c[0].Value != "list" || c[0].MaxAge < 300*24*60*60 {
+		t.Fatalf("cookies %+v", c)
+	}
+	// Without app.js it goes back to the stock as it was filtered.
+	expectRedirect(t, a.post("/stock-view", url.Values{"view": {"list"}}, "Referer", "http://example.com/stock?low=1"), "/stock?low=1")
+	for _, v := range []string{"grouped", "nonsense"} {
+		if c := a.post("/stock-view", url.Values{"view": {v}}).Result().Cookies(); len(c) != 1 || c[0].MaxAge >= 0 {
+			t.Errorf("%s: cookies %+v, want it forgotten", v, c)
+		}
+	}
+
+	const list, grouped = `value="list" aria-pressed="true"`, `value="grouped" aria-pressed="true"`
+	for _, path := range []string{"/stock", "/stock?v=" + itoa(k390), "/stock?cat=Filters", "/stock?low=1", "/stock?sort=recent"} {
+		rec := a.getList(path)
+		expect(t, rec, http.StatusOK, `data-view="list"`, list)
+		expectNot(t, rec, "section-shared", "view=list")
+		// The address has no say, an old one with it neither.
+		expect(t, a.get(path), http.StatusOK, `data-view="grouped"`, grouped)
+	}
+	expect(t, a.get("/stock?view=list"), http.StatusOK, grouped)
+	expect(t, a.getList("/stock?view=grouped"), http.StatusOK, list)
+	expect(t, a.getList("/stock?general=1&v="+itoa(k390), itoa(k390)), http.StatusOK, list)
+
+	// The filter's answer is in it too.
+	req := httptest.NewRequest(http.MethodGet, "/stock?v="+itoa(k390)+"&sort=name&dir=asc&was_sort=name&was_dir=asc", nil)
+	req.Header.Set("HX-Request", "true")
+	req.AddCookie(&http.Cookie{Name: stockView.cookie, Value: "list"})
+	rec = a.do(req)
+	expect(t, rec, http.StatusOK, list)
+	if got := rec.Header().Get("HX-Push-Url"); got != "/stock?v="+itoa(k390) {
+		t.Errorf("HX-Push-Url %q", got)
+	}
 }
 
 func TestArchivedItemHistoryAndExports(t *testing.T) {
@@ -532,7 +574,7 @@ func TestArchivedItemHistoryAndExports(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(t, a.get("/stock/export.csv"), http.StatusOK, "KTM 390; KTM 1290")
-	expect(t, a.get("/stock/export.txt?view=list"), http.StatusOK, "KTM 390 + KTM 1290")
+	expect(t, a.get("/stock/export.txt"), http.StatusOK, "KTM 390 + KTM 1290")
 }
 
 func TestDuplicateKeepsBarcodesButNotExpiry(t *testing.T) {
@@ -753,8 +795,7 @@ func TestNothingToExportIsFaded(t *testing.T) {
 	k390, _ := a.seed()
 	const copyOff = `<button class="btn btn-sm" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg> Copy as text</button>`
 	const csvOff = `<button class="btn btn-sm" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg> CSV</button>`
-	for _, path := range []string{"/stock?q=zzz", "/stock?q=zzz&view=list"} {
-		rec := a.get(path)
+	for _, rec := range []*httptest.ResponseRecorder{a.get("/stock?q=zzz"), a.getList("/stock?q=zzz")} {
 		expect(t, rec, http.StatusOK, copyOff, csvOff)
 		expectNot(t, rec, "/stock/export")
 	}
@@ -790,10 +831,11 @@ func TestEmptyVehicleOnStock(t *testing.T) {
 	}
 	v := itoa(id)
 	const none, add = "<h3>Nothing in stock for Moped</h3>", "Add the parts and fluids you keep for it."
-	for _, path := range []string{vehiclePath(id), "/stock?v=" + v, "/stock?v=" + v + "&view=list", "/stock?v=" + v + "&general=1"} {
-		rec := a.get(path)
-		expect(t, rec, http.StatusOK, none, add, `href="/items/new?vehicle=`+v+`"`)
-		expectNot(t, rec, "Nothing matches")
+	for _, path := range []string{vehiclePath(id), "/stock?v=" + v, "/stock?v=" + v + "&general=1"} {
+		for _, rec := range []*httptest.ResponseRecorder{a.get(path), a.getList(path)} {
+			expect(t, rec, http.StatusOK, none, add, `href="/items/new?vehicle=`+v+`"`)
+			expectNot(t, rec, "Nothing matches")
+		}
 	}
 	// Several, too; what fits all of them is a search.
 	second, err := a.store.CreateVehicle(context.Background(), anchored(stock.VehicleInput{Name: "Quad", Kind: stock.KindMotorcycle, Color: "#336699"}))
@@ -911,7 +953,7 @@ func TestArchivedItemWarnsOfNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pages := []string{itemPath(id), "/stock?archived=1&view=list"}
+	pages := []string{itemPath(id), "/stock?archived=1"}
 	expect(t, a.get(pages[0]), http.StatusOK, "Low · min", "Expired", "big-qty low")
 	it, _ := a.store.GetItem(context.Background(), id)
 	if _, err := a.store.ArchiveItem(context.Background(), id, it.Version); err != nil {
@@ -919,7 +961,7 @@ func TestArchivedItemWarnsOfNothing(t *testing.T) {
 	}
 	// The archived ones are a list of their own, not a search in the stock:
 	// counted as one, and its files say what they are.
-	expect(t, a.get(pages[1]), http.StatusOK, `All archived items <span class="muted small">· 1 item</span>`)
+	expect(t, a.getList(pages[1]), http.StatusOK, `All archived items <span class="muted small">· 1 item</span>`)
 	expect(t, a.get("/stock?archived=1&q=grease"), http.StatusOK, `All archived items <span class="muted small">· 1 item matches</span>`)
 	text := a.get("/stock/export.txt?archived=1").Body.String()
 	if !strings.HasPrefix(text, "Archived items\n\nGeneral\n") {
@@ -929,7 +971,7 @@ func TestArchivedItemWarnsOfNothing(t *testing.T) {
 		t.Errorf("Content-Disposition = %q", got)
 	}
 	for _, page := range pages {
-		rec := a.get(page)
+		rec := a.getList(page)
 		expect(t, rec, http.StatusOK, "Grease")
 		expectNot(t, rec, "Low · min", "Expired", "big-qty low", `class="qty low"`, "badge-warn", "badge-danger")
 	}

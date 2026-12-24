@@ -1637,13 +1637,15 @@
   // Both forms work without this (they post and come back); here a change
   // shows on the spot and is saved in the background, so trying colours is
   // instant and the panel stays open.
-  function save(url, body, what) {
+  function post(url, body) {
     return fetch(url, {
       method: "POST",
       headers: { "HX-Request": "true", "Content-Type": "application/x-www-form-urlencoded" },
       body: body
-    }).then(function (r) { if (!r.ok) throw new Error(r.status); })
-      .catch(function () { toast("The " + what + " changed here but couldn't be saved.", "error"); });
+    }).then(function (r) { if (!r.ok) throw new Error(r.status); });
+  }
+  function save(url, body, what) {
+    return post(url, body).catch(function () { toast("The " + what + " changed here but couldn't be saved.", "error"); });
   }
   // applyTheme shows "light", "dark" or "system" (no choice).
   function applyTheme(theme) {
@@ -1791,8 +1793,25 @@
     var m = document.cookie.match(/(?:^|;\s*)working_on="?([1-9]\d*)"?(?:;|$)/);
     var switched = (m ? m[1] : "") !== (document.documentElement.getAttribute("data-working-on") || "");
     var saved = savedSince() && !document.querySelector("form.page-form");
-    if ((switched || saved) && !dirty) location.reload();
+    if ((switched || saved || stockViewChanged()) && !dirty) location.reload();
   });
+  // Stock's Grouped and List (theme.go stockView): the server draws each, so
+  // the page loads again once the choice is saved, in its place in the
+  // history: the form's own post would leave one more for Back to go
+  // through. Before the double submits, which would lock the form.
+  document.addEventListener("submit", function (e) {
+    if (!e.submitter || !e.target.matches("#results .view-switch")) return;
+    e.preventDefault();
+    post(e.target.action, "view=" + e.submitter.value).then(function () { location.reload(); }, function (err) {
+      // fetch fails with a TypeError when there is no answer at all.
+      toast(err instanceof TypeError ? "Can't reach the server." : "Pitbox hit an error. Try again.", "error");
+    });
+  }, true);
+  // Whether it was changed since this page was rendered.
+  function stockViewChanged() {
+    var results = document.querySelector("#results[data-view]");
+    return !!results && results.dataset.view !== (document.cookie.split(/;\s*/).includes("stock_view=list") ? "list" : "grouped");
+  }
 
   // Whatever popover is open (the phone's More sheet, the header's ⋯ menu, a
   // graph's card) closes on the way out, so a page that Back brings from the

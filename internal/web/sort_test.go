@@ -293,17 +293,15 @@ func TestStockSortBy(t *testing.T) {
 
 	// The select and the direction show the sort, and every link and export
 	// keeps it; sorting isn't a filter.
-	rec := a.get("/stock?sort=expiry&dir=desc&view=list")
+	rec := a.getList("/stock?sort=expiry&dir=desc")
 	expect(t, rec, http.StatusOK,
 		`<option value="expiry" selected>Best before</option>`,
 		`<input type="radio" id="dir-desc" name="dir" value="desc" checked>`,
 		`<input type="hidden" name="was_sort" value="expiry"><input type="hidden" name="was_dir" value="desc">`,
 		"Soonest first", "Latest first",
-		`href="/stock?dir=desc&amp;sort=expiry"><svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg>Grouped</a>`,
-		`href="/stock?dir=desc&amp;sort=expiry&amp;view=list" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-list"></use></svg>List</a>`,
-		`href="/stock/export.txt?dir=desc&amp;sort=expiry&amp;view=list"`,
-		`href="/stock/export.csv?dir=desc&amp;sort=expiry&amp;view=list"`,
-		`id="filter-all" href="/stock?dir=desc&amp;sort=expiry&amp;view=list"`)
+		`href="/stock/export.txt?dir=desc&amp;sort=expiry"`,
+		`href="/stock/export.csv?dir=desc&amp;sort=expiry"`,
+		`id="filter-all" href="/stock?dir=desc&amp;sort=expiry"`)
 	if strings.Contains(rec.Body.String(), "Clear filters") {
 		t.Error("a sort counts as a filter")
 	}
@@ -318,9 +316,8 @@ func TestStockSortBy(t *testing.T) {
 
 	// The list, and each section of the grouped view, in the chosen order;
 	// the sections themselves stay where they are.
-	list := "/stock?view=list"
-	inOrder(t, a.get(list).Body.String(), "10W50 Power Synt 4T", "M3.0 Ready To Use", "Oil Filter O-Ring", "Rear Brake Pads", "15W50 PRO 4 XP")
-	inOrder(t, a.get(list+"&dir=desc").Body.String(), "15W50 PRO 4 XP", "Rear Brake Pads", "Oil Filter O-Ring", "M3.0 Ready To Use", "10W50 Power Synt 4T")
+	inOrder(t, a.getList("/stock").Body.String(), "10W50 Power Synt 4T", "M3.0 Ready To Use", "Oil Filter O-Ring", "Rear Brake Pads", "15W50 PRO 4 XP")
+	inOrder(t, a.getList("/stock?dir=desc").Body.String(), "15W50 PRO 4 XP", "Rear Brake Pads", "Oil Filter O-Ring", "M3.0 Ready To Use", "10W50 Power Synt 4T")
 	only := func(vehicle string) string { return `<span class="dot"></span>` + vehicle + "</span>\n    </h3>" }
 	inOrder(t, a.get("/stock").Body.String(), only("KTM 390"), "Rear Brake Pads", "15W50 PRO 4 XP", only("KTM 1290"), "section-shared", "M3.0 Ready To Use", "Oil Filter O-Ring")
 	inOrder(t, a.get("/stock?dir=desc").Body.String(), only("KTM 390"), "15W50 PRO 4 XP", "Rear Brake Pads", only("KTM 1290"), "section-shared", "Oil Filter O-Ring", "M3.0 Ready To Use")
@@ -339,7 +336,7 @@ func TestStockSortBy(t *testing.T) {
 		{"sort=name&dir=asc&was_sort=recent&was_dir=desc", "/stock"},
 		{"sort=name&dir=desc&was_sort=name&was_dir=asc", "/stock?dir=desc"},
 		{"sort=recent&dir=asc&was_sort=name&was_dir=desc", "/stock?dir=asc&sort=recent"},
-		{"q=oil&low=1&sort=quantity&dir=desc&was_sort=quantity&was_dir=asc&view=list", "/stock?dir=desc&low=1&q=oil&sort=quantity&view=list"},
+		{"q=oil&low=1&sort=quantity&dir=desc&was_sort=quantity&was_dir=asc", "/stock?dir=desc&low=1&q=oil&sort=quantity"},
 	}
 	for _, tt := range tests {
 		rec := a.get("/stock?" + tt.query)

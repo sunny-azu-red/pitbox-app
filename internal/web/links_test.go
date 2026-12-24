@@ -94,7 +94,7 @@ func TestChipAndBadgeLinks(t *testing.T) {
 	kitLink := `<a class="badge badge-muted" href="/kits/` + itoa(kit) + `"`
 
 	t.Run("stock rows filter", func(t *testing.T) {
-		rec := a.get("/stock?view=list")
+		rec := a.getList("/stock")
 		expect(t, rec, http.StatusOK,
 			`<a class="chip" href="/stock?v=`+itoa(k390)+`"`, `">Show KTM 390 stock</span>`,
 			`<a class="badge badge-muted" href="/stock?cat=Filters"`)

@@ -19,7 +19,7 @@ var savedValue = regexp.MustCompile(`^[0-9a-z]+$`)
 
 // choices are the POSTs that save a choice of how pages look, not a record:
 // app.js follows those itself on Back.
-var choices = []string{"/theme", "/accent", "/history-view", "/prices-view", "/working-on"}
+var choices = []string{"/theme", "/accent", "/history-view", "/prices-view", "/stock-view", "/working-on"}
 
 // savedCookieValue is the cookie's value, "" for none or a foreign one.
 func savedCookieValue(r *http.Request) string {

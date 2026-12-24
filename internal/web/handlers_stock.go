@@ -13,7 +13,7 @@ import (
 	"github.com/sunny-azu-red/pitbox-app/internal/store"
 )
 
-// stockFilter is the stock page filter, kept in the URL, so every view is
+// stockFilter is the stock page filter, kept in the URL, so every filter is
 // a plain link that works without JavaScript and with Back.
 type stockFilter struct {
 	VehicleIDs []int64
@@ -24,12 +24,14 @@ type stockFilter struct {
 	Low        bool
 	Expiring   bool
 	InStock    bool
-	Archived   bool   // show archived items instead of active ones
-	View       string // "grouped" (default) or "list"
+	Archived   bool // show archived items instead of active ones
 	Sort       sortOrder
 	// Working is the vehicle being worked on (0 for none); never read from
 	// the address.
 	Working int64
+	// View is how this device shows the stock (stockView), "grouped" or
+	// "list": its choice, so never in the address either.
+	View string
 }
 
 func parseStockFilter(q url.Values) stockFilter {
@@ -43,7 +45,6 @@ func parseStockFilter(q url.Values) stockFilter {
 		Expiring:   q.Get("exp") == "1",
 		InStock:    q.Get("instock") == "1",
 		Archived:   q.Get("archived") == "1",
-		View:       q.Get("view"),
 		Sort:       parseStockSort(q),
 	}
 }
@@ -116,9 +117,6 @@ func (f stockFilter) Values() url.Values {
 	if f.Category != "" {
 		q.Set("cat", f.Category)
 	}
-	if f.View == "list" {
-		q.Set("view", "list")
-	}
 	f.Sort.set(q)
 	return q
 }
@@ -126,9 +124,9 @@ func (f stockFilter) Values() url.Values {
 // Encode is the query string, e.g. "v=1&low=1".
 func (f stockFilter) Encode() string { return f.Values().Encode() }
 
-// Active reports whether any narrowing filter is applied (the view and the
-// sort don't narrow anything, and neither does the vehicle being worked on:
-// Clear filters goes back to it).
+// Active reports whether any narrowing filter is applied (the sort doesn't
+// narrow anything, and neither does the vehicle being worked on: Clear
+// filters goes back to it).
 func (f stockFilter) Active() bool {
 	vehicles := (len(f.VehicleIDs) > 0 || f.General) && !f.followsWorking()
 	return vehicles || f.Narrowed()
@@ -144,23 +142,17 @@ func (f stockFilter) HasVehicle(id int64) bool {
 	return false
 }
 
-// WithView returns the query string for another view mode.
-func (f stockFilter) WithView(view string) string {
-	f.View = view
-	return f.Encode()
-}
-
 // AllVehicles returns the query string without the vehicle filter, keeping
-// the search, category, toggles, view and sort.
+// the search, category, toggles and sort.
 func (f stockFilter) AllVehicles() string {
 	f.VehicleIDs, f.General, f.MatchAll = nil, false, false
 	return f.Encode()
 }
 
-// Cleared returns the query string without any filter, keeping only how
-// the stock is shown (view and sort).
+// Cleared returns the query string without any filter, keeping only the
+// sort.
 func (f stockFilter) Cleared() string {
-	return stockFilter{View: f.View, Sort: f.Sort}.Encode()
+	return stockFilter{Sort: f.Sort}.Encode()
 }
 
 // IsCategory reports whether c is the selected category. The store
@@ -363,7 +355,7 @@ func (s *Server) loadStock(r *http.Request, forPage bool) (stockPage, error) {
 		return !slices.ContainsFunc(vehicles, func(v stock.Vehicle) bool { return v.ID == id })
 	})
 	if forPage {
-		f.Working = workingOn(r, vehicles)
+		f.Working, f.View = workingOn(r, vehicles), stockView.from(r)
 	}
 	defaulted := false
 	if f.Working != 0 && !f.followsWorking() {
@@ -474,13 +466,9 @@ func (s *Server) stockExportText(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	sections := p.Sections
-	if sections == nil {
-		sections = stock.GroupByVehicles(p.Items, p.AllVehicles)
-	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	text := stock.ExportText(sections)
+	text := stock.ExportText(p.Sections)
 	if p.Filter.Archived {
 		text = "Archived items\n\n" + text
 	}

@@ -151,7 +151,6 @@ func TestWorkingOnPages(t *testing.T) {
 			"/":                           "/?v=" + w,
 			"/stock":                      "/stock?general=1&v=" + w,
 			"/stock?cat=Filters":          "/stock?cat=Filters&general=1&v=" + w,
-			"/stock?view=list":            "/stock?general=1&v=" + w + "&view=list",
 			"/services":                   "/services?v=" + w,
 			"/services?archived=1&page=2": "/services?archived=1&v=" + w,
 			"/activity":                   "/activity?general=1&v=" + w,
@@ -225,7 +224,7 @@ func TestWorkingOnPages(t *testing.T) {
 		expectNot(t, dash, `All vehicles <svg`, `">Stock <svg`)
 		expect(t, a.get("/"), http.StatusOK, `All vehicles <svg`, `href="/stock?v=`+w+`">Stock <svg`, `href="/stock?v=`+itoa(k1290)+`">Stock <svg`)
 		// Stock rows' vehicle chips are labels, also after a quick +/-.
-		list := a.getWorking("/stock?general=1&v="+w+"&view=list", w)
+		list := a.getList("/stock?general=1&v="+w, w)
 		expect(t, list, http.StatusOK, `<span class="dot"></span>KTM 1290</span>`)
 		expectNot(t, list, `">Show KTM 1290 stock</span>`, `">Show KTM 390 stock</span>`)
 		req := httptest.NewRequest(http.MethodPost, "/items/"+itoa(ring)+"/adjust", strings.NewReader("dir=up&here="+w))
@@ -539,7 +538,7 @@ func TestWorkingOnEmptyStock(t *testing.T) {
 	}
 	w := itoa(ids[0])
 	expect(t, a.getWorking("/stock?general=1&v="+w, w), http.StatusOK, "Nothing in stock for A")
-	expect(t, a.getWorking("/stock?general=1&v="+w+"&view=list", w), http.StatusOK, "Nothing in stock for A")
+	expect(t, a.getList("/stock?general=1&v="+w, w), http.StatusOK, "Nothing in stock for A")
 	expectRedirect(t, a.getWorking("/stock?v=all", w), "/stock?general=1&v="+w)
 }
 

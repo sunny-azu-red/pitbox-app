@@ -54,27 +54,28 @@ func (s *Server) keepChoice(w http.ResponseWriter, r *http.Request, c *http.Cook
 	http.Redirect(w, r, s.back(r, "/"), http.StatusSeeOther) //nolint:gosec // back returns only local paths
 }
 
-// graphView is how this device shows a graph with a switch, a cookie as
+// viewSwitch is how this device shows what has a switch over it, a cookie as
 // well: a phone may want one view and a desktop the other. No cookie means
-// the usual one. app.js reads the cookie too (graphCard).
-type graphView struct{ cookie, usual, other string }
+// the usual one. app.js reads the cookie too, on Back.
+type viewSwitch struct{ cookie, usual, other string }
 
-// The graphs with a switch: a kit's History and an item's Prices.
+// What has a switch: a kit's History, an item's Prices and the stock.
 var (
-	historyView = graphView{cookie: "history_view", usual: "timeline", other: "distance"}
-	pricesView  = graphView{cookie: "prices_view", usual: "timeline", other: "shops"}
+	historyView = viewSwitch{cookie: "history_view", usual: "timeline", other: "distance"}
+	pricesView  = viewSwitch{cookie: "prices_view", usual: "timeline", other: "shops"}
+	stockView   = viewSwitch{cookie: "stock_view", usual: "grouped", other: "list"}
 )
 
-// from is how this device shows the graph.
-func (g graphView) from(r *http.Request) string {
+// from is the view this device shows.
+func (g viewSwitch) from(r *http.Request) string {
 	if c, err := r.Cookie(g.cookie); err == nil && c.Value == g.other {
 		return g.other
 	}
 	return g.usual
 }
 
-// setGraphView stores the choice (the graph's switch).
-func (s *Server) setGraphView(g graphView) func(http.ResponseWriter, *http.Request) error {
+// setView stores the choice.
+func (s *Server) setView(g viewSwitch) func(http.ResponseWriter, *http.Request) error {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		if err := parseForm(w, r); err != nil {
 			return err

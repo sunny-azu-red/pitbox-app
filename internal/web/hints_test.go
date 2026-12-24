@@ -71,7 +71,7 @@ func TestNameHints(t *testing.T) {
 		names         []string // icon-only controls' names
 		abouts        []string // what controls with their own text do
 	}{
-		{"/stock?view=list", "", []string{"Settings", "Appearance", "Back to More", "Use 100 ml", "Add 100 ml (Adjusted)", "Scan a barcode", "Close", "Violet"},
+		{"/stock", "", []string{"Settings", "Appearance", "Back to More", "Use 100 ml", "Add 100 ml (Adjusted)", "Scan a barcode", "Close", "Violet"},
 			[]string{"Pitbox test", "Download as CSV"}},
 		{"/items/" + itoa(oil), "", []string{"Open service", "Edit or delete", "More actions"}, []string{"Start a similar item"}},
 		{"/items/new", "", []string{"Remove", "Scan a barcode"}, nil},
@@ -81,7 +81,7 @@ func TestNameHints(t *testing.T) {
 		{"/?v=" + itoa(k390), itoa(k390), []string{"All vehicles"}, nil},
 	}
 	for _, p := range pages {
-		rec := a.get(p.path)
+		rec := a.getList(p.path) // its rows have more hints than Grouped's
 		if p.working != "" {
 			rec = a.getWorking(p.path, p.working)
 		}

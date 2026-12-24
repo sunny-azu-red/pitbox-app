@@ -75,6 +75,17 @@ func (a *testApp) get(path string) *httptest.ResponseRecorder {
 	return a.do(httptest.NewRequest(http.MethodGet, path, nil))
 }
 
+// getList is get on a device that shows the stock as a list; working is the
+// vehicle it works on, if any.
+func (a *testApp) getList(path string, working ...string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req.AddCookie(&http.Cookie{Name: stockView.cookie, Value: stockView.other})
+	for _, w := range working {
+		req.AddCookie(&http.Cookie{Name: workingCookie, Value: w})
+	}
+	return a.do(req)
+}
+
 // post sends form as a page opened just now would: with a new one-time
 // form key, unless form has one (an empty one to send none).
 func (a *testApp) post(path string, form url.Values, headers ...string) *httptest.ResponseRecorder {
@@ -337,10 +348,11 @@ func itemID(t *testing.T, s *store.Store, query string) int64 {
 
 func TestEmptyPagesRender(t *testing.T) {
 	a := newApp(t)
-	for _, p := range []string{"/", "/stock", "/stock?view=list", "/vehicles", "/vehicles/new", "/items/new",
+	for _, p := range []string{"/", "/stock", "/vehicles", "/vehicles/new", "/items/new",
 		"/services", "/services/new", "/kits/new", "/shopping", "/activity"} {
 		t.Run(p, func(t *testing.T) { expect(t, a.get(p), http.StatusOK, "</html>") })
 	}
+	expect(t, a.getList("/stock"), http.StatusOK, "</html>")
 	expect(t, a.get("/"), http.StatusOK, "Welcome to Pitbox")
 }
 
@@ -365,7 +377,7 @@ func TestPagesRenderWithData(t *testing.T) {
 	expect(t, a.get("/"), http.StatusOK, "KTM 390", "Dashboard")
 	// Copy as text is a link to the text, so it works without JS too.
 	expect(t, a.get("/stock"), http.StatusOK, "Rear Brake Pads", "Shared", `href="/stock/export.txt" data-copy-url="/stock/export.txt"`)
-	expect(t, a.get("/stock?view=list&sort=quantity"), http.StatusOK, "Hiflofiltro")
+	expect(t, a.getList("/stock?sort=quantity"), http.StatusOK, "Hiflofiltro")
 	expect(t, a.get("/vehicles"), http.StatusOK, "KTM 1290")
 	expect(t, a.get("/vehicles/"+itoa(k390)), http.StatusOK, "Service kits", "Silkolene")
 	expect(t, a.get("/vehicles/"+itoa(k390)+"/edit"), http.StatusOK, `value="KTM 390"`)
@@ -1073,18 +1085,18 @@ func TestStockPageWords(t *testing.T) {
 	expect(t, a.get("/stock?q=filter"), http.StatusOK, "· 2 items match</span></span></h2>")
 	expect(t, a.get("/stock"), http.StatusOK, "<span>Everything on the shelf, grouped by vehicle.</span>")
 	for query, line := range map[string]string{
-		"?v=" + itoa(k390):                                           "Everything that fits it.",
-		"?general=1&v=" + itoa(k390):                                 "Everything that fits it, and General.",
-		"?v=" + itoa(k390) + "&v=" + itoa(k1290):                     "What fits any of the vehicles chosen.",
-		"?match=all&v=" + itoa(k390) + "&v=" + itoa(k1290):           "What fits all of the vehicles chosen.",
-		"?general=1&view=list&v=" + itoa(k390) + "&v=" + itoa(k1290): "What fits any of the vehicles chosen, and General.",
-		"?low=1&v=" + itoa(k390):                                     "Only what matches your filters.",
-		"?general=1":                                                 "Everything that fits no vehicle.",
+		"?v=" + itoa(k390):                                 "Everything that fits it.",
+		"?general=1&v=" + itoa(k390):                       "Everything that fits it, and General.",
+		"?v=" + itoa(k390) + "&v=" + itoa(k1290):           "What fits any of the vehicles chosen.",
+		"?match=all&v=" + itoa(k390) + "&v=" + itoa(k1290): "What fits all of the vehicles chosen.",
+		"?general=1&v=" + itoa(k390) + "&v=" + itoa(k1290): "What fits any of the vehicles chosen, and General.",
+		"?low=1&v=" + itoa(k390):                           "Only what matches your filters.",
+		"?general=1":                                       "Everything that fits no vehicle.",
 	} {
 		expect(t, a.get("/stock"+query), http.StatusOK, "<span>"+line+"</span>")
 	}
 	expect(t, a.getWorking("/stock?v="+itoa(k390)+"&general=1", itoa(k390)), http.StatusOK, "<span>What fits the vehicle you work on, and General.</span>")
-	expect(t, a.get("/stock?view=list"), http.StatusOK, "<span>Everything on the shelf.</span>", "· 6 items</span></span></h2>")
+	expect(t, a.getList("/stock"), http.StatusOK, "<span>Everything on the shelf.</span>", "· 6 items</span></span></h2>")
 
 	pads := itemID(t, a.store, "Rear Brake")
 	page := itemPath(pads)

@@ -49,7 +49,6 @@
     <label class="toggle"><input type="checkbox" name="exp" value="1" {{if $f.Expiring}}checked{{end}}> Expiring</label>
     <label class="toggle"><input type="checkbox" name="instock" value="1" {{if $f.InStock}}checked{{end}}> In stock only</label>
     <label class="toggle"><input type="checkbox" name="archived" value="1" {{if $f.Archived}}checked{{end}}> Archived</label>
-    {{if eq $f.View "list"}}<input type="hidden" name="view" value="list">{{end}}
     <div class="sort-by">
       <label class="sort-label" for="sort">Sort by</label>
       <select class="input" id="sort" name="sort">
@@ -69,17 +68,17 @@
 </form>
 </search>
 
-<div id="results" class="loading-dim">
+<div id="results" class="loading-dim" data-view="{{$f.View}}">
   <div class="results-head">
     <div class="results-title">
       <h2>{{icon "package"}} <span>{{$d.Heading}} <span class="muted small">· {{plural (len $d.Items) "item"}}{{if $f.Searched}} match{{if eq (len $d.Items) 1}}es{{end}}{{end}}{{with $d.Others}} · {{.}} more in other vehicles{{end}}</span></span></h2>
       {{if $f.Active}}<a class="reset-link" href="{{withQuery "/stock" $f.Cleared}}">Clear filters {{icon "x"}}</a>{{end}}
     </div>
     <div class="flex">
-      <span class="segmented" role="group" aria-label="View">
-        <a href="{{withQuery "/stock" ($f.WithView "")}}"{{if ne $f.View "list"}} aria-current="page"{{end}}>{{icon "layers"}}Grouped</a>
-        <a href="{{withQuery "/stock" ($f.WithView "list")}}"{{if eq $f.View "list"}} aria-current="page"{{end}}>{{icon "list"}}List</a>
-      </span>
+      <form class="segmented view-switch" method="post" action="/stock-view" role="group" aria-label="Show the stock as">
+        <button type="submit" name="view" value="grouped" aria-pressed="{{eq $f.View "grouped"}}">{{icon "layers"}}Grouped</button>
+        <button type="submit" name="view" value="list" aria-pressed="{{eq $f.View "list"}}">{{icon "list"}}List</button>
+      </form>
       {{/* Nothing to take along: they stay in their places, faded. */}}
       {{if not $d.Items}}<button class="btn btn-sm" type="button" disabled>{{icon "copy"}} Copy as text</button>
       <button class="btn btn-sm" type="button" disabled>{{icon "download"}} CSV</button>

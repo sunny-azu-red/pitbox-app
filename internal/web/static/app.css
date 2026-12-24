@@ -1310,16 +1310,15 @@
   /* Pick one: one joined control, 36px on a form (Type, Counted in,
      Schedule, the adjustment); 30px in a bar (Fits any/all, sort direction,
      Grouped/List), at its natural size.
-     The options are radio labels, links where the choice is in the
-     address (aria-current), or buttons where it is the device's
-     (aria-pressed: a kit's History). -of-type: the sort direction starts with
-     hidden inputs. */
+     The options are radio labels, or buttons where the choice is the
+     device's (aria-pressed, .view-switch: Grouped/List, a kit's History).
+     -of-type: the sort direction starts with hidden inputs. */
   .segmented {
     display: inline-flex; max-width: 100%;
-    & :is(label, a, button) {
+    & :is(label, button) {
       display: inline-flex; align-items: center; gap: 6px; cursor: pointer; padding: 9px 14px; --lh: 1.25;
       border: 1px solid var(--field-border); border-radius: 0; font-size: var(--text-sm); font-weight: 600; background: var(--surface);
-      color: inherit; text-decoration: none; white-space: nowrap;
+      color: inherit; white-space: nowrap;
       /* Whole pixels wide, as a .btn; and one weight, picked or not, so
          picking moves nothing. */
       width: calc-size(fit-content, round(up, size, 1px));
@@ -1328,7 +1327,7 @@
       &:last-of-type { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
       &:not(:first-of-type) { margin-left: -1px; }
       &:hover { background: var(--surface-2); }
-      &:has(input:checked), &[aria-current="page"], &[aria-pressed="true"] {
+      &:has(input:checked), &[aria-pressed="true"] {
         position: relative; z-index: 1;
         border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong);
       }
@@ -1336,7 +1335,7 @@
     }
     & .icon { width: 16px; height: 16px; }
     & input { position: absolute; margin: 0; opacity: 0; pointer-events: none; }
-    :is(.filters-row, .results-head) & :is(label, a, button) { padding: 6px 11px; }
+    :is(.filters-row, .results-head) & :is(label, button) { padding: 6px 11px; }
     /* On a form it is a field: it fills its field like an input, the
        options sized to their labels. A long one spans two columns
        (.span-2, at .form-grid). The options are grid columns, which grow
@@ -1347,7 +1346,7 @@
        pixels wide, so each option is too. */
     .field > & {
       display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, auto);
-      & :is(label, a, button) { width: auto; min-width: 0; justify-content: center; }
+      & :is(label, button) { width: auto; min-width: 0; justify-content: center; }
     }
     & .seg-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; width: calc-size(fit-content, round(up, size, 1px)); }
   }

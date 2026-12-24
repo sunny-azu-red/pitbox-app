@@ -451,12 +451,17 @@ test("filter stock by vehicle and copy it as text", async ({ page, context }, te
   await expect(page).toHaveURL(/cat=Oil(\+|%20)%26(\+|%20)Fluids/);
   await expect(page.locator(".item-row")).toHaveCount(1);
 
-  // So do the row's vehicle chips (shown in the list view), like the sidebar's.
-  await page.goto("/stock?view=list");
+  // So do the row's vehicle chips (shown in the list view), like the
+  // sidebar's; and it stays a list, also after a refresh.
+  await stockAs(page, "List");
   await silk.getByRole("link", { name: "KTM 390", exact: true }).click();
   await expect(page).toHaveURL(/\/stock\?v=\d+$/);
   await expect(page.locator("h1")).toHaveText("KTM 390 stock");
   await expect(silk).toBeVisible();
+  const list = page.locator("#results").getByRole("button", { name: "List", exact: true });
+  await expect(list).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(list).toHaveAttribute("aria-pressed", "true");
 });
 
 test("quick adjust and record a purchase", async ({ page }) => {
@@ -1696,6 +1701,14 @@ async function workOn(page: Page, name: string) {
   await (await sidebar(page)).locator(".work-on").getByRole("button", { name }).click();
 }
 
+// Shows the stock as Grouped or List, which the browser then remembers.
+async function stockAs(page: Page, view: "Grouped" | "List") {
+  await page.goto("/stock");
+  const results = page.locator("#results");
+  if ((await results.getAttribute("data-view")) !== view.toLowerCase()) await results.getByRole("button", { name: view, exact: true }).click();
+  await expect(results).toHaveAttribute("data-view", view.toLowerCase());
+}
+
 // The vehicle worked on, as the working_on cookie wants it, for tests that
 // look at pages while working on one.
 async function workingCookie(page: Page, baseURL: string, name: string) {
@@ -2300,7 +2313,7 @@ test("an item's prices grow into a graph, then a row for each shop", async ({ pa
 });
 
 test("no page scrolls sideways", async ({ page }) => {
-  const paths = ["/", "/stock", "/stock?view=list", "/stock?sort=expiry&dir=desc", "/activity?sort=price", "/vehicles", "/services", "/shopping", "/activity", "/trash", "/items/new", "/kits/new", "/services/new", "/settings"];
+  const paths = ["/", "/stock", "/stock?sort=expiry&dir=desc", "/activity?sort=price", "/vehicles", "/services", "/shopping", "/activity", "/trash", "/items/new", "/kits/new", "/services/new", "/settings"];
   // Also every detail page linked from the stock list and vehicles.
   await page.goto("/stock");
   paths.push(await page.locator(".item-row a.item-name").first().getAttribute("href") as string);
@@ -2315,6 +2328,9 @@ test("no page scrolls sideways", async ({ page }) => {
     expect(overflow, `horizontal overflow on ${p}`).toBeLessThanOrEqual(0);
   };
   for (const p of paths) await overflows(p);
+  await stockAs(page, "List");
+  await overflows("/stock");
+  await stockAs(page, "Grouped");
   // The bar while working on a vehicle.
   await workingCookie(page, test.info().project.use.baseURL as string, "KTM 1290");
   for (const p of ["/", "/stock", "/services", "/activity", "/shopping"]) await overflows(p);
@@ -2483,7 +2499,7 @@ test("a refused choice and a refused pack size are marked", async ({ page }) => 
 });
 
 test("sort the stock with Sort by and its direction", async ({ page }) => {
-  await page.goto("/stock?view=list");
+  await stockAs(page, "List");
   const names = () => page.locator("#results .item-row .item-name").allInnerTexts();
   const az = await names();
   const sort = page.getByLabel("Sort by");
@@ -2496,14 +2512,14 @@ test("sort the stock with Sort by and its direction", async ({ page }) => {
   // The direction flips the list, without a reload, and the address keeps it.
   await page.evaluate(() => { (window as any).same = true; });
   await desc.click();
-  await expect(page).toHaveURL(/\/stock\?dir=desc&view=list$/);
+  await expect(page).toHaveURL(/\/stock\?dir=desc$/);
   await expect.poll(names).toEqual([...az].reverse());
   await expect(page.locator("#dir-desc")).toBeChecked();
   expect(await page.evaluate(() => (window as any).same)).toBe(true);
 
   // Another key starts in its own direction, with its own labels.
   await sort.selectOption("recent");
-  await expect(page).toHaveURL(/\/stock\?sort=recent&view=list$/);
+  await expect(page).toHaveURL(/\/stock\?sort=recent$/);
   await expect(page.locator("#dir-desc")).toBeChecked();
   await expect(desc).toHaveText("Newest first");
   await expect(asc).toHaveText("Oldest first");
@@ -2515,16 +2531,61 @@ test("sort the stock with Sort by and its direction", async ({ page }) => {
   await page.reload();
   await expect(page.locator("#results .item-row").first()).toContainText(screen);
   await asc.click();
-  await expect(page).toHaveURL(/\/stock\?dir=asc&sort=recent&view=list$/);
+  await expect(page).toHaveURL(/\/stock\?dir=asc&sort=recent$/);
   await expect(page.locator("#results .item-row").last()).toContainText(screen);
   await row(page, screen).getByRole("button", { name: /^Use / }).click();
   await expect(row(page, screen).locator(".qty")).toHaveText(before);
 
   // Sorting isn't a filter, and the other links keep it.
   await expect(page.locator("#results")).not.toContainText("Clear filters");
-  await page.locator("#results").getByRole("link", { name: "Grouped" }).click();
+  await page.locator("#results").getByRole("button", { name: "Grouped" }).click();
+  await expect(page.locator("#results")).toHaveAttribute("data-view", "grouped");
   await expect(page).toHaveURL(/\/stock\?dir=asc&sort=recent$/);
   await expect(page.getByLabel("Sort by")).toHaveValue("recent");
+});
+
+// The switch loads the page again in its own place in the history, so Back
+// leads where it did; and a page Back brings from before a switch shows the
+// view chosen since.
+test("Stock's Grouped or List stays as chosen, Back too", async ({ baseURL }) => {
+  const browser = await chromium.launch({ channel: "chromium", ignoreDefaultArgs: ["--disable-back-forward-cache"] });
+  try {
+    const page = await browser.newPage({ baseURL });
+    const view = page.locator("#results");
+    await page.goto("/stock");
+    await expect(view).toHaveAttribute("data-view", "grouped");
+    await page.goto("/stock?low=1");
+    const entries = await page.evaluate(() => history.length);
+    await view.getByRole("button", { name: "List" }).click();
+    await expect(view).toHaveAttribute("data-view", "list");
+    await expect(page).toHaveURL(/\/stock\?low=1$/);
+    expect(await page.evaluate(() => history.length)).toBe(entries);
+    // The filters keep it, and so does the switch they swap in.
+    await page.getByLabel("Low stock").uncheck();
+    await expect(page).toHaveURL(/\/stock$/);
+    await expect(view).toHaveAttribute("data-view", "list");
+    await page.goBack({ waitUntil: "commit" });
+    await expect(page).toHaveURL(/\/stock\?low=1$/);
+    await expect(view).toHaveAttribute("data-view", "list");
+    await page.goBack({ waitUntil: "commit" });
+    await expect(page).toHaveURL(/\/stock$/);
+    await expect(view).toHaveAttribute("data-view", "list");
+    // Not saved: it says so, and works once it can be.
+    await page.route("**/stock-view", (r) => r.abort());
+    await view.getByRole("button", { name: "Grouped" }).click();
+    await expect(page.locator(".toast").last()).toHaveText("Can't reach the server.");
+    await expect(view).toHaveAttribute("data-view", "list");
+    await page.unroute("**/stock-view");
+    await page.route("**/stock-view", (r) => r.fulfill({ status: 500 }));
+    await view.getByRole("button", { name: "Grouped" }).click();
+    await expect(page.locator(".toast").last()).toHaveText("Pitbox hit an error. Try again.");
+    await expect(view).toHaveAttribute("data-view", "list");
+    await page.unroute("**/stock-view");
+    await view.getByRole("button", { name: "Grouped" }).click();
+    await expect(view).toHaveAttribute("data-view", "grouped");
+  } finally {
+    await browser.close();
+  }
 });
 
 // Boxes that don't start and end on whole CSS pixels (docs/conventions.md):
@@ -2890,10 +2951,13 @@ test("every box sits on whole pixels and its text lines up", async ({ page }) =>
     await check("/shopping with a flash");
   }
   const bought = await link("/shopping", 'a[href$="/bought"]');
-  const paths = ["/", "/stock", "/stock?view=list", "/stock?low=1", "/stock?archived=1", "/stock?sort=expiry&dir=desc", item, "/items/new", item + "/edit",
+  const paths = ["/", "/stock", "/stock?low=1", "/stock?archived=1", "/stock?sort=expiry&dir=desc", item, "/items/new", item + "/edit",
     "/vehicles", "/vehicles?archived=1", vehicle, "/vehicles/new", vehicle + "/edit", "/services", "/services?archived=1", service, "/services/new", service + "/edit",
     "/services?v=" + vehicle.split("/").pop(), kit, kit + "?sort=missing", "/kits/new", kit + "/edit", "/shopping", "/shopping?v=" + vehicle.split("/").pop(), bought, "/activity", "/activity?sort=price",
     "/activity?kind=bought&year=2026", movement, "/trash", "/settings", "/no-such-page", await priced(page)];
+  await stockAs(page, "List");
+  await check("/stock as a list");
+  await stockAs(page, "Grouped");
   for (const p of paths) {
     await page.goto(p);
     await check(p);
@@ -3089,19 +3153,21 @@ test("every page's spacing follows the scale", async ({ page }, testInfo) => {
   const kit = await link("/services", "a.kit-row");
   const service = await link("/services", 'a.title[href^="/services/"]');
   const movement = await link("/activity", 'a[href^="/movements/"]');
-  const paths = ["/", "/stock", "/stock?view=list", "/stock?low=1", "/stock?archived=1", item, item.replace("/items/", "/activity?item="), "/items/new", item + "/edit",
+  const paths = ["/", "/stock", "/stock?low=1", "/stock?archived=1", item, item.replace("/items/", "/activity?item="), "/items/new", item + "/edit",
     "/vehicles", "/vehicles?archived=1", vehicle, "/vehicles/new", vehicle + "/edit", "/services", "/services?archived=1", "/services?v=" + vehicle.split("/").pop(),
-    service, "/services/new", service + "/edit", kit, "/kits/new", kit + "/edit", "/shopping", "/activity", movement, "/trash", "/settings", "/no-such-page", await priced(page)];
+    service, "/services/new", service + "/edit", kit, "/kits/new", kit + "/edit", "/shopping", "/activity", movement, "/trash", "/settings", "/no-such-page", await priced(page), "list /stock"];
   const working = ["/", "/stock", "/services", "/activity", "/shopping", item];
   const problems: string[] = [];
   let cookie = false;
   for (const entry of [...paths, ...working.map((p) => "working " + p)]) {
-    const p = entry.replace(/^working /, "");
-    if (entry !== p && !cookie) {
+    const p = entry.replace(/^(working|list) /, "");
+    if (entry.startsWith("working ") && !cookie) {
+      await stockAs(page, "Grouped");
       await workingCookie(page, testInfo.project.use.baseURL as string, "KTM 390");
       cookie = true;
     }
-    await page.goto(p);
+    if (entry.startsWith("list ")) await stockAs(page, "List");
+    else await page.goto(p);
     const found = await page.evaluate((desktop) => {
       const out: string[] = [];
       const root = getComputedStyle(document.documentElement);
@@ -4081,7 +4147,8 @@ test("a part row moved to an item of the other system keeps its number's unit", 
 
 test("an item in qt reads in qt, and its quick steps keep it there", async ({ page }) => {
   await addItem(page, { brand: "Valvoline", name: "Motor oil 10W40", volume: true, qty: "5", qtyUnit: "qt", vehicles: ["KTM 1290"] });
-  await page.goto("/stock?view=list&q=Valvoline");
+  await stockAs(page, "List");
+  await page.goto("/stock?q=Valvoline");
   const oil = row(page, "Motor oil 10W40");
   // 5 qt, not 1.25 gal; the steps are 8 fl oz, a quarter of a qt.
   await expect(oil.locator(".qty")).toHaveText("5 qt");
@@ -4288,7 +4355,7 @@ test("Stock's filters stay in place whatever the line over them says", async ({ 
   const top = () => page.locator("#filters").evaluate((f) => f.getBoundingClientRect().top + scrollY);
   const at = await top();
   const some = vehicles.slice(0, 2).join("&");
-  for (const query of ["q=a", "low=1", "general=1", "general=1&" + vehicles[0], some, some + "&match=all", some + "&match=all&general=1", some + "&general=1&view=list"]) {
+  for (const query of ["q=a", "low=1", "general=1", "general=1&" + vehicles[0], some, some + "&match=all", some + "&match=all&general=1", some + "&general=1"]) {
     await page.goto("/stock?" + query);
     expect(await top(), query).toBe(at);
   }
@@ -4700,7 +4767,7 @@ test("a list's rows fit their card, light under the pointer and open from anywhe
 });
 
 test("htmx's answers: a toast, never an error page, the focus kept and Back", async ({ page }) => {
-  await page.goto("/stock?view=list");
+  await stockAs(page, "List");
   const oil = () => row(page, "15W50 PRO 4 XP");
   const qty = await oil().locator(".qty").innerText();
   const toast = page.locator(".toast").last();
@@ -4759,11 +4826,11 @@ test("htmx's answers: a toast, never an error page, the focus kept and Back", as
   // is swapped in after the results, as an out-of-band part.
   await page.locator("#dir-asc").focus();
   await page.keyboard.press("ArrowRight");
-  await expect(page).toHaveURL(/\/stock\?dir=desc&view=list$/);
+  await expect(page).toHaveURL(/\/stock\?dir=desc$/);
   await expect(page.locator("#dir-desc")).toBeChecked();
   await expect(page.locator("#dir-desc")).toBeFocused();
   await page.keyboard.press("ArrowLeft");
-  await expect(page).toHaveURL(/\/stock\?view=list$/);
+  await expect(page).toHaveURL(/\/stock$/);
   await expect(page.locator("#dir-asc")).toBeFocused();
 
   // A search pushes its address; Back brings the whole list again.
@@ -4772,7 +4839,7 @@ test("htmx's answers: a toast, never an error page, the focus kept and Back", as
   await expect(page).toHaveURL(/q=15W50/);
   await expect(page.locator("#results .item-row")).toHaveCount(1);
   await page.goBack();
-  await expect(page).toHaveURL(/\/stock\?view=list$/);
+  await expect(page).toHaveURL(/\/stock$/);
   await expect(page.locator("#results .item-row")).toHaveCount(all);
   await expect(page.locator("#q")).toHaveValue("");
   // All of the page works after it: a button's hint still opens, and a
@@ -5396,8 +5463,9 @@ test("a long name or link never runs out of its row, and a tile shows its focus"
     }, long);
     expect(over, `Activity at ${width}px`).toEqual({ before: [], page: 0, table: 0 });
     // The chips and the category of an item's page and of a stock row.
-    for (const url of [(await page.locator("table.changes td:nth-child(2) a").first().getAttribute("href"))!, "/stock?view=list"]) {
-      await page.goto(url);
+    for (const url of [(await page.locator("table.changes td:nth-child(2) a").first().getAttribute("href"))!, "/stock"]) {
+      if (url === "/stock") await stockAs(page, "List");
+      else await page.goto(url);
       const wide = await page.locator(":is(.chips, .item-meta, .page-head .sub) > :is(.chip, .badge):not(.chip-toggle)").evaluateAll((all, long) => {
         for (const chip of all) chip.lastChild!.textContent = long;
         const past = all.map((c) => Math.round(c.getBoundingClientRect().right - c.closest(".card, .page-head, .sidebar")!.getBoundingClientRect().right));

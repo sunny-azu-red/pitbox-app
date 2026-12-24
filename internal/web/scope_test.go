@@ -97,7 +97,7 @@ func TestVehicleScopeSaysTheVehicleOnce(t *testing.T) {
 	t.Run("stock list filtered to one vehicle", func(t *testing.T) {
 		// A row that fits only the filtered vehicle has no chip; a shared
 		// row shows all its vehicles.
-		rec := a.get("/stock?view=list&v=" + itoa(k390))
+		rec := a.getList("/stock?v=" + itoa(k390))
 		expect(t, rec, http.StatusOK, `name="here" value="`+itoa(k390)+`"`)
 		expectRowChips(t, rec.Body.String(), pads)
 		expectRowChips(t, rec.Body.String(), itemID(t, a.store, "Oil Filter O-Ring"), "KTM 390", "KTM 1290")
@@ -166,7 +166,7 @@ func TestSoleVehicleIsTheScope(t *testing.T) {
 	t.Run("stock list", func(t *testing.T) {
 		// Only the rows that fit the sole vehicle alone lose their chip: a
 		// shared row must not read as the archived vehicle's alone.
-		rec := a.get("/stock?view=list")
+		rec := a.getList("/stock")
 		b := rec.Body.String()
 		expect(t, rec, http.StatusOK, "Show General stock", `name="here" value="`+itoa(k390)+`"`)
 		expectRowChips(t, b, pads)
