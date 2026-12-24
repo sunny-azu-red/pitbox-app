@@ -1707,7 +1707,10 @@
      (--edge); never the bar, so the last 12px are left whole. */
   .scroll-x {
     --edge: 0px;
-    position: relative; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent;
+    /* Never down: a graph changing its view has marks past its foot for a
+       moment, and the scrollbar they brought took 10px of the width the
+       new view was laid out on (app.js layGraph). */
+    position: relative; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent;
     scroll-padding-inline: calc(var(--edge) + 44px) 44px; /* what is reached with Tab stops clear of the fade */
     mask:
       linear-gradient(#000 0 0) subtract,

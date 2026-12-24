@@ -5692,6 +5692,35 @@ test("the History graph's names keep their place when the font comes late", asyn
   await context.close();
 });
 
+// The marks of the view before stood past the timeline's foot as it was laid
+// out, and the scrollbar they brought (which Playwright hides) took 10px of
+// its width: a refresh moved the marks.
+test("the History graph's marks are where a refresh puts them after its view changes", async ({ page, baseURL }) => {
+  await page.goto("/services");
+  const kit = (await page.locator("a.kit-row").filter({ hasText: "Graph kit" }).first().getAttribute("href"))!;
+  const browser = await chromium.launch({ channel: "chromium", ignoreDefaultArgs: ["--hide-scrollbars"] });
+  try {
+    const wide = await browser.newPage({ baseURL, viewport: { width: 1360, height: 900 } });
+    await wide.goto(kit);
+    const graph = wide.locator(".history");
+    const places = async () => {
+      await expect(graph).toHaveClass(/\blaid\b/);
+      await wide.evaluate(() => document.fonts.ready.then(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))));
+      return graph.locator(".graph-mark").evaluateAll((ms) => ms.map((m) => (m as HTMLElement).style.left));
+    };
+    for (const view of ["Distance", "Timeline"]) {
+      const saved = wide.waitForResponse((r) => r.url().endsWith("/history-view"));
+      await graph.getByRole("button", { name: view }).click();
+      await saved;
+      const switched = await places();
+      await wide.reload();
+      expect(await places(), view).toEqual(switched);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 // On paper nothing scrolls: the whole graph and every column are on it, in
 // the light colours, and the page is as it was afterwards.
 test("a kit's page prints whole", async ({ page, context, baseURL }) => {
