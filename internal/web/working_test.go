@@ -168,7 +168,7 @@ func TestWorkingOnPages(t *testing.T) {
 		expect(t, a.getWorking("/services?v="+w, w), http.StatusOK, "<h1>Services</h1>")
 		rec = a.getWorking("/activity?general=1&v="+w, w)
 		expect(t, rec, http.StatusOK, "<h1>Activity</h1>", "Chain lube", "Silkolene",
-			"Every change to the stock that fits KTM 390 (General too), except parts other vehicles' services took")
+			"Every change to the stock that fits KTM 390 (General too), counting only its own services")
 		expectNot(t, rec, "Hiflofiltro", "Big service") // B's service took the shared ring: not A's
 	})
 	t.Run("dashboard", func(t *testing.T) {

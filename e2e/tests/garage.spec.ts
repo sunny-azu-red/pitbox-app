@@ -2362,11 +2362,43 @@ test("pick a year on the Activity page", async ({ page }) => {
   // The page reloads for that year and keeps the kind.
   await expect(page).toHaveURL(new RegExp(`\\?kind=bought&year=${thisYear}$`));
   await expect(year).toHaveValue(thisYear!);
-  await expect(page.getByText(`Every change to your stock in ${thisYear}`)).toBeVisible();
+  await expect(page.getByText(`What you bought in ${thisYear}`)).toBeVisible();
   await expect(page.locator("table.table tbody tr").first()).toBeVisible();
   await year.selectOption({ label: "All years" });
   await expect(page).toHaveURL(/\?kind=bought&year=$/);
   await expect(year).toHaveValue("");
+  // Back shows the year of the page it goes to, not the last one picked.
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`year=${thisYear}$`));
+  await expect(year).toHaveValue(thisYear!);
+  await page.goBack();
+  await expect(page).toHaveURL(/\?kind=bought$/);
+  await expect(year).toHaveValue("");
+});
+
+test("Back to Activity from Chrome's page cache shows that page's year", async ({ baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "laptop", "Chrome's page cache is the same on every screen");
+  const browser = await chromium.launch({ channel: "chromium", ignoreDefaultArgs: ["--disable-back-forward-cache"] });
+  try {
+    const page = await browser.newPage({ baseURL });
+    await page.addInitScript(() => {
+      window.addEventListener("pageshow", (e) => { (window as any).fromCache = e.persisted; });
+    });
+    await page.goto("/activity?kind=bought");
+    const year = page.getByLabel("Year");
+    const thisYear = await year.locator('option:not([value=""])').first().getAttribute("value");
+    await year.selectOption(thisYear!);
+    await expect(page).toHaveURL(new RegExp(`year=${thisYear}$`));
+    await page.evaluate(() => history.back());
+    await expect(page).toHaveURL(/\?kind=bought$/);
+    await expect.poll(() => page.evaluate(() => (window as any).fromCache)).toBe(true);
+    await expect(year).toHaveValue("");
+    // So the same year can be picked again.
+    await year.selectOption(thisYear!);
+    await expect(page).toHaveURL(new RegExp(`year=${thisYear}$`));
+  } finally {
+    await browser.close();
+  }
 });
 
 test("sort the stock with Sort by and its direction", async ({ page }) => {

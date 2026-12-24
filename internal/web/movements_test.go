@@ -220,7 +220,7 @@ func TestActivityYearFilter(t *testing.T) {
 	}
 
 	page := a.get("/activity?kind=bought&year=2026")
-	expect(t, page, http.StatusOK, "New Year&#39;s Day", "Every change to your stock in 2026",
+	expect(t, page, http.StatusOK, "New Year&#39;s Day", "<span>What you bought in 2026, newest first.</span>",
 		// The year picker: its years, this one chosen, keeping the kind.
 		`<select class="input" id="year" name="year" data-submit-on-change>`, `<option value="">All years</option>`,
 		`<option value="2026" selected>2026</option>`, `<option value="2025">2025</option>`,
@@ -247,6 +247,40 @@ func TestActivityYearFilter(t *testing.T) {
 	// A year with nothing yet is still offered; Clear filters drops both.
 	expect(t, a.get("/activity?kind=bought&year=2027"), http.StatusOK, `<option value="2027" selected>2027</option>`, "Nothing matches<",
 		`<a class="btn btn-primary" href="/activity">`)
+}
+
+// The line under Activity's title says what the filters leave.
+func TestActivityLine(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	item, v := "item="+itoa(itemID(t, a.store, "Silkolene")), "v="+itoa(k390)
+	const tagged, fits = "the items tagged with KTM 390 (shared ones too)", "the items that fit KTM 390 (General too)"
+	const own = ", counting only its own services"
+	for query, want := range map[string]string{
+		"":                            "Every change to your stock",
+		"kind=bought":                 "What you bought",
+		"kind=used":                   "What you used outside services",
+		"kind=service":                "What services took",
+		"kind=adjusted&year=2026":     "Every adjustment to your stock in 2026",
+		"kind=starting":               "The stock you started with",
+		item:                          "Every change to this item&#39;s stock",
+		item + "&kind=bought":         "Every purchase of this item",
+		item + "&kind=used":           "Every use outside services of this item",
+		item + "&kind=service":        "What services took of this item",
+		item + "&kind=starting":       "The starting stock of this item",
+		v:                             "Every change to " + tagged + own,
+		v + "&kind=bought&year=2026":  "Every purchase of " + tagged + " in 2026",
+		v + "&kind=service":           "What KTM 390&#39;s services took",
+		v + "&general=1&kind=used":    "Every use outside services of " + fits,
+		"general=1":                   "Every change to the stock that fits no vehicle",
+		"general=1&kind=adjusted":     "Every adjustment to the stock that fits no vehicle",
+		v + "&general=1&kind=service": "What KTM 390&#39;s services took",
+	} {
+		rec := a.get("/activity?" + query)
+		if !strings.Contains(rec.Body.String(), "<span>"+want+", newest first.</span>") {
+			t.Errorf("%q: the line isn't %q", query, want)
+		}
+	}
 }
 
 func TestSupplierSuggestions(t *testing.T) {

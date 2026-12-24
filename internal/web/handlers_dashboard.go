@@ -258,6 +258,49 @@ func (p activityPage) filterValues(kind string, year int) url.Values {
 	return q
 }
 
+// What says what the table lists, for the line under the title: "Every
+// change to your stock", or of a type, "What you bought", and whose, in the
+// year shown.
+func (p activityPage) What() string {
+	of, stk := "", "your stock" // whose: the items, and their stock
+	switch {
+	case p.Item != nil:
+		of, stk = "this item", "this item's stock"
+	case p.VehicleName != "" && p.General:
+		of, stk = "the items that fit "+p.VehicleName+" (General too)", "the stock that fits "+p.VehicleName+" (General too)"
+	case p.VehicleName != "":
+		of = "the items tagged with " + p.VehicleName + " (shared ones too)"
+		stk = of
+	case p.General:
+		of, stk = "the items that fit no vehicle", "the stock that fits no vehicle"
+	}
+	// A vehicle's list has its own services' parts, whichever vehicle they
+	// are for, and no other service's.
+	own := p.Item == nil && p.VehicleName != ""
+	what, after := "", ""
+	switch kind := stock.MovementKind(p.Kind); {
+	case kind == stock.MoveService && own:
+		what = "What " + p.VehicleName + "'s services took"
+	case kind == stock.MoveAdjusted:
+		what = "Every adjustment to " + stk
+	case kind == "":
+		what = "Every change to " + stk
+		if own {
+			after = ", counting only its own services"
+		}
+	case of == "":
+		what = map[stock.MovementKind]string{stock.MoveBought: "What you bought", stock.MoveUsed: "What you used outside services",
+			stock.MoveService: "What services took", stock.MoveStarting: "The stock you started with"}[kind]
+	default:
+		what = map[stock.MovementKind]string{stock.MoveBought: "Every purchase of ", stock.MoveUsed: "Every use outside services of ",
+			stock.MoveService: "What services took of ", stock.MoveStarting: "The starting stock of "}[kind] + of
+	}
+	if p.Year != 0 {
+		what += " in " + strconv.Itoa(p.Year)
+	}
+	return what + after
+}
+
 // SortNote says how the table is sorted, e.g. "by price, highest first":
 // on a phone the sorted column may be scrolled out of view.
 func (p activityPage) SortNote() string {

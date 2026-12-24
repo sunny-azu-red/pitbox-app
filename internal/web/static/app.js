@@ -111,6 +111,7 @@
   });
   // Coming back with the back button restores the page as it was left.
   window.addEventListener("pageshow", function () {
+    document.querySelectorAll("select[data-submit-on-change]").forEach(function (s) { s.form.reset(); });
     document.querySelectorAll("form[data-submitting]").forEach(function (f) {
       delete f.dataset.submitting;
     });
@@ -436,7 +437,8 @@
       vehiclePicked(e.target.form);
     }
     if (e.target.matches("input[data-autosubmit]")) sendPhoto(e.target);
-    // A picker that filters the page (Activity's year).
+    // A picker that filters the page (Activity's year). Back shows the page
+    // it left with the picker as it was, not as the page is (pageshow, below).
     if (e.target.matches("select[data-submit-on-change]")) e.target.form.requestSubmit();
   });
 

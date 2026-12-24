@@ -160,7 +160,7 @@ func TestActivitySortHeaders(t *testing.T) {
 		`href="/activity/export.csv?kind=bought&amp;sort=price"`,
 		`href="/activity?kind=bought" interestfor="hint-`, `">Show the newest changes first</span>`,
 		`class="icon"`,
-		"Every change to your stock, by price, highest first",
+		"What you bought, by price, highest first",
 		"·")
 	inOrder(t, table(rec.Body.String()), "Oil shop", "Pads shop")
 	rec = a.get("/activity?sort=price&dir=asc&kind=bought")
