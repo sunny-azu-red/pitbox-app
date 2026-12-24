@@ -421,7 +421,7 @@ func TestKitPartsShown(t *testing.T) {
 	expect(t, a.postV(readyPath+"/archive", nil), http.StatusSeeOther)
 	expect(t, a.get(fmt.Sprintf("/items/%d", oil)), http.StatusOK,
 		`<a class="kit-row muted" href="`+readyPath+`">`,
-		`<svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> Archived</span>`,
+		`<svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> <span class="badge-word">Archived</span></span>`,
 	)
 }
 
@@ -577,7 +577,7 @@ func TestServiceShortPartsShoppingForm(t *testing.T) {
 	if loc := rec.Header().Get("HX-Redirect") + rec.Header().Get("Location"); loc != "" {
 		t.Errorf("htmx short parts post redirected to %q", loc)
 	}
-	if trig := rec.Header().Get("HX-Trigger"); !strings.Contains(trig, "Added Silkolene 15W50 PRO 4 XP to the shopping list") {
+	if trig := rec.Header().Get("HX-Trigger"); !strings.Contains(trig, "Raised Silkolene 15W50 PRO 4 XP to 1.5 L on the shopping list") {
 		t.Errorf("HX-Trigger = %q", trig)
 	}
 	// Again: it is missing, not suggested, as the kit page's button says it.
@@ -796,7 +796,7 @@ func TestKitMissingStates(t *testing.T) {
 	if n := count(page, "On shopping list</a>"); n != 0 {
 		t.Errorf("%d rows listed, want none", n)
 	}
-	if f := flashOf(t, a.post(kitURL+"/shortfall", url.Values{"halfway": {"0"}})); f.Message != "Added 2 missing parts to the shopping list" {
+	if f := flashOf(t, a.post(kitURL+"/shortfall", url.Values{"halfway": {"0"}})); f.Message != "Raised 2 missing parts on the shopping list" {
 		t.Errorf("Add to shopping list: flash = %+v", f)
 	}
 
@@ -1353,7 +1353,7 @@ func TestOnlyArchivedKits(t *testing.T) {
 	// An archived kit's Log service, from an old address, goes to its page.
 	rec = a.get("/services/new?kit=" + strings.TrimPrefix(kit, "/kits/"))
 	expect(t, rec, http.StatusSeeOther)
-	if to, f := rec.Header().Get("Location"), flashOf(t, rec); to != kit || f.Message != "This kit is archived; restore it first." {
+	if to, f := rec.Header().Get("Location"), flashOf(t, rec); to != kit || f.Message != "Chain is archived; restore it first." {
 		t.Errorf("to %s, %+v", to, f)
 	}
 }

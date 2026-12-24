@@ -42,6 +42,7 @@ type itemForm struct {
 	TotalPrice, Supplier, BoughtOn, BoughtNote string
 	ShoppingID                                 int64
 	ShoppingV                                  int64 // the shopping list's vehicle it was bought from (v), 0 for the whole list
+	CopyOf                                     int64 // the item it is a copy of, when that is for archived vehicles too (copyNote)
 	VehicleIDs                                 []int64
 	SKUs                                       []skuRow
 	Errors                                     stock.Errors
@@ -151,6 +152,9 @@ func parseItemForm(r *http.Request, isNew bool, today time.Time) (itemForm, stoc
 		in.BoughtNote = f.BoughtNote
 		if id := parseOptID(formText(r, "shopping_id")); id != nil {
 			f.ShoppingID, f.ShoppingV = *id, listVehicle(r)
+		}
+		if id := parseOptID(formText(r, "copy_of")); id != nil {
+			f.CopyOf = *id
 		}
 		if p, err := parseOptMoney(f.TotalPrice); err != nil {
 			f.Errors.Add("total_price", err.Error())
@@ -300,6 +304,7 @@ func (s *Server) itemNew(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	var shoppingVersion int
+	var note *Flash
 	if id := parseOptID(q.Get("from")); id != nil {
 		// Duplicate: start from another item's fields; nothing is saved yet.
 		it, err := s.store.GetItem(r.Context(), *id)
@@ -312,9 +317,12 @@ func (s *Server) itemNew(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		f.VehicleIDs = slices.DeleteFunc(f.VehicleIDs, func(id int64) bool {
+		f.VehicleIDs = slices.DeleteFunc(slices.Clone(f.VehicleIDs), func(id int64) bool {
 			return slices.ContainsFunc(vehicles, func(v stock.Vehicle) bool { return v.ID == id && v.Archived() })
 		})
+		if note = copyNote(it, vehicles, f.VehicleIDs); note != nil {
+			f.CopyOf = it.ID
+		}
 		back = itemPath(it.ID)
 	}
 	if code := strings.Join(strings.Fields(q.Get("barcode")), ""); stock.ValidGTIN(code) {
@@ -355,8 +363,38 @@ func (s *Server) itemNew(w http.ResponseWriter, r *http.Request) error {
 		}
 		page.ShoppingVersion = shoppingVersion
 	}
-	s.render(w, r, http.StatusOK, "item_form", View{Title: "Add item", Nav: "stock", Data: page})
+	s.render(w, r, http.StatusOK, "item_form", View{Title: "Add item", Nav: "stock", Flash: note, Data: page})
 	return nil
+}
+
+// copyNote is what the form of a copy of it says of the archived vehicles
+// the copy isn't for (leftOut), nil without any; picked are the vehicles the
+// form has now.
+func copyNote(it stock.Item, vehicles []stock.Vehicle, picked []int64) *Flash {
+	var left []string
+	for _, v := range vehicles {
+		if v.Archived() && slices.Contains(it.VehicleIDs, v.ID) {
+			left = append(left, v.Name)
+		}
+	}
+	if len(left) == 0 {
+		return nil
+	}
+	return &Flash{Kind: "info", Message: leftOut(left, len(picked) > 0, len(activeVehicles(vehicles)) > 0)}
+}
+
+// leftOut says why a copy (Duplicate) starts without the archived vehicles
+// its item is for, named here, and, when it starts with none, what saving it
+// like that makes it. canPick: there are active ones to pick instead.
+func leftOut(archived []string, others, canPick bool) string {
+	msg := andList(archived) + pluralWord(len(archived), " is archived, so this copy isn't for it.", " are archived, so this copy isn't for them.")
+	switch {
+	case others:
+		return msg
+	case canPick:
+		return msg + " Pick a vehicle, or the item will be General."
+	}
+	return msg + " The item will be General."
 }
 
 func (s *Server) itemCreate(w http.ResponseWriter, r *http.Request) error {
@@ -429,7 +467,21 @@ func (s *Server) itemCreate(w http.ResponseWriter, r *http.Request) error {
 		}
 		page.ShoppingVersion = e.Version
 	}
-	s.render(w, r, http.StatusUnprocessableEntity, "item_form", View{Title: "Add item", Nav: "stock", Data: page})
+	var note *Flash
+	if f.CopyOf != 0 {
+		// Still a copy, so it still says whom it isn't for; one of an item
+		// deleted meanwhile has nothing to say.
+		it, err := s.store.GetItem(r.Context(), f.CopyOf)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		vehicles, err := s.store.ListVehicles(r.Context())
+		if err != nil {
+			return err
+		}
+		note = copyNote(it, vehicles, f.VehicleIDs)
+	}
+	s.render(w, r, http.StatusUnprocessableEntity, "item_form", View{Title: "Add item", Nav: "stock", Flash: note, Data: page})
 	return nil
 }
 
@@ -597,9 +649,16 @@ func (s *Server) itemArchive(w http.ResponseWriter, r *http.Request) error {
 	} else if err != nil {
 		return err
 	}
-	msg := "Archived " + it.DisplayName() + ". Its stock changes stay; restore it any time."
+	moves, err := s.store.ListMovements(r.Context(), store.MovementFilter{ItemID: id, Limit: 1})
+	if err != nil {
+		return err
+	}
+	msg := "Archived " + it.DisplayName() + ". Restore it any time."
+	if len(moves) > 0 {
+		msg = "Archived " + it.DisplayName() + ". Its stock changes stay; restore it any time."
+	}
 	if listTrash != 0 {
-		msg = "Archived " + it.DisplayName() + ". Its stock changes stay; restore it any time. Its shopping list entry is in the trash."
+		msg += " Its shopping list entry is in the trash."
 	}
 	s.redirect(w, r, itemPath(id), msg)
 	return nil
@@ -999,9 +1058,9 @@ func (s *Server) itemAdjust(w http.ResponseWriter, r *http.Request) error {
 		if it.Quantity <= 0 {
 			return s.adjustDone(w, r, it, "error", "Nothing left to take")
 		}
-		in = stock.MovementInput{ItemID: id, Kind: stock.MoveUsed, Delta: -min(step, it.Quantity), Note: "Quick adjust"}
+		in = stock.MovementInput{ItemID: id, Kind: stock.MoveUsed, Delta: -min(step, it.Quantity), Note: "Quick −"}
 	} else {
-		in = stock.MovementInput{ItemID: id, Kind: stock.MoveAdjusted, Delta: step, Note: "Quick adjust"}
+		in = stock.MovementInput{ItemID: id, Kind: stock.MoveAdjusted, Delta: step, Note: "Quick +"}
 	}
 	in.OccurredOn = s.today()
 	if err := s.store.AddMovement(ctx, in); err != nil {
@@ -1082,7 +1141,7 @@ func (s *Server) itemToShopping(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		if sugg, ok := stock.SuggestForItem(it, kits, *s.today()); ok {
-			in.Quantity, in.Note = &sugg.Quantity, strings.Join(sugg.Reasons, "; ")
+			in.Quantity, in.Note = &sugg.Quantity, strings.Join(sugg.Reasons, stock.NoteSep)
 		}
 	}
 	was, err := s.listedNote(r, &id)

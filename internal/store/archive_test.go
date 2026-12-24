@@ -465,7 +465,7 @@ func TestArchivedVehiclesAndKitsTakeNothingNew(t *testing.T) {
 	withKit := svcIn
 	withKit.KitID = &kit
 	_, err = s.CreateService(ctx, withKit)
-	wantConflict(t, "service with an archived kit", err, "kit is archived")
+	wantConflict(t, "service with an archived kit", err, "Chain is archived")
 
 	if err := s.ArchiveVehicle(ctx, v, cur(t, s, store.WhatVehicle, v)); err != nil {
 		t.Fatal(err)

@@ -321,8 +321,9 @@ func TestStockSortBy(t *testing.T) {
 	list := "/stock?view=list"
 	inOrder(t, a.get(list).Body.String(), "10W50 Power Synt 4T", "M3.0 Ready To Use", "Oil Filter O-Ring", "Rear Brake Pads", "15W50 PRO 4 XP")
 	inOrder(t, a.get(list+"&dir=desc").Body.String(), "15W50 PRO 4 XP", "Rear Brake Pads", "Oil Filter O-Ring", "M3.0 Ready To Use", "10W50 Power Synt 4T")
-	inOrder(t, a.get("/stock").Body.String(), `aria-label="KTM 390"`, "Rear Brake Pads", "15W50 PRO 4 XP", `aria-label="KTM 1290"`, "section-shared", "M3.0 Ready To Use", "Oil Filter O-Ring")
-	inOrder(t, a.get("/stock?dir=desc").Body.String(), `aria-label="KTM 390"`, "15W50 PRO 4 XP", "Rear Brake Pads", `aria-label="KTM 1290"`, "section-shared", "Oil Filter O-Ring", "M3.0 Ready To Use")
+	only := func(vehicle string) string { return `<span class="dot"></span>` + vehicle + "</span>\n    </h3>" }
+	inOrder(t, a.get("/stock").Body.String(), only("KTM 390"), "Rear Brake Pads", "15W50 PRO 4 XP", only("KTM 1290"), "section-shared", "M3.0 Ready To Use", "Oil Filter O-Ring")
+	inOrder(t, a.get("/stock?dir=desc").Body.String(), only("KTM 390"), "15W50 PRO 4 XP", "Rear Brake Pads", only("KTM 1290"), "section-shared", "Oil Filter O-Ring", "M3.0 Ready To Use")
 
 	// The exports follow the sort.
 	inOrder(t, a.get("/stock/export.csv?dir=desc").Body.String(), "15W50 PRO 4 XP", "Rear Brake Pads", "Oil Filter O-Ring", "M3.0 Ready To Use", "10W50 Power Synt 4T")

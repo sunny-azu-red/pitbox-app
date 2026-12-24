@@ -274,6 +274,7 @@ func (s *Server) funcs() template.FuncMap {
 		"limitRing":     limitRing,
 		"about":         newAbout,
 		"join":          strings.Join,
+		"noteSep":       func() string { return stock.NoteSep },
 		"plural":        plural,
 		"trashAsk":      trashAsk,
 		"pluralOnly":    pluralOnly,

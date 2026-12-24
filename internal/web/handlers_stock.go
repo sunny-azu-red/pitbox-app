@@ -232,6 +232,11 @@ func (p stockPage) Chosen() string {
 	if p.Filter.General {
 		of = append(of, "General")
 	}
+	return andList(of)
+}
+
+// andList is names as a sentence lists them: "A", "A and B", "A, B and C".
+func andList(of []string) string {
 	if last := len(of) - 1; last > 0 {
 		return strings.Join(of[:last], ", ") + " and " + of[last]
 	}

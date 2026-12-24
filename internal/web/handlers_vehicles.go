@@ -230,7 +230,11 @@ func (s *Server) vehicleList(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 	}
-	s.render(w, r, http.StatusOK, "vehicles", View{Title: "Vehicles", Nav: "vehicles",
+	title := "Vehicles"
+	if showArchived {
+		title = "Archived vehicles"
+	}
+	s.render(w, r, http.StatusOK, "vehicles", View{Title: title, Nav: "vehicles",
 		Data: vehiclesPage{Cards: cards, Archived: archived, ShowArchived: showArchived}})
 	return nil
 }
@@ -349,7 +353,11 @@ func (s *Server) vehicleDelete(w http.ResponseWriter, r *http.Request) error {
 	} else if err != nil {
 		return err
 	}
-	s.redirectUndo(w, r, "/vehicles", "Deleted "+v.Name+". Its items stay in stock.", trashID)
+	msg := "Deleted " + v.Name
+	if v.ItemCount > 0 {
+		msg += ". Its " + pluralOnly(v.ItemCount, "item") + " " + pluralWord(v.ItemCount, "stays", "stay") + " in stock."
+	}
+	s.redirectUndo(w, r, "/vehicles", msg, trashID)
 	return nil
 }
 
@@ -379,8 +387,31 @@ func (s *Server) vehicleArchive(w http.ResponseWriter, r *http.Request) error {
 	} else if err != nil {
 		return err
 	}
-	s.redirect(w, r, page, "Archived "+v.Name+". Its services and kits stay; restore it any time.")
+	services, kits, err := s.store.VehicleUsage(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	msg := "Archived " + v.Name + ". "
+	if n := services + kits; n > 0 {
+		msg += "Its " + vehicleRecords(services, kits) + " " + pluralWord(n, "stays", "stay") + "; restore it any time."
+	} else { // the last one was deleted since the page was opened
+		msg += "Restore it any time."
+	}
+	s.redirect(w, r, page, msg)
 	return nil
+}
+
+// vehicleRecords names what a vehicle that is archived keeps: "service",
+// "kits", "services and kit".
+func vehicleRecords(services, kits int) string {
+	var of []string
+	if services > 0 {
+		of = append(of, pluralOnly(services, "service"))
+	}
+	if kits > 0 {
+		of = append(of, pluralOnly(kits, "kit"))
+	}
+	return andList(of)
 }
 
 func (s *Server) vehicleRestore(w http.ResponseWriter, r *http.Request) error {
@@ -462,6 +493,29 @@ type vehiclePage struct {
 	ServiceCount, KitCount int
 	Labor                  float64 // labour cost of all its own services
 	BookLabor              float64 // and of all the book's
+}
+
+// ArchiveNote says why the vehicle is archived rather than deleted, naming
+// only what there is.
+func (p vehiclePage) ArchiveNote() string {
+	var has []string
+	if p.ServiceCount > 0 {
+		has = append(has, plural(p.ServiceCount, "service"))
+	}
+	if p.KitCount > 0 {
+		has = append(has, plural(p.KitCount, "kit"))
+	}
+	return "It has " + andList(has) + ", so it is archived, not deleted: it leaves the vehicle lists and reminders, keeps its " +
+		vehicleRecords(p.ServiceCount, p.KitCount) + ", and you can restore it"
+}
+
+// BookCount is how many services the previous owners' card lists.
+func (p vehiclePage) BookCount() int {
+	n := 0
+	for _, v := range p.Book {
+		n += len(v.Services)
+	}
+	return n
 }
 
 func (s *Server) vehicleShow(w http.ResponseWriter, r *http.Request) error {

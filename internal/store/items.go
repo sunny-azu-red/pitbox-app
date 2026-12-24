@@ -294,14 +294,15 @@ func (s *Store) UpdateItem(ctx context.Context, id int64, in stock.ItemInput, on
 		var unit stock.Unit
 		var archived bool
 		var version int
-		err := tx.QueryRow(ctx, `SELECT version, unit, quantity, archived_at IS NOT NULL FROM items WHERE id = $1 FOR NO KEY UPDATE`, id).
-			Scan(&version, &unit, &qty, &archived)
+		var brand, name string
+		err := tx.QueryRow(ctx, `SELECT version, brand, name, unit, quantity, archived_at IS NOT NULL FROM items WHERE id = $1 FOR NO KEY UPDATE`, id).
+			Scan(&version, &brand, &name, &unit, &qty, &archived)
 		if err := lockedVersion(ctx, tx, err, version, in.Version, WhatItem, id); err != nil {
 			return err
 		}
 		quantityEdited := in.QuantityWas == nil || in.Quantity != *in.QuantityWas
 		if archived && quantityEdited {
-			return &ConflictError{Field: "quantity", Message: "This item is archived; restore it first"}
+			return &ConflictError{Field: "quantity", Message: displayName(brand, name) + " is archived; restore it first"}
 		}
 		if unit != in.Unit {
 			var used bool

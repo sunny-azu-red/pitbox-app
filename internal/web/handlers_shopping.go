@@ -32,9 +32,10 @@ type shoppingPage struct {
 	Suggestions []stock.Suggestion
 	Picker      itemPicker // Add to the list's items, in sections
 	Form        shoppingForm
-	Vehicles    []stock.Vehicle // the filter chips: the active vehicles
+	Vehicles    []stock.Vehicle // the filter chips: the active vehicles, and the one chosen
 	VehicleID   int64           // the vehicle whose part shows, 0 for all
 	VehicleName string
+	Archived    bool            // that vehicle is: its kits suggest nothing
 	TitleName   string          // the vehicle the title names: VehicleName, unless the bar names it (worked on)
 	chips       []stock.Vehicle // what a row's chips may name: chipVehicles
 }
@@ -61,6 +62,15 @@ func (p shoppingPage) VehicleQuery(vehicleID int64) string {
 	q := url.Values{}
 	setVehicleParam(q, vehicleID)
 	return q.Encode()
+}
+
+// ChipQuery is where a vehicle's chip leads: to its part, or, the chosen
+// one's, back to the whole list.
+func (p shoppingPage) ChipQuery(vehicleID int64) string {
+	if vehicleID == p.VehicleID {
+		vehicleID = 0
+	}
+	return p.VehicleQuery(vehicleID)
 }
 
 // Chips are the vehicles an entry or a suggestion is for, as the whole
@@ -177,7 +187,7 @@ func (s *Server) loadShopping(r *http.Request, f shoppingForm, vid int64) (shopp
 	if !slices.ContainsFunc(vehicles, func(v stock.Vehicle) bool { return v.ID == vid }) {
 		vid = 0
 	}
-	p := shoppingPage{Form: f, Vehicles: activeVehicles(vehicles), VehicleID: vid, chips: chipVehicles(vehicles),
+	p := shoppingPage{Form: f, Vehicles: activeVehicles(vehicles, vid), VehicleID: vid, chips: chipVehicles(vehicles),
 		// What is listed counts whoever it was added for: a shared item on
 		// the list covers every vehicle's need.
 		Suggestions: stock.SuggestPurchases(items, kits, listedQuantities(entries), *s.today(), vid)}
@@ -185,7 +195,7 @@ func (s *Server) loadShopping(r *http.Request, f shoppingForm, vid int64) (shopp
 	if vid != 0 {
 		for _, v := range vehicles {
 			if v.ID == vid {
-				p.VehicleName = v.Name
+				p.VehicleName, p.Archived = v.Name, v.Archived()
 			}
 		}
 		if vid != workingOn(r, vehicles) {
@@ -256,7 +266,7 @@ func (s *Server) shoppingAdd(w http.ResponseWriter, r *http.Request) error {
 	f := shoppingForm{Item: cmp.Or(formText(r, "item"), formText(r, "free_text")), Quantity: formText(r, "quantity"),
 		Unit: formText(r, "quantity_unit"), Note: formText(r, "note"), FormKey: parseFormKey(r), Errors: stock.Errors{}}
 	if !r.PostForm.Has("item") && f.Item != "" && formText(r, "item_id") != "" {
-		f.Note = strings.TrimSuffix(f.Item+"; "+f.Note, "; ")
+		f.Note = strings.TrimSuffix(f.Item+stock.NoteSep+f.Note, stock.NoteSep)
 		f.Item = ""
 	}
 	if done, err := s.savedBefore(w, r, f.FormKey, "", nil, shoppingListPath(r)); done || err != nil {
@@ -391,7 +401,7 @@ func (s *Server) shoppingAddSuggestions(w http.ResponseWriter, r *http.Request) 
 		return err
 	}
 	ids, qtys, notes := r.PostForm["item_id"], r.PostForm["qty"], r.PostForm["note"]
-	var added []string // their names
+	var added []listing
 	gone := 0
 	for i, raw := range ids {
 		id, err := strconv.ParseInt(raw, 10, 64)
@@ -408,7 +418,7 @@ func (s *Server) shoppingAddSuggestions(w http.ResponseWriter, r *http.Request) 
 		if i < len(notes) {
 			note = strings.TrimSpace(notes[i])
 		}
-		changed, err := s.store.EnsureShopping(r.Context(), id, q, note)
+		change, err := s.store.EnsureShopping(r.Context(), id, q, note)
 		var invalid stock.Errors
 		if errors.Is(err, store.ErrNotFound) || errors.As(err, &invalid) {
 			if errors.Is(err, store.ErrNotFound) {
@@ -419,14 +429,14 @@ func (s *Server) shoppingAddSuggestions(w http.ResponseWriter, r *http.Request) 
 		if err != nil {
 			return err
 		}
-		if !changed {
+		if change == store.ListUnchanged {
 			continue
 		}
 		it, err := s.store.GetItem(r.Context(), id)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return err
 		}
-		added = append(added, it.DisplayName())
+		added = append(added, listing{Name: it.DisplayName(), Total: it.Qty(q), Raised: change == store.ListRaised})
 	}
 	what := "item"
 	if isHTMX(r) {
@@ -453,12 +463,34 @@ func (s *Server) shoppingAddSuggestions(w http.ResponseWriter, r *http.Request) 
 	return nil
 }
 
-// addedToShopping says what went on the shopping list: by its name, or how
-// many of what.
-func addedToShopping(names []string, what string) string {
-	n := plural(len(names), what)
-	if len(names) == 1 && names[0] != "" {
-		n = names[0]
+// listing is an item put on the shopping list with at least Total
+// (store.EnsureShopping), or, Raised, one there already that asks for that
+// much now.
+type listing struct {
+	Name, Total string
+	Raised      bool
+}
+
+// addedToShopping says what went on the shopping list, or was there and
+// asks for more now: by its name, or how many of what.
+func addedToShopping(added []listing, what string) string {
+	raised := 0
+	for _, l := range added {
+		if l.Raised {
+			raised++
+		}
+	}
+	if len(added) > 1 && raised == len(added) {
+		return "Raised " + plural(raised, what) + " on the shopping list"
+	} else if len(added) > 1 && raised > 0 {
+		return "Added " + plural(len(added)-raised, what) + " to the shopping list and raised " + strconv.Itoa(raised)
+	}
+	n := plural(len(added), what)
+	if len(added) == 1 && added[0].Name != "" {
+		n = added[0].Name
+		if added[0].Raised {
+			return "Raised " + n + " to " + added[0].Total + " on the shopping list"
+		}
 	}
 	return "Added " + n + " to the shopping list"
 }

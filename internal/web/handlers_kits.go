@@ -22,8 +22,10 @@ type lineRow struct {
 	Qty    string
 	Unit   string     // sub-unit chosen next to Qty; "" means the item's base unit
 	Badge  stockBadge // the chosen item's stock badge (describeRows)
-	Short  bool       // a save was refused because there wasn't enough
-	Error  string
+	// Archived: the chosen item is, so it gets a badge that says so.
+	Archived bool
+	Short    bool // a save was refused because there wasn't enough
+	Error    string
 	// QtyError: Error is about the quantity, not the item.
 	QtyError bool
 }
@@ -65,6 +67,7 @@ func describeRows(rows []lineRow, items []stock.Item, withNeed bool) {
 	for i := range rows {
 		if it, ok := byID[rows[i].ItemID]; ok {
 			rows[i].Badge = newStockBadge(it, need[rows[i].ItemID], true)
+			rows[i].Archived = it.Archived()
 			if rows[i].Text == "" {
 				rows[i].Text = it.DisplayName()
 			}
@@ -334,7 +337,9 @@ func (s *Server) renderKitForm(w http.ResponseWriter, r *http.Request, status in
 		p.Form.Inspections = "1" // picked while Inspections isn't, ready for it
 	}
 	if !isNew {
-		p.Vehicle = findVehicle(vehicles, f.VehicleID)
+		if p.Vehicle = findVehicle(vehicles, f.VehicleID); p.Vehicle != nil {
+			title += " · " + p.Vehicle.Name
+		}
 	}
 	s.render(w, r, status, "kit_form", View{Title: title, Nav: "services", Data: p})
 	return nil
@@ -815,7 +820,7 @@ func (s *Server) kitShortfall(w http.ResponseWriter, r *http.Request) error {
 	}
 	if k.Archived() {
 		// Archived in another tab: no new work for it, its parts included.
-		s.setFlash(w, "error", "This kit is archived; restore it first.")
+		s.setFlash(w, "error", k.Name+" is archived; restore it first.")
 		s.redirect(w, r, kitPath(id), "")
 		return nil
 	}
@@ -826,17 +831,17 @@ func (s *Server) kitShortfall(w http.ResponseWriter, r *http.Request) error {
 		s.redirect(w, r, kitPath(id), "")
 		return nil
 	}
-	var added []string
+	var added []listing
 	missing := 0
 	addShort := func(lines []stock.KitLine) error {
 		for _, l := range lines {
 			if short := l.Short(); short > 0 && !l.Archived {
-				changed, err := s.store.EnsureShopping(ctx, l.ItemID, short, stock.ShortNote("kit", k.Name)) // the note suggestions give
+				change, err := s.store.EnsureShopping(ctx, l.ItemID, short, stock.ShortNote("kit", k.Name)) // the note suggestions give
 				if err != nil && !errors.Is(err, store.ErrNotFound) {
 					return err
 				}
-				if changed {
-					added = append(added, l.ItemName)
+				if err == nil && change != store.ListUnchanged {
+					added = append(added, listing{Name: l.ItemName, Total: l.Qty(short), Raised: change == store.ListRaised})
 				}
 				missing++
 			}

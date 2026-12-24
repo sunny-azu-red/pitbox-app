@@ -676,7 +676,9 @@ func TestShortNotesMigration(t *testing.T) {
 		if want != n.was {
 			wantVersion = 2
 		}
-		if tidied := stock.TidyShortNotes(n.was, nil); tidied != want {
+		// The app joins them with a dot since 00011.
+		dots := strings.NewReplacer("; ", stock.NoteSep)
+		if tidied := stock.TidyShortNotes(dots.Replace(n.was), nil); tidied != dots.Replace(want) {
 			t.Errorf("stock.TidyShortNotes(%q) = %q, want what the migration makes, %q", n.was, tidied, want)
 		}
 		var got, kept string
@@ -706,5 +708,58 @@ func TestShortNotesMigration(t *testing.T) {
 	}
 	if got, want := labels(), "Bought: Chain lube Short for the Oil Service and Coolant kits"+purchase; got != want {
 		t.Errorf("after Down the trash = %q, want %q", got, want)
+	}
+}
+
+// 00011 joins an entry's reasons with a dot, on the list and in the trash,
+// as stock.NoteSep does since, and leaves a semicolon of the user's own.
+func TestNoteDotsMigration(t *testing.T) {
+	pool, provider := migrationDB(t)
+	ctx := context.Background()
+	if _, err := provider.UpTo(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	notes := []struct{ was, want string }{
+		{"", ""},
+		{"sintered", "sintered"},
+		{"two per box; from Moto24", "two per box; from Moto24"},
+		{"Below the minimum of 2 pcs; Short for the Oil Service kit", "Below the minimum of 2 pcs · Short for the Oil Service kit"},
+		{"two per box; from Moto24; Below the minimum of 2 pcs; the red ones", "two per box; from Moto24 · Below the minimum of 2 pcs · the red ones"},
+		{"Short for the Oil and Coolant kits; Short for the Brake Service", "Short for the Oil and Coolant kits · Short for the Brake Service"},
+		{"Short for a kit; Short for the trip; ask first", "Short for a kit · Short for the trip; ask first"},
+		{"Short for the Pads; front kit", "Short for the Pads; front kit"}, // a kit's own semicolon
+	}
+	for i, n := range notes {
+		if _, err := pool.Exec(ctx, `INSERT INTO shopping_entries (free_text, note) VALUES ($1, $2)`, strconv.Itoa(i), n.was); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO trash (kind, label, payload)
+		SELECT 'shopping', 'Shopping list: all', jsonb_build_object('shopping_entries', jsonb_agg(to_jsonb(e) ORDER BY id)) FROM shopping_entries e
+		UNION ALL SELECT 'movement', 'Bought: Chain lube (+2 pcs, 3 Jan 2027)', '{"stock_movements": []}'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(ctx, 11); err != nil {
+		t.Fatal(err)
+	}
+	for i, n := range notes {
+		wantVersion := 1
+		if n.want != n.was {
+			wantVersion = 2
+		}
+		var got, kept string
+		var version int
+		if err := pool.QueryRow(ctx, `
+			SELECT e.note, e.version, t.payload->'shopping_entries'->($1::int)->>'note'
+			FROM shopping_entries e, trash t WHERE e.free_text = $1::int::text AND t.kind = 'shopping'`, i).Scan(&got, &version, &kept); err != nil {
+			t.Fatal(err)
+		}
+		if got != n.want || kept != n.want || version != wantVersion {
+			t.Errorf("%q\n  on the list %q (version %d)\n in the trash %q\n        want %q (version %d)", n.was, got, version, kept, n.want, wantVersion)
+		}
+	}
+	if _, err := provider.DownTo(ctx, 10); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -41,7 +41,7 @@ func TestArchiveVehicleFlow(t *testing.T) {
 	expectNot(t, page, `href="/services/new?vehicle=`, `href="/kits/new?vehicle=`, `href="/items/new?vehicle=`, `action="`+path+`/odometer"`)
 	expectNot(t, a.get("/vehicles"), `href="`+path+`"`)
 	expect(t, a.get("/vehicles"), http.StatusOK, "1 archived vehicle")
-	expect(t, a.get("/vehicles?archived=1"), http.StatusOK, `href="`+path+`"`, "Active vehicles", `<span class="badge badge-muted" data-hint="Archived `, `<svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> Archived</span>`)
+	expect(t, a.get("/vehicles?archived=1"), http.StatusOK, `href="`+path+`"`, "Active vehicles", `<span class="badge badge-muted" data-hint="Archived `, `<svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> <span class="badge-word">Archived</span></span>`)
 	// Pickers leave it out; items tagged with it keep the tag when saved.
 	form := a.get("/services/new")
 	expect(t, form, http.StatusOK, `<span class="dot"></span>KTM 1290</label>`)
@@ -287,4 +287,51 @@ func TestDistanceUnitEverywhere(t *testing.T) {
 	expect(t, a.get("/services"), http.StatusOK, "12 100 mi")
 	expect(t, a.post("/services", url.Values{"vehicle_id": {vID}, "title": {"Wash"}, "performed_on": {"2026-10-25"}, "odometer": {"12050"}}),
 		http.StatusUnprocessableEntity, "Lower than the 12 100 mi logged on")
+}
+
+// Archive and Delete name only what the vehicle has.
+func TestVehicleNamesWhatItKeeps(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	page := vehiclePath(k390)
+	expect(t, a.get(page), http.StatusOK, "stay in stock; you can undo it")
+	made := a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Chain"}})
+	expect(t, made, http.StatusSeeOther)
+	kit := made.Header().Get("Location")
+	expect(t, a.get(page), http.StatusOK, "It has 1 kit, so it is archived, not deleted: it leaves the vehicle lists and reminders, keeps its kit, and you can restore it",
+		`Service kits</h2><span class="meta">1 kit</span>`)
+	if f := flashOf(t, a.postV(page+"/archive", nil)); f.Message != "Archived KTM 390. Its kit stays; restore it any time." {
+		t.Errorf("message = %q", f.Message)
+	}
+	expect(t, a.get("/vehicles?archived=1"), http.StatusOK, "<title>Archived vehicles ·", "<h1>Archived vehicles</h1>")
+	// Nothing more will come, so nothing is "yet".
+	expect(t, a.get(page), http.StatusOK, "No services logged.<")
+	expect(t, a.get(kit), http.StatusOK, ">No services logged with this kit.<", ">No parts.<")
+	expect(t, a.get("/activity?v="+itoa(k390)+"&kind=used"), http.StatusOK, "Nothing matches")
+
+	expect(t, a.postV(page+"/restore", nil), http.StatusSeeOther)
+	expect(t, a.post("/services", url.Values{"vehicle_id": {itoa(k390)}, "title": {"Chain clean"}, "performed_on": {"2026-10-20"}, "odometer": {"10000"}}), http.StatusSeeOther)
+	expect(t, a.get(page), http.StatusOK, "It has 1 service and 1 kit, so", "keeps its service and kit,")
+	if f := flashOf(t, a.postV(page+"/archive", nil)); f.Message != "Archived KTM 390. Its service and kit stay; restore it any time." {
+		t.Errorf("message = %q", f.Message)
+	}
+
+	// Its last records deleted in another tab leave nothing to name.
+	made = a.post("/vehicles", url.Values{"name": {"Heron"}})
+	expect(t, made, http.StatusSeeOther)
+	heron := made.Header().Get("Location")
+	if f := flashOf(t, a.post(heron+"/archive", url.Values{"version": {"1"}})); f.Message != "Archived Heron. Restore it any time." {
+		t.Errorf("message = %q", f.Message)
+	}
+
+	// One without items, kits or services.
+	made = a.post("/vehicles", url.Values{"name": {"Plover"}})
+	expect(t, made, http.StatusSeeOther)
+	empty := made.Header().Get("Location")
+	rec := a.get(empty)
+	expect(t, rec, http.StatusOK, "You can undo it", "No kits yet.", "No services logged yet.")
+	expectNot(t, rec, "stay in stock", `<span class="meta">0`)
+	if f := flashOf(t, a.postV(empty+"/delete", nil)); f.Message != "Deleted Plover" {
+		t.Errorf("message = %q", f.Message)
+	}
 }

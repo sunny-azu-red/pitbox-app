@@ -731,6 +731,19 @@ test("archive an item that a service still refers to", async ({ page }) => {
   await page.locator('main a[href^="/services/"]').first().click();
   await expect(page.locator("main")).toContainText("KTM Oil Filter");
 
+  // So does its edit form, with Archived in a badge beside the stock's: from
+  // the server, and still there when the script draws the row's badges again.
+  await (await headAction(page, "link", "Edit", true)).click();
+  const field = page.locator('input[name="part_item_text"]').first();
+  await expect(field).toHaveValue(/KTM Oil Filter/);
+  const badges = page.locator("[data-stock-badge]").first().locator(".badge");
+  await expect(badges).toHaveCount(2);
+  await expect(badges.last()).toHaveText("Archived");
+  await page.locator('input[name="part_qty"]').first().fill("2");
+  await expect(badges).toHaveCount(2);
+  await expect(badges.first()).toHaveAttribute("data-stock-level", "short");
+  await expect(badges.last()).toHaveText("Archived");
+
   await page.goto(itemURL);
   await (await headAction(page, "button", "Restore")).click();
   await expect(page.locator(".flash-success")).toContainText("Restored KTM Oil Filter");
@@ -1733,8 +1746,9 @@ test("work on a vehicle", async ({ page }, testInfo) => {
   await expect(page).toHaveURL(/\/shopping\?v=\d+$/);
   await expect(page.locator("main h1")).toHaveText("Shopping");
   await expect(page.locator('[aria-label="Filter by vehicle"]')).toHaveCount(0);
-  const entries = Number((await page.locator(".card-head").filter({ hasText: "On the list" }).locator(".meta").innerText()).split(" ")[0]);
-  expect(await shopCount()).toBe(entries);
+  // An empty list has no count in its head, so its rows are counted.
+  const onList = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "On the list" }) }).locator(".list li");
+  expect(await shopCount()).toBe(await onList.count());
 
   // All vehicles stops and keeps the search: every vehicle's matches.
   await page.goto("/stock");
@@ -5018,6 +5032,12 @@ test("a kit's history graph keeps its marks apart and its choice", async ({ page
     await last.hover();
     await expect(card).toBeVisible();
     await expect(card).toContainText("after the full service");
+    // Its point takes the link's shade while it is right under the link.
+    const point = () => card.locator(".graph-card").evaluate((c) => { const s = getComputedStyle(c, "::after"); return { color: s.backgroundColor, down: s.getPropertyValue("--point") === "down" }; });
+    const rest = await point();
+    await card.getByRole("link", { name: "Open service" }).hover();
+    if (rest.down) await expect.poll(async () => (await point()).color).not.toBe(rest.color);
+    else expect((await point()).color).toBe(rest.color);
     await last.click();
   }
   await expect(page).toHaveURL(/\/services\/\d+$/);

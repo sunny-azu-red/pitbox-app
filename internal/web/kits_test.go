@@ -622,3 +622,33 @@ func TestRing(t *testing.T) {
 		t.Errorf("150%%: red %+v, want half the circle %+v", over, half)
 	}
 }
+
+// A part that is archived has a badge of its own on the forms, beside how
+// much is in stock; the form's tab names the vehicle.
+func TestArchivedPartOnTheKitForm(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	oil := itemID(t, a.store, "Silkolene")
+	made := a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Oil Service"}, "line_item": {itoa(oil)}, "line_qty": {"1"}, "line_unit": {"l"}})
+	expect(t, made, http.StatusSeeOther)
+	kit := made.Header().Get("Location")
+	badges := regexp.MustCompile(`data-stock-badge>(<span class="badge[^>]*>[^<]* in stock</span>)<span class="badge badge-muted"><svg.*?</svg> <span class="badge-word">Archived</span></span></span>`)
+	rec := a.get(kit + "/edit")
+	expect(t, rec, http.StatusOK, "<title>Edit Oil Service · KTM 390 ·")
+	if badges.MatchString(rec.Body.String()) {
+		t.Error("a part that isn't archived is marked")
+	}
+	it, err := a.store.GetItem(context.Background(), oil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.store.ArchiveItem(context.Background(), oil, it.Version); err != nil {
+		t.Fatal(err)
+	}
+	if rec := a.get(kit + "/edit"); !badges.MatchString(rec.Body.String()) {
+		t.Error("the archived part isn't marked")
+	}
+	made = a.post("/services", url.Values{"vehicle_id": {itoa(k390)}, "title": {"Chain clean"}, "performed_on": {"2026-10-20"}, "odometer": {"10000"}})
+	expect(t, made, http.StatusSeeOther)
+	expect(t, a.get(made.Header().Get("Location")), http.StatusOK, "<title>Chain clean · KTM 390 ·")
+}

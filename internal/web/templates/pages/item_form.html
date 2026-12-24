@@ -6,7 +6,7 @@
   {{/* Enter submits with the first submit button in the form: make that a plain save, not "Save & add another". Out of sight, focus and the accessibility tree. */}}
   {{if and $d.IsNew (not $f.ShoppingID)}}<button class="sr-only" type="submit" tabindex="-1" aria-hidden="true">Save item</button>{{end}}
   {{if not $d.IsNew}}<input type="hidden" name="quantity_was" value="{{$f.QuantityWas}}"><input type="hidden" name="version" value="{{$f.Version}}">{{end}}
-  {{if $d.IsNew}}<input type="hidden" name="back" value="{{$f.Back}}">{{end}}
+  {{if $d.IsNew}}<input type="hidden" name="back" value="{{$f.Back}}">{{with $f.CopyOf}}<input type="hidden" name="copy_of" value="{{.}}">{{end}}{{end}}
   {{if $f.ShoppingID}}<input type="hidden" name="shopping_id" value="{{$f.ShoppingID}}"><input type="hidden" name="version" value="{{$f.Version}}">{{with $f.ShoppingV}}<input type="hidden" name="v" value="{{.}}">{{end}}{{end}}
   {{template "form-key" $f.FormKey}}
   {{template "form-banners" $f}}
@@ -64,9 +64,10 @@
     </div>
     <div class="form-grid mt">
       <div class="field{{if index $e "quantity"}} has-error{{end}}">
-        <label for="quantity">In stock</label>
+        {{/* Empty is 0 on a new item; an edit must say how much. */}}
+        {{if $d.IsNew}}<label for="quantity">In stock</label>{{else}}<div class="label-row"><label for="quantity">In stock</label>{{template "req"}}</div>{{end}}
         <div class="qty-input">
-          <input class="input" id="quantity" name="quantity" value="{{$f.Quantity}}" inputmode="decimal" placeholder="{{example "stock" $f.Unit $f.QuantityUnit}}" data-examples="{{examples "stock"}}" {{invalid (index $e "quantity") "quantity"}}>
+          <input class="input" id="quantity" name="quantity" value="{{$f.Quantity}}" inputmode="decimal" placeholder="{{example "stock" $f.Unit $f.QuantityUnit}}" data-examples="{{examples "stock"}}"{{if not $d.IsNew}} required{{end}} {{invalid (index $e "quantity") "quantity"}}>
           {{template "unit-select" (dict "Name" "quantity_unit" "Label" "Unit" "Units" $d.SubUnits "Value" $f.QuantityUnit "Sub" true)}}
         </div>
         {{template "field-err" (fieldErr (index $e "quantity") "quantity")}}

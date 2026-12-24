@@ -17,17 +17,18 @@
 {{if $v.Archived}}
 <form class="inline-form" method="post" action="/vehicles/{{$v.ID}}/restore"><input type="hidden" name="version" value="{{$v.Version}}"><button class="btn btn-primary" type="submit">{{icon "archive-restore"}} Restore</button></form>
 {{else if or $d.ServiceCount $d.KitCount}}
-<form class="inline-form" method="post" action="/vehicles/{{$v.ID}}/archive" data-more="1"><input type="hidden" name="version" value="{{$v.Version}}">{{$h := about (print "It has " (plural $d.ServiceCount "service") " and " (plural $d.KitCount "kit") ", so it is archived, not deleted: it leaves the vehicle lists and reminders, keeps its services and kits, and you can restore it")}}<button class="btn" type="submit" {{$h.Attrs}}>{{icon "archive"}} Archive</button>{{template "hint" $h}}</form>
+<form class="inline-form" method="post" action="/vehicles/{{$v.ID}}/archive" data-more="1"><input type="hidden" name="version" value="{{$v.Version}}">{{$h := about (print $d.ArchiveNote)}}<button class="btn" type="submit" {{$h.Attrs}}>{{icon "archive"}} Archive</button>{{template "hint" $h}}</form>
 {{else}}
-<form class="inline-form" method="post" action="/vehicles/{{$v.ID}}/delete" data-more="1"><input type="hidden" name="version" value="{{$v.Version}}">{{$h := about "Its items stay in stock; you can undo it"}}<button class="btn btn-danger" type="submit" {{$h.Attrs}}>{{icon "trash-2"}} Delete</button>{{template "hint" $h}}</form>
+<form class="inline-form" method="post" action="/vehicles/{{$v.ID}}/delete" data-more="1"><input type="hidden" name="version" value="{{$v.Version}}">{{$h := about "You can undo it"}}{{with $v.ItemCount}}{{$h = about (print "Its " (pluralOnly . "item") (or (and (eq . 1) " stays") " stay") " in stock; you can undo it")}}{{end}}<button class="btn btn-danger" type="submit" {{$h.Attrs}}>{{icon "trash-2"}} Delete</button>{{template "hint" $h}}</form>
 {{end}}
 {{end}}
 {{define "content"}}{{$d := .Data}}{{$v := $d.Vehicle}}
 <div class="split">
   <div class="stack">
     <section class="card">
-      <div class="card-head"><h2>{{icon "list-checks"}} Service kits</h2></div>
+      <div class="card-head"><h2>{{icon "list-checks"}} Service kits</h2>{{with len $d.Kits}}<span class="meta">{{plural . "kit"}}</span>{{end}}</div>
       {{if $d.Kits}}{{range $d.Kits}}{{if not .Kit.Archived}}{{template "kit-row" .}}{{end}}{{end}}{{range $d.Kits}}{{if .Kit.Archived}}{{template "kit-row" .}}{{end}}{{end}}
+      {{else if $v.Archived}}<div class="card-body muted small">No kits.</div>
       {{else}}<div class="card-body muted small">No kits yet. A kit lists the parts of a recurring job (oil service, brake pads…). It shows what you have and what is missing, and can remind you when the job is due.</div>{{end}}
       {{if not $v.Archived}}<div class="card-foot card-actions"><a class="btn btn-sm" href="/kits/new?vehicle={{$v.ID}}">{{icon "plus"}} Add kit</a></div>{{end}}
     </section>
@@ -110,8 +111,8 @@
 
     {{$all := withQuery "/services" (print "v=" $v.ID)}}
     {{template "services-card" (dict "Visits" $d.Visits "Here" $v.ID "More" $all "Labor" $d.Labor
-      "Empty" (or (and $d.Book "No services logged since you bought it.") "No services logged yet."))}}
-    {{if $d.Book}}{{template "services-card" (dict "Book" true "Visits" $d.Book "Here" $v.ID "More" (and $d.BookMore $all) "Labor" $d.BookLabor)}}{{end}}
+      "Empty" (or (and $d.Book "No services logged since you bought it.") (and $v.Archived "No services logged.") "No services logged yet."))}}
+    {{if $d.Book}}{{template "services-card" (dict "Book" true "Visits" $d.Book "Here" $v.ID "More" (and $d.BookMore $all) "Meta" (plural $d.BookCount "service") "Labor" $d.BookLabor)}}{{end}}
   </div>
 </div>
 {{template "unit-config"}}

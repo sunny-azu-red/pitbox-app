@@ -109,7 +109,7 @@
      vehicle is one line of a list (the /vehicles cards' stats). */}}
 {{define "warranty-text"}}{{if eq .State "active"}}<span>{{icon "shield-check"}} {{.State.Label}}</span>{{else if eq .State "soon"}}<span>{{icon "shield-alert"}} {{.State.Label}}</span>{{else if eq .State "lost"}}<span>{{icon "shield-x"}} {{.State.Label}}</span>{{else if eq .State "ended"}}<span>{{icon "shield"}} {{.State.Label}}</span>{{end}}{{end}}
 
-{{define "archived-badge"}}<span class="badge badge-muted"{{with .}} data-hint="Archived {{date .}}" aria-description="Archived {{date .}}"{{end}}>{{icon "archive"}} Archived</span>{{end}}
+{{define "archived-badge"}}<span class="badge badge-muted"{{with .}} data-hint="Archived {{date .}}" aria-description="Archived {{date .}}"{{end}}>{{icon "archive"}} <span class="badge-word">Archived</span></span>{{end}}
 
 {{define "archived-date-badge"}}<span class="badge badge-muted">{{icon "archive"}} Archived {{date .}}</span>{{end}}
 
@@ -289,13 +289,14 @@
 {{define "stock-badge"}}{{if .Text}}<span class="badge {{.Class}}" data-stock-level="{{.Level}}"{{with .Title}} data-hint="{{.}}" aria-description="{{.}}"{{end}}>{{with .Icon}}{{icon .}} {{end}}{{.Text}}</span>{{end}}{{end}}
 
 {{/* The stock badges app.js copies into part rows, once per page: their
-     text has {have}, {need} and {min} for it to fill in. */}}
+     text has {have}, {need} and {min} for it to fill in; and the one beside
+     it of an item that is archived. */}}
 {{/* The units and number format app.js reads amounts and "20k" with
      (stockConfig), for every page with a number box that is without the
      stock badges' templates, which carry them too. */}}
 {{define "unit-config"}}<template id="unit-config" data-units="{{stockUnits}}"></template>{{end}}
 
-{{define "stock-badge-templates"}}<template id="stock-badges" data-units="{{stockUnits}}">{{range stockBadgeLevels}}{{template "stock-badge" .}}{{end}}</template>{{end}}
+{{define "stock-badge-templates"}}<template id="stock-badges" data-units="{{stockUnits}}">{{range stockBadgeLevels}}{{template "stock-badge" .}}{{end}}<span data-archived-badge>{{template "archived-badge"}}</span></template>{{end}}
 
 {{/* The best-before date, coloured and worded by how soon it is (nothing
      left in stock can expire). Data: stock.Item. */}}
@@ -346,9 +347,9 @@
      "Shared with" the others). */}}
 {{define "stock-section"}}{{$vs := .Vehicles}}{{$sec := .Section}}{{$here := or .Here 0}}
 {{/* A section for one vehicle is tinted with its colour. */}}
-<section class="card section{{if $sec.Shared}} section-shared{{end}}" aria-label="{{$sec.Title}}"{{if not (or $sec.General $sec.Shared)}}{{with index $sec.Vehicles 0}} style="{{chipStyle .Color}}"{{end}}{{end}}>
+{{$id := hintID}}<section class="card section{{if $sec.Shared}} section-shared{{end}}" aria-labelledby="{{$id}}"{{if not (or $sec.General $sec.Shared)}}{{with index $sec.Vehicles 0}} style="{{chipStyle .Color}}"{{end}}{{end}}>
   <div class="section-head">
-    {{if $.Sub}}<h3>{{else}}<h2>{{end}}
+    {{if $.Sub}}<h3 id="{{$id}}">{{else}}<h2 id="{{$id}}">{{end}}
       {{if $sec.General}}{{icon "toolbox"}} General <span class="muted small">(not tied to a vehicle)</span>
       {{else if and $sec.Shared $here}}{{icon "tag"}} Shared with {{range $sec.Vehicles}}{{if ne .ID $here}}{{template "chip" .}}{{end}}{{end}}
       {{else if $sec.Shared}}{{icon "tag"}} Shared {{range $sec.Vehicles}}{{template "chip" .}}{{end}}
@@ -451,7 +452,7 @@
   <div class="field">
     <div class="input item-box"{{if $row.ItemID}} data-hint="{{$row.Text}}"{{end}}>
       <input name="{{.Prefix}}_item_text" value="{{$row.Text}}" placeholder="Choose an item…" aria-label="Item" list="part-items" autocomplete="off" data-item-pick="part-items">
-      <span class="item-status" data-stock-badge>{{template "stock-badge" $row.Badge}}</span>
+      <span class="item-status" data-stock-badge>{{template "stock-badge" $row.Badge}}{{if $row.Archived}}{{template "archived-badge"}}{{end}}</span>
     </div>
     <input type="hidden" name="{{.Prefix}}_item" value="{{with $row.ItemID}}{{.}}{{end}}" data-item-id>
     {{template "err" $row.Error}}
@@ -548,14 +549,17 @@
 {{/* A card footer's labour total, all of the services and not just those listed: float64 */}}
 {{define "labour-total"}}<span class="total"><span>Labour in total</span><strong>{{money .}}</strong></span>{{end}}
 
-{{/* Compact movement list for narrow columns: []Movement */}}
+{{/* Compact movement list for narrow columns: []Movement. What happened,
+     where (the shop, or the service that took it) and what it cost (a
+     service's part has no price: it was paid for when it was bought); the
+     day last, so every row ends with it. */}}
 {{define "activity-list"}}
 <ul class="list">
 {{range .}}
   <li>
     <span class="grow">
       <a class="title" href="/items/{{.ItemID}}">{{.ItemName}}</a>
-      <span class="meta">{{if .ServiceRecordID}}{{.ServiceTitle}}{{else}}{{.Kind.Label}}{{end}} · {{ago .OccurredOn}}{{with .TotalPrice}} · {{money .}}{{end}}</span>
+      <span class="meta">{{if .ServiceRecordID}}Used in service · {{.ServiceTitle}}{{else}}{{.Kind.Label}}{{with .Supplier}} · {{.}}{{end}}{{with .TotalPrice}} · {{money .}}{{end}}{{end}} · {{ago .OccurredOn}}</span>
     </span>
     <span class="end {{if lt .Delta 0.0}}delta-neg{{else}}delta-pos{{end}}">{{.DeltaText}}</span>
   </li>
@@ -574,7 +578,7 @@
   <ul class="list">
     {{range .Matches}}
     <li>
-      <span class="grow"><span class="title-row"><a class="title" href="/items/{{.ID}}">{{.DisplayName}}</a>{{if .Chips}}{{template "vehicle-chips" (dict "IDs" .VehicleIDs "Vehicles" $vs "Link" false)}}{{end}}</span><span class="stock-line">{{template "stock-badge" (stockBadge .Item true)}}{{if .Archived}}<span class="badge badge-muted">{{icon "archive"}} Archived</span>{{end}}</span></span>
+      <span class="grow"><span class="title-row"><a class="title" href="/items/{{.ID}}">{{.DisplayName}}</a>{{if .Chips}}{{template "vehicle-chips" (dict "IDs" .VehicleIDs "Vehicles" $vs "Link" false)}}{{end}}</span><span class="stock-line">{{template "stock-badge" (stockBadge .Item true)}}{{if .Archived}}{{template "archived-badge"}}{{end}}</span></span>
       <form class="inline-form" method="post" action="/shopping/{{$entry}}/link"><input type="hidden" name="item_id" value="{{.ID}}"><input type="hidden" name="version" value="{{$version}}">{{with $v}}<input type="hidden" name="v" value="{{.}}">{{end}}<button class="btn btn-sm btn-primary" type="submit">{{icon "package-plus"}} {{if .Archived}}Restore and add to it{{else}}Add to this item{{end}}</button></form>
     </li>
     {{end}}

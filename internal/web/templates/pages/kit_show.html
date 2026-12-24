@@ -28,12 +28,12 @@
   {{$shop := and .CanShop (toList .Lines .Listed)}}
   <div class="card-head">
     <h2>{{icon "package"}} {{.Title}}</h2>
-    <span class="meta">{{if .Sort.Custom}}{{$h := about "Show the parts in the order of the kit"}}<a class="more sort-reset" href="{{.Sort.ResetHref}}" {{$h.Attrs}}>{{icon "x"}} Reset order</a>{{template "hint" $h}}<span>·</span>{{end}}<span>{{plural .Readiness.Lines "part"}}{{if .Readiness.Ready}} · all in stock{{else if .Readiness.ShortLines}} · {{.Readiness.ShortLines}} missing{{end}}</span></span>
+    <span class="meta">{{if .Sort.Custom}}{{$h := about "Show the parts in the order of the kit"}}<a class="more sort-reset" href="{{.Sort.ResetHref}}" {{$h.Attrs}}>{{icon "x"}} Reset order</a>{{template "hint" $h}}{{if .Readiness.Lines}}<span>·</span>{{end}}{{end}}{{if .Readiness.Lines}}<span>{{plural .Readiness.Lines "part"}}{{if .Readiness.Ready}} · all in stock{{else if .Readiness.ShortLines}} · {{.Readiness.ShortLines}} missing{{end}}</span>{{end}}</span>
   </div>
   {{if .Lines}}
   {{template "kit-parts-table" (dict "Lines" .Lines "Sort" .Sort "Listed" .Listed)}}
   {{else}}
-  <div class="card-body muted small">{{.EmptyText}} <a href="/kits/{{.KitID}}/edit">Add the parts</a> {{.EmptyAdd}}</div>
+  <div class="card-body muted small">No {{.Empty}}{{if .CanShop}} yet. <a href="/kits/{{.KitID}}/edit">Add the parts</a> {{.EmptyAdd}}{{else}}.{{end}}</div>
   {{end}}
   {{/* What you do with the parts sits under them (docs/design.md, "Card footer"). */}}
   {{if $shop}}
@@ -131,16 +131,16 @@
 </div>{{end}}
 <div class="split">
   <div class="stack">
-    {{template "kit-parts-card" (dict "Title" (or (and $k.Halfway "Full parts") "Parts") "KitID" $k.ID "Lines" $d.Lines "Readiness" $fr "Sort" $d.Sort "EmptyText" "No parts yet." "EmptyAdd" "this job needs." "CanShop" $d.Active "Halfway" "0" "Listed" $d.Listed)}}
+    {{template "kit-parts-card" (dict "Title" (or (and $k.Halfway "Full parts") "Parts") "KitID" $k.ID "Lines" $d.Lines "Readiness" $fr "Sort" $d.Sort "Empty" "parts" "EmptyAdd" "this job needs." "CanShop" $d.Active "Halfway" "0" "Listed" $d.Listed)}}
     {{if $k.Halfway}}
-    {{template "kit-parts-card" (dict "Title" "Halfway parts" "KitID" $k.ID "Lines" $d.HalfwayLines "Readiness" $ir "Sort" $d.Sort "EmptyText" "No halfway parts yet." "EmptyAdd" "the halfway service needs." "CanShop" $d.Active "Halfway" "1" "Listed" $d.Listed)}}
+    {{template "kit-parts-card" (dict "Title" "Halfway parts" "KitID" $k.ID "Lines" $d.HalfwayLines "Readiness" $ir "Sort" $d.Sort "Empty" "halfway parts" "EmptyAdd" "the halfway service needs." "CanShop" $d.Active "Halfway" "1" "Listed" $d.Listed)}}
     {{end}}
   </div>
 
   <div class="stack">
     {{template "kit-schedule" $d}}
     {{template "services-card" (dict "Services" $d.Services "Here" $k.VehicleID "Meta" (and $d.Services (plural (len $d.Services) "service"))
-      "Empty" (or (and $d.Book "No services logged with this kit since you bought the vehicle.") "No services logged with this kit yet."))}}
+      "Empty" (or (and $d.Book "No services logged with this kit since you bought the vehicle.") (and (not $d.Active) "No services logged with this kit.") "No services logged with this kit yet."))}}
     {{if $d.Book}}{{template "services-card" (dict "Book" true "Services" $d.Book "Here" $k.VehicleID "Meta" (plural (len $d.Book) "service"))}}{{end}}
   </div>
 </div>

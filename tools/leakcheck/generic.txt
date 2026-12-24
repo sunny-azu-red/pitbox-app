@@ -27,3 +27,5 @@ CR2032
 # The vehicle form's own example ("e.g. Happiness"), by the owner's decision
 # (2026-12-24).
 Happiness
+# The app's own notes for a row's + and − ("Quick +", "Quick −")
+Quick

@@ -1100,6 +1100,13 @@
     }
     return badge;
   }
+  // archivedBadgeFor is the badge beside it of an archived item's <option>
+  // (data-archived: only the row that has the item already offers it).
+  function archivedBadgeFor(opt) {
+    var tpl = document.getElementById("stock-badges");
+    var badge = tpl && opt.hasAttribute("data-archived") && tpl.content.querySelector("[data-archived-badge] > .badge");
+    return badge ? badge.cloneNode(true) : "";
+  }
   function updateStockBadges(el) {
     if (!document.getElementById("stock-badges")) return;
     var group = el.closest("[data-stock-need]");
@@ -1128,7 +1135,7 @@
         if (badge) {
           var level = badge.getAttribute("data-stock-level");
           short = level === "short" || (level === "out" && n > 0);
-          slot.appendChild(badge);
+          slot.append(badge, archivedBadgeFor(p.opt));
         }
       }
       // A row a save marked short stays marked until it isn't.
@@ -1316,7 +1323,7 @@
           var text = document.createElement("span");
           text.className = "combo-text";
           text.textContent = o.value;
-          li.append(text, badge);
+          li.append(text, badge, archivedBadgeFor(o));
         } else {
           li.textContent = o.value;
         }

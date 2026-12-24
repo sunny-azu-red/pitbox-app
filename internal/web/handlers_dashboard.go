@@ -15,18 +15,17 @@ import (
 )
 
 type dashboardPage struct {
-	Vehicles        []stock.Vehicle
-	VehicleMap      map[int64]stock.Vehicle
-	ItemCount       int
-	LowItems        []stock.Item
-	Expiring        []stock.Item
-	Upcoming        []kitView
-	KitCount        int
-	ArchivedKits    bool // there are only archived ones
-	Recent          []stock.Movement
-	Stats           store.Stats
-	SuggestionCount int
-	ShoppingCount   int // entries on the vehicle's part of the shopping list
+	Vehicles      []stock.Vehicle
+	VehicleMap    map[int64]stock.Vehicle
+	ItemCount     int
+	LowItems      []stock.Item
+	Expiring      []stock.Item
+	Upcoming      []kitView
+	KitCount      int
+	ArchivedKits  bool // there are only archived ones
+	Recent        []stock.Movement
+	Stats         store.Stats
+	ShoppingCount int // entries on the vehicle's part of the shopping list
 	// VehicleID is the vehicle the dashboard is about (0 for all), and
 	// VehicleName its name; Working the vehicle being worked on.
 	VehicleID   int64
@@ -100,10 +99,8 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 	p := dashboardPage{
 		Vehicles: activeVehicles(vehicles), VehicleMap: vehicleMap(vehicles),
 		Recent: recent, Stats: stats, VehicleID: vid, Working: working,
-		// The vehicle's part of the shopping list, as its links open it;
-		// what is listed counts whoever it was added for.
-		SuggestionCount: len(stock.SuggestPurchases(items, kits, listedQuantities(shopping), *s.today(), vid)),
 	}
+	// The vehicle's part of the shopping list, as its tile opens it.
 	part, _ := stock.ShoppingFor(shopping, vid)
 	p.ShoppingCount = len(part)
 	// The rest is the vehicle's too: what fits it, and its own kits.
@@ -179,6 +176,25 @@ func (p activityPage) ChipQuery(id int64, general bool) string {
 	return p.filterValues(p.Kind, 0).Encode()
 }
 
+// VehicleChip and KindChip are where a vehicle's and a type's chip lead: to
+// what it filters by, or, the chosen one's, to the page without that filter
+// and with the others, the year too.
+func (p activityPage) VehicleChip(id int64) string {
+	if id == p.VehicleID {
+		p.VehicleID = 0
+		return p.KindQuery(p.Kind)
+	}
+	return p.ChipQuery(id, p.General)
+}
+
+// KindChip: see VehicleChip.
+func (p activityPage) KindChip(kind string) string {
+	if kind == p.Kind {
+		kind = ""
+	}
+	return p.KindQuery(kind)
+}
+
 // KindQuery is the query string for the given kind ("" for all), keeping
 // the year, the item filter and the sort, and starting at the first page.
 func (p activityPage) KindQuery(kind string) string { return p.filterValues(kind, p.Year).Encode() }
@@ -198,6 +214,27 @@ func (p activityPage) YearFields() []hiddenField {
 
 // hiddenField is an <input type="hidden">.
 type hiddenField struct{ Name, Value string }
+
+// EmptyTitle says whose activity there is none of; "yet" unless it is
+// archived, so nothing more will come.
+func (p activityPage) EmptyTitle() string {
+	of, archived := "", false
+	switch {
+	case p.Item != nil:
+		of, archived = p.Item.DisplayName(), p.Item.Archived()
+	case p.VehicleID != 0:
+		of = p.VehicleName
+		archived = slices.ContainsFunc(p.Vehicles, func(v stock.Vehicle) bool { return v.ID == p.VehicleID && v.Archived() })
+	case p.General:
+		return "No general activity yet"
+	default:
+		return "No activity yet"
+	}
+	if archived {
+		return "No activity for " + of
+	}
+	return "No activity for " + of + " yet"
+}
 
 // AllQuery drops the kind and the year, keeping the item filter and the sort.
 func (p activityPage) AllQuery() string { return p.filterValues("", 0).Encode() }

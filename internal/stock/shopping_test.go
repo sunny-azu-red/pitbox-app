@@ -126,7 +126,7 @@ func TestSuggestPurchasesForAVehicle(t *testing.T) {
 		}
 		for _, s := range got {
 			w, ok := tt.want[s.Item.ID]
-			if !ok || s.Quantity != w.qty || strings.Join(s.Reasons, "; ") != w.reasons || !slices.Equal(s.VehicleIDs, w.vehicles) {
+			if !ok || s.Quantity != w.qty || strings.Join(s.Reasons, NoteSep) != w.reasons || !slices.Equal(s.VehicleIDs, w.vehicles) {
 				t.Errorf("%s: item %d = %v %q %v, want %+v", tt.name, s.Item.ID, s.Quantity, s.Reasons, s.VehicleIDs, w)
 			}
 		}
@@ -163,19 +163,19 @@ func TestTidyShortNotes(t *testing.T) {
 		{"", ""},
 		{"sintered", "sintered"},
 		{"Short for the Oil kit", "Short for the Oil kit"},
-		{"Short for the Oil kit; Short for the Coolant kit", "Short for the Oil and Coolant kits"},
+		{"Short for the Oil kit · Short for the Coolant kit", "Short for the Oil and Coolant kits"},
 		// The note's own words stay where they are, the reason where it was first.
-		{"sintered; Short for the Oil kit; from Moto24; Short for the Coolant kit", "sintered; Short for the Oil and Coolant kits; from Moto24"},
-		{"Below the minimum of 2 pcs; Short for the Oil and Coolant kits; Short for the Coolant kit", "Below the minimum of 2 pcs; Short for the Oil and Coolant kits"},
-		{"Short for the Oil and Coolant kits; Short for the Brakes kit; Short for the oil kit", "Short for the Oil, Coolant and Brakes kits"},
+		{"sintered · Short for the Oil kit · from Moto24 · Short for the Coolant kit", "sintered · Short for the Oil and Coolant kits · from Moto24"},
+		{"Below the minimum of 2 pcs · Short for the Oil and Coolant kits · Short for the Coolant kit", "Below the minimum of 2 pcs · Short for the Oil and Coolant kits"},
+		{"Short for the Oil and Coolant kits · Short for the Brakes kit · Short for the oil kit", "Short for the Oil, Coolant and Brakes kits"},
 		// Names with an "and", a comma or the noun of their own.
-		{"Short for the Oil and Chain and Sprockets kits; Short for the Chain and Sprockets kit", "Short for the Oil and Chain and Sprockets kits"},
-		{"Short for the Pads, front, Oil and Coolant kits; Short for the Pads, front kit; Short for the Winter kit", "Short for the Pads, front, Oil, Coolant and Winter kits"},
-		{"Short for the Chain and Sprockets kit; Short for the Oil kit", "Short for the Chain and Sprockets and Oil kits"},
+		{"Short for the Oil and Chain and Sprockets kits · Short for the Chain and Sprockets kit", "Short for the Oil and Chain and Sprockets kits"},
+		{"Short for the Pads, front, Oil and Coolant kits · Short for the Pads, front kit · Short for the Winter kit", "Short for the Pads, front, Oil, Coolant and Winter kits"},
+		{"Short for the Chain and Sprockets kit · Short for the Oil kit", "Short for the Chain and Sprockets and Oil kits"},
 		// Kits and services apart.
-		{"Short for the Oil kit; Short for the Oil change service; Short for the Winter kit; Short for the Brake service", "Short for the Oil and Winter kits; Short for the Oil change and Brake services"},
-		{"Short for the Winter Kit; Short for the winter kit", "Short for the Winter Kit"},
-		{"Short for a kit; Short for the trip", "Short for a kit; Short for the trip"},
+		{"Short for the Oil kit · Short for the Oil change service · Short for the Winter kit · Short for the Brake service", "Short for the Oil and Winter kits · Short for the Oil change and Brake services"},
+		{"Short for the Winter Kit · Short for the winter kit", "Short for the Winter Kit"},
+		{"Short for a kit · Short for the trip", "Short for a kit · Short for the trip"},
 	} {
 		got := TidyShortNotes(tt.note, kits)
 		if got != tt.want {

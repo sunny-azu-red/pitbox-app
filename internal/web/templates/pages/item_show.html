@@ -6,7 +6,7 @@
 {{with $it.Category}}<span class="badge badge-muted">{{icon "tag"}} {{.}}</span>{{end}}
 {{template "stock-badge" (stockBadge $it false)}}
 {{if $d.ExpiryState}}{{template "expiry-badge" $it}}{{end}}
-{{if $it.Archived}}<span>Left out of stock, part lists and suggestions. Its stock changes stay{{with $d.Usage.String}}, and it stays in {{.}}{{end}}.</span>{{end}}
+{{if $it.Archived}}<span>Left out of stock, part lists and suggestions.{{if $d.Movements}} Its stock changes stay{{with $d.Usage.String}}, and it stays in {{.}}{{end}}.{{else}}{{with $d.Usage.String}} It stays in {{.}}.{{end}}{{end}}</span>{{end}}
 {{end}}
 {{define "head-actions"}}{{$d := .Data}}{{$it := $d.Item}}
 <a class="btn" href="/items/{{$it.ID}}/edit" data-more="3">{{icon "pencil"}} Edit</a>
@@ -55,11 +55,11 @@
         <h2>{{icon "activity"}} Activity</h2>
         <span class="meta">
           {{if $d.History.Custom}}{{$h := about "Show the newest changes first"}}<a class="more sort-reset" href="{{$d.History.ResetHref}}" {{$h.Attrs}}>{{icon "x"}} Reset order</a>{{template "hint" $h}}<span>·</span>{{end}}
-          {{if $d.HistoryCapped}}<a class="more" href="{{withQuery "/activity" $d.AllEntriesQuery}}">All activity {{icon "chevron-right"}}</a>{{else}}<span>{{plural (len $d.Movements) "change"}}</span>{{end}}
+          {{if $d.HistoryCapped}}<a class="more" href="{{withQuery "/activity" $d.AllEntriesQuery}}">All activity {{icon "chevron-right"}}</a>{{else}}{{with len $d.Movements}}<span>{{plural . "change"}}</span>{{end}}{{end}}
         </span>
       </div>
       {{if $d.Movements}}{{template "movement-table" (dict "Movements" $d.Movements "ShowItem" false "Sort" $d.History "Working" (and $.WorkingOn $.WorkingOn.ID))}}
-      {{else}}<div class="card-body muted small">No stock changes yet.</div>{{end}}
+      {{else}}<div class="card-body muted small">No activity{{if not $it.Archived}} yet{{end}}.</div>{{end}}
     </section>
   </div>
 
@@ -102,7 +102,7 @@
         {{range $it.DisplaySKUs}}<tr><td>{{$h := about (print skuSearchTitle)}}<a class="sku-link" href="{{skuSearch .Code .Brand}}" target="_blank" rel="noopener noreferrer" style="--n: {{len .Code}}" {{$h.Attrs}}>{{.Code}}</a>{{template "hint" $h}}</td><td>{{.Kind.Label}}{{with .Brand}} · {{.}}{{end}}</td><td class="num">{{.Pack $it.Unit}}</td></tr>{{end}}
         </tbody>
       </table>
-      {{else}}<div class="card-body muted small">No SKUs yet. <a href="/items/{{$it.ID}}/edit">Add some</a> to find this item by its codes.</div>{{end}}
+      {{else}}<div class="card-body muted small">{{if $it.Archived}}No SKUs.{{else}}No SKUs yet. <a href="/items/{{$it.ID}}/edit">Add some</a> to find this item by its codes.{{end}}</div>{{end}}
     </section>
 
     <section class="card card-pad">

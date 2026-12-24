@@ -400,7 +400,7 @@ func TestArchiveItemFlow(t *testing.T) {
 	expect(t, a.get(path), http.StatusOK, "Archived", "Its stock changes stay, and it stays in 1 kit.", `action="`+path+`/restore"`)
 	stockPage := a.get("/stock")
 	expectNot(t, stockPage, "15W50 PRO 4 XP")
-	expect(t, a.get("/stock?archived=1"), http.StatusOK, "15W50 PRO 4 XP", `<span class="badge badge-muted" data-hint="Archived `, `<svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> Archived</span>`)
+	expect(t, a.get("/stock?archived=1"), http.StatusOK, "15W50 PRO 4 XP", `<span class="badge badge-muted" data-hint="Archived `, `<svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> <span class="badge-word">Archived</span></span>`)
 	expect(t, a.get(kit), http.StatusOK, "15W50 PRO 4 XP", `Edit the kit to replace or remove it."><svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> Archived</span>`)
 
 	// Saving the kit keeps the archived line.
@@ -844,8 +844,8 @@ func TestItemsForAnArchivedVehicle(t *testing.T) {
 	expect(t, a.get(stockOf+"&general=1"), http.StatusOK, `class="btn btn-primary" href="/items/new"`)
 	// Its dashboard, from an old address, offers nothing new either.
 	rec := a.get("/?v=" + itoa(k390))
-	expect(t, rec, http.StatusOK, "KTM 390 dashboard", "No active kits", "Nothing is due on an archived vehicle.")
-	expectNot(t, rec, `class="btn btn-primary" href="/items/new`, "new?vehicle="+itoa(k390), "No kits yet")
+	expect(t, rec, http.StatusOK, "KTM 390 dashboard", "Nothing is due on an archived vehicle.")
+	expectNot(t, rec, `class="btn btn-primary" href="/items/new`, "new?vehicle="+itoa(k390), "No kits yet", "No active kits")
 	// Its kit's edit form names the item form without it.
 	rec = a.get(kit + "/edit")
 	expect(t, rec, http.StatusOK, `href="/items/new" target="_blank"`)
@@ -882,7 +882,20 @@ func TestItemsForAnArchivedVehicle(t *testing.T) {
 	}
 	expect(t, edit(other, "Rags", k390), http.StatusUnprocessableEntity, "KTM 390 is archived")
 	// A copy of what fits it isn't for it.
-	expectNot(t, a.get("/items/new?from="+itoa(oil)), `name="vehicle" value="`+itoa(k390)+`"`)
+	rec = a.get("/items/new?from=" + itoa(oil))
+	expect(t, rec, http.StatusOK, `<div class="flash flash-info" role="status">`, "<span>KTM 390 is archived, so this copy isn&#39;t for it. Pick a vehicle, or the item will be General.</span>")
+	expectNot(t, rec, `name="vehicle" value="`+itoa(k390)+`"`)
+	// The note stays while the form has something to correct, as its vehicles
+	// stand then.
+	form := url.Values{"copy_of": {itoa(oil)}, "name": {""}, "unit": {"ml"}}
+	expect(t, a.post("/items", form), http.StatusUnprocessableEntity, `name="copy_of" value="`+itoa(oil)+`"`, "Pick a vehicle, or the item will be General.</span>")
+	form.Set("vehicle", itoa(k1290))
+	expect(t, a.post("/items", form), http.StatusUnprocessableEntity, "<span>KTM 390 is archived, so this copy isn&#39;t for it.</span>")
+	// One for an active vehicle too is still for that one; for no archived
+	// one there is nothing to say.
+	expectNot(t, a.get("/items/new?from="+itoa(other)), "flash-info")
+	rec = a.get("/items/new?from=" + itoa(itemID(t, a.store, "O-Ring")))
+	expect(t, rec, http.StatusOK, "<span>KTM 390 is archived, so this copy isn&#39;t for it.</span>", `name="vehicle" value="`+itoa(k1290)+`" checked`)
 }
 
 // An archived item warns of nothing: it isn't kept in stock.
@@ -908,5 +921,65 @@ func TestArchivedItemWarnsOfNothing(t *testing.T) {
 	for _, filter := range []string{"low=1", "exp=1"} {
 		expectNot(t, a.get("/stock?archived=1&"+filter), "Grease")
 		expectNot(t, a.get("/stock/export.txt?archived=1&"+filter), "Grease")
+	}
+}
+
+// What a gift or a warranty replacement cost, 0, isn't what the item is
+// worth: the last price paid is.
+func TestAFreePurchaseIsNotThePrice(t *testing.T) {
+	a := newApp(t)
+	made := a.post("/items", url.Values{"name": {"Spark Plug"}, "unit": {"piece"}, "quantity": {"2"}, "total_price": {"20"}, "bought_on": {"2026-10-01"}, "supplier": {"Moto24"}})
+	expect(t, made, http.StatusSeeOther)
+	page := made.Header().Get("Location")
+	expect(t, a.post(page+"/movements", url.Values{"kind": {"bought"}, "amount": {"1"}, "total_price": {"0"}, "occurred_on": {"2026-10-20"}}), http.StatusSeeOther)
+	rec := a.get(page)
+	expect(t, rec, http.StatusOK, "3 pcs", "worth about 30.00", "<dt>Last price</dt><dd>10.00", `<td class="num">0.00`)
+	expect(t, a.get("/"), http.StatusOK, `Stock value</span><span class="value money">30.00`)
+	expect(t, a.get("/stock/export.csv"), http.StatusOK, ",10.00,piece,30.00,2026-10-01,Moto24")
+	// Only ever free: no price, and nothing it is worth.
+	made = a.post("/items", url.Values{"name": {"Sticker"}, "unit": {"piece"}, "quantity": {"2"}, "total_price": {"0"}, "bought_on": {"2026-10-01"}})
+	expect(t, made, http.StatusSeeOther)
+	rec = a.get(made.Header().Get("Location"))
+	expect(t, rec, http.StatusOK, "<dt>Last price</dt><dd>—</dd>")
+	expectNot(t, rec, "worth about")
+	expect(t, a.get("/"), http.StatusOK, `Stock value</span><span class="value money">30.00`)
+}
+
+// An archived item keeps only what it has: one with a kit and no stock
+// changes said its stock changes stay.
+func TestArchivedItemNamesWhatItKeeps(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	made := a.post("/items", url.Values{"name": {"Gasket"}, "unit": {"piece"}})
+	expect(t, made, http.StatusSeeOther)
+	page := made.Header().Get("Location")
+	id := strings.TrimPrefix(page, "/items/")
+	expect(t, a.get(page), http.StatusOK, "No activity yet.")
+	expect(t, a.get("/activity?item="+id), http.StatusOK, "<h2>No activity for Gasket yet</h2>")
+	expect(t, a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Head"}, "line_item": {id}, "line_qty": {"1"}, "line_unit": {"pcs"}}), http.StatusSeeOther)
+	rec := a.postV(page+"/archive", nil)
+	if f := flashOf(t, rec); f.Message != "Archived Gasket. Restore it any time." {
+		t.Errorf("message = %q", f.Message)
+	}
+	expect(t, a.get(page), http.StatusOK, "Left out of stock, part lists and suggestions. It stays in 1 kit.", "No activity.<", "No SKUs.<")
+	expect(t, a.get("/activity?item="+id), http.StatusOK, "<h2>No activity for Gasket</h2>")
+}
+
+// In stock can't be empty on the edit form, and says so; on a new item
+// empty is 0.
+func TestInStockIsRequiredOnTheEditForm(t *testing.T) {
+	a := newApp(t)
+	a.seed()
+	box := regexp.MustCompile(`<input class="input" id="quantity"[^>]* required`)
+	const star = `<label for="quantity">In stock</label><span class="req"`
+	rec := a.get(itemPath(itemID(t, a.store, "Silkolene")) + "/edit")
+	expect(t, rec, http.StatusOK, star)
+	if !box.MatchString(rec.Body.String()) {
+		t.Error("the edit form's In stock isn't required")
+	}
+	rec = a.get("/items/new")
+	expectNot(t, rec, star)
+	if box.MatchString(rec.Body.String()) {
+		t.Error("the new item's In stock is required")
 	}
 }

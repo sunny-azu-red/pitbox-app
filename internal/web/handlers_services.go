@@ -321,7 +321,7 @@ func (s *Server) serviceNew(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		if k.Archived() {
-			s.setFlash(w, "error", "This kit is archived; restore it first.")
+			s.setFlash(w, "error", k.Name+" is archived; restore it first.")
 			s.redirect(w, r, kitPath(k.ID), "")
 			return nil
 		}
@@ -620,7 +620,7 @@ func (s *Server) serviceShow(w http.ResponseWriter, r *http.Request) error {
 	if done, err := s.elsewhere(w, r, rec.VehicleID, toServices); done || err != nil {
 		return err
 	}
-	s.render(w, r, http.StatusOK, "service_show", View{Title: rec.Title, Nav: "services", Data: rec})
+	s.render(w, r, http.StatusOK, "service_show", View{Title: rec.Title + " · " + rec.VehicleName, Nav: "services", Data: rec})
 	return nil
 }
 
@@ -724,8 +724,13 @@ func (p servicesPage) ArchivedKitsQuery(show bool) string {
 	return q.Encode()
 }
 
-// VehicleFilterQuery preserves the archived kits view when switching vehicle chips.
+// VehicleFilterQuery is where a vehicle's chip leads (0: All vehicles): to
+// its services, or, the chosen one's, back to all. It keeps the archived
+// kits view.
 func (p servicesPage) VehicleFilterQuery(vehicleID int64) string {
+	if vehicleID == p.VehicleID {
+		vehicleID = 0
+	}
 	q := url.Values{}
 	setVehicleParam(q, vehicleID)
 	if p.ShowArchivedKits {

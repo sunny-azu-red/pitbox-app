@@ -636,7 +636,9 @@ func TestWorkingOnShopping(t *testing.T) {
 			"3 entries · 1 more for other vehicles", `href="/shopping/export.txt?v=`+w+`"`,
 			// Alpha's kit is short of Bravo's filter: suggested, said
 			// without a vehicle.
-			">Filter</a>", "Short for the Air Filter kit")
+			">Filter</a>", "Short for the Air Filter kit",
+			// With the lube: 2 ml listed of the 100 ml it needs.
+			`<span class="meta">2 suggestions</span>`)
 		expectNot(t, rec, ">Grips</a>", "Short for the Oil service kit", `aria-label="Filter by vehicle"`, chip("Alpha"), chip("Bravo"))
 		// The form adds what shows here: Alpha's and General items.
 		expect(t, rec, http.StatusOK, `<option value="Pads"`, `<option value="Chain lube"`, `<option value="Oil"`)
@@ -647,8 +649,7 @@ func TestWorkingOnShopping(t *testing.T) {
 		}
 		expect(t, a.getWorking("/?v="+w, w), http.StatusOK,
 			`href="`+strings.ReplaceAll(alpha, "&", "&amp;")+`"><span class="label">`, `Shopping list</span><span class="value">3</span>`,
-			// The filter, and the lube: 2 ml listed of the 100 ml it needs.
-			`2 suggested <svg`)
+			`<a class="more" href="/stock?general=1&amp;low=1&amp;v=`+w+`">All low stock <svg`)
 	})
 	t.Run("a kit's shortfall stays once added", func(t *testing.T) {
 		rec := a.postWorking("/shopping/suggestions", url.Values{"item_id": {itoa(filter)}, "qty": {"1"}, "note": {"Short for the Air Filter kit"}}, w)

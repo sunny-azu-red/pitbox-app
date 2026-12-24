@@ -186,7 +186,7 @@ func writeHeading(b *strings.Builder, title string) {
 	b.WriteByte('\n')
 }
 
-// LastPurchase is an item's most recent priced purchase.
+// LastPurchase is an item's most recent purchase paid for.
 type LastPurchase struct {
 	UnitPrice float64 // per base unit
 	On        time.Time
@@ -242,7 +242,7 @@ func skuCell(s SKU, it Item) string {
 }
 
 // WriteCSV writes items as CSV with one row per item. last holds each
-// item's last priced purchase, for the price and value columns; items
+// item's last purchase paid for, for the price and value columns; items
 // without one get empty cells there.
 func WriteCSV(w io.Writer, items []Item, vehicles []Vehicle, last map[int64]LastPurchase) error {
 	names := make(map[int64]string, len(vehicles))

@@ -999,6 +999,11 @@
     display: flex; flex: none; gap: 6px;
     &:not(:has(> :not([hidden]))) { display: none; }
   }
+  /* On a phone an archived item's second badge is its icon alone, or the two
+     would leave the name no room. */
+  @container main (width < 560px) {
+    :is(.item-status, .combo-list) .badge-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
   /* Hints that apply only while the form's "Counted in" is pieces. */
   .pieces-only { display: inline-flex; }
   form:not(:has(input[name="unit"][value="piece"]:checked)) .pieces-only { display: none; }
@@ -2091,6 +2096,8 @@
     color: var(--surface); font-weight: 600; border-radius: 0 0 var(--radius-sm) var(--radius-sm);
     &:hover { background: alpha(from var(--surface) / 12%); }
   }
+  /* Its point, when it is right under the link, lights up with it. */
+  .graph-card:has(.graph-open:hover)::after { background: if(style(--point: down): color-mix(in srgb, var(--surface) 12%, var(--text)); else: var(--text)); }
 
   .title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; & + .meta { margin-top: 4px; } }
   /* A kit's parts: four short columns fit a phone's card too, so no least

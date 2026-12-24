@@ -333,9 +333,10 @@ func checkServiceKit(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, serv
 		return nil
 	}
 	var kitVehicle int64
+	var name string
 	var archived bool
-	err := tx.QueryRow(ctx, `SELECT vehicle_id, archived_at IS NOT NULL FROM service_kits WHERE id = $1 FOR SHARE`, *in.KitID).
-		Scan(&kitVehicle, &archived)
+	err := tx.QueryRow(ctx, `SELECT vehicle_id, name, archived_at IS NOT NULL FROM service_kits WHERE id = $1 FOR SHARE`, *in.KitID).
+		Scan(&kitVehicle, &name, &archived)
 	if err != nil {
 		return notFound(err)
 	}
@@ -343,7 +344,7 @@ func checkServiceKit(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, serv
 		return &ConflictError{Field: "kit_id", Message: "This kit belongs to another vehicle"}
 	}
 	if archived {
-		return &ConflictError{Field: "form", Message: "This kit is archived; restore it first."}
+		return &ConflictError{Field: "form", Message: name + " is archived; restore it first."}
 	}
 	return checkKitTier(ctx, tx, in, serviceID, tierWas)
 }

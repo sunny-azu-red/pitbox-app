@@ -60,7 +60,7 @@ func TestMovementsAndAdjust(t *testing.T) {
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/stock?low=1" {
 		t.Errorf("adjust redirect = %d %q", rec.Code, rec.Header().Get("Location"))
 	}
-	expect(t, a.get("/activity"), http.StatusOK, "Quick adjust", "Bought")
+	expect(t, a.get("/activity"), http.StatusOK, "<td class=\"muted small\">Quick −</td>", "<td class=\"muted small\">Quick &#43;</td>", "Bought")
 }
 
 func TestActivityExportCSV(t *testing.T) {
@@ -207,7 +207,7 @@ func TestActivityPagesAndItemHistory(t *testing.T) {
 
 func TestActivityYearFilter(t *testing.T) {
 	a := newApp(t) // the app's day is 29 Oct 2026
-	a.seed()
+	k390, _ := a.seed()
 	ctx := context.Background()
 	oil := itemID(t, a.store, "Silkolene")
 	for _, c := range []struct {
@@ -229,6 +229,8 @@ func TestActivityYearFilter(t *testing.T) {
 		`href="/activity?kind=used&amp;year=2026"`, `href="/activity?year=2026">All types</a>`,
 		`href="/activity/export.csv?kind=bought&amp;year=2026"`, `&amp;year=2026" interestfor="hint-`)
 	expectNot(t, page, "New Year&#39;s Eve", `name="year" value=`)
+	// Taking the picked vehicle off keeps the year, as taking a type off does.
+	expect(t, a.get("/activity?v="+itoa(k390)+"&kind=bought&year=2026"), http.StatusOK, `<a class="chip chip-toggle active" href="/activity?kind=bought&amp;year=2026" aria-current="page"`)
 	csv := a.get("/activity/export.csv?kind=bought&year=2026").Body.String()
 	if !strings.Contains(csv, "New Year's Day") || strings.Contains(csv, "New Year's Eve") {
 		t.Errorf("csv of 2026 = %q", csv)

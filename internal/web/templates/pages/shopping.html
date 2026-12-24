@@ -6,7 +6,7 @@
 {{if and (gt (len $d.Vehicles) 1) (not .WorkingOn)}}
 <div class="chips mb" role="group" aria-label="Filter by vehicle">
   {{template "filter-chip" (dict "Href" (withQuery "/shopping" ($d.VehicleQuery 0)) "Active" (not $d.VehicleID) "Label" "All vehicles")}}
-  {{range $d.Vehicles}}{{template "filter-chip" (dict "Href" (withQuery "/shopping" ($d.VehicleQuery .ID)) "Active" (eq .ID $d.VehicleID) "Vehicle" .)}}{{end}}
+  {{range $d.Vehicles}}{{template "filter-chip" (dict "Href" (withQuery "/shopping" ($d.ChipQuery .ID)) "Active" (eq .ID $d.VehicleID) "Vehicle" .)}}{{end}}
 </div>
 {{end}}
 
@@ -15,7 +15,7 @@
     <section class="card">
       {{/* A vehicle's part says what it leaves out: at the shop, the rest
            of the list is one tap away (All vehicles, or the bar's ×). */}}
-      <div class="card-head"><h2>{{icon "shopping-cart"}} On the list</h2><span class="meta">{{plural (len $d.Entries) "entry"}}{{with $d.Others}} · {{.}} more for other vehicles{{end}}</span></div>
+      <div class="card-head"><h2>{{icon "shopping-cart"}} On the list</h2>{{if $d.Entries}}<span class="meta">{{plural (len $d.Entries) "entry"}}{{with $d.Others}} · {{.}} more for other vehicles{{end}}</span>{{else}}{{with $d.Others}}<span class="meta">{{.}} for other vehicles</span>{{end}}{{end}}</div>
       {{if $d.Entries}}
       <ul class="list">
         {{range $d.Entries}}{{$entry := .}}
@@ -32,7 +32,7 @@
       </ul>
       {{$export := withQuery "/shopping/export.txt" ($d.VehicleQuery $d.VehicleID)}}<div class="card-foot card-actions"><a class="btn btn-sm" href="{{$export}}" data-copy-url="{{$export}}">{{icon "copy"}} Copy as text</a></div>
       {{else}}
-      {{template "empty" (dict "Sub" true "Icon" "shopping-cart" "Title" "Nothing to buy" "Text" "Add items below, or use the suggestions.")}}
+      {{template "empty" (dict "Sub" true "Icon" "shopping-cart" "Title" "Nothing to buy" "Text" (or (and $d.Suggestions "Add items below, or use the suggestions.") "Add items below."))}}
       <div class="card-foot card-actions"><button class="btn btn-sm" type="button" disabled>{{icon "copy"}} Copy as text</button></div>
       {{end}}
     </section>
@@ -81,7 +81,7 @@
   </div>
 
   <section class="card">
-    <div class="card-head"><h2>{{icon "triangle-alert"}} Suggestions</h2></div>
+    <div class="card-head"><h2>{{icon "triangle-alert"}} Suggestions</h2>{{with len $d.Suggestions}}<span class="meta">{{plural . "suggestion"}}</span>{{end}}</div>
     {{if $d.Suggestions}}
     <ul class="list">
       {{range $d.Suggestions}}
@@ -89,25 +89,25 @@
         <span class="grow">
           <span class="title-row"><a class="title" href="/items/{{.Item.ID}}">{{.Item.DisplayName}}</a>{{range $d.Chips .VehicleIDs}}{{template "chip" .}}{{end}}</span>
           <span class="stock-line">{{template "stock-badge" (stockBadge .Item true)}}</span>
-          <span class="meta">{{join .Reasons " · "}}{{if .Listed}} · {{.Item.Qty .Listed}} already listed{{end}}</span>
+          <span class="meta">{{join .Reasons noteSep}}{{if .Listed}} · {{.Item.Qty .Listed}} already listed{{end}}</span>
         </span>
         <span class="end qty">{{.Item.Qty .Quantity}}</span>
         <form class="inline-form" method="post" action="/shopping/suggestions">
           {{with $d.VehicleID}}<input type="hidden" name="v" value="{{.}}">{{end}}
-          <input type="hidden" name="item_id" value="{{.Item.ID}}"><input type="hidden" name="qty" value="{{num .Quantity}}"><input type="hidden" name="note" value="{{join .Reasons "; "}}">
+          <input type="hidden" name="item_id" value="{{.Item.ID}}"><input type="hidden" name="qty" value="{{num .Quantity}}"><input type="hidden" name="note" value="{{join .Reasons noteSep}}">
           {{$h := hint "Add to the list"}}<button class="icon-btn" type="submit" aria-label="Add {{.Item.DisplayName}} to the list" {{$h.Attrs}}>{{icon "plus"}}</button>{{template "hint" $h}}
         </form>
       </li>
       {{end}}
     </ul>
     {{else}}
-    <div class="card-body muted small">Items below their minimum, and parts missing for {{with $d.VehicleName}}{{.}}'s{{else}}your{{end}} service kits, show up here.</div>
+    <div class="card-body muted small">{{if $d.Archived}}Items below their minimum show up here.{{else}}Items below their minimum, and parts missing for {{with $d.VehicleName}}{{.}}'s{{else}}your{{end}} service kits, show up here.{{end}}</div>
     {{end}}
     {{if gt (len $d.Suggestions) 1}}
     <div class="card-foot card-actions">
       <form class="inline-form" method="post" action="/shopping/suggestions">
         {{with $d.VehicleID}}<input type="hidden" name="v" value="{{.}}">{{end}}
-        {{range $d.Suggestions}}<input type="hidden" name="item_id" value="{{.Item.ID}}"><input type="hidden" name="qty" value="{{num .Quantity}}"><input type="hidden" name="note" value="{{join .Reasons "; "}}">{{end}}
+        {{range $d.Suggestions}}<input type="hidden" name="item_id" value="{{.Item.ID}}"><input type="hidden" name="qty" value="{{num .Quantity}}"><input type="hidden" name="note" value="{{join .Reasons noteSep}}">{{end}}
         <button class="btn btn-sm" type="submit">Add all</button>
       </form>
     </div>

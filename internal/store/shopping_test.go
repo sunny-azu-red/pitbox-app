@@ -62,12 +62,12 @@ func TestLinkShoppingKeepsTheText(t *testing.T) {
 		listed           bool // the item has an entry already, noted "sintered"
 		want             string
 	}{
-		{"own entry", "the cheap ones from the market", "rear", false, "the cheap ones from the market; rear"},
+		{"own entry", "the cheap ones from the market", "rear", false, "the cheap ones from the market · rear"},
 		{"own entry, no note", "the cheap ones from the market", "", false, "the cheap ones from the market"},
 		{"own entry, the item's name", " brake PADS ", "rear", false, "rear"},
 		{"own entry, brand and name", "EBC Brake Pads", "", false, ""},
-		{"merged", "the cheap ones from the market", "rear", true, "sintered; the cheap ones from the market; rear"},
-		{"merged, the item's name", "Brake Pads", "rear", true, "sintered; rear"},
+		{"merged", "the cheap ones from the market", "rear", true, "sintered · the cheap ones from the market · rear"},
+		{"merged, the item's name", "Brake Pads", "rear", true, "sintered · rear"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, ctx := newStore(t)
@@ -253,19 +253,19 @@ func TestShoppingRefusesArchivedAndReportsChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	steps := []struct {
-		name    string
-		qty     float64
-		changed bool
+		name   string
+		qty    float64
+		change store.ListChange
 	}{
-		{"new entry", 2, true},
-		{"same amount again", 2, false},
-		{"less", 1, false},
-		{"more", 3, true},
+		{"new entry", 2, store.ListAdded},
+		{"same amount again", 2, store.ListUnchanged},
+		{"less", 1, store.ListUnchanged},
+		{"more", 3, store.ListRaised},
 	}
 	for _, st := range steps {
-		changed, err := s.EnsureShopping(ctx, pads, st.qty, "")
-		if err != nil || changed != st.changed {
-			t.Errorf("%s: changed = %v, %v; want %v", st.name, changed, err, st.changed)
+		change, err := s.EnsureShopping(ctx, pads, st.qty, "")
+		if err != nil || change != st.change {
+			t.Errorf("%s: change = %v, %v; want %v", st.name, change, err, st.change)
 		}
 	}
 	if list, _ := s.ListShopping(ctx); len(list) != 1 || *list[0].Quantity != 3 {
@@ -290,7 +290,7 @@ func TestAddShoppingKeepsBothNotes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if list, _ := s.ListShopping(ctx); len(list) != 1 || list[0].Note != "sintered; from the dealer" {
+	if list, _ := s.ListShopping(ctx); len(list) != 1 || list[0].Note != "sintered · from the dealer" {
 		t.Errorf("note = %q", list[0].Note)
 	}
 }
@@ -332,7 +332,7 @@ func TestLinkShopping(t *testing.T) {
 	if err != nil || entry != listed || !dropped {
 		t.Fatalf("merge = %d, %v, %v; want %d with the ml amount dropped", entry, dropped, err, listed)
 	}
-	if e, _ := s.GetShopping(ctx, listed); *e.Quantity != 2 || e.Note != "sintered; rear" {
+	if e, _ := s.GetShopping(ctx, listed); *e.Quantity != 2 || e.Note != "sintered · rear" {
 		t.Errorf("merged entry = %+v", e)
 	}
 	if _, err := s.GetShopping(ctx, other); !errors.Is(err, store.ErrNotFound) {
@@ -349,7 +349,7 @@ func TestEnsureShoppingAddsTheReason(t *testing.T) {
 	if _, err := s.EnsureShopping(ctx, pads, 2, stock.ShortNote("kit", "Brakes")); err != nil {
 		t.Fatal(err)
 	}
-	if e := mustShoppingEntry(t, s); e.Note != "sintered; Short for the Brakes kit" || *e.Quantity != 2 {
+	if e := mustShoppingEntry(t, s); e.Note != "sintered · Short for the Brakes kit" || *e.Quantity != 2 {
 		t.Errorf("entry = %+v", e)
 	}
 }

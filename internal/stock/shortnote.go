@@ -5,6 +5,10 @@ import (
 	"strings"
 )
 
+// NoteSep joins the reasons and the user's own words in a shopping list
+// entry's note, as a suggestion shows its reasons.
+const NoteSep = " · "
+
 // shortFor starts every reason a part is on the shopping list for a kit or
 // a service (ShortNote).
 const shortFor = "Short for the "
@@ -38,12 +42,12 @@ func ShortNote(noun string, names ...string) string {
 }
 
 // TidyShortNotes says once, in a saved note, what the item is short for:
-// "Short for the A kit; sintered; Short for the B and A kits", as the list
-// adds one reason after another, becomes "Short for the A and B kits;
+// "Short for the A kit · sintered · Short for the B and A kits", as the list
+// adds one reason after another, becomes "Short for the A and B kits ·
 // sintered". kits are the kits' names: one may have a comma or an "and" of
 // its own. A note with one reason, or none, isn't changed.
 func TidyShortNotes(note string, kits []string) string {
-	parts := strings.Split(note, "; ")
+	parts := strings.Split(note, NoteSep)
 	for _, noun := range []string{"kit", "service"} {
 		var known, names []string
 		if noun == "kit" {
@@ -68,7 +72,7 @@ func TidyShortNotes(note string, kits []string) string {
 			parts = slices.Delete(parts, i, i+1)
 		}
 	}
-	return strings.Join(parts, "; ")
+	return strings.Join(parts, NoteSep)
 }
 
 // shortNames are the names in one ShortNote of noun; nil when text isn't.

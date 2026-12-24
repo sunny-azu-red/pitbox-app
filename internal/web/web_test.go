@@ -904,8 +904,17 @@ func TestAccessibilityDetails(t *testing.T) {
 	expect(t, stockPage, http.StatusOK, `<a class="skip-link" href="#main">Skip to content</a>`, `<main class="main" id="main" tabindex="-1">`,
 		"<search>\n<form id=\"filters\"", `<nav class="tabbar" aria-label="Tabs">`, `<div id="toasts" class="toasts" role="status">`)
 	expectNot(t, stockPage, "<aside")
-	// A filter that is a link says which one is shown.
-	expect(t, a.get("/services?v="+itoa(k390)), http.StatusOK, `class="chip chip-toggle active" href="/services?v=`+itoa(k390)+`" aria-current="page"`)
+	// A filter that is a link says which one is shown; clicking it again
+	// takes it off, as on Stock, and keeps the other filters.
+	one := itoa(k390)
+	expect(t, a.get("/services?v="+one+"&archived=1"), http.StatusOK, `class="chip chip-toggle active" href="/services?archived=1" aria-current="page"`)
+	expect(t, a.get("/shopping?v="+one), http.StatusOK, `class="chip chip-toggle active" href="/shopping" aria-current="page"`)
+	expect(t, a.get("/activity?v="+one+"&general=1&kind=bought"), http.StatusOK,
+		`class="chip chip-toggle active" href="/activity?general=1&amp;kind=bought" aria-current="page"`, // the vehicle
+		`class="chip chip-toggle active" href="/activity?kind=bought&amp;v=`+one+`" aria-current="page"`, // General
+		`class="chip chip-toggle active" href="/activity?general=1&amp;v=`+one+`" aria-current="page"`,   // Bought
+		"Nothing matches")
+	expect(t, a.get("/services"), http.StatusOK, `class="chip chip-toggle active" href="/services" aria-current="page"`, `class="chip chip-toggle" href="/services?v=`+one+`"`)
 
 	// An error is announced at once; one that nothing was done (blue, with
 	// its own icon) waits its turn, as a success does.
@@ -1235,7 +1244,7 @@ func TestStockHeading(t *testing.T) {
 			t.Errorf("%q: %q, want %q", query, got, want)
 		}
 		// Its sections are under it, as on a vehicle's page.
-		if body := rec.Body.String(); strings.Contains(body, `<div class="section-head">`) && !strings.Contains(body, "<h3>") {
+		if body := rec.Body.String(); strings.Contains(body, `<div class="section-head">`) && !strings.Contains(body, "<h3 id=") {
 			t.Errorf("%q: the sections' headings aren't under it", query)
 		}
 	}

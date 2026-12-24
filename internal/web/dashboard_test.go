@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"testing"
 	"time"
 
@@ -38,4 +39,16 @@ func TestDashboardSpentThisYear(t *testing.T) {
 
 	// The stock value opens what is in stock.
 	expect(t, rec, http.StatusOK, `<a class="card tile" href="/stock?instock=1">`)
+}
+
+// Recent activity says where a change came from: the shop, or the service
+// that took the part, which has no price of its own.
+func TestDashboardRecentActivity(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	oil := itemID(t, a.store, "Silkolene")
+	expect(t, a.post(itemPath(oil)+"/movements", url.Values{"kind": {"bought"}, "amount": {"1"}, "amount_unit": {"l"}, "total_price": {"24.90"}, "supplier": {"Moto24"}, "occurred_on": {"2026-10-28"}}), http.StatusSeeOther)
+	expect(t, a.post("/services", url.Values{"vehicle_id": {itoa(k390)}, "title": {"Oil change"}, "performed_on": {"2026-10-28"}, "odometer": {"10000"},
+		"part_item": {itoa(oil)}, "part_qty": {"100"}, "part_unit": {"ml"}}), http.StatusSeeOther)
+	expect(t, a.get("/"), http.StatusOK, `<span class="meta">Bought · Moto24 · 24.90 EUR · yesterday</span>`, `<span class="meta">Used in service · Oil change · yesterday</span>`)
 }

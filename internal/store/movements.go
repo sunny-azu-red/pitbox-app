@@ -443,9 +443,8 @@ func (s *Store) DeleteMovement(ctx context.Context, id int64, version int) (dele
 
 // Stats are the money figures shown on the dashboard.
 type Stats struct {
-	// StockValue is the value of current stock at the last purchase price
-	// of each item (archived items and items never bought with a price
-	// are not counted).
+	// StockValue is the value of current stock at the last price paid for
+	// each item (archived items and items never paid for are not counted).
 	StockValue float64
 	// SpentThisYear is what was paid for items (priced purchases) from
 	// 1 January of the app's year up to today. Labour is on the Services
@@ -468,7 +467,7 @@ func (s *Store) GetVehicleStats(ctx context.Context, today time.Time, vehicleID 
 		SELECT
 		  COALESCE((SELECT sum(i.quantity * lp.unit_price) FROM items i
 		            JOIN LATERAL (SELECT m.total_price / m.delta AS unit_price FROM stock_movements m
-		                          WHERE m.item_id = i.id AND m.kind = 'bought' AND m.total_price IS NOT NULL AND m.delta > 0
+		                          WHERE m.item_id = i.id AND m.kind = 'bought' AND m.total_price > 0 AND m.delta > 0
 		                          ORDER BY m.occurred_on DESC, m.id DESC LIMIT 1) lp ON true
 		            WHERE i.archived_at IS NULL AND `+fitsItem+`), 0)::float8,
 		  COALESCE((SELECT sum(m.total_price) FROM stock_movements m
@@ -505,8 +504,10 @@ func (s *Store) CountPurchases(ctx context.Context, itemID int64) (int, error) {
 	return n, err
 }
 
-// LastPurchases returns the most recent priced purchase of each of the
-// given items. Items never bought with a price are missing from the map.
+// LastPurchases returns the most recent purchase paid for of each of the
+// given items: one at a price of 0 (a gift, a warranty replacement) says
+// nothing about what the item is worth. Items never paid for are missing
+// from the map.
 func (s *Store) LastPurchases(ctx context.Context, itemIDs []int64) (map[int64]stock.LastPurchase, error) {
 	out := map[int64]stock.LastPurchase{}
 	if len(itemIDs) == 0 {
@@ -515,7 +516,7 @@ func (s *Store) LastPurchases(ctx context.Context, itemIDs []int64) (map[int64]s
 	rows, err := s.pool.Query(ctx, `
 		SELECT DISTINCT ON (item_id) item_id, (total_price / delta)::float8, occurred_on, supplier
 		FROM stock_movements
-		WHERE item_id = ANY($1) AND kind = 'bought' AND total_price IS NOT NULL AND delta > 0
+		WHERE item_id = ANY($1) AND kind = 'bought' AND total_price > 0 AND delta > 0
 		ORDER BY item_id, occurred_on DESC, id DESC`, itemIDs)
 	if err != nil {
 		return nil, err
@@ -533,12 +534,12 @@ func (s *Store) LastPurchases(ctx context.Context, itemIDs []int64) (map[int64]s
 }
 
 // LastUnitPrice returns the price per base unit of the item's most recent
-// priced purchase, or nil.
+// purchase paid for (as LastPurchases), or nil.
 func (s *Store) LastUnitPrice(ctx context.Context, itemID int64) (*float64, error) {
 	var p *float64
 	err := s.pool.QueryRow(ctx, `
 		SELECT (total_price / delta)::float8 FROM stock_movements
-		WHERE item_id = $1 AND kind = 'bought' AND total_price IS NOT NULL AND delta > 0
+		WHERE item_id = $1 AND kind = 'bought' AND total_price > 0 AND delta > 0
 		ORDER BY occurred_on DESC, id DESC LIMIT 1`, itemID).Scan(&p)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil

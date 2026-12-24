@@ -104,7 +104,7 @@ func (s *Store) AddShopping(ctx context.Context, in stock.ShoppingInput) (int64,
 			                    ELSE LEAST(shopping_entries.quantity + excluded.quantity, $6) END,
 			    note = CASE WHEN excluded.note = '' OR strpos(shopping_entries.note, excluded.note) > 0 THEN shopping_entries.note
 			                WHEN shopping_entries.note = '' THEN excluded.note
-			                ELSE shopping_entries.note || '; ' || excluded.note END
+			                ELSE shopping_entries.note || '`+stock.NoteSep+`' || excluded.note END
 			RETURNING id`,
 			in.ItemID, in.FreeText, in.Quantity, in.Unit, in.Note, stock.MaxQuantity, in.Shown).Scan(&id)
 		if err != nil {
@@ -115,13 +115,22 @@ func (s *Store) AddShopping(ctx context.Context, in stock.ShoppingInput) (int64,
 	return id, err
 }
 
+// ListChange is what EnsureShopping did to the shopping list.
+type ListChange int
+
+// ListChange values.
+const (
+	ListUnchanged ListChange = iota // the entry asks for as much already
+	ListAdded                       // a new entry
+	ListRaised                      // the entry there asks for more now
+)
+
 // EnsureShopping puts an item on the list with at least qty, without
-// adding up (used for kit shortfalls and low stock suggestions). changed
-// reports whether the list changed: it doesn't when the entry already
-// asks for as much. Missing and archived items are refused with
+// adding up (used for kit shortfalls and low stock suggestions), and
+// reports what that did to the list. Missing and archived items are refused with
 // ErrNotFound, and an amount the item's unit can't hold (fractional
 // pieces, finer than 0.01 ml or g) with stock.Errors.
-func (s *Store) EnsureShopping(ctx context.Context, itemID int64, qty float64, note string) (changed bool, err error) {
+func (s *Store) EnsureShopping(ctx context.Context, itemID int64, qty float64, note string) (change ListChange, err error) {
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
 		// Entry, then item, like AddShopping; FOR SHARE keeps the item from
 		// being archived meanwhile.
@@ -142,6 +151,7 @@ func (s *Store) EnsureShopping(ctx context.Context, itemID int64, qty float64, n
 		}
 		// A new version when the entry changes, like AddShopping.
 		var id int64
+		var version int
 		err := tx.QueryRow(ctx, `
 			INSERT INTO shopping_entries (item_id, quantity, note) VALUES ($1, $2, $3)
 			ON CONFLICT (item_id) WHERE item_id IS NOT NULL DO UPDATE
@@ -149,20 +159,22 @@ func (s *Store) EnsureShopping(ctx context.Context, itemID int64, qty float64, n
 			    quantity = excluded.quantity,
 			    note = CASE WHEN excluded.note = '' OR strpos(shopping_entries.note, excluded.note) > 0 THEN shopping_entries.note
 			                WHEN shopping_entries.note = '' THEN excluded.note
-			                ELSE shopping_entries.note || '; ' || excluded.note END
+			                ELSE shopping_entries.note || '`+stock.NoteSep+`' || excluded.note END
 			WHERE shopping_entries.quantity IS NULL OR shopping_entries.quantity < excluded.quantity
-			RETURNING id`,
-			itemID, qty, note).Scan(&id)
+			RETURNING id, version`,
+			itemID, qty, note).Scan(&id, &version)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil // nothing written: the entry already asks for as much
 		}
 		if err != nil {
 			return err
 		}
-		changed = true
+		if change = ListRaised; version == 1 {
+			change = ListAdded
+		}
 		return tidyShoppingNote(ctx, tx, id)
 	})
-	return changed, err
+	return change, err
 }
 
 // tidyShoppingNote says once in an entry's note what it is short for, after
@@ -173,7 +185,7 @@ func tidyShoppingNote(ctx context.Context, tx pgx.Tx, id int64) error {
 	if err := tx.QueryRow(ctx, `SELECT note FROM shopping_entries WHERE id = $1`, id).Scan(&note); err != nil {
 		return err
 	}
-	if !strings.Contains(note, "; ") {
+	if !strings.Contains(note, stock.NoteSep) {
 		return nil // one reason at most
 	}
 	rows, err := tx.Query(ctx, `SELECT DISTINCT name FROM service_kits`)
@@ -365,7 +377,7 @@ func (s *Store) LinkShopping(ctx context.Context, entryID int64, version int, it
 		// The text said what to buy: unless it is just the item's name, keep
 		// it in the note, as adding an item with text does.
 		if !stock.NamesItem(text, brand, name) {
-			note = strings.TrimSuffix(text+"; "+note, "; ")
+			note = strings.TrimSuffix(text+stock.NoteSep+note, stock.NoteSep)
 		}
 		// Looked up again under the item's lock, like ArchiveItem: locking
 		// an entry that wasn't there yet locked nothing, and an AddShopping
@@ -411,7 +423,7 @@ func (s *Store) LinkShopping(ctx context.Context, entryID int64, version int, it
 			  version = version + 1,
 			  quantity = CASE WHEN quantity IS NULL OR $2::numeric IS NULL THEN COALESCE($2, quantity)
 			                  ELSE LEAST(quantity + $2, $4) END,
-			  note = CASE WHEN $3 = '' OR strpos(note, $3) > 0 THEN note WHEN note = '' THEN $3 ELSE note || '; ' || $3 END
+			  note = CASE WHEN $3 = '' OR strpos(note, $3) > 0 THEN note WHEN note = '' THEN $3 ELSE note || '`+stock.NoteSep+`' || $3 END
 			WHERE id = $1`, id, qty, note, stock.MaxQuantity)
 		if err != nil {
 			return err

@@ -240,7 +240,7 @@ func TestShoppingItemField(t *testing.T) {
 		// Both filled in: the item, with the text as a note, as then.
 		e := add(t, url.Values{"item_id": {itoa(pads)}, "free_text": {"sintered ones"}, "note": {"rear"}})
 		linked(t, e, pads)
-		if e.Note != "sintered ones; rear" {
+		if e.Note != "sintered ones · rear" {
 			t.Errorf("note = %q, want the text, then the note", e.Note)
 		}
 	})
@@ -409,4 +409,52 @@ func TestAddingToAnEntrySaysTheTotal(t *testing.T) {
 	for range 2 {
 		add("/shopping", url.Values{"item": {"Rags"}}, Flash{Kind: "success", Message: "Added Rags to the shopping list"})
 	}
+}
+
+// A kit's or a suggestion's need raises what is on the list already, and
+// says so, not that the item was added.
+func TestAddedToShopping(t *testing.T) {
+	added, raised := listing{Name: "Oil", Total: "2 L"}, listing{Name: "Pads", Total: "4 pcs", Raised: true}
+	for _, c := range []struct {
+		added []listing
+		want  string
+	}{
+		{[]listing{added}, "Added Oil to the shopping list"},
+		{[]listing{raised}, "Raised Pads to 4 pcs on the shopping list"},
+		{[]listing{added, added}, "Added 2 missing parts to the shopping list"},
+		{[]listing{raised, raised}, "Raised 2 missing parts on the shopping list"},
+		{[]listing{added, raised, raised}, "Added 1 missing part to the shopping list and raised 2"},
+	} {
+		if got := addedToShopping(c.added, "missing part"); got != c.want {
+			t.Errorf("addedToShopping(%v) = %q, want %q", c.added, got, c.want)
+		}
+	}
+}
+
+func TestRaisingAnEntrySaysSo(t *testing.T) {
+	a := newApp(t)
+	k390, k1290 := a.seed()
+	oil := itemID(t, a.store, "10W50")
+	made := a.post("/kits", url.Values{"vehicle_id": {itoa(k1290)}, "name": {"Oil Service"}, "line_item": {itoa(oil)}, "line_qty": {"9"}, "line_unit": {"l"}})
+	expect(t, made, http.StatusSeeOther)
+	kit := made.Header().Get("Location")
+	it, err := a.store.GetItem(context.Background(), oil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	need := it.Qty(9000 - it.Quantity)
+	expect(t, a.post("/shopping", url.Values{"item_id": {itoa(oil)}, "item": {it.DisplayName()}, "quantity": {"250"}, "quantity_unit": {"ml"}, "note": {"on sale"}}), http.StatusSeeOther)
+	if f := flashOf(t, a.post(kit+"/shortfall", url.Values{"halfway": {"0"}})); f.Message != "Raised "+it.DisplayName()+" to "+need+" on the shopping list" {
+		t.Errorf("message = %q", f.Message)
+	}
+	// Its reasons are joined with a dot, on the page and as text.
+	expect(t, a.get("/shopping"), http.StatusOK, "on sale · Short for the Oil Service kit")
+	expect(t, a.get("/shopping/export.txt"), http.StatusOK, "(on sale · Short for the Oil Service kit)")
+
+	// The list opened for a vehicle since archived has its chip, chosen.
+	if err := a.store.ArchiveVehicle(context.Background(), k390, cur(t, a.store, store.WhatVehicle, k390)); err != nil {
+		t.Fatal(err)
+	}
+	expectNot(t, a.get("/shopping"), `</span>KTM 390</a>`)
+	expect(t, a.get("/shopping?v="+itoa(k390)), http.StatusOK, `<a class="chip chip-toggle active" href="/shopping" aria-current="page"`, `</span>KTM 390</a>`)
 }
