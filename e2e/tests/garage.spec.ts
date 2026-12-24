@@ -2656,8 +2656,8 @@ async function misaligned(page: Page) {
     // outline (design.md#10-chips-vs-badges).
     for (const el of document.querySelectorAll(`.chip:not(${tap})`)) {
       const cs = getComputedStyle(el);
-      const look = [cs.textTransform, cs.fontSize, cs.fontWeight, cs.borderTopWidth, cs.cornerTopLeftShape, cs.cornerBottomLeftShape].join(" ");
-      if (look !== "uppercase 10.4px 650 0px superellipse(0) superellipse(0)") out.push(`${name(el)} is no key tag: ${look}`);
+      const look = [cs.textTransform, cs.fontSize, cs.fontWeight, cs.borderTopWidth, cs.cornerTopLeftShape, cs.borderTopLeftRadius, cs.cornerBottomLeftShape, cs.borderBottomLeftRadius].join(" ");
+      if (look !== "uppercase 10.4px 650 0px superellipse(0) 9px 50% superellipse(0) 9px 50%") out.push(`${name(el)} is no key tag: ${look}`);
     }
     for (const el of document.querySelectorAll(`:is(${tap}):not(.sidebar .chip)`)) {
       const h = el.getBoundingClientRect().height;

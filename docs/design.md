@@ -81,7 +81,7 @@ Dashboard figures (`.tile`) are quiet like every card: only their icon is in the
 | 1.75rem, money at most 1.3125rem | 28px, 21px | the dashboard's figures; money goes down with its tile under 173px (14.5% of its inside), so six digits with cents and a currency fit one of 140px |
 | `--text-hero` | 2.0625rem (33px, which centres in the circle; 34px is half a pixel off) | the one thing a page is about, the biggest text there is: an item's quantity, a kit's big circle and its sentence |
 
-Weights: 650 for page and section headings (`h1`, `h2`), figures and badges; 600 for smaller headings (`h3`), names, labels and buttons; 500 for secondary links, nav and text. (Manrope is a variable font, so 650 is a real weight.) Headings balance their lines (`text-wrap: balance`); paragraphs avoid a lone last word (`text-wrap: pretty`).
+Weights: 650 for page and section headings (`h1`, `h2`), figures, badges and vehicle chips; 600 for smaller headings (`h3`), names, labels and buttons; 500 for secondary links, nav and text. (Manrope is a variable font, so 650 is a real weight.) Headings balance their lines (`text-wrap: balance`); paragraphs avoid a lone last word (`text-wrap: pretty`).
 
 ### Text centred in its box
 
@@ -307,8 +307,8 @@ Chips and badges do different jobs, but stand side by side as one set: both **24
 * **Purpose**: names a vehicle or a set of vehicles.
 * **Shape**: a key tag: a point at the front (`corner-shape: bevel`, half the height up and down), the badge's corners at the end, a 20% fill of the vehicle's colour, text 50% of the colour into the text colour.
 * **Dot**: an 8px `.dot` in the vehicle's colour, the tag's hole.
-* **No outline.** A line in a vehicle's colour says it is the one picked or worked on: the Working on bar, the lit row under Work on, a picked filter.
-* **Typography**: the badge's: capitals (`text-transform: uppercase`), weight 650, tracked out `.04em`. The name stays as typed in the page itself, and wherever it isn't a chip.
+* **No outline**, so a tag never looks picked. A full line in a vehicle's colour belongs to what you pick or work on: the Working on bar, the lit row under Work on, a chip you picked (or point at); dashed, it is the offer to work on it.
+* **Typography**: the badge's: capitals (`text-transform: uppercase`), weight 650, tracked out `.04em`. The HTML has the name as typed, and so does every place that isn't such a chip (titles, the bar, the sidebar, the chips you pick).
 * **Two tokens for one colour**: `--chip` is the colour as picked (`chipStyle`), for a wash under text; `--chip-ink` is for what must be seen on a card or the page: the chip's fill, the dot, icon, borders, coloured text, the History graph's marks and the bar's ×. It is the picked colour too, except one too close to the page: in light, one lighter than 80% (oklch) gets darker the lighter it is (white becomes a 72% grey); in dark, none is darker than 55%. So a white or a black vehicle doesn't disappear.
 * **Size**: 24px (`--text-xs`, an 18px line in 3px padding).
 * **Hover (as a link)**: the fill deepens, to 32%. **No underline.**
@@ -460,7 +460,7 @@ You pick the vehicle you work on, and the dashboard, Stock, Services, Activity a
 ## 13. Capitalization: Catalog Entities vs. System Labels
 
 * **Catalog entities and products (Title Case)**: part names, brands, categories, services, vehicle names and service kits: `Hiflofiltro Oil Filter`, `Oil Service (Halfway)`, `Air Filter`, `Brake Pads (Rear)`, `Oil & Fluids`, `Gaskets & O-Rings`.
-* **System actions, filters and statuses (sentence case)**: actions, status texts, notes and filter options: `Starting stock`, `All types`, `All vehicles`, `Out of stock`, `Clear filters`, `Used in this service`, `1 part missing`. Badges show them in capitals through CSS (`text-transform`), so the text itself stays sentence case.
+* **System actions, filters and statuses (sentence case)**: actions, status texts, notes and filter options: `Starting stock`, `All types`, `All vehicles`, `Out of stock`, `Clear filters`, `Used in this service`, `1 part missing`. Badges show them in capitals through CSS (`text-transform`), so the text itself stays sentence case; so do the vehicle chips beside them, whose names stay as typed.
 
 ---
 

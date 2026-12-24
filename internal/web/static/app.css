@@ -1465,9 +1465,9 @@
     font-weight: 600; white-space: nowrap;
     transition: background-color .15s, border-color .15s;
     /* The tag itself: not the chips you pick, nor the sidebar's rows. No
-       outline: one in a vehicle's colour says it is the one picked or
-       worked on. Its fill is --chip-ink's, so a white or a black vehicle
-       keeps its shape. */
+       outline, which is how a picked one and the Working on bar look. Its
+       fill is --chip-ink's, so a white or a black vehicle keeps its
+       shape. */
     &:not(.chip-toggle, .sidebar *) {
       padding: 3px 9px 3px 10px; border: 0;
       border-radius: 9px var(--radius-xs) var(--radius-xs) 9px / 50% var(--radius-xs) var(--radius-xs) 50%;
