@@ -673,7 +673,7 @@ func ShownOf(kind Unit, text, subUnit string) string {
 }
 
 // DefaultShown is the Shown in a new item counted in u, or a free-text
-// shopping entry, starts with, when its amount was typed or picked in sub
+// shopping list entry, starts with, when its amount was typed or picked in sub
 // (ShownOf): Auto ("") for pieces and metric, which read in the largest
 // unit that fits (640 ml, 1.64 L); for a US unit, that unit, as US
 // products are thought of per product (a 5 qt jug read 1.25 gal on Auto,

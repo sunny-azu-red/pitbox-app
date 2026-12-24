@@ -765,7 +765,7 @@ test("undo a deleted service", async ({ page }) => {
   await expect(row(page, "15W50 PRO 4 XP").locator(".qty")).toHaveText(before as string);
 });
 
-test("restore a shopping entry from the trash", async ({ page }) => {
+test("restore a shopping list entry from the trash", async ({ page }) => {
   await page.goto("/shopping");
   await field(page, "Item").fill("Zip ties");
   await page.getByRole("button", { name: "Add", exact: true }).click();
@@ -1692,7 +1692,7 @@ test("work on a vehicle", async ({ page }, testInfo) => {
   await expect(page.locator("#filter-all")).toHaveCount(0);
   // A search says what it finds in other vehicles.
   await page.getByPlaceholder(/Search name/).fill("Oil Filter");
-  await expect(page.locator(".results-head")).toContainText("1 more in other vehicles");
+  await expect(page.locator(".results-head h2")).toContainText(/^\s*Stock for .+ and General .*1 more in other vehicles$/);
   await expect(page).toHaveURL(/q=Oil/);
   await expect(page.locator("#results")).not.toContainText("Hiflofiltro");
 
@@ -3880,7 +3880,95 @@ test("settings mark what differs from the default, and ↺ puts it back", async 
   await expect(page.locator("#warranty_grace_cap_days")).toHaveValue("30");
   await expect(note).toHaveText("Every setting is at its default");
   await expect(resetAll).toBeHidden();
-  await expect(page.getByRole("button", { name: "Save settings" })).toBeFocused();
+  // It comes and goes without moving the form, and leaves the page where
+  // it is; from the keyboard the focus goes on to the first box.
+  const at = () => page.evaluate(() => [scrollY, Math.round(document.querySelector(".settings-form")!.getBoundingClientRect().top + scrollY)]);
+  await page.evaluate(() => scrollTo(0, 0));
+  const before = await at();
+  await page.locator("#days_ago").evaluate((b: HTMLInputElement) => { b.value = "7"; b.dispatchEvent(new Event("input", { bubbles: true })); });
+  await expect(resetAll).toBeVisible();
+  expect(await at()).toEqual(before);
+  await resetAll.click();
+  await expect(resetAll).toBeHidden();
+  expect(await at()).toEqual(before);
+  await page.locator("#days_ago").evaluate((b: HTMLInputElement) => { b.value = "7"; b.dispatchEvent(new Event("input", { bubbles: true })); });
+  await resetAll.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#currency")).toBeFocused();
+  expect(await at()).toEqual(before);
+});
+
+test("a setting's label stands on one line with its reset link", async ({ page }, testInfo) => {
+  const size = page.viewportSize()!;
+  await page.goto("/settings");
+  for (const width of phone(testInfo) ? [size.width, 360] : [size.width, 1100, 900, 820]) {
+    await page.setViewportSize({ width, height: size.height });
+    const tall = await page.evaluate(() => [...document.querySelectorAll("[data-setting]")].filter((f) => {
+      f.querySelector<HTMLElement>("[data-reset]")!.hidden = false;
+      return f.querySelector(".label-row > label")!.getClientRects().length > 1 || f.querySelector(".label-row")!.getBoundingClientRect().height > 24;
+    }).map((f) => f.querySelector("label")!.textContent));
+    expect(tall, `${width}px`).toEqual([]);
+  }
+});
+
+test("Stock's heading wraps as one text on a phone, and ⋯ shows its hint after a press beside it", async ({ page }) => {
+  await page.goto("/stock?q=e");
+  // Clear filters stands on the heading's baseline.
+  const [count, clear] = await page.evaluate(() => [".results-title h2 .muted", ".results-title .reset-link"].map((sel) => {
+    const text = document.createRange(), foot = document.createElement("span");
+    text.selectNodeContents([...document.querySelector(sel)!.childNodes].find((n) => n.textContent!.trim())!);
+    foot.style.cssText = "display: inline-block; width: 0; height: 0"; // its foot is the baseline
+    const word = document.createElement("span");
+    text.surroundContents(word);
+    word.append(foot);
+    return foot.getBoundingClientRect().bottom;
+  }));
+  expect(Math.abs(count - clear)).toBeLessThan(0.5);
+  await page.goto("/stock?q=e");
+  await page.locator(".results-head h2").evaluate((h) => { h.querySelector("span")!.firstChild!.textContent = "Stock for a vehicle with quite a long name and General "; });
+  await page.setViewportSize({ width: 360, height: 800 });
+  const box = await page.locator(".results-head h2").evaluate((h) => {
+    const count = h.querySelector(".muted")!.getClientRects(), name = h.querySelector("span")!.getBoundingClientRect();
+    return { top: count[0].top - name.top, right: Math.round(h.getBoundingClientRect().right - document.querySelector("#results")!.getBoundingClientRect().right) };
+  });
+  expect(box.top, "the count goes on after the name's last word").toBeGreaterThan(10);
+  expect(box.right).toBeLessThanOrEqual(0);
+
+  await page.goto("/vehicles");
+  await page.goto((await page.locator("a.vehicle-card").first().getAttribute("href"))!);
+  const more = page.locator(".page-head .actions > .more-btn");
+  await expect(more).toBeVisible();
+  // Focused by a pointer that let go beside it, as a script's focus after a click is.
+  await page.locator("main h1").click();
+  await page.evaluate(() => { const b = [...document.querySelectorAll<HTMLElement>(".page-head .actions > *")].filter((e) => e.matches(".btn:not(.more-btn)") && e.getClientRects().length).pop()!; b.focus({ focusVisible: false } as FocusOptions); });
+  await more.hover();
+  await expect(page.locator("#" + (await more.getAttribute("interestfor")))).toBeVisible();
+});
+
+// The hint opened, but the rule that hides one while a dialog's opener has
+// the focus back hid the one before any focused control: :popover-open
+// alone says nothing of what is seen.
+test("every part number shows its hint once the hidden ones are shown", async ({ page }, testInfo) => {
+  test.skip(phone(testInfo), "a hint of the mouse");
+  await page.goto("/stock");
+  const row = page.locator(".item-row:has([data-reveal-skus]), li:has(> * [data-reveal-skus])").first();
+  if (!(await row.count())) {
+    await page.goto("/items/new");
+    await page.getByLabel("Name", { exact: true }).fill("Many codes");
+    for (const [i, code] of ["AAA-1", "BBB-2", "CCC-3", "DDD-4"].entries()) await page.locator('input[name="sku_code"]').nth(i).fill(code);
+    await page.getByRole("button", { name: "Save item" }).first().click();
+    await page.goto("/stock?q=Many+codes");
+  }
+  const more = page.locator("[data-reveal-skus]").first();
+  const id = await page.locator("li").filter({ has: more }).first().locator('a[href^="/items/"]').first().getAttribute("href");
+  await more.click();
+  const links = page.locator("li").filter({ has: page.locator(`a[href="${id}"]`) }).first().locator(".sku-link");
+  expect(await links.count()).toBeGreaterThan(2);
+  for (const link of await links.all()) {
+    await link.hover();
+    await expect(page.locator("#" + (await link.getAttribute("interestfor")))).toBeVisible();
+    await page.mouse.move(2, 2);
+  }
 });
 
 test("the gear beside Appearance opens Settings, and so does the , key", async ({ page }, testInfo) => {
@@ -5540,6 +5628,18 @@ test("a printout has no buttons, filters or forms", async ({ page }) => {
     expect(await page.locator("main .chip .dot").evaluateAll((all) => all.filter((d) => getComputedStyle(d).printColorAdjust !== "exact").length), url).toBe(0);
     // A column starts at its top, also where the photo's empty card is gone.
     expect(await page.locator(".split > .stack").evaluateAll((all) => all.map((col) => [...col.children].find((c) => c.getClientRects().length)!.getBoundingClientRect().top - col.getBoundingClientRect().top).filter((gap) => gap !== 0)), url).toEqual([]);
+  }
+  // The grey of a part's bar is on the paper too, or one with none in
+  // stock has no bar; and a form starts on the first sheet, each field
+  // whole.
+  await page.goto(kit);
+  expect(await page.locator(".meter").evaluateAll((all) => all.filter((m) => getComputedStyle(m).printColorAdjust !== "exact").length)).toBe(0);
+  for (const url of ["/settings", "/items/new", kit + "/edit"]) {
+    await page.goto(url);
+    expect(await page.evaluate(() => {
+      const inside = (sel: string) => [...document.querySelectorAll(sel)].map((e) => getComputedStyle(e).breakInside);
+      return [...new Set(inside(".page-form")), ...new Set(inside(".page-form :is(.field, .row-line)"))];
+    }), url).toEqual(["auto", "avoid"]);
   }
   // An item's part numbers are whole without an Activity table to make the
   // page one column.

@@ -75,7 +75,7 @@ func (s *Server) movementRefused(w http.ResponseWriter, r *http.Request, m stock
 	if !errors.Is(err, errItemArchived) {
 		return false
 	}
-	s.setFlash(w, "error", "Restore "+m.ItemName+" to change its stock")
+	s.setFlash(w, "error", m.ItemName+" is archived; restore it first.")
 	s.redirect(w, r, itemPath(m.ItemID), "")
 	return true
 }

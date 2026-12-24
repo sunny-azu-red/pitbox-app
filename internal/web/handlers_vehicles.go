@@ -367,8 +367,12 @@ func (s *Server) vehicleArchive(w http.ResponseWriter, r *http.Request) error {
 	} else if err != nil {
 		return err
 	}
+	now := func() (string, bool, error) {
+		v, err := s.store.GetVehicle(r.Context(), id)
+		return v.Name, v.Archived(), err
+	}
 	err = s.store.ArchiveVehicle(r.Context(), id, parseVersion(r))
-	if s.staleButton(w, r, err, page, "/vehicles") {
+	if s.staleArchive(w, r, err, true, now, page, "/vehicles") {
 		return nil
 	} else if err != nil {
 		return err
@@ -392,8 +396,12 @@ func (s *Server) vehicleRestore(w http.ResponseWriter, r *http.Request) error {
 	} else if err != nil {
 		return err
 	}
+	now := func() (string, bool, error) {
+		v, err := s.store.GetVehicle(r.Context(), id)
+		return v.Name, v.Archived(), err
+	}
 	err = s.store.RestoreVehicle(r.Context(), id, parseVersion(r))
-	if s.staleButton(w, r, err, page, "/vehicles") {
+	if s.staleArchive(w, r, err, false, now, page, "/vehicles") {
 		return nil
 	} else if err != nil {
 		return err

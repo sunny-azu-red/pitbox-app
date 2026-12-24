@@ -32,7 +32,7 @@ func (s *Server) itemPhotoUpload(w http.ResponseWriter, r *http.Request) error {
 		return s.gone(r, err, store.WhatItem, id)
 	}
 	if it.Archived() {
-		s.setFlash(w, "error", "Restore "+it.DisplayName()+" to change its photo")
+		s.setFlash(w, "error", it.DisplayName()+" is archived; restore it first.")
 		http.Redirect(w, r, itemPath(id), http.StatusSeeOther)
 		return nil
 	}

@@ -56,7 +56,7 @@ func TestRestoredServiceDropsItsPurgedKit(t *testing.T) {
 	assertLedger(t, s)
 }
 
-// An item's shopping entry doesn't come back while the item is archived:
+// An item's shopping list entry doesn't come back while the item is archived:
 // archived items are off the list.
 func TestRestoredShoppingEntryNeedsItsItemInUse(t *testing.T) {
 	s, ctx := newStore(t)
@@ -73,7 +73,7 @@ func TestRestoredShoppingEntryNeedsItsItemInUse(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = s.RestoreTrash(ctx, trashID)
-	wantConflict(t, "restore for an archived item", err, "Its item is archived")
+	wantConflict(t, "restore for an archived item", err, "its item is archived")
 	if err := s.RestoreItem(ctx, pads, cur(t, s, store.WhatItem, pads)); err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestUndoBoughtAfterChanges(t *testing.T) {
 			if _, err := s.ArchiveItem(ctx, pads, cur(t, s, store.WhatItem, pads)); err != nil {
 				t.Fatal(err)
 			}
-		}, "Its item is archived", 0, 2, false},
+		}, "its item is archived", 0, 2, false},
 		{"listed again", func(t *testing.T, s *store.Store, pads int64) {
 			if _, err := s.AddShopping(ctx, stock.ShoppingInput{ItemID: &pads, Quantity: ptr(1.0)}); err != nil {
 				t.Fatal(err)
@@ -194,7 +194,7 @@ func TestRestoreNeedsWhatWasDeletedForGood(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = s.RestoreTrash(ctx, trashID)
-	wantConflict(t, "restore", err, "Its item has been permanently deleted.")
+	wantConflict(t, "restore", err, "its item has been permanently deleted.")
 	if n, _ := s.CountTrash(ctx); n != 1 {
 		t.Errorf("trash = %d, want the entry kept", n)
 	}
@@ -543,7 +543,7 @@ func TestTrashRestoreOrderLosesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.RestoreTrash(ctx, kitTrash); !errors.As(err, &conflict) || !strings.Contains(conflict.Message, "Its item O-ring is in the trash; restore it first") {
+	if _, err := s.RestoreTrash(ctx, kitTrash); !errors.As(err, &conflict) || !strings.Contains(conflict.Message, "its item O-ring is in the trash; restore it first") {
 		t.Fatalf("kit before its item: want conflict naming the item, got %v", err)
 	}
 	mustRestore(t, s, itemTrash)
@@ -588,7 +588,7 @@ func TestTrashRestoreOrderLosesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.RestoreTrash(ctx, svcTrash); !errors.As(err, &conflict) || !strings.Contains(conflict.Message, "Its kit Oil service") {
+	if _, err := s.RestoreTrash(ctx, svcTrash); !errors.As(err, &conflict) || !strings.Contains(conflict.Message, "its kit Oil service") {
 		t.Fatalf("service before its kit: want conflict, got %v", err)
 	}
 	mustRestore(t, s, kitTrash)

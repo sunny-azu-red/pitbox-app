@@ -95,7 +95,7 @@
         <form class="inline-form" method="post" action="/shopping/suggestions">
           {{with $d.VehicleID}}<input type="hidden" name="v" value="{{.}}">{{end}}
           <input type="hidden" name="item_id" value="{{.Item.ID}}"><input type="hidden" name="qty" value="{{num .Quantity}}"><input type="hidden" name="note" value="{{join .Reasons "; "}}">
-          {{$h := hint "Add to list"}}<button class="icon-btn" type="submit" aria-label="Add {{.Item.DisplayName}} to the list" {{$h.Attrs}}>{{icon "plus"}}</button>{{template "hint" $h}}
+          {{$h := hint "Add to the list"}}<button class="icon-btn" type="submit" aria-label="Add {{.Item.DisplayName}} to the list" {{$h.Attrs}}>{{icon "plus"}}</button>{{template "hint" $h}}
         </form>
       </li>
       {{end}}

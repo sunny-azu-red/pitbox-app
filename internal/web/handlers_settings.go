@@ -36,6 +36,8 @@ type settingDef struct {
 	Label string
 	// Unit, for a number: "days", "%", "km" or "mi".
 	Unit string
+	// Bare leaves the unit out of a label that says it already.
+	Bare bool
 	Tip  string
 	Kind settingKind
 	Span string // "", "span-2" or "span-all" (Forms rules: 4, 2 or 1 a row)
@@ -143,6 +145,12 @@ func (d settingDef) spanning(span string) settingDef {
 	return d
 }
 
+// bare returns d with its label as it is, without its unit.
+func (d settingDef) bare() settingDef {
+	d.Bare = true
+	return d
+}
+
 // example returns d with a placeholder, for a box that can be empty.
 func (d settingDef) example(text string) settingDef {
 	d.Example = text
@@ -191,6 +199,8 @@ var settingDefs = []settingDef{
 			}
 			return o
 		}),
+	// A label is short enough to stand on one line with its reset link beside
+	// it: the "?" says the rest.
 	// Three in the first row: Dates takes two columns (Forms rules).
 	selectSetting("date_format", "Dates",
 		"Every date the pages show. Date boxes follow your browser's own format, and the exports write 2026-01-02. Trash entries keep the format they were deleted with.",
@@ -204,20 +214,20 @@ var settingDefs = []settingDef{
 		}).spanning("span-2"),
 	numberSetting("days_ago", "“Days ago” up to", "days",
 		"Dates this many days back or fewer read as “3 days ago”, today and yesterday as words. 0 shows every date in full.",
-		"", func(s *stock.Settings) *int { return &s.DaysAgo }),
+		"", func(s *stock.Settings) *int { return &s.DaysAgo }).bare(),
 	numberSetting("months_up_to", "“Months” up to", "months",
 		"Times up to this long read in months (“18 months”), longer ones in years (“2.5 years”). Whole years always read as years. Forms take months either way.",
-		"", func(s *stock.Settings) *int { return &s.MonthsUpTo }),
+		"", func(s *stock.Settings) *int { return &s.MonthsUpTo }).bare(),
 	numberSetting("dashboard_recent", "Recent changes on the dashboard", "",
 		"How many of the latest stock changes the dashboard shows, from 1 to 50.",
 		"span-2", func(s *stock.Settings) *int { return &s.DashboardRecent }),
-	numberSetting("item_history", "Changes on an item's page", "",
-		"The item's activity, newest first, from 10 to 1 000. Older ones are under All activity.",
+	numberSetting("item_history", "Changes per item", "",
+		"The changes an item's page shows, newest first, from 10 to 1 000. Older ones are under All activity.",
 		"", func(s *stock.Settings) *int { return &s.ItemHistory }),
 	numberSetting("services_page_size", "Visits per page", "",
 		"Visits on one page of Service history (Services), and of Previous owners beside it, the older ones behind Older, from 10 to 1 000. A visit is a vehicle's services on one day at one workshop.",
 		"", func(s *stock.Settings) *int { return &s.ServicesPageSize }),
-	numberSetting("vehicle_services", "Visits on a vehicle's page", "",
+	numberSetting("vehicle_services", "Visits per vehicle", "",
 		"The latest visits in a vehicle's Service history card, and in its Previous owners card, from 1 to 100. The rest are under All services.",
 		"", func(s *stock.Settings) *int { return &s.VehicleServices }),
 	numberSetting("activity_page_size", "Activity per page", "",
@@ -234,7 +244,7 @@ var settingDefs = []settingDef{
 	textSetting("sku_search_prefix", "Search prefix",
 		"Added to every part number search, to narrow it to a country or a shop.",
 		"", func(s *stock.Settings) *string { return &s.SKUSearchPrefix }, same).example("e.g. site:ro"),
-	numberSetting("expiring_days", "Best before soon", "days",
+	numberSetting("expiring_days", "Expiring soon", "days",
 		"Items in stock this close to their best-before date get an amber Expires badge and are on the dashboard's Expiring card and in the Expiring filter. An item with nothing left has nothing to expire.",
 		"", func(s *stock.Settings) *int { return &s.ExpiringDays }),
 	listSetting("categories", "Categories offered",
@@ -323,7 +333,7 @@ func (f settingField) Required() bool {
 
 // LabelText is the label with its unit: "Due soon (days)".
 func (f settingField) LabelText() string {
-	if f.Unit == "" {
+	if f.Unit == "" || f.Bare {
 		return f.Label
 	}
 	return f.Label + " (" + f.Unit + ")"

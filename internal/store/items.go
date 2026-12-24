@@ -218,9 +218,10 @@ func (s *Store) CreateItem(ctx context.Context, in stock.ItemInput) (int64, erro
 	return id, err
 }
 
-// CreateItemFromShopping stores a new item bought from a free-text shopping
-// list entry and removes that entry, in one transaction. The entry goes to
-// the trash (trashID), so Undo can put it back on the list; the item stays.
+// CreateItemFromShopping stores a new item bought from a free-text
+// shopping list entry and removes that entry, in one transaction. The entry
+// goes to the trash (trashID), so Undo can put it back on the list; the
+// item stays.
 // It returns ErrNotFound when the entry is gone or is linked to an existing
 // item, and a *StaleError when it changed since version.
 func (s *Store) CreateItemFromShopping(ctx context.Context, entryID int64, version int, in stock.ItemInput) (id, trashID int64, err error) {
@@ -240,7 +241,7 @@ func (s *Store) CreateItemFromShopping(ctx context.Context, entryID int64, versi
 		if id, err = createItem(ctx, tx, in); err != nil {
 			return err
 		}
-		if trashID, err = trashShopping(ctx, tx, entryID); err != nil {
+		if trashID, err = trashShopping(ctx, tx, entryID, stock.TrashAddedToStock); err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, `DELETE FROM shopping_entries WHERE id = $1`, entryID)
@@ -299,7 +300,7 @@ func (s *Store) UpdateItem(ctx context.Context, id int64, in stock.ItemInput, on
 		}
 		quantityEdited := in.QuantityWas == nil || in.Quantity != *in.QuantityWas
 		if archived && quantityEdited {
-			return &ConflictError{Field: "quantity", Message: "Restore this item to change its stock"}
+			return &ConflictError{Field: "quantity", Message: "This item is archived; restore it first"}
 		}
 		if unit != in.Unit {
 			var used bool
@@ -545,7 +546,7 @@ func itemUsage(ctx context.Context, q queryRower, id int64) (stock.ItemUsage, er
 // changed since version fails with a *StaleError.
 func (s *Store) DeleteItem(ctx context.Context, id int64, version int) (trashID int64, err error) {
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
-		// The shopping entry the delete cascades to before the item, like
+		// The shopping list entry the delete cascades to before the item, like
 		// MarkBought, so the two can't deadlock.
 		if _, err := tx.Exec(ctx, `SELECT id FROM shopping_entries WHERE item_id = $1 FOR UPDATE`, id); err != nil {
 			return err
@@ -614,7 +615,7 @@ func (s *Store) ArchiveItem(ctx context.Context, id int64, version int) (listTra
 
 // errEntryBusy says the item's shopping list entry appeared after the
 // archive's first look and is locked by someone else.
-var errEntryBusy = errors.New("shopping entry busy")
+var errEntryBusy = errors.New("shopping list entry busy")
 
 func archiveItem(ctx context.Context, tx pgx.Tx, id int64, version int) (int64, error) {
 	// The entry before the item, like MarkBought, so the two can't deadlock.
@@ -643,7 +644,7 @@ func archiveItem(ctx context.Context, tx pgx.Tx, id int64, version int) (int64, 
 	case err != nil:
 		return 0, err
 	}
-	listTrashID, err := trashShopping(ctx, tx, entryID)
+	listTrashID, err := trashShopping(ctx, tx, entryID, "")
 	if err != nil {
 		return 0, err
 	}

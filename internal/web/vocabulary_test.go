@@ -78,6 +78,12 @@ func TestVocabulary(t *testing.T) {
 		{re: `\b[Nn]o services (yet|since|for this)\b`, use: `"No services logged yet", "No services logged since you bought it"`},
 		{re: `greater than zero|greater than 0`, use: `"must be more than 0"`},
 		{re: `[Mm]inimum quantity`, use: `the field's name: "Keep at least"`},
+		{re: `\b[Ss]hopping[- ]entr(y|ies)\b|(\w+ )?\blist entr(y|ies)\b`, use: `"shopping list entry"`, unless: "hopping list entr"},
+		{re: `[Vv]iew service\b`, use: `"Open service"`},
+		{re: `(changes|change) are kept\b`, use: `"Its stock changes stay"`},
+		{re: `Nothing matches th(e|is)`, use: `"Nothing matches", and what to try under it`},
+		{re: `No (service kits|part numbers) yet`, use: `"No kits yet", "No SKUs yet"`},
+		{re: `"Restore "\s*\+[^+]+\+\s*" to |Restore this (item|vehicle|kit) to change`, use: `"X is archived; restore it first."`},
 		{re: `Short for %s: `, use: `stock.ShortNote: "Short for the Air Filter kit" (its vehicle is a chip, never text)`},
 	}
 	// A link's text starts with a capital, also mid-sentence.

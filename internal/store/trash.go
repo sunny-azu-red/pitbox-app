@@ -220,10 +220,10 @@ func needRow(ctx context.Context, tx pgx.Tx, table string, id int64) (gone bool,
 	if err != nil {
 		return false, err
 	}
-	// "Item: Brake Pads" reads "Its item Brake Pads …", like the other
-	// reasons a restore gives ("Its item is archived; restore it first.").
+	// "Item: Brake Pads" reads "its item Brake Pads …", like the other
+	// reasons a restore gives ("its item is archived; restore it first.").
 	what, name, _ := strings.Cut(label, ": ")
-	return false, &ConflictError{Field: "form", Message: "Its " + strings.ToLower(what) + " " + name + " is in the trash; restore it first."}
+	return false, &ConflictError{Field: "form", Message: "its " + strings.ToLower(what) + " " + name + " is in the trash; restore it first."}
 }
 
 // needRows is needRow for a row everything else depends on: gone for good
@@ -276,7 +276,7 @@ func adjustStock(ctx context.Context, tx pgx.Tx, itemID int64, delta float64) er
 		return &InsufficientStockError{ItemID: itemID, ItemName: displayName(brand, name), Unit: unit, Shown: shown, Have: qty, Need: -delta}
 	}
 	if next > stock.MaxQuantity {
-		return &ConflictError{Field: "form", Message: displayName(brand, name) + " would have more than " + stock.FormatQuantity(stock.MaxQuantity, unit)}
+		return &ConflictError{Field: "form", Message: displayName(brand, name) + " would have more than " + stock.FormatQuantity(stock.MaxQuantity, unit) + "."}
 	}
 	// No new version, like applyMovement.
 	_, err := tx.Exec(ctx, `UPDATE items SET quantity = $2, updated_at = now() WHERE id = $1`, itemID, next)
@@ -336,7 +336,7 @@ func takeMovements(ctx context.Context, tx pgx.Tx, moves []snapshotRow, ofServic
 	}
 	slices.Sort(ids)
 	ids = slices.Compact(ids)
-	if err := needRows(ctx, tx, "items", ids, "An item it used"); err != nil {
+	if err := needRows(ctx, tx, "items", ids, "an item it used"); err != nil {
 		return err
 	}
 	locked, err := lockedItems(ctx, tx, ids)
@@ -350,7 +350,7 @@ func takeMovements(ctx context.Context, tx pgx.Tx, moves []snapshotRow, ofServic
 				lost = append(lost, id)
 			}
 		}
-		return lostItems(ctx, tx, lost, "An item it used")
+		return lostItems(ctx, tx, lost, "an item it used")
 	}
 	if !ofService {
 		if err := refuseArchived(ctx, tx, ids); err != nil {
@@ -438,7 +438,7 @@ func (s *Store) TrashLabel(ctx context.Context, id int64) (string, error) {
 
 // PurgeTrash deletes one entry for good, together with the entries that
 // could only be restored with it: purging an item takes its deleted stock
-// changes and list entries along, a vehicle its deleted services and
+// changes and shopping list entries along, a vehicle its deleted services and
 // kits. others counts those. Only items and vehicles are needed that way,
 // so one level is all there is.
 //
@@ -517,7 +517,8 @@ type Restored struct {
 	Kind     string
 	ID       int64
 	Label    string
-	Name     string // a restored photo's item, as named now
+	Name     string             // a restored photo's or stock change's item, as named now
+	Movement stock.MovementKind // a restored stock change's kind
 	Dropped  int
 	Replaced int64
 }
@@ -545,7 +546,7 @@ func (s *Store) RestoreTrash(ctx context.Context, id int64) (Restored, error) {
 		case TrashKit:
 			out.ID, err = restoreKit(ctx, tx, p, &out.Dropped)
 		case TrashMovement:
-			out.ID, err = restoreMovement(ctx, tx, p)
+			out.ID, out.Movement, out.Name, err = restoreMovement(ctx, tx, p)
 		case TrashShopping:
 			out.ID, err = restoreShopping(ctx, tx, p)
 		case TrashItem:
@@ -568,13 +569,15 @@ func (s *Store) RestoreTrash(ctx context.Context, id int64) (Restored, error) {
 	return out, err
 }
 
-// restoreConflict turns database errors of a restore into messages.
+// restoreConflict turns database errors of a restore into messages. Like
+// every reason in this file they are read after "Can't restore: ", so they
+// start with a small letter (or a name) and end with a full stop.
 func restoreConflict(err error) error {
 	switch {
 	case isForeignKeyViolation(err):
-		return &ConflictError{Field: "form", Message: "Something it belonged to was permanently deleted."}
+		return &ConflictError{Field: "form", Message: "something it belonged to was permanently deleted."}
 	case isUniqueViolation(err):
-		return &ConflictError{Field: "form", Message: "Something with the same name or place exists now."}
+		return &ConflictError{Field: "form", Message: "something with the same name or place exists now."}
 	}
 	return err
 }
@@ -603,7 +606,7 @@ func restoreService(ctx context.Context, tx pgx.Tx, p trashPayload, dropped *int
 	if _, _, err := lockVehicle(ctx, tx, vehicleID); err != nil && !errors.Is(err, ErrNotFound) {
 		return 0, err
 	}
-	if err := needRows(ctx, tx, "vehicles", []int64{vehicleID}, "Its vehicle"); err != nil {
+	if err := needRows(ctx, tx, "vehicles", []int64{vehicleID}, "its vehicle"); err != nil {
 		return 0, err
 	}
 	// Its reading must still fit between the services logged since.
@@ -618,6 +621,10 @@ func restoreService(ctx context.Context, tx pgx.Tx, p trashPayload, dropped *int
 	}
 	in := stock.ServiceInput{VehicleID: vehicleID, PerformedOn: performed, Odometer: &reading}
 	if err := checkServiceOdometer(ctx, tx, in, 0); err != nil {
+		var refused *ConflictError
+		if errors.As(err, &refused) { // a form's error, read here after "Can't restore: "
+			refused.Message = strings.ToLower(refused.Message[:1]) + refused.Message[1:]
+		}
 		return 0, err
 	}
 	// A kit deleted for good since: keep the service without it. The kit
@@ -645,7 +652,7 @@ func restoreService(ctx context.Context, tx pgx.Tx, p trashPayload, dropped *int
 				return 0, err
 			}
 			if other {
-				return 0, &ConflictError{Field: "form", Message: "Its kit has a break-in again since. Make that one a full service first, then restore this one."}
+				return 0, &ConflictError{Field: "form", Message: "its kit has a break-in again since. Make that one a full service first, then restore this one."}
 			}
 		} else if stock.KitTier(rec.string("kit_tier")) != stock.TierInspection {
 			// The break-in is the kit's first service (store.checkKitTier):
@@ -658,7 +665,7 @@ func restoreService(ctx context.Context, tx pgx.Tx, p trashPayload, dropped *int
 				return 0, err
 			}
 			if later {
-				return 0, &ConflictError{Field: "form", Message: "Its kit has a break-in dated after it since. Delete that one or date it earlier first, then restore this one."}
+				return 0, &ConflictError{Field: "form", Message: "its kit has a break-in dated after it since. Delete that one or date it earlier first, then restore this one."}
 			}
 		}
 	}
@@ -684,7 +691,7 @@ func restoreKit(ctx context.Context, tx pgx.Tx, p trashPayload, dropped *int) (i
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM vehicles WHERE id = $1 FOR SHARE`, vehicleID); err != nil {
 		return 0, err
 	}
-	if err := needRows(ctx, tx, "vehicles", []int64{vehicleID}, "Its vehicle"); err != nil {
+	if err := needRows(ctx, tx, "vehicles", []int64{vehicleID}, "its vehicle"); err != nil {
 		return 0, err
 	}
 	if err := restoreRows(ctx, tx, "service_kits", encodeRows([]snapshotRow{kit})); err != nil {
@@ -711,16 +718,23 @@ func restoreKit(ctx context.Context, tx pgx.Tx, p trashPayload, dropped *int) (i
 	return kit.int64("id"), restoreRows(ctx, tx, "service_kit_lines", encodeRows(lines))
 }
 
-func restoreMovement(ctx context.Context, tx pgx.Tx, p trashPayload) (int64, error) {
+func restoreMovement(ctx context.Context, tx pgx.Tx, p trashPayload) (itemID int64, kind stock.MovementKind, name string, err error) {
 	m, err := one(p["stock_movements"])
 	if err != nil {
-		return 0, err
+		return 0, "", "", err
 	}
-	itemID := m.int64("item_id")
-	if err := needRows(ctx, tx, "items", []int64{itemID}, "Its item"); err != nil {
-		return 0, err
+	itemID = m.int64("item_id")
+	if err := needRows(ctx, tx, "items", []int64{itemID}, "its item"); err != nil {
+		return 0, "", "", err
 	}
-	return itemID, takeMovements(ctx, tx, []snapshotRow{m}, false)
+	if err := takeMovements(ctx, tx, []snapshotRow{m}, false); err != nil {
+		return 0, "", "", err
+	}
+	var brand, item string
+	if err := tx.QueryRow(ctx, `SELECT brand, name FROM items WHERE id = $1`, itemID).Scan(&brand, &item); err != nil {
+		return 0, "", "", err
+	}
+	return itemID, stock.MovementKind(m.string("kind")), displayName(brand, item), nil
 }
 
 func restoreShopping(ctx context.Context, tx pgx.Tx, p trashPayload) (int64, error) {
@@ -729,26 +743,26 @@ func restoreShopping(ctx context.Context, tx pgx.Tx, p trashPayload) (int64, err
 		return 0, err
 	}
 	if item, ok := e["item_id"].(json.Number); ok {
-		if err := needRows(ctx, tx, "items", []int64{e.int64("item_id")}, "Its item"); err != nil {
+		if err := needRows(ctx, tx, "items", []int64{e.int64("item_id")}, "its item"); err != nil {
 			return 0, err
 		}
 		var archived bool
 		err := tx.QueryRow(ctx, `SELECT archived_at IS NOT NULL FROM items WHERE id = $1 FOR SHARE`, item.String()).Scan(&archived)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, lostItems(ctx, tx, []int64{e.int64("item_id")}, "Its item")
+			return 0, lostItems(ctx, tx, []int64{e.int64("item_id")}, "its item")
 		}
 		if err != nil {
 			return 0, err
 		}
 		if archived {
-			return 0, &ConflictError{Field: "form", Message: "Its item is archived; restore it first."}
+			return 0, &ConflictError{Field: "form", Message: "its item is archived; restore it first."}
 		}
 		var listed bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM shopping_entries WHERE item_id = $1)`, item.String()).Scan(&listed); err != nil {
 			return 0, err
 		}
 		if listed {
-			return 0, &ConflictError{Field: "form", Message: "It is on the shopping list again."}
+			return 0, &ConflictError{Field: "form", Message: "it is on the shopping list again."}
 		}
 	}
 	return e.int64("id"), restoreRows(ctx, tx, "shopping_entries", encodeRows([]snapshotRow{e}))
@@ -797,10 +811,10 @@ func restoreVehicle(ctx context.Context, tx pgx.Tx, p trashPayload, dropped *int
 	}
 	if err := restoreRows(ctx, tx, "vehicles", encodeRows([]snapshotRow{v})); err != nil {
 		if isUniqueViolationOf(err, "vehicles_vin_key") {
-			return 0, &ConflictError{Field: "form", Message: fmt.Sprintf("Another vehicle has its VIN %v now; change it there first.", v["vin"])}
+			return 0, &ConflictError{Field: "form", Message: fmt.Sprintf("another vehicle has its VIN %v now; change it there first.", v["vin"])}
 		}
 		if isUniqueViolation(err) {
-			return 0, &ConflictError{Field: "form", Message: fmt.Sprintf("A vehicle named %v exists now; rename it first.", v["name"])}
+			return 0, &ConflictError{Field: "form", Message: fmt.Sprintf("a vehicle named %v exists now; rename it first.", v["name"])}
 		}
 		return 0, err
 	}
@@ -839,14 +853,14 @@ func restorePhoto(ctx context.Context, tx pgx.Tx, p trashPayload) (itemID, repla
 		return 0, 0, "", err
 	}
 	itemID = ph.int64("item_id")
-	if err := needRows(ctx, tx, "items", []int64{itemID}, "Its item"); err != nil {
+	if err := needRows(ctx, tx, "items", []int64{itemID}, "its item"); err != nil {
 		return 0, 0, "", err
 	}
 	// A photo the item has now trades places with it, so neither is lost
 	// (this is how replacing a photo is undone). trashPhoto locks the item.
 	replaced, err = trashPhoto(ctx, tx, itemID, "replaced")
 	if errors.Is(err, ErrNotFound) {
-		return 0, 0, "", lostItems(ctx, tx, []int64{itemID}, "Its item")
+		return 0, 0, "", lostItems(ctx, tx, []int64{itemID}, "its item")
 	}
 	if err != nil {
 		return 0, 0, "", err
@@ -882,7 +896,7 @@ func undoBought(ctx context.Context, tx pgx.Tx, p trashPayload) (int64, error) {
 		}
 	}
 	entryID, itemID := e.int64("id"), e.int64("item_id")
-	if err := needRows(ctx, tx, "items", []int64{itemID}, "Its item"); err != nil {
+	if err := needRows(ctx, tx, "items", []int64{itemID}, "its item"); err != nil {
 		return 0, err
 	}
 	// The entry before the item, like MarkBought, so the two can't deadlock.
@@ -897,13 +911,13 @@ func undoBought(ctx context.Context, tx pgx.Tx, p trashPayload) (int64, error) {
 	var archived bool
 	err = tx.QueryRow(ctx, `SELECT archived_at IS NOT NULL FROM items WHERE id = $1 FOR NO KEY UPDATE`, itemID).Scan(&archived)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, lostItems(ctx, tx, []int64{itemID}, "Its item")
+		return 0, lostItems(ctx, tx, []int64{itemID}, "its item")
 	}
 	if err != nil {
 		return 0, err
 	}
 	if archived {
-		return 0, &ConflictError{Field: "form", Message: "Its item is archived; restore it first."}
+		return 0, &ConflictError{Field: "form", Message: "its item is archived; restore it first."}
 	}
 	var undone *float64 // how much the purchase added, if it still exists
 	m, err := lockMovement(ctx, tx, movementID)

@@ -43,7 +43,7 @@ func TestBuySomethingNewFromShoppingList(t *testing.T) {
 
 	// Submitting again creates no second item.
 	rec = a.post("/items", form)
-	expect(t, rec, http.StatusUnprocessableEntity, "The shopping entry is gone")
+	expect(t, rec, http.StatusUnprocessableEntity, "The shopping list entry is gone")
 	expectNot(t, rec, `name="shopping_id"`)
 	expect(t, a.get("/items/new?shopping="+entry), http.StatusNotFound)
 
@@ -327,7 +327,7 @@ func TestShoppingFlowsThatRaceOtherTabs(t *testing.T) {
 	}
 	form := url.Values{"shopping_id": {itoa(free)}, "name": {"Chain lube"}, "unit": {"piece"}, "quantity": {"1"}}
 	rec := a.post("/items", form)
-	expect(t, rec, http.StatusUnprocessableEntity, "The shopping entry is gone", `value="Chain lube"`)
+	expect(t, rec, http.StatusUnprocessableEntity, "The shopping list entry is gone", `value="Chain lube"`)
 	expectNot(t, rec, `name="shopping_id"`)
 	form.Del("shopping_id") // what the re-rendered form posts
 	expect(t, a.post("/items", form), http.StatusSeeOther)

@@ -516,7 +516,7 @@ func TestKitDueSoonLeads(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	for path, icon := range map[string]string{
 		rec.Header().Get("Location"): `<use href="#i-activity"></use></svg> Activity</h2>`,
-		"/activity":                  `href="/activity" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-activity">`, "/": `<use href="#i-activity"></use></svg> Recent activity`, kit: `<use href="#i-history"></use></svg> History`} {
+		"/activity":                  `href="/activity" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-activity">`, "/": `<use href="#i-activity"></use></svg> Recent activity`, kit: `<use href="#i-history"></use></svg> <span>History`} {
 		if body := a.get(path).Body.String(); !strings.Contains(strings.Join(strings.Fields(body), " "), icon) {
 			t.Errorf("%s: no %s", path, icon)
 		}

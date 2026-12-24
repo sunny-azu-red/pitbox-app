@@ -410,6 +410,14 @@
       & .actions > * { flex: 1 1 30px; min-width: 0; }
       & .actions > .more-btn { flex: none; }
       & .actions > .btn:not(.more-btn), & .actions > form .btn { width: 100%; overflow: hidden; }
+      /* Settings' Reset all comes and goes as a box is changed, so it stands
+         beside the heading here too, hanging over the row's edges: nothing
+         under it moves. */
+      &:has([data-reset-all]) {
+        grid-template-columns: minmax(0, 1fr) auto;
+        & .actions { grid-row: 1; grid-column: 2; margin-block: -8px; }
+        & .actions > .btn:not(.more-btn) { flex: none; width: auto; }
+      }
       &:has(> .avatar) {
         grid-template-columns: auto minmax(0, 1fr);
         & .actions { grid-column: 1 / -1; }
@@ -1104,7 +1112,9 @@
       @container anchored(fallback: --hint-below) { &::after { --point: up; } }
     }
   }
-  :focus:not(:focus-visible, :hover, :active) + .float:has(> .hint-text), .float:has(> .hint-text):has(+ :focus:not(:focus-visible, :hover, :active)) { visibility: hidden; }
+  /* (⋯ has its hint before it. Only its own: the hint before any other
+     control is the control before's.) */
+  :focus:not(:focus-visible, :hover, :active) + .float:has(> .hint-text):not(:has(+ .more-btn)), .float:has(> .hint-text):has(+ .more-btn:focus:not(:focus-visible, :hover, :active)) { visibility: hidden; }
 
   /* Fields: 36px, a light border, the ring on any focus (design.md#14-focus-rings):
      the border and a 1px shadow make 2px solid, then a soft glow. In
@@ -1583,8 +1593,13 @@
   .results-head {
     display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: var(--gap) 0;
     & + * { margin-top: 0; }
-    & h2 { display: flex; align-items: center; gap: 8px; }
-    & .count { margin: 0; padding: 0; min-width: 0; background: none; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
+    /* The icon, then the name and its count as one text, which wraps as one. */
+    & h2 { display: flex; align-items: center; gap: 8px; & .muted { margin-left: 4px; } }
+    /* Stock's heading, with Clear filters beside it on the baseline of its
+       text: the h2's own would be its icon's foot. The link's box ends 1px
+       lower than the heading's there, which isn't counted: the heading stays
+       where it is without the link, on whole pixels. */
+    & .results-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; & h2 > span { align-self: baseline; } & .reset-link { margin-bottom: -1px; } }
   }
 
   /* A stock section's heading, washed in its vehicle's colour (--chip, set
@@ -1709,13 +1724,14 @@
       & .sku-link { display: inline-block; min-width: min(var(--n) * 1ch, 100cqi - 240px); overflow-wrap: anywhere; }
     }
     table.table.changes {
-      --type: fit-content(260px);
-      grid-template-columns: auto var(--type) auto auto fit-content(24%) auto;
-      &.items { grid-template-columns: auto fit-content(380px) var(--type) auto auto fit-content(24%) auto; }
+      --type: fit-content(260px); --note: fit-content(24%);
+      grid-template-columns: auto var(--type) auto auto var(--note) auto;
+      &.items { grid-template-columns: auto fit-content(380px) var(--type) auto auto var(--note) auto; }
       &.items td:nth-child(2) { min-width: 120px; }
       & td:nth-last-child(2) { min-width: 110px; } /* the note */
-      /* On a narrow card it scrolls anyway: a type stays on its line. */
-      @container (width < 660px) { --type: auto; & .type { white-space: nowrap; } }
+      /* On a narrow card, where it scrolls, a long type (a service's title,
+         a shop) wraps sooner and leaves its room to the note. */
+      @container (width < 660px) { --type: auto; --note: fit-content(220px); & .type { width: calc-size(max-content, min(size, 150px)); } & td:nth-last-child(2):not(:empty) { min-width: 180px; } }
     }
   }
   /* A phone under 412px: smaller text, in every table alike; the
@@ -2314,7 +2330,7 @@
      the accent, and a ↺ at the end of its label row showing the default.
      A section's heading counts them. */
   .settings-form {
-    & .settings-head { display: flex; align-items: center; gap: 8px; }
+    & .settings-head { display: flex; align-items: center; gap: 8px; & .badge { margin-block: -2px; } } /* as tall without it */
     /* A reset-link, so a changed field's label row is as tall as the
        others and its box stays level with theirs; in the accent, as what
        it resets is. */
@@ -2358,6 +2374,16 @@
        short one isn't worth its heading alone at a sheet's foot: Chrome
        breaks between a heading and a table, whatever .card-head says. */
     .card:has(:is(li, tr, .kit-row):nth-of-type(8)) { break-inside: auto; }
+    /* A form's own page too, or it would start on the second sheet, each
+       field whole and a section's heading with its fields. */
+    .page-form {
+      break-inside: auto;
+      & :is(.field, fieldset, .row-line, .label-row, .toggle, .hint) { break-inside: avoid; }
+      & :is(h2, h3, .hint) { break-after: avoid; }
+      & .rows { display: block; & > * + * { margin-top: var(--gap); } } /* a grid of rows moved to the next sheet whole */
+      & textarea.input { max-height: none; } /* paper doesn't scroll */
+      & .form-actions { display: none; }
+    }
     /* A kit's long notes go on too, not the whole top card. */
     .kit-hero:has(.kit-hero-notes) { break-inside: auto; }
     .results-head, .card-head { break-after: avoid; }
@@ -2373,7 +2399,7 @@
     /* A kit's graph, all of it: app.js lays it out --print-w wide, which
        is scaled to the paper. Colours that say something are kept. */
     .graph { width: calc(var(--print-w, 640) * 1px); zoom: calc(100cqw / (var(--print-w, 640) * 1px)); }
-    .own-mark, .graph-name, .chip .dot { print-color-adjust: exact; } /* a name's clear edge isn't darkened for paper */
+    .own-mark, .graph-name, .chip .dot, .meter { print-color-adjust: exact; } /* a name's clear edge isn't darkened for paper */
     /* A visit prints open, so a printout lists every service with its own
        parts and labour, as it did before visits. */
     .list > li.visit > details {

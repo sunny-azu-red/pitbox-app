@@ -663,7 +663,7 @@ func refuseOverMax(ctx context.Context, tx pgx.Tx, ids []int64) error {
 	if err != nil {
 		return err
 	}
-	return &ConflictError{Field: "form", Message: displayName(brand, name) + " would have more than " + stock.FormatQuantity(stock.MaxQuantity, unit)}
+	return &ConflictError{Field: "form", Message: displayName(brand, name) + " would have more than " + stock.FormatQuantity(stock.MaxQuantity, unit) + "."}
 }
 
 // moveOdometer moves the vehicle's odometer forward to a service's

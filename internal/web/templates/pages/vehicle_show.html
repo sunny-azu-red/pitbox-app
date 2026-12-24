@@ -28,12 +28,12 @@
     <section class="card">
       <div class="card-head"><h2>{{icon "list-checks"}} Service kits</h2></div>
       {{if $d.Kits}}{{range $d.Kits}}{{if not .Kit.Archived}}{{template "kit-row" .}}{{end}}{{end}}{{range $d.Kits}}{{if .Kit.Archived}}{{template "kit-row" .}}{{end}}{{end}}
-      {{else}}<div class="card-body muted small">A kit is the list of parts for a recurring job, like an oil service or brake pads. It shows what you already have and what to buy, and can remind you when the job is due.</div>{{end}}
+      {{else}}<div class="card-body muted small">No kits yet. A kit lists the parts of a recurring job (oil service, brake pads…). It shows what you have and what is missing, and can remind you when the job is due.</div>{{end}}
       {{if not $v.Archived}}<div class="card-foot card-actions"><a class="btn btn-sm" href="/kits/new?vehicle={{$v.ID}}">{{icon "plus"}} Add kit</a></div>{{end}}
     </section>
 
     <div class="results-head">
-      <h2>{{icon "package"}} Stock for {{$v.Name}} <span class="muted small">· {{plural $d.ItemCount "item"}}</span></h2>
+      <h2>{{icon "package"}} <span>Stock for {{$v.Name}} <span class="muted small">· {{plural $d.ItemCount "item"}}</span></span></h2>
       <div class="flex">
         <a class="btn btn-sm" href="{{withQuery "/stock/export.txt" $d.StockQuery}}" data-copy-url="{{withQuery "/stock/export.txt" $d.StockQuery}}">{{icon "copy"}} Copy as text</a>
         <a class="btn btn-sm" href="{{withQuery "/stock" $d.StockQuery}}">Stock list {{icon "chevron-right"}}</a>

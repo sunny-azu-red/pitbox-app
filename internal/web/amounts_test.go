@@ -88,7 +88,7 @@ func TestAmountsFinerThanTwoDecimalsAreRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	if items != 7 || kits != 0 || services != 0 || shopping != 0 {
-		t.Errorf("saved: %d items, %d kits, %d services, %d shopping entries; want only the 7 items", items, kits, services, shopping)
+		t.Errorf("saved: %d items, %d kits, %d services, %d shopping list entries; want only the 7 items", items, kits, services, shopping)
 	}
 	if got := a.quantity(t, grease); got != 100 {
 		t.Errorf("grease = %v, want 100", got)
@@ -178,7 +178,7 @@ func shoppingQty(t *testing.T, a *testApp, item int64) float64 {
 // An item counted in US imperial units: In stock in qt makes it a volume
 // in fl oz, stored as such (2 qt is 64 fl oz), shown in the largest unit
 // that reads exactly, bought and used in its own system and never in the
-// other's; Counted in shows Volume. A free-text shopping entry in qt is in
+// other's; Counted in shows Volume. A free-text shopping list entry in qt is in
 // fl oz too.
 func TestImperialItem(t *testing.T) {
 	a := newApp(t)

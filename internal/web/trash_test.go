@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -231,4 +232,74 @@ func TestUndoTakesTheSpellingInUse(t *testing.T) {
 		}
 		expect(t, a.get("/services/new"), http.StatusOK, `<datalist id="workshops"><option value="Moto 24"></datalist>`)
 	})
+}
+
+// A service whose reading no longer fits is refused in the form's words,
+// as one sentence.
+func TestServiceThatNoLongerFitsSaysWhy(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	log := func(day, odometer string) string {
+		rec := a.post("/services", url.Values{"odometer": {odometer}, "vehicle_id": {itoa(k390)}, "title": {"Chain"}, "performed_on": {day}})
+		expect(t, rec, http.StatusSeeOther)
+		return rec.Header().Get("Location")
+	}
+	undo := flashOf(t, a.postV(log("2026-10-20", "15000")+"/delete", nil)).Undo
+	log("2026-10-10", "16000")
+	want := Flash{Kind: "error", Message: "Can't restore: lower than the " + stock.FormatDistance(16000, stock.UnitKm) + " logged on 10 Oct 2026, before this service."}
+	if f := flashOf(t, a.post("/trash/"+itoa(undo)+"/restore", nil)); f != want {
+		t.Errorf("flash = %+v, want %+v", f, want)
+	}
+}
+
+// Undoing a deleted stock change answers in the words of the delete, and
+// what can't be restored says why in one sentence.
+func TestRestoredStockChangeIsNamed(t *testing.T) {
+	a := newApp(t)
+	a.seed()
+	pads := itemID(t, a.store, "Rear Brake")
+	ctx := context.Background()
+	price := 40.0
+	if err := a.store.AddMovement(ctx, stock.MovementInput{ItemID: pads, Kind: stock.MoveBought, Delta: 2, TotalPrice: &price}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.store.AddMovement(ctx, stock.MovementInput{ItemID: pads, Kind: stock.MoveUsed, Delta: -1}); err != nil {
+		t.Fatal(err)
+	}
+	moves, err := a.store.ListMovements(ctx, store.MovementFilter{ItemID: pads})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		kind stock.MovementKind
+		name string
+	}{{stock.MoveBought, "purchase"}, {stock.MoveUsed, "use"}} {
+		i := slices.IndexFunc(moves, func(m stock.Movement) bool { return m.Kind == tt.kind })
+		f := flashOf(t, a.postV("/movements/"+itoa(moves[i].ID)+"/delete", nil))
+		if !strings.HasPrefix(f.Message, "Deleted the "+tt.name+" of OEM Rear Brake Pads") || f.Undo == 0 {
+			t.Fatalf("delete: %+v", f)
+		}
+		if got := flashOf(t, a.post("/trash/"+itoa(f.Undo)+"/restore", nil)); got != (Flash{Kind: "success", Message: "Restored the " + tt.name + " of OEM Rear Brake Pads"}) {
+			t.Errorf("undo: %+v", got)
+		}
+	}
+	// Deleted, then its item archived.
+	i := slices.IndexFunc(moves, func(m stock.Movement) bool { return m.Kind == stock.MoveUsed })
+	undo := flashOf(t, a.postV("/movements/"+itoa(moves[i].ID)+"/delete", nil)).Undo
+	entry, err := a.store.AddShopping(ctx, stock.ShoppingInput{ItemID: &pads})
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := flashOf(t, a.postV("/shopping/"+itoa(entry)+"/delete", nil)).Undo
+	if _, err := a.store.ArchiveItem(ctx, pads, cur(t, a.store, store.WhatItem, pads)); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[int64]string{
+		undo:   "Can't restore: OEM Rear Brake Pads is archived; restore it first.",
+		listed: "Can't restore: its item is archived; restore it first.",
+	} {
+		if got := flashOf(t, a.post("/trash/"+itoa(id)+"/restore", nil)); got != (Flash{Kind: "error", Message: want}) {
+			t.Errorf("restore: %+v, want %q", got, want)
+		}
+	}
 }

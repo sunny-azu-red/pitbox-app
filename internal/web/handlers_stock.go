@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -70,8 +71,8 @@ func (f stockFilter) followsWorking() bool {
 	return f.Working != 0 && !f.MatchAll && f.General && slices.Equal(f.VehicleIDs, []int64{f.Working})
 }
 
-// narrowed reports whether anything but the vehicles narrows the stock.
-func (f stockFilter) narrowed() bool {
+// Narrowed reports whether anything but the vehicles narrows the stock.
+func (f stockFilter) Narrowed() bool {
 	return f.Query != "" || f.Category != "" || f.Low || f.Expiring || f.InStock || f.Archived
 }
 
@@ -126,7 +127,7 @@ func (f stockFilter) Encode() string { return f.Values().Encode() }
 // Clear filters goes back to it).
 func (f stockFilter) Active() bool {
 	vehicles := (len(f.VehicleIDs) > 0 || f.General) && !f.followsWorking()
-	return vehicles || f.narrowed()
+	return vehicles || f.Narrowed()
 }
 
 // HasVehicle reports whether vehicle id is selected.
@@ -203,6 +204,31 @@ type stockPage struct {
 	// defaulted: the address asked for other vehicles than the one worked
 	// on (with General), which a page with the bar always shows.
 	defaulted bool
+}
+
+// Heading names what the list under it holds, in the words of a vehicle's
+// page ("Stock for KTM 390"): the vehicles by name up to two of them.
+func (p stockPage) Heading() string {
+	var of []string
+	if len(p.Selected) > 2 {
+		of = append(of, fmt.Sprintf("%d vehicles", len(p.Selected)))
+	} else {
+		for _, v := range p.Selected {
+			of = append(of, v.Name)
+		}
+	}
+	switch {
+	case len(of) == 0 && p.Filter.General:
+		return "General stock"
+	case len(of) == 0:
+		return "All stock"
+	case p.Filter.General:
+		of = append(of, "General")
+	}
+	if last := len(of) - 1; last > 0 {
+		return "Stock for " + strings.Join(of[:last], ", ") + " and " + of[last]
+	}
+	return "Stock for " + of[0]
 }
 
 // Here is the one vehicle the stock is filtered to, or 0: the page names it
@@ -311,7 +337,7 @@ func (s *Server) stockPage(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	f := p.Filter
-	if f.followsWorking() && f.narrowed() {
+	if f.followsWorking() && f.Narrowed() {
 		// A search while working on a vehicle says what it found elsewhere,
 		// so the vehicle never hides an item without saying so.
 		sf := f.store()

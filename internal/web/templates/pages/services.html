@@ -42,7 +42,7 @@
     </div>
     {{if $d.Kits}}{{range $d.Kits}}{{template "kit-row" .}}{{end}}
     {{else if $d.ShowArchivedKits}}<div class="card-body muted small">No archived kits.</div>
-    {{else}}<div class="card-body muted small">No kits yet. A kit lists the parts of a recurring job (oil service, brake pads…) so you know what to buy before you start.</div>{{end}}
+    {{else}}<div class="card-body muted small">No kits yet. A kit lists the parts of a recurring job (oil service, brake pads…). It shows what you have and what is missing, and can remind you when the job is due.</div>{{end}}
     {{/* The header has it too: with a long history the card is far down. */}}
     {{if and (not $d.ShowArchivedKits) (not $d.Archived)}}<div class="card-foot card-actions"><a class="btn btn-sm" href="/kits/new{{with $d.VehicleID}}?vehicle={{.}}{{end}}">{{icon "plus"}} Add kit</a></div>{{end}}
   </section>

@@ -68,13 +68,16 @@
 
 <div id="results" class="loading-dim">
   <div class="results-head">
-    <span class="count"><span>{{plural (len $d.Items) "item"}}{{if $f.Active}} match{{if eq (len $d.Items) 1}}es{{end}}{{end}}</span>{{if $f.Active}}<span>·</span><a class="reset-link" href="{{withQuery "/stock" $f.Cleared}}">Clear filters {{icon "x"}}</a>{{end}}{{with $d.Others}}<span>·</span><span>{{.}} more in other vehicles</span>{{end}}</span>
+    <div class="results-title">
+      <h2>{{icon "package"}} <span>{{$d.Heading}} <span class="muted small">· {{plural (len $d.Items) "item"}}{{if $f.Narrowed}} match{{if eq (len $d.Items) 1}}es{{end}}{{end}}{{with $d.Others}} · {{.}} more in other vehicles{{end}}</span></span></h2>
+      {{if $f.Active}}<a class="reset-link" href="{{withQuery "/stock" $f.Cleared}}">Clear filters {{icon "x"}}</a>{{end}}
+    </div>
     <div class="flex">
       <span class="segmented" role="group" aria-label="View">
         <a href="{{withQuery "/stock" ($f.WithView "")}}"{{if ne $f.View "list"}} aria-current="page"{{end}}>{{icon "layers"}}Grouped</a>
         <a href="{{withQuery "/stock" ($f.WithView "list")}}"{{if eq $f.View "list"}} aria-current="page"{{end}}>{{icon "list"}}List</a>
       </span>
-      {{$h := about "Copy this view as plain text"}}<a class="btn btn-sm" href="{{withQuery "/stock/export.txt" $f.Encode}}" data-copy-url="{{withQuery "/stock/export.txt" $f.Encode}}" {{$h.Attrs}}>{{icon "copy"}} Copy as text</a>{{template "hint" $h}}
+      <a class="btn btn-sm" href="{{withQuery "/stock/export.txt" $f.Encode}}" data-copy-url="{{withQuery "/stock/export.txt" $f.Encode}}">{{icon "copy"}} Copy as text</a>
       {{$h := about "Download as CSV"}}<a class="btn btn-sm" href="{{withQuery "/stock/export.csv" $f.Encode}}" {{$h.Attrs}}>{{icon "download"}} CSV</a>{{template "hint" $h}}
     </div>
   </div>
@@ -82,13 +85,13 @@
   {{if not $d.Items}}
     <div class="card">
       {{if $d.Barcode}}{{/* A barcode nothing in stock has (a scan): a new item with it. */}}
-        {{template "empty" (dict "Icon" "search" "Title" "Nothing matches" "Text" (print "Nothing in stock has " $d.Barcode ".") "AltHref" (withQuery "/stock" $f.Cleared) "AltAction" "Clear filters" "AltIcon" "x" "Href" (print "/items/new?barcode=" $d.Barcode) "Action" "Add item with this barcode")}}
+        {{template "empty" (dict "Sub" true "Icon" "search" "Title" "Nothing matches" "Text" (print "Nothing in stock has " $d.Barcode ".") "AltHref" (withQuery "/stock" $f.Cleared) "AltAction" "Clear filters" "AltIcon" "x" "Href" (print "/items/new?barcode=" $d.Barcode) "Action" "Add item with this barcode")}}
       {{else if $f.Active}}
-        {{template "empty" (dict "Icon" "search" "Title" "Nothing matches" "Text" "Try another search, or clear the filters." "Href" (withQuery "/stock" $f.Cleared) "Action" "Clear filters" "ActionIcon" "x")}}
+        {{template "empty" (dict "Sub" true "Icon" "search" "Title" "Nothing matches" "Text" "Try another search, or clear the filters." "Href" (withQuery "/stock" $f.Cleared) "Action" "Clear filters" "ActionIcon" "x")}}
       {{else if and $f.Working $d.Selected}}
-        {{with index $d.Selected 0}}{{template "empty" (dict "Icon" "package" "Title" (print "Nothing in stock for " .Name) "Text" "Add the parts and fluids you keep for it." "Href" (print "/items/new?vehicle=" .ID) "Action" "Add item")}}{{end}}
+        {{with index $d.Selected 0}}{{template "empty" (dict "Sub" true "Icon" "package" "Title" (print "Nothing in stock for " .Name) "Text" "Add the parts and fluids you keep for it." "Href" (print "/items/new?vehicle=" .ID) "Action" "Add item")}}{{end}}
       {{else}}
-        {{template "empty" (dict "Icon" "package" "Title" "No items yet" "Text" "Add the parts and fluids you keep in stock." "Href" "/items/new" "Action" "Add item")}}
+        {{template "empty" (dict "Sub" true "Icon" "package" "Title" "No items yet" "Text" "Add the parts and fluids you keep in stock." "Href" "/items/new" "Action" "Add item")}}
       {{end}}
     </div>
   {{else if eq $f.View "list"}}
@@ -98,7 +101,7 @@
       </ul>
     </section>
   {{else}}
-    {{range $d.Sections}}{{template "stock-section" (dict "Section" . "Vehicles" $d.VehicleMap "Here" $d.Here)}}{{end}}
+    {{range $d.Sections}}{{template "stock-section" (dict "Section" . "Vehicles" $d.VehicleMap "Here" $d.Here "Sub" true)}}{{end}}
   {{end}}
 </div>
 {{end}}

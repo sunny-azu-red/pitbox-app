@@ -641,8 +641,12 @@ func (s *Server) kitArchive(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var conflict *store.ConflictError
+	now := func() (string, bool, error) {
+		v, err := s.store.GetKit(r.Context(), id)
+		return v.Name, v.Archived(), err
+	}
 	err = s.store.ArchiveKit(r.Context(), id, parseVersion(r))
-	if s.staleButton(w, r, err, page, "/services") {
+	if s.staleArchive(w, r, err, true, now, page, "/services") {
 		return nil
 	} else if errors.As(err, &conflict) {
 		s.setFlash(w, "error", conflict.Message)
@@ -670,8 +674,12 @@ func (s *Server) kitRestore(w http.ResponseWriter, r *http.Request) error {
 	} else if err != nil {
 		return err
 	}
+	now := func() (string, bool, error) {
+		v, err := s.store.GetKit(r.Context(), id)
+		return v.Name, v.Archived(), err
+	}
 	err = s.store.RestoreKit(r.Context(), id, parseVersion(r))
-	if s.staleButton(w, r, err, page, "/services") {
+	if s.staleArchive(w, r, err, false, now, page, "/services") {
 		return nil
 	} else if err != nil {
 		return err

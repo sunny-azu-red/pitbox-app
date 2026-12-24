@@ -397,7 +397,7 @@ func TestArchiveItemFlow(t *testing.T) {
 	if f := flashOf(t, rec); !strings.HasSuffix(f.Message, ". Its stock changes stay; restore it any time.") {
 		t.Errorf("flash = %+v", f)
 	}
-	expect(t, a.get(path), http.StatusOK, "Archived", "Its stock changes are kept, and it stays in 1 kit.", `action="`+path+`/restore"`)
+	expect(t, a.get(path), http.StatusOK, "Archived", "Its stock changes stay, and it stays in 1 kit.", `action="`+path+`/restore"`)
 	stockPage := a.get("/stock")
 	expectNot(t, stockPage, "15W50 PRO 4 XP")
 	expect(t, a.get("/stock?archived=1"), http.StatusOK, "15W50 PRO 4 XP", `<span class="badge badge-muted" data-hint="Archived `, `<svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> Archived</span>`)
@@ -449,7 +449,7 @@ func TestArchivedItemsTakeNoStockChanges(t *testing.T) {
 	}
 	rec = a.post(item+"/adjust", url.Values{"dir": {"up"}}, "HX-Request", "true")
 	expect(t, rec, http.StatusOK)
-	if !strings.Contains(rec.Header().Get("HX-Trigger"), "Restore") {
+	if !strings.Contains(rec.Header().Get("HX-Trigger"), " is archived; restore it first.") {
 		t.Errorf("toast = %q", rec.Header().Get("HX-Trigger"))
 	}
 	if it, _ := a.store.GetItem(ctx, pads); it.Quantity != 1 {
@@ -513,7 +513,7 @@ func TestArchivedItemHistoryAndExports(t *testing.T) {
 	}
 	rec := a.get("/movements/" + itoa(moves[0].ID) + "/edit")
 	expect(t, rec, http.StatusSeeOther)
-	if f := flashOf(t, rec); f.Kind != "error" || !strings.HasSuffix(f.Message, " to change its stock") {
+	if f := flashOf(t, rec); f.Kind != "error" || !strings.HasSuffix(f.Message, " is archived; restore it first.") {
 		t.Errorf("flash = %+v", f)
 	}
 	// A hand-made POST, as the page isn't shown.

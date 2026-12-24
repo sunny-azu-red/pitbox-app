@@ -312,7 +312,7 @@ func formVersion(t *testing.T, body, action string) string {
 
 // formPage is the page that shows the form posting to action: an edit
 // form (/items/5 → /items/5/edit), a record's buttons (/items/5/delete →
-// /items/5), a shopping entry's Bought page, or the shopping list.
+// /items/5), a shopping list entry's Bought page, or the shopping list.
 func formPage(action string) string {
 	parts := strings.Split(strings.Trim(action, "/"), "/")
 	switch {
@@ -817,8 +817,8 @@ func TestRacesEndInMessages(t *testing.T) {
 	}{
 		{"/delete", nil, Flash{Kind: "info", Message: gone}},
 		{"/bought", nil, Flash{Kind: "info", Message: gone}},
-		{"/bought", url.Values{"amount": {"1"}}, Flash{Kind: "error", Message: gone + ", so the purchase wasn't saved"}},
-		{"/link", url.Values{"item_id": {itoa(pads)}}, Flash{Kind: "error", Message: gone + ", so nothing was linked"}},
+		{"/bought", url.Values{"amount": {"1"}}, Flash{Kind: "error", Message: gone + ", so the purchase wasn't saved."}},
+		{"/link", url.Values{"item_id": {itoa(pads)}}, Flash{Kind: "error", Message: gone + ", so nothing was linked."}},
 	} {
 		rec = a.post("/shopping/"+itoa(entry)+tt.to, tt.form)
 		expect(t, rec, http.StatusSeeOther)
@@ -857,7 +857,7 @@ func TestEmptyStatesFollowFilters(t *testing.T) {
 	expect(t, a.get("/services?v="+itoa(k1290)), http.StatusOK, "No services logged for this vehicle yet",
 		`href="/services/new?vehicle=`+itoa(k1290)+`"`)
 	expect(t, a.get("/activity?page=9"), http.StatusOK, "Nothing on this page", `href="/activity"`)
-	expect(t, a.get("/activity?kind=adjusted"), http.StatusOK, "Nothing matches these filters", "Clear filters")
+	expect(t, a.get("/activity?kind=adjusted"), http.StatusOK, "Nothing matches<", "Try another type or year, or clear the filters.", "Clear filters")
 	expectNot(t, a.get("/activity?kind=adjusted"), "No activity yet")
 }
 
@@ -992,7 +992,7 @@ func TestTrashTellsTickedOffFromDeleted(t *testing.T) {
 	if err := a.store.AddMovement(ctx, stock.MovementInput{ItemID: pads, Kind: stock.MoveUsed, Delta: -2}); err != nil {
 		t.Fatal(err)
 	}
-	if f := flashOf(t, a.post(action, nil)); f.Kind != "error" || f.Message != "Can't undo: only 1 pcs of OEM Rear Brake Pads in stock, and it needs 2 pcs" {
+	if f := flashOf(t, a.post(action, nil)); f.Kind != "error" || f.Message != "Can't undo: only 1 pcs of OEM Rear Brake Pads in stock, and it needs 2 pcs." {
 		t.Errorf("undo with too little left: flash = %+v", f)
 	}
 	expect(t, a.get("/trash"), http.StatusOK, "It can&#39;t be undone after that.")
@@ -1043,9 +1043,9 @@ func TestShortForSeveralKitsIsSaidOnce(t *testing.T) {
 func TestStockPageWords(t *testing.T) {
 	a := newApp(t)
 	a.seed()
-	expect(t, a.get("/stock?q=pads"), http.StatusOK, "<span>1 item matches</span>", "Everything on the shelf, grouped by the vehicles it fits.")
-	expect(t, a.get("/stock?q=filter"), http.StatusOK, "<span>2 items match</span>")
-	expect(t, a.get("/stock?view=list"), http.StatusOK, "<span>Everything on the shelf.</span>", "<span>6 items</span>")
+	expect(t, a.get("/stock?q=pads"), http.StatusOK, `</svg> <span>All stock <span class="muted small">· 1 item matches</span></span></h2>`, "Everything on the shelf, grouped by the vehicles it fits.")
+	expect(t, a.get("/stock?q=filter"), http.StatusOK, "· 2 items match</span></span></h2>")
+	expect(t, a.get("/stock?view=list"), http.StatusOK, "<span>Everything on the shelf.</span>", "· 6 items</span></span></h2>")
 
 	pads := itemID(t, a.store, "Rear Brake")
 	page := itemPath(pads)
@@ -1196,4 +1196,60 @@ func TestKitHalfwayWebFlow(t *testing.T) {
 	// TestWarrantyDecidesKitSchedule for one that moves it.)
 	kitNext(t, a.get(kitPath), "Full", "10 Jan 2027 14 000 km")
 	kitSays(t, a.get(kitPath), "| Halfway 1 year 2 000 km 10 Jun 2026 12 000 km —")
+}
+
+// Stock's heading says what the list under it holds, as a vehicle's page
+// does, and the count says "match" only when more than the vehicles narrows
+// it.
+func TestStockHeading(t *testing.T) {
+	a := newApp(t)
+	k390, k1290 := a.seed()
+	one, two := itoa(k390), itoa(k1290)
+	third, err := a.store.CreateVehicle(context.Background(), anchored(stock.VehicleInput{Name: "Moped", Kind: stock.KindMotorcycle, Color: "#336699"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	heading := regexp.MustCompile(`(?s)<h2><svg.*?</svg> <span>([^<]*) <span class="muted small">([^<]*)</span></span></h2>`)
+	for query, want := range map[string]string{
+		"":                                       "All stock · 6 items",
+		"?general=1":                             "General stock · 0 items",
+		"?v=" + one:                              "Stock for KTM 390 · ",
+		"?v=" + one + "&general=1":               "Stock for KTM 390 and General · ",
+		"?v=" + one + "&v=" + two:                "Stock for KTM 390 and KTM 1290 · ",
+		"?v=" + one + "&v=" + two + "&general=1": "Stock for KTM 390, KTM 1290 and General · ",
+		"?v=" + one + "&v=" + two + "&v=" + itoa(third): "Stock for 3 vehicles · ",
+		"?q=filter": "All stock · 2 items match",
+	} {
+		rec := a.get("/stock" + query)
+		m := heading.FindStringSubmatch(rec.Body.String())
+		if m == nil {
+			t.Errorf("%q: no heading", query)
+			continue
+		}
+		got := m[1] + " " + m[2]
+		if !strings.HasPrefix(got, want) || strings.Contains(got, "match") != strings.Contains(query, "q=") {
+			t.Errorf("%q: %q, want %q", query, got, want)
+		}
+		// Its sections are under it, as on a vehicle's page.
+		if body := rec.Body.String(); strings.Contains(body, `<div class="section-head">`) && !strings.Contains(body, "<h3>") {
+			t.Errorf("%q: the sections' headings aren't under it", query)
+		}
+	}
+	// The vehicle's page says the same of the same items.
+	vehicle := heading.FindStringSubmatch(a.get(vehiclePath(k390)).Body.String())
+	page := heading.FindStringSubmatch(a.get("/stock?v=" + one).Body.String())
+	if vehicle == nil || page == nil || vehicle[1]+vehicle[2] != page[1]+page[2] {
+		t.Errorf("the vehicle's page %q, Stock %q", vehicle, page)
+	}
+}
+
+// Without a kit, the dashboard, Services and a vehicle's page say so in the
+// same words.
+func TestNoKitsYetIsSaidOneWay(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	const what = "A kit lists the parts of a recurring job (oil service, brake pads…). It shows what you have and what is missing, and can remind you when the job is due."
+	for _, page := range []string{"/", "/services", vehiclePath(k390)} {
+		expect(t, a.get(page), http.StatusOK, "No kits yet", what)
+	}
 }

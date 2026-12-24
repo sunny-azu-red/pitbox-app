@@ -520,7 +520,7 @@ type MovementEdit struct {
 func ApplyEdit(m Movement, e MovementEdit) (MovementInput, Errors) {
 	errs := Errors{}
 	if !m.Editable() {
-		errs.Add("form", "Parts used by a service are changed by editing the service")
+		errs.Add("form", "Parts used by a service are changed by editing the service.")
 		return MovementInput{}, errs
 	}
 	in := MovementInput{

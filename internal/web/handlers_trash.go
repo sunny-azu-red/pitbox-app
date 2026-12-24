@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 	"github.com/sunny-azu-red/pitbox-app/internal/store"
 )
 
@@ -39,7 +40,7 @@ func (s *Server) trashThumb(w http.ResponseWriter, r *http.Request) error {
 
 // restoredTo is the page that shows what a restore brought back, or the
 // trash when that belongs to another vehicle than the one worked on (its
-// page is out of view meanwhile, elsewhere; a shopping entry: it isn't on
+// page is out of view meanwhile, elsewhere; a shopping list entry: it isn't on
 // the vehicle's part of the list).
 func (s *Server) restoredTo(r *http.Request, res store.Restored) (string, error) {
 	working, err := s.working(r)
@@ -125,17 +126,16 @@ func (s *Server) trashRestore(w http.ResponseWriter, r *http.Request) error {
 		s.redirect(w, r, s.back(r, "/trash"), "")
 		return nil
 	}
-	// The record's name, not its trash label ("Item: Brake Pads"); a stock
-	// change keeps its label, which says what kind it was.
+	// The record's name, not its trash label ("Item: Brake Pads").
 	_, name, _ := strings.Cut(res.Label, ": ")
 	msg := "Restored " + name
 	switch res.Kind {
 	case store.TrashMovement:
-		msg = "Restored " + res.Label
+		msg = "Restored the " + changeName(res.Movement) + " of " + res.Name
 	case store.TrashShopping:
-		msg = "Restored " + name + " to the shopping list"
+		msg = "Restored " + entryName(res.Kind, name) + " to the shopping list"
 	case store.TrashBought:
-		msg = "Undid buying " + strings.TrimSuffix(name, " (bought)") + ". It's back on the shopping list."
+		msg = "Undid buying " + entryName(res.Kind, name) + ". It's back on the shopping list."
 	case store.TrashPhoto:
 		// Not "Restored Photo: X (replaced)": the label says why it went to
 		// the trash, which is no longer news.
@@ -157,6 +157,18 @@ func (s *Server) trashRestore(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// entryName is what a shopping list entry in the trash was for, without
+// why it left the list: a message names the thing.
+func entryName(kind, name string) string {
+	switch kind {
+	case store.TrashBought:
+		return strings.TrimSuffix(name, " (bought)")
+	case store.TrashShopping:
+		return strings.TrimSuffix(name, " ("+stock.TrashAddedToStock+")")
+	}
+	return name
+}
+
 func (s *Server) trashPurge(w http.ResponseWriter, r *http.Request) error {
 	id, err := pathID(r, "id")
 	if err != nil {
@@ -168,7 +180,7 @@ func (s *Server) trashPurge(w http.ResponseWriter, r *http.Request) error {
 	}
 	what, name, _ := strings.Cut(label, ": ")
 	if what == "Shopping list" {
-		name = strings.TrimSuffix(name, " (bought)") // the message names the thing
+		name = entryName(store.TrashBought, entryName(store.TrashShopping, name)) // whichever it was
 	}
 	others, err := s.store.PurgeTrash(r.Context(), id)
 	if errors.Is(err, store.ErrNotFound) {

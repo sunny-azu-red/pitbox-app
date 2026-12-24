@@ -20,7 +20,7 @@ type Suggestion struct {
 }
 
 // NamesItem reports whether text is just an item's name or "brand name",
-// ignoring case and surrounding spaces: a shopping entry's text that is
+// ignoring case and surrounding spaces: a shopping list entry's text that is
 // that item (store.ItemsNamed matches the same way).
 func NamesItem(text, brand, name string) bool {
 	text = strings.TrimSpace(text)

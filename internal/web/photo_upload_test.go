@@ -81,7 +81,7 @@ func TestRefusedPhotoUploadsReadNothing(t *testing.T) {
 	}
 	expectNot(t, a.get(itemPath(oil)), `action="`+itemPath(oil)+`/photo"`)
 	body, f, to := upload(itemPath(oil))
-	if body.n != 0 || f.Kind != "error" || !strings.Contains(f.Message, "Restore") || to != itemPath(oil) {
+	if body.n != 0 || f.Kind != "error" || !strings.HasSuffix(f.Message, " is archived; restore it first.") || to != itemPath(oil) {
 		t.Errorf("archived: read %d bytes, flash %+v, to %q", body.n, f, to)
 	}
 

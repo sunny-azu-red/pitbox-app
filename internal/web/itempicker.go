@@ -104,7 +104,7 @@ func (s *Server) fittingRows(ctx context.Context, rows []lineRow, vehicleID int6
 	}), nil
 }
 
-// matchRow is an item already in stock with a free-text shopping entry's
+// matchRow is an item already in stock with a free-text shopping list entry's
 // name ("Already have it?"): Chips tells whether its row shows its vehicles,
 // as a stock row does (rowData.ShowChips).
 type matchRow struct {

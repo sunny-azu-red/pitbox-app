@@ -1811,15 +1811,16 @@
     // Reset all: every default in its box, as each ↺ does; Save settings
     // keeps them, Cancel doesn't.
     document.querySelectorAll("[data-reset-all]").forEach(function (b) {
-      b.addEventListener("click", function () {
+      b.addEventListener("click", function (e) {
         form.querySelectorAll("[data-setting]").forEach(function (f) {
           var box = f.querySelector(".input");
           if (box.value === f.dataset.default) return;
           box.value = f.dataset.default;
           box.dispatchEvent(new Event("input", { bubbles: true })); // unsaved: Leave asks
         });
-        var save = form.querySelector('button[type="submit"]');
-        if (save) save.focus(); // Reset all goes; what's left to do is Save
+        // The button goes, and the page stays where it is: from the keyboard
+        // the focus goes on to the first box, right under it.
+        if (e.detail === 0) form.querySelector("[data-setting] .input").focus({ preventScroll: true });
       });
     });
   });

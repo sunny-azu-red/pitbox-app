@@ -797,7 +797,7 @@ func TestPhotoUploadTooManyPixels(t *testing.T) {
 	gray := image.NewGray(image.Rect(0, 0, 1, 1))
 	rec := a.do(photoUpload(t, context.Background(), item, pngWithSize(t, gray, 10001, 10000, false)))
 	expect(t, rec, http.StatusSeeOther)
-	if f := flashOf(t, rec); f.Kind != "error" || f.Message != "The photo has too many pixels (max 100 megapixels)" {
+	if f := flashOf(t, rec); f.Kind != "error" || f.Message != "The photo has too many pixels (max 100 megapixels)." {
 		t.Errorf("flash = %+v", f)
 	}
 	expect(t, a.get(item+"/photo"), http.StatusNotFound)
@@ -974,14 +974,14 @@ func TestArchivedItemRefusesPhotoChanges(t *testing.T) {
 	// Direct POST to delete or upload a photo on an archived item is refused.
 	rec := a.post(item+"/photo/delete", nil)
 	expect(t, rec, http.StatusSeeOther)
-	if f := flashOf(t, rec); f.Kind != "error" || !strings.Contains(f.Message, "Restore") {
+	if f := flashOf(t, rec); f.Kind != "error" || !strings.HasSuffix(f.Message, " is archived; restore it first.") {
 		t.Errorf("delete photo on archived item: flash = %+v", f)
 	}
 	expect(t, a.get(item+"/photo"), http.StatusOK)
 
 	rec = a.do(photoUpload(t, context.Background(), item, smallPNG(t, color.White)))
 	expect(t, rec, http.StatusSeeOther)
-	if f := flashOf(t, rec); f.Kind != "error" || !strings.Contains(f.Message, "Restore") {
+	if f := flashOf(t, rec); f.Kind != "error" || !strings.HasSuffix(f.Message, " is archived; restore it first.") {
 		t.Errorf("upload photo on archived item: flash = %+v", f)
 	}
 }

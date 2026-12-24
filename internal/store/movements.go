@@ -71,7 +71,8 @@ func applyMovement(ctx context.Context, tx pgx.Tx, in stock.MovementInput) (int6
 	return id, err
 }
 
-// archivedError refuses a stock change to an archived item.
+// archivedError refuses new work on an archived item: a stock change or a
+// photo.
 func archivedError(brand, name string) error {
 	return &ConflictError{Field: "form", Message: displayName(brand, name) + " is archived; restore it first."}
 }
@@ -341,7 +342,7 @@ func lockMovement(ctx context.Context, tx pgx.Tx, id int64) (lockedMovement, err
 		return m, archivedError(brand, name)
 	}
 	if !m.Editable() {
-		return m, &ConflictError{Field: "form", Message: "Parts used by a service are changed by editing the service"}
+		return m, &ConflictError{Field: "form", Message: "Parts used by a service are changed by editing the service."}
 	}
 	return m, nil
 }

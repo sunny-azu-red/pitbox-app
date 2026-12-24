@@ -72,7 +72,7 @@ journalctl -u pitbox -f
 
 ## Run with Docker
 
-The image is Debian 13 slim (`debian:trixie-slim`) upgraded to Debian's current packages at build time, with `libvips-tools` (and libheif's HEVC decoder for HEIC photos), `ca-certificates` and `tzdata`, and runs as a non-root user (uid 65532). It is about 360 MB unpacked (92 MB to download), almost all of it libvips and its libraries. It has a `HEALTHCHECK` (the binary runs `/pitbox -healthcheck`), so `docker ps` and Portainer show it as *healthy* once it has reached the database.
+The image is Debian 13 slim (`debian:trixie-slim`) upgraded to Debian's current packages at build time, with `libvips-tools` (and libheif's HEVC decoder for HEIC photos), `ca-certificates` and `tzdata`, and runs as a non-root user (uid 65532). It is about 375 MB unpacked (92 MB to download), almost all of it libvips and its libraries. It has a `HEALTHCHECK` (the binary runs `/pitbox -healthcheck`), so `docker ps` and Portainer show it as *healthy* once it has reached the database.
 
 CI publishes it as `ghcr.io/sunny-azu-red/pitbox` for `linux/amd64` only, with an SBOM and provenance attestation ([Updates and versions](#updates-and-versions) has the tags). [`compose.yaml`](../compose.yaml) runs it with a read-only root filesystem (photos are processed in a `tmpfs` at `/tmp`) and `no-new-privileges`.
 

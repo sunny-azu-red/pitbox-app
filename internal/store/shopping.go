@@ -196,7 +196,7 @@ func tidyShoppingNote(ctx context.Context, tx pgx.Tx, id int64) error {
 // with a *StaleError.
 func (s *Store) DeleteShopping(ctx context.Context, id int64, version int) (trashID int64, err error) {
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
-		trashID, err = trashShopping(ctx, tx, id)
+		trashID, err = trashShopping(ctx, tx, id, "")
 		if errors.Is(err, ErrNotFound) {
 			return goneError(ctx, tx, WhatShopping, id)
 		}
@@ -211,8 +211,9 @@ func (s *Store) DeleteShopping(ctx context.Context, id int64, version int) (tras
 	return trashID, err
 }
 
-// trashShopping puts a snapshot of a shopping entry in the trash.
-func trashShopping(ctx context.Context, tx pgx.Tx, id int64) (int64, error) {
+// trashShopping puts a snapshot of a shopping list entry in the trash.
+// detail says why it left the list, when it wasn't removed.
+func trashShopping(ctx context.Context, tx pgx.Tx, id int64, detail string) (int64, error) {
 	var title string
 	err := tx.QueryRow(ctx, `
 		SELECT COALESCE(NULLIF(btrim(i.brand || ' ' || i.name), ''), e.free_text)
@@ -224,7 +225,7 @@ func trashShopping(ctx context.Context, tx pgx.Tx, id int64) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	return putTrash(ctx, tx, TrashShopping, trashLabel("Shopping list", title), p)
+	return putTrash(ctx, tx, TrashShopping, trashLabel("Shopping list", title, detail), p)
 }
 
 // MarkBought ticks an entry off the list. For entries linked to an item,
@@ -272,7 +273,7 @@ func (s *Store) MarkBought(ctx context.Context, id int64, version int, purchase 
 			if trashID, err = putBought(ctx, tx, id, before, movementID, in.FormKey); err != nil {
 				return err
 			}
-		} else if trashID, err = trashShopping(ctx, tx, id); err != nil {
+		} else if trashID, err = trashShopping(ctx, tx, id, ""); err != nil {
 			return err
 		}
 		if left > 0 {

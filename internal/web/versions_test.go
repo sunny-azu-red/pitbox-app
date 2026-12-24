@@ -637,3 +637,34 @@ func TestUndoPathsStillWork(t *testing.T) {
 		saveFresh(t, a, page, page, url.Values{"amount": {"1"}, "amount_unit": {"l"}})
 	})
 }
+
+// Archiving what another tab archived already, or restoring what it
+// restored, is done: the message is blue, and nothing changes.
+func TestArchivedAlreadyIsInfo(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	rec := a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Chain"}, "interval_months": {"12"},
+		"line_item": {itoa(itemID(t, a.store, "Rear Brake"))}, "line_qty": {"1"}}) // used by a kit, an item is archived
+	expect(t, rec, http.StatusSeeOther)
+	kit := rec.Header().Get("Location")
+	expect(t, a.post("/services", url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(k390)}, "kit_id": {itoa(mustID(t, kit))}, "title": {"Chain"},
+		"performed_on": {"2026-10-29"}}), http.StatusSeeOther)
+	pads := itemPath(itemID(t, a.store, "Rear Brake"))
+	for _, tt := range []struct{ page, name string }{
+		{pads, "OEM Rear Brake Pads"}, {kit, "Chain"}, {vehiclePath(k390), "KTM 390"},
+	} {
+		for _, do := range []struct{ action, first, again string }{
+			{"/archive", "Archived ", " was archived already"}, {"/restore", "Restored ", " was restored already"},
+		} {
+			version := a.versionOf(tt.page + do.action) // both tabs show the same page
+			form := url.Values{"version": {version}}
+			if f := flashOf(t, a.post(tt.page+do.action, form)); f.Kind != "success" || !strings.HasPrefix(f.Message, do.first+tt.name) {
+				t.Errorf("%s: %+v", tt.page+do.action, f)
+			}
+			rec := a.post(tt.page+do.action, form)
+			if f := flashOf(t, rec); f != (Flash{Kind: "info", Message: tt.name + do.again}) || rec.Header().Get("Location") != tt.page {
+				t.Errorf("%s again: %+v, to %s", tt.page+do.action, f, rec.Header().Get("Location"))
+			}
+		}
+	}
+}

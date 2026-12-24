@@ -103,10 +103,10 @@ func TestEditAndDeleteMovement(t *testing.T) {
 	services, _ := a.store.ListMovements(ctx, store.MovementFilter{ItemID: oil, Kind: stock.MoveService})
 	page := a.get(item)
 	svcLink := `href="/services/` + itoa(*services[0].ServiceRecordID) + `"`
-	expect(t, page, http.StatusOK, `href="`+edit+`/edit"`, svcLink, "Used in this service", `">View service</span>`, `Bought <span class="muted small">· Moto shop</span>`)
+	expect(t, page, http.StatusOK, `href="`+edit+`/edit"`, svcLink, "Used in this service", `">Open service</span>`, `Bought <span class="muted small">· Moto shop</span>`)
 	expectNot(t, page, `href="/movements/`+itoa(services[0].ID)+`/edit"`)
 	expect(t, a.get("/movements/"+itoa(services[0].ID)+"/edit"), http.StatusNotFound)
-	expect(t, a.get("/activity"), http.StatusOK, `href="`+edit+`/edit"`, svcLink, "Used in this service", `">View service</span>`, `Bought <span class="muted small">· Moto shop</span>`)
+	expect(t, a.get("/activity"), http.StatusOK, `href="`+edit+`/edit"`, svcLink, "Used in this service", `">Open service</span>`, `Bought <span class="muted small">· Moto shop</span>`)
 
 	expect(t, a.get(edit+"/edit"), http.StatusOK, "Edit purchase", `value="199.00"`, `value="Moto shop"`, `name="amount" value="1"`)
 	expect(t, a.postV(edit, url.Values{"amount": {"1"}, "amount_unit": {"l"}, "total_price": {"19.90"}, "occurred_on": {"2027-01-01"}}),
@@ -243,7 +243,7 @@ func TestActivityYearFilter(t *testing.T) {
 	expect(t, pads, http.StatusOK, `<option value="2026">2026</option>`)
 	expectNot(t, pads, `<option value="2025">`)
 	// A year with nothing yet is still offered; Clear filters drops both.
-	expect(t, a.get("/activity?kind=bought&year=2027"), http.StatusOK, `<option value="2027" selected>2027</option>`, "Nothing matches these filters",
+	expect(t, a.get("/activity?kind=bought&year=2027"), http.StatusOK, `<option value="2027" selected>2027</option>`, "Nothing matches<",
 		`<a class="btn btn-primary" href="/activity">`)
 }
 

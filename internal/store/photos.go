@@ -70,7 +70,7 @@ func refuseArchivedPhoto(ctx context.Context, tx pgx.Tx, itemID int64) error {
 		return notFound(err)
 	}
 	if archived {
-		return &ConflictError{Field: "form", Message: "Restore " + displayName(brand, name) + " to change its photo"}
+		return archivedError(brand, name)
 	}
 	return nil
 }

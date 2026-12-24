@@ -72,10 +72,10 @@ func TestNameHints(t *testing.T) {
 		abouts        []string // what controls with their own text do
 	}{
 		{"/stock?view=list", "", []string{"Settings", "Appearance", "Back to More", "Use 100 ml", "Add 100 ml (Adjusted)", "Scan a barcode", "Close", "Violet"},
-			[]string{"Pitbox test", "Copy this view as plain text", "Download as CSV"}},
-		{"/items/" + itoa(oil), "", []string{"View service", "Edit or delete", "More actions"}, []string{"Start a similar item"}},
+			[]string{"Pitbox test", "Download as CSV"}},
+		{"/items/" + itoa(oil), "", []string{"Open service", "Edit or delete", "More actions"}, []string{"Start a similar item"}},
 		{"/items/new", "", []string{"Remove", "Scan a barcode"}, nil},
-		{"/activity", "", []string{"Edit or delete", "View service"}, []string{"Download as CSV"}},
+		{"/activity", "", []string{"Edit or delete", "Open service"}, []string{"Download as CSV"}},
 		{"/shopping", "", []string{"Remove"}, nil},
 		{"/trash", "", []string{"Delete permanently"}, nil},
 		{"/?v=" + itoa(k390), itoa(k390), []string{"All vehicles"}, nil},

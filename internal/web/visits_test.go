@@ -102,7 +102,7 @@ func TestServiceVisits(t *testing.T) {
 		vehicle := a.get(vPath).Body.String()
 		order(t, vehicle, "All services", ">Chain clean and lube<", visit, ">Coolant change<")
 		absent(t, vehicle, ">Tyres<")
-		expect(t, a.get("/settings"), http.StatusOK, "Visits per page", "Visits on a vehicle&#39;s page")
+		expect(t, a.get("/settings"), http.StatusOK, "Visits per page", "Visits per vehicle")
 	})
 }
 

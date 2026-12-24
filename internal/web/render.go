@@ -358,7 +358,20 @@ type errorPage struct {
 
 const flashCookie = "flash"
 
+// refusal ends a message that something was refused with a full stop, as a
+// field's error, which has none, and the store's shortages are shown as
+// messages too.
+func refusal(msg string) string {
+	if msg == "" || strings.ContainsAny(msg[len(msg)-1:], ".!?") {
+		return msg
+	}
+	return msg + "."
+}
+
 func (s *Server) setFlash(w http.ResponseWriter, kind, msg string) {
+	if kind == "error" {
+		msg = refusal(msg)
+	}
 	s.writeFlash(w, Flash{Kind: kind, Message: msg})
 }
 
@@ -451,6 +464,9 @@ func searchTitle(searchURL, prefix string) string {
 
 // toast attaches a toast message to an htmx response.
 func toast(w http.ResponseWriter, kind, msg string) {
+	if kind == "error" {
+		msg = refusal(msg)
+	}
 	b, _ := json.Marshal(map[string]any{"toast": map[string]string{"kind": kind, "message": msg}})
 	w.Header().Set("HX-Trigger", asciiJSON(b))
 }

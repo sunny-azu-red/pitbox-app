@@ -292,7 +292,7 @@ func TestVersions(t *testing.T) {
 	}
 	step(store.WhatVehicle, v, 1, "after deleting a service that moved the odometer")
 
-	// The shopping entry: adding to it is a change, asking for less than
+	// The shopping list entry: adding to it is a change, asking for less than
 	// it has is not.
 	entry, err := s.AddShopping(ctx, stock.ShoppingInput{ItemID: &oil, Quantity: ptr(1000.0)})
 	if err != nil {

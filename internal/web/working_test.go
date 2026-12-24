@@ -346,7 +346,7 @@ func TestWorkingOnPages(t *testing.T) {
 	t.Run("a search says what is elsewhere", func(t *testing.T) {
 		// "Oil Filter" finds the shared ring here, and the KTM 1290's filter.
 		rec := a.getWorking("/stock?general=1&q=Oil+Filter&v="+w, w)
-		expect(t, rec, http.StatusOK, "O-Ring", "<span>1 more in other vehicles</span>")
+		expect(t, rec, http.StatusOK, "O-Ring", "· 1 more in other vehicles</span></span></h2>")
 		// Without a search or filter there is no note: the bar says it.
 		expectNot(t, a.getWorking("/stock?general=1&v="+w, w), "more in other vehicles")
 	})

@@ -10,7 +10,7 @@ import (
 	"github.com/sunny-azu-red/pitbox-app/internal/store"
 )
 
-// Adding a free-text shopping entry to stock as a new item ticks the
+// Adding a free-text shopping list entry to stock as a new item ticks the
 // entry off: its form carries the entry's version, the entry goes to the
 // trash, and Undo puts it back on the list (the item stays).
 func TestNewItemFromShoppingEntry(t *testing.T) {
@@ -65,11 +65,15 @@ func TestNewItemFromShoppingEntry(t *testing.T) {
 		if _, err := a.store.GetShopping(ctx, free); err == nil {
 			t.Error("the entry is still on the list")
 		}
+		// The trash says why it left the list: nobody deleted it.
+		page := a.get("/trash")
+		expect(t, page, http.StatusOK, `<span class="title">Shopping list: Chain lube (added to stock)</span>`, `<span class="meta">Added `, "</svg> Restore</button>")
+		expectNot(t, page, `<span class="meta">Deleted`)
 
 		rec = a.post("/trash/"+itoa(undo)+"/restore", nil)
 		expect(t, rec, http.StatusSeeOther)
-		if f := flashOf(t, rec); f.Kind == "error" {
-			t.Fatalf("undo: %s", f.Message)
+		if f := flashOf(t, rec); f.Kind != "success" || f.Message != "Restored Chain lube to the shopping list" {
+			t.Fatalf("undo: %+v", f)
 		}
 		e, err := a.store.GetShopping(ctx, free)
 		if err != nil || e.FreeText != "Chain lube" || e.Note != "the white one" || e.Quantity == nil || *e.Quantity != 2 {

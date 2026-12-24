@@ -174,7 +174,7 @@
 {{define "history-card"}}{{$h := .H}}{{$v := .Vehicle}}
 <section class="history" data-view="{{.View}}" data-state="{{$h.State}}" style="{{chipStyle $v.Color}}">
 <div class="results-head">
-  <h2>{{icon "history"}} History <span class="muted small">· {{plural $h.Events "event"}}</span></h2>
+  <h2>{{icon "history"}} <span>History <span class="muted small">· {{plural $h.Events "event"}}</span></span></h2>
   <form class="segmented view-switch" method="post" action="/history-view" role="group" aria-label="Show the history as">
     <button type="submit" name="view" value="timeline" aria-pressed="{{eq .View "timeline"}}">{{icon "calendar"}}Timeline</button>
     <button type="submit" name="view" value="distance" aria-pressed="{{eq .View "distance"}}">{{icon "gauge"}}Distance</button>
@@ -382,7 +382,7 @@
       <td class="num {{if lt .Delta 0.0}}delta-neg{{else}}delta-pos{{end}}">{{.DeltaText}}</td>
       <td class="num">{{with .TotalPrice}}{{money .}}{{end}}</td>
       <td class="muted small">{{if .ServiceRecordID}}Used in this service{{else}}{{.Note}}{{end}}</td>
-      <td class="num">{{if .Editable}}{{$h := hint "Edit or delete"}}<a class="icon-btn" href="/movements/{{.ID}}/edit" aria-label="Edit the {{changeName .Kind}} of {{date .OccurredOn}}" {{$h.Attrs}}>{{icon "pencil"}}</a>{{template "hint" $h}}{{else if and .ServiceRecordID $link}}{{$h := hint "View service"}}<a class="icon-btn" href="/services/{{.ServiceRecordID}}" aria-label="View service {{.ServiceTitle}}" {{$h.Attrs}}>{{icon "eye"}}</a>{{template "hint" $h}}{{end}}</td>
+      <td class="num">{{if .Editable}}{{$h := hint "Edit or delete"}}<a class="icon-btn" href="/movements/{{.ID}}/edit" aria-label="Edit the {{changeName .Kind}} of {{date .OccurredOn}}" {{$h.Attrs}}>{{icon "pencil"}}</a>{{template "hint" $h}}{{else if and .ServiceRecordID $link}}{{$h := hint "Open service"}}<a class="icon-btn" href="/services/{{.ServiceRecordID}}" aria-label="Open service {{.ServiceTitle}}" {{$h.Attrs}}>{{icon "eye"}}</a>{{template "hint" $h}}{{end}}</td>
     </tr>
   {{end}}
   </tbody>
@@ -559,7 +559,7 @@
 </ul>
 {{end}}
 
-{{/* Items already in stock with a free-text shopping entry's name:
+{{/* Items already in stock with a free-text shopping list entry's name:
      dict "EntryID" int64 "Version" int "Matches" []matchRow "Vehicles"
      (their chips' vehicles, by id), and "V": the shopping list's vehicle
      the page came from, carried back (its part offers only the items that

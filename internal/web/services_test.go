@@ -996,7 +996,7 @@ func TestRestoreServiceBeforePurchaseDateIsRefused(t *testing.T) {
 	expect(t, a.postV(vPath, url.Values{"name": {"KTM 390"}, "kind": {"motorcycle"}, "purchased_on": {"2026-06-01"}}), http.StatusSeeOther)
 
 	rec = a.post("/trash/"+itoa(undo)+"/restore", nil)
-	if f := flashOf(t, rec); f.Kind != "error" || !strings.Contains(f.Message, "Earlier than 1 Jun 2026") {
+	if f := flashOf(t, rec); f.Kind != "error" || !strings.HasPrefix(f.Message, "Can't restore: earlier than 1 Jun 2026") {
 		t.Errorf("restore: flash = %+v", f)
 	}
 	expect(t, a.get(svc), http.StatusNotFound)

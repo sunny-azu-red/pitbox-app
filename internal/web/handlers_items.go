@@ -37,7 +37,7 @@ type itemForm struct {
 	MinQuantity, MinUnit       string
 	ExpiresOn, Location, Notes string
 	// How the starting stock of a new item was bought (create only), and
-	// the free-text shopping entry it was bought from, if any.
+	// the free-text shopping list entry it was bought from, if any.
 	TotalPrice, Supplier, BoughtOn, BoughtNote string
 	ShoppingID                                 int64
 	ShoppingV                                  int64 // the shopping list's vehicle it was bought from (v), 0 for the whole list
@@ -365,7 +365,7 @@ func (s *Server) itemCreate(w http.ResponseWriter, r *http.Request) error {
 			// Ticked off elsewhere, or this form was saved already. Keep what
 			// was typed, and let the next save add it as a plain new item.
 			f.ShoppingID = 0
-			f.Errors.Add("form", "The shopping entry is gone (ticked off, or this item was saved already). Check your stock, or save again to add it anyway.")
+			f.Errors.Add("form", "The shopping list entry is gone (ticked off, or this item was saved already). Check your stock, or save again to add it anyway.")
 		} else if err == nil {
 			if f.ShoppingID != 0 {
 				// Undo puts the entry back on the list; the item stays.
@@ -565,8 +565,12 @@ func (s *Server) itemArchive(w http.ResponseWriter, r *http.Request) error {
 	} else if err != nil {
 		return err
 	}
+	now := func() (string, bool, error) {
+		v, err := s.store.GetItem(r.Context(), id)
+		return v.DisplayName(), v.Archived(), err
+	}
 	listTrash, err := s.store.ArchiveItem(r.Context(), id, parseVersion(r))
-	if s.staleButton(w, r, err, itemPath(id), "/stock") {
+	if s.staleArchive(w, r, err, true, now, itemPath(id), "/stock") {
 		return nil
 	} else if err != nil {
 		return err
@@ -593,8 +597,12 @@ func (s *Server) itemRestore(w http.ResponseWriter, r *http.Request) error {
 	} else if err != nil {
 		return err
 	}
+	now := func() (string, bool, error) {
+		v, err := s.store.GetItem(r.Context(), id)
+		return v.DisplayName(), v.Archived(), err
+	}
 	err = s.store.RestoreItem(r.Context(), id, parseVersion(r))
-	if s.staleButton(w, r, err, itemPath(id), "/stock") {
+	if s.staleArchive(w, r, err, false, now, itemPath(id), "/stock") {
 		return nil
 	} else if err != nil {
 		return err
@@ -609,7 +617,7 @@ type movementForm struct {
 	Kind, Amount, AmountUnit, TotalPrice, Supplier, OccurredOn, Note string
 	ExpiresOn                                                        string // purchases only
 	Errors                                                           stock.Errors
-	// The shopping entry's version and a refusal for it, on the Bought
+	// The shopping list entry's version and a refusal for it, on the Bought
 	// form (see itemForm); the item page's stock changes don't have one.
 	Version int
 	Stale   *staleNote
@@ -760,7 +768,7 @@ func (s *Server) itemMovement(w http.ResponseWriter, r *http.Request) error {
 		return s.gone(r, err, store.WhatItem, id) // deleted in another tab: not a 404
 	}
 	if it.Archived() {
-		s.setFlash(w, "error", "Restore "+it.DisplayName()+" to record stock changes")
+		s.setFlash(w, "error", it.DisplayName()+" is archived; restore it first.")
 		s.redirect(w, r, itemPath(id), "")
 		return nil
 	}
@@ -961,7 +969,7 @@ func (s *Server) itemAdjust(w http.ResponseWriter, r *http.Request) error {
 		return s.gone(r, err, store.WhatItem, id)
 	}
 	if it.Archived() {
-		return s.adjustDone(w, r, it, "error", "Restore "+it.DisplayName()+" to record stock changes")
+		return s.adjustDone(w, r, it, "error", it.DisplayName()+" is archived; restore it first.")
 	}
 	step := stock.QuickStep(it.Unit)
 	var in stock.MovementInput

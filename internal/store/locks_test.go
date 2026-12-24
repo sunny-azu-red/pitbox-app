@@ -573,7 +573,7 @@ func TestRestoringWhileTheItemIsDeleted(t *testing.T) {
 			}
 			return trashID
 		}},
-		{"shopping entry", func(t *testing.T, s *store.Store, item int64) int64 {
+		{"shopping list entry", func(t *testing.T, s *store.Store, item int64) int64 {
 			ctx := context.Background()
 			entry, err := s.AddShopping(ctx, stock.ShoppingInput{ItemID: &item, Quantity: ptr(2.0)})
 			if err != nil {
@@ -604,7 +604,7 @@ func TestRestoringWhileTheItemIsDeleted(t *testing.T) {
 			h.commit(t)
 			c.wait()
 			noDeadlock(t, "restore", restored)
-			wantConflict(t, "restore", restored, "Its item Pads is in the trash; restore it first")
+			wantConflict(t, "restore", restored, "its item Pads is in the trash; restore it first")
 			if errors.Is(restored, store.ErrNotFound) {
 				t.Error("the trash entry looks gone")
 			}
@@ -631,14 +631,14 @@ func TestRestoringWhileWhatItBelongsToIsDeleted(t *testing.T) {
 		{"service, vehicle into the trash", store.TrashService, func(t *testing.T, h *holder, vehicle, kit, oil int64) {
 			holderExec(t, h, `DELETE FROM vehicles WHERE id = $1`, vehicle)
 			holderExec(t, h, trashed, vehicle)
-		}, "Its vehicle KTM 390 is in the trash; restore it first", 0},
+		}, "its vehicle KTM 390 is in the trash; restore it first", 0},
 		{"service, kit for good", store.TrashService, func(t *testing.T, h *holder, vehicle, kit, oil int64) {
 			holderExec(t, h, `DELETE FROM service_kits WHERE id = $1`, kit)
 		}, "", 1},
 		{"kit, vehicle into the trash", store.TrashKit, func(t *testing.T, h *holder, vehicle, kit, oil int64) {
 			holderExec(t, h, `DELETE FROM vehicles WHERE id = $1`, vehicle)
 			holderExec(t, h, trashed, vehicle)
-		}, "Its vehicle KTM 390 is in the trash; restore it first", 0},
+		}, "its vehicle KTM 390 is in the trash; restore it first", 0},
 		{"kit, line item for good", store.TrashKit, func(t *testing.T, h *holder, vehicle, kit, oil int64) {
 			holderExec(t, h, `DELETE FROM items WHERE id = $1`, oil)
 		}, "", 1},
@@ -784,7 +784,7 @@ func TestRestoringAKitAndChangingAnItemsUnitTakeTurns(t *testing.T) {
 	}
 }
 
-// Deleting an item while its shopping entry is ticked off: both lock the
+// Deleting an item while its shopping list entry is ticked off: both lock the
 // entry, then the item, so they take turns. Bought first, the item has a
 // purchase and is kept; deleted first, the Bought finds the entry in the
 // trash with the item.

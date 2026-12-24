@@ -361,6 +361,25 @@ func (s *Server) staleDelete(w http.ResponseWriter, r *http.Request, err error, 
 	return true
 }
 
+// staleArchive is staleButton for an Archive (or, with archive false, a
+// Restore): a record another tab archived (or restored) already is what
+// was asked for, so that is told as nothing to do. now reads the record's
+// name and whether it is archived, as it is after the refusal.
+func (s *Server) staleArchive(w http.ResponseWriter, r *http.Request, err error, archive bool, now func() (string, bool, error), page, list string) bool {
+	var stale *store.StaleError
+	if errors.As(err, &stale) && !stale.Gone {
+		if name, archived, err := now(); err == nil && archived == archive {
+			done := " was restored already"
+			if archive {
+				done = " was archived already"
+			}
+			s.redirectInfo(w, r, page, name+done)
+			return true
+		}
+	}
+	return s.staleButton(w, r, err, page, list)
+}
+
 // formKeyRe matches the one-time keys newFormKey makes.
 var formKeyRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
@@ -420,11 +439,9 @@ func (s *Server) savedAlready(w http.ResponseWriter, r *http.Request, err error,
 	}
 	switch {
 	case saved.Gone != nil && saved.Gone.InTrash:
-		s.setFlash(w, "error", "This was saved already, and deleted since; it's in the trash.")
-		s.redirect(w, r, "/trash", "")
+		s.redirectInfo(w, r, "/trash", "This was saved already, and deleted since; it's in the trash.")
 	case saved.Gone != nil:
-		s.setFlash(w, "error", "This was saved already, and deleted since.")
-		s.redirect(w, r, list, "")
+		s.redirectInfo(w, r, list, "This was saved already, and deleted since.")
 	default:
 		to := list
 		if page != nil && saved.ID != 0 {

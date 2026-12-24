@@ -123,7 +123,7 @@ func TestQuantitySortAcrossSystems(t *testing.T) {
 // TestItemShownIn checks the unit an item is shown in: saved on create and
 // edit, refused by the table for another unit's item, and an item restored
 // from a snapshot taken before there was one reads as before (NULL, the
-// largest unit that fits). A free-text shopping entry keeps the unit it
+// largest unit that fits). A free-text shopping list entry keeps the unit it
 // was typed in until it is linked.
 func TestItemShownIn(t *testing.T) {
 	s, pool, ctx := newStorePool(t)
