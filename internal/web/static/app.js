@@ -2477,7 +2477,7 @@
   var GRAPHS = [
     { cards: ".history", cookie: "history_view", other: "distance", lay: layGraph,
       box: function (card) { return card.querySelector(".graph-scroll"); } },
-    { cards: ".prices:has(.graph)", cookie: "prices_view", other: "shops", lay: layPrices,
+    { cards: ".prices", cookie: "prices_view", other: "shops", lay: layPrices,
       box: function (card) { return card.querySelector(card.dataset.view === "shops" ? ".price-shops" : ".graph-scroll"); } }
   ];
   function showGraph(graph, card, view) {

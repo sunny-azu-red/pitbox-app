@@ -2140,7 +2140,9 @@
        figure too long for that takes the next line, where its own line falls
        off the card's edge. */
     display: flex; flex-wrap: wrap; row-gap: var(--gap); margin: 0; padding-top: 14px; overflow: clip;
-    & > div { flex: 0 0 calc(round(down, 100cqw / 3, 1px) + 1px); margin-left: -1px; padding-left: var(--inset); border-left: 1px solid var(--border); }
+    & > div { flex: 0 0 calc(round(down, 100cqw / 3, 1px) + 1px); margin-left: -1px; padding: 0 8px 0 var(--inset); border-left: 1px solid var(--border); }
+    /* On the narrowest phones "EUR / 100 pcs" just fits. */
+    @container (width < 320px) { & > div { padding-right: 4px; } }
     & dt { font-size: .75rem; --lh: 1.35; color: var(--muted); }
     /* On a phone a long price has its unit right under it. */
     & dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; margin: 0; }

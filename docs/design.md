@@ -174,6 +174,7 @@ One scale: the same space wherever the same kind of space is. The values are tok
 | A kit's Schedule: 6px on each side of a cell, then 4px | 440px, 420px | the card |
 | A kit's History graph by distance: 250px high | 520px | the card |
 | An item's Prices by shop: names up to 92px wide, not 220px | 520px | the card |
+| An item's Last, Lowest and Average: 4px before the line after each, not 8px | 320px | the card |
 | Stock rows: 60px quantity column | 540px | the card |
 | SKU and part rows: two lines (under four fields a row) | 868px | the card |
 | Sort by on its own line | 620px | the card |
@@ -425,10 +426,10 @@ Beside Stock, Prices and Activity: the photo, the facts and the notes (where it 
 
 ### Prices
 
-What an item cost each time it was bought (the "prices-card" partial in `item_show.html`), between Stock and Activity on its page, archived or not. The design's options and awkward cases, drawn: [artifact](https://claude.ai/artifact/PUCSUJS2j9Z6yRtCno41Y1).
+What an item cost each time it was bought (the "prices-card" partial in `item_show.html`), between Stock and Activity on its page from the second purchase on, archived or not. The design's options and awkward cases, drawn: [artifact](https://claude.ai/artifact/PUCSUJS2j9Z6yRtCno41Y1), from before the card waited for a second purchase and its figures lost the lines under them.
 
 * **Built as [History](#kits) is**: a results heading ("Prices · 5 purchases") with a switch over the card, the choice in a cookie (`prices_view`, `POST /prices-view`), the same axis, sideways scrolling (starting at the newest, the scale staying in view), dark cards and print. No legend: a dot for each purchase in the accent, hollow, the last one filled.
-* **The figures** Last, Lowest and Average are over the graph in both views, a third of the card each with a hairline between them, and nothing under them: the graph shows the change, a dot's card says the shop and the day. The facts have no last price beside the card.
+* **The figures** Last, Lowest and Average are over the graph in both views, a third of the card each with a hairline between them (a price too long for its third takes the next line), and nothing under them: the graph shows the change, a dot's card says the shop and the day. The facts have no last price beside the card.
 * **What it draws**: every purchase that cost something, per unit in the item's Shown in; pieces whose last price reads under 0.10 are per 100 pieces, the whole card and the CSV's `price_per` alike (`priceUnit`), so two decimals are enough: never a third. None: no card. One: no card either, as there is nothing to compare and Activity says the shop, the day and the total; what that doesn't say, the price per unit, is the facts' Last price. Bought at fewer than two named shops: always Timeline, no switch.
 * **Timeline**: the scale covers at least 40% of the price, so a small rise looks small, on round steps, never below 0. Up to six purchases have their prices written, more only the lowest and the last; those two always (on the other side of the dot if they would meet), others where they touch nothing. Dots are at least 36px apart; purchases all on one day stand around the middle. The year is under its first purchase.
 * **Shops**: the lowest last price first, that price filled in; the rest hollow. Dots in a row are at least 20px apart, one price is in one place in every row, and pricier is never left of cheaper, so it says who is cheaper and not by how much: "cheaper" and "pricier" at the ends, no scale. Where there are more than fit, the shop with the most shows its lowest, its highest and its last, then the next one. A price paid there more than once is one dot, whose card says when else.

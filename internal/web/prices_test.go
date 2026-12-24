@@ -257,8 +257,8 @@ func TestItemPricesUnitAndWorth(t *testing.T) {
 	expect(t, a.get("/stock/export.csv"), http.StatusOK, ",piece,1.73,2026-10-01")
 }
 
-// Zip ties at a cent or less are priced per 100 pieces in the facts, on the card, its dots
-// and both CSVs, and per piece again once one costs 0.10.
+// Zip ties at a cent or less are priced per 100 pieces in the facts, on the
+// card, its dots and both CSVs, and per piece again once one costs 0.10.
 func TestPricesPer100Pieces(t *testing.T) {
 	useSettings(t, func(*stock.Settings) {})
 	a := newApp(t)

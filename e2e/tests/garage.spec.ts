@@ -6400,6 +6400,15 @@ test("an item's awkward prices keep to their place", async ({ page }, testInfo) 
   await add("Cable Tie", [["2026-10-01", "0.07", "Moto24"], ["2026-10-20", "0.09", "Louis"]]);
   await expect(card.locator(".price-figures")).toContainText("9.00 EUR / 100 pcs");
   expect(new Set(await card.locator(".price-figures > div").evaluateAll((all) => all.map((d) => d.getBoundingClientRect().top))).size).toBe(1);
+  // Nor does one run into the line after it, whether its unit is beside it or under it.
+  const nearest = () => card.locator(".price-figures > div").evaluateAll((all) => Math.min(...all.flatMap((d) => [...d.querySelectorAll("dd > *")].map((e) => {
+    const r = document.createRange(); r.selectNodeContents(e);
+    return d.getBoundingClientRect().right - r.getBoundingClientRect().right;
+  }))));
+  for (let width = 320; width <= 440; width += 8) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await nearest(), `the room after a price at ${width}px`).toBeGreaterThanOrEqual(width < 348 ? 4 : 8);
+  }
   await page.setViewportSize(size);
 
   await add("Crankcase", [["2018-01-10", "9900000", "A"], ["2026-10-20", "9000000", "A"], ["2026-10-25", "9900000", "B"], ["2026-11-01", "9000001", "B"]]);
