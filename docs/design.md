@@ -11,7 +11,7 @@ Calm, friendly and dense enough for a garage full of parts:
 * **Mellow, not stark.** Soft text, a muted accent, faint outlines and medium weights: nothing on the page shouts (see [Contrast](#contrast)).
 * **Panels, by their surface.** Cards sit on a lightly tinted page, set off by their own lighter surface alone: no outline and no shadow (printed, they get the `--border` hairline). Rules between a card's rows are that hairline; a list of rows (`.list`, `.item-list`) draws it as a gap decoration, a `row-rule` in a 1px `row-gap`, so it sits only between rows, whichever are shown. Nothing has a shadow, what floats included: popovers, a select's list, suggestions and dialogs keep the `--border` hairline as their edge; the phone's tab bar and sheet, edge to edge, have it along their top only; a toast (dark on a light page, light on a dark one) has no edge; a hint, in the same turned-round colours, has none either.
 * **Colour means something.** The accent marks what you can do (the main button, the current page, focus). Status colours say how things are (green on track, amber low or due, red missing or out of stock). A vehicle's colour washes what belongs to it (its stock section, its page's avatar, the Working on bar).
-* **Tight corners.** Squircles: cards 13px, buttons and fields 10px, badges 6px ([§4](#4-shape-and-size)). Only pills (chips, counts, meters) and circles (a kit's circle, the close ×, swatches) are round.
+* **Tight corners.** Squircles: cards 13px, buttons and fields 10px, badges 6px ([§4](#4-shape-and-size)). Vehicle chips come to a point at the front, like a key tag. Only pills (counts, meters) and circles (a kit's circle, the close ×, swatches) are round.
 * **One typeface:** Manrope, semi-bold for headings and figures, medium for text.
 
 ---
@@ -102,7 +102,7 @@ A box is anything with its text centred in a background, a border or a bar: butt
 
 ## 4. Shape and size
 
-Corners are squircles (`corner-shape: squircle`, one rule in `base`), which bend later than a circle's arc, so the radii are 1.6 times what round corners had (8, 6, 4px became 13, 10, 6px) to look as soft. Pills (chips, counts, meters) and circles (a kit's circle, the close ×, swatches) stay round.
+Corners are squircles (`corner-shape: squircle`, one rule in `base`), which bend later than a circle's arc, so the radii are 1.6 times what round corners had (8, 6, 4px became 13, 10, 6px) to look as soft. Pills (counts, meters) and circles (a kit's circle, the close ×, swatches) stay round, and a vehicle's chip is cut to a point at the front (`corner-shape: bevel`).
 
 | Thing | Size | Radius |
 |---|---|---|
@@ -111,7 +111,7 @@ Corners are squircles (`corner-shape: squircle`, one rule in `base`), which bend
 | Small button, icon button, toggle, chip you pick | `--control-sm` 30px | 10px |
 | Pick one (`.segmented`): one joined control, its options sharing their edges. On a form it is a field: it fills its field like an input, options sized to their labels, the longest cut with "…" when short; a long one spans two columns (`.span-2`: a vehicle's Type, Distance unit and Bought, Counted in, a kit's Kind under Between full services, Log service's Schedule). In a bar it keeps its natural size | 36px on a form; 30px in a bar (filters, results heading) | 10px on its outer corners |
 | Pick one of many (`.step-chips`): a kit's Inspection every, a chip per step that wraps, each a `.segmented` option on its own (its border, picked tint and ring), the distance over the time on two lines, the fewest first; the field takes its row (`.span-all`), under Kind, which stays half a row like every segmented choice (`.span-2`) | at least 36px, two lines 50px | 10px |
-| Chip (vehicle) | 24px | pill |
+| Chip (vehicle) | 24px | a point 9px deep at the front, `--radius-xs` 6px at the end |
 | Badge (state) | 24px | `--radius-xs` 6px |
 | Kit circle (`.ring`) | 60px; 188px at the top of a kit's page (`.ring-lg`) | round |
 | Service mark (`.tier-mark`) | 16px, a break-in's diamond 18px, in a 20px box; the vehicle's own (`.own-mark`) 24px, Bought 20px | — |
@@ -301,16 +301,18 @@ Links say they are links without the browser's default blue. Six tiers:
 
 ## 10. Chips vs. Badges
 
-Chips and badges do different jobs and look different, but both are **24px** tall at the same text size, so they share a baseline side by side.
+Chips and badges do different jobs, but stand side by side as one set: both **24px** tall, in the same capitals at the same size, on one baseline. The chip's shape and its dot say it is a vehicle, so a red one never reads as a state beside **Out of stock**.
 
 ### Vehicle Chips (`.chip`, `a.chip`)
 * **Purpose**: names a vehicle or a set of vehicles.
-* **Shape**: a pill, a 1px border of the vehicle's colour at 35%, a 13% tint behind, text 55% of the colour into the text colour.
-* **Dot**: an 8px `.dot` in the vehicle's colour.
-* **Two tokens for one colour**: `--chip` is the colour as picked (`chipStyle`), for a wash under text; `--chip-ink` is for what must be seen on a card or the page: the dot, icon, borders, coloured text, the History graph's marks and the bar's ×. It is the picked colour too, except one too close to the page: in light, one lighter than 80% (oklch) gets darker the lighter it is (white becomes a 72% grey); in dark, none is darker than 55%. So a white or a black vehicle doesn't disappear.
-* **Size**: 24px (`--text-xs`, weight 600, an 18px line in 2px padding and the border).
-* **Hover (as a link)**: the border takes the full colour. **No underline.**
-* **Chips you pick** (`.chip-toggle`: the filter bars, the item form's Vehicles, a kit's and a service's Vehicle) are 30px, `--text-sm`, with a 10px radius like the other toggles; picked, they take the vehicle's colour. A kit or service form's Vehicle is one pick (radios, the `vehicle-pick` partial, a `fieldset` with its legend). A filter's picked chip is taken off by a second click, a link's too (`VehicleChip`, `KindChip`, …).
+* **Shape**: a key tag: a point at the front (`corner-shape: bevel`, half the height up and down), the badge's corners at the end, a 20% fill of the vehicle's colour, text 50% of the colour into the text colour.
+* **Dot**: an 8px `.dot` in the vehicle's colour, the tag's hole.
+* **No outline.** A line in a vehicle's colour says it is the one picked or worked on: the Working on bar, the lit row under Work on, a picked filter.
+* **Typography**: the badge's: capitals (`text-transform: uppercase`), weight 650, tracked out `.04em`. The name stays as typed in the page itself, and wherever it isn't a chip.
+* **Two tokens for one colour**: `--chip` is the colour as picked (`chipStyle`), for a wash under text; `--chip-ink` is for what must be seen on a card or the page: the chip's fill, the dot, icon, borders, coloured text, the History graph's marks and the bar's ×. It is the picked colour too, except one too close to the page: in light, one lighter than 80% (oklch) gets darker the lighter it is (white becomes a 72% grey); in dark, none is darker than 55%. So a white or a black vehicle doesn't disappear.
+* **Size**: 24px (`--text-xs`, an 18px line in 3px padding).
+* **Hover (as a link)**: the fill deepens, to 32%. **No underline.**
+* **Chips you pick** (`.chip-toggle`: the filter bars, the item form's Vehicles, a kit's and a service's Vehicle) are 30px, `--text-sm`, the name as typed, with a 10px radius and a border like the other toggles; picked, they take the vehicle's colour. A kit or service form's Vehicle is one pick (radios, the `vehicle-pick` partial, a `fieldset` with its legend). A filter's picked chip is taken off by a second click, a link's too (`VehicleChip`, `KindChip`, …).
 * **In the sidebar** (and the More sheet), **Work on** and **Stock by vehicle** are a list like the nav above them: 36px rows, the vehicle's dot where the nav has its icon, the name where its labels start; the one worked on is lit in its colour.
 * **Placement in rows**: in compound rows (`.kit-row`), the chip sits on the title line (`.title-row`), leaving the meta line plain; inside a vehicle's scope (below) it is left out.
 * **Vehicle entity titles**: where the vehicle itself is the record (the `/vehicles` cards, the dashboard's Vehicles card), it is a title with its kind icon in its colour (`.vehicle-title`; on a `/vehicles` card the icon sits in a tile of its colour beside `.name`), not a chip.

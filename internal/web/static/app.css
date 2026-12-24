@@ -1447,8 +1447,9 @@
   }
 
   /* ---- Chips (vehicles) ------------------------------------------- */
-  /* Pills, 24px wherever they are, at the badges' size, so a chip and a
-     badge share a baseline: an 18px line in 2px padding and the border. */
+  /* Key tags, 24px wherever they are: a badge (its size, capitals and
+     corners) that comes to a point at the front, the dot its hole, so a
+     vehicle never reads as a state, whatever its colour. */
   /* A vehicle's colour is any colour: --chip as picked, for a wash under
      text, and --chip-ink for what must be seen on a card or the page (its
      icon, dot, marks, borders and the bar's ×): as picked too, but for one
@@ -1460,13 +1461,22 @@
   }
   .chip {
     --chip: var(--muted);
-    display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 99px; corner-shape: round;
-    font-size: var(--text-xs); --lh: 1.75; font-weight: 600; white-space: nowrap;
-    background: alpha(from var(--chip) / 13%);
-    color: color-mix(in oklab, var(--chip-ink) 55%, var(--text));
-    border: 1px solid alpha(from var(--chip-ink) / 35%);
+    display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent; corner-shape: round;
+    font-weight: 600; white-space: nowrap;
     transition: background-color .15s, border-color .15s;
-    &:is(a, button):hover { border-color: var(--chip-ink); }
+    /* The tag itself: not the chips you pick, nor the sidebar's rows. No
+       outline: one in a vehicle's colour says it is the one picked or
+       worked on. Its fill is --chip-ink's, so a white or a black vehicle
+       keeps its shape. */
+    &:not(.chip-toggle, .sidebar *) {
+      padding: 3px 9px 3px 10px; border: 0;
+      border-radius: 9px var(--radius-xs) var(--radius-xs) 9px / 50% var(--radius-xs) var(--radius-xs) 50%;
+      corner-shape: bevel squircle squircle bevel;
+      font-size: var(--text-xs); --lh: 1.75; font-weight: 650; letter-spacing: .04em; text-transform: uppercase;
+      background: alpha(from var(--chip-ink) / 20%);
+      color: color-mix(in oklab, var(--chip-ink) 50%, var(--text));
+      &:is(a, button):hover { background: alpha(from var(--chip-ink) / 32%); }
+    }
     &:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
     & .dot { width: 8px; height: 8px; }
   }
