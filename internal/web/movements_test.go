@@ -317,9 +317,9 @@ func TestMovementEditHeader(t *testing.T) {
 	}
 }
 
-// TestActivityCSVOnlyWithRows: Activity's CSV is there when there is
-// something to export, and faded when the filters find nothing.
-func TestActivityCSVOnlyWithRows(t *testing.T) {
+// TestActivityCSVFaded: Activity's CSV is a link when there is something to
+// export, on any page, and faded when the filters find nothing.
+func TestActivityCSVFaded(t *testing.T) {
 	a := newApp(t)
 	off := `<button class="btn" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg> CSV</button>`
 	faded := func(path string) {
@@ -333,6 +333,8 @@ func TestActivityCSVOnlyWithRows(t *testing.T) {
 	expect(t, a.get("/activity"), http.StatusOK, `href="/activity/export.csv"`)
 	expectNot(t, a.get("/activity"), off)
 	faded("/activity?kind=bought")
+	faded("/activity?kind=bought&page=2")
+	expect(t, a.get("/activity?page=99"), http.StatusOK, `href="/activity/export.csv"`) // the earlier ones
 }
 
 // TestMovementEditLayout: the edit form's fields on the form's four

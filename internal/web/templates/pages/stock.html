@@ -91,6 +91,8 @@
         {{template "empty" (dict "Sub" true "Icon" "search" "Title" "Nothing matches" "Text" (print "Nothing in stock has " $d.Barcode ".") "AltHref" (withQuery "/stock" $f.Cleared) "AltAction" "Clear filters" "AltIcon" "x" "Href" (print "/items/new?barcode=" $d.Barcode) "Action" "Add item with this barcode")}}
       {{else if and (not $f.Narrowed) (eq (len $d.Selected) 1)}}{{/* One vehicle (and General) isn't a search. */}}
         {{template "empty-vehicle" (index $d.Selected 0)}}
+      {{else if and (not $f.Narrowed) $d.Selected (not $f.MatchAll)}}{{/* Nor are several; what fits all of them is. */}}
+        {{template "empty" (dict "Sub" true "Icon" "package" "Title" (print "Nothing in stock for " $d.Chosen) "Text" "Add the parts and fluids you keep for them." "Href" "/items/new" "Action" "Add item")}}
       {{else if and (not $f.Narrowed) $f.General (not $d.Selected)}}
         {{template "empty" (dict "Sub" true "Icon" "package" "Title" "No general stock yet" "Text" "Add the parts and fluids that aren't tied to a vehicle." "Href" "/items/new" "Action" "Add item")}}
       {{else if $f.Active}}

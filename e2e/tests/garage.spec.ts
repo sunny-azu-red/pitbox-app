@@ -3961,6 +3961,55 @@ test("Stock's heading wraps as one text on a phone, and ⋯ shows its hint after
   await expect(hint).toBeVisible();
 });
 
+// A button with a hint had lost the press effect the one beside it has,
+// and Copy as text stood 12px from List and 8px from CSV.
+test("Stock's buttons stand evenly and shrink when pressed, hint or not", async ({ page }) => {
+  await page.goto("/stock");
+  const all = page.locator(".results-head > .flex > :is(.segmented, .btn)");
+  await expect(all).toHaveCount(3);
+  const gaps = await all.evaluateAll((els) => {
+    const r = els.map((e) => e.getBoundingClientRect());
+    return r.slice(1).flatMap((b, i) => (b.top === r[i].top ? [b.left - r[i].right] : [])); // a phone wraps them
+  });
+  expect(new Set([...gaps, 8])).toEqual(new Set([8]));
+  // Pressed only: no copy, no download.
+  await page.evaluate(() => addEventListener("click", (e) => { e.preventDefault(); e.stopImmediatePropagation(); }, true));
+  for (const name of [/Copy as text/, /CSV/]) {
+    const button = page.locator(".results-head").getByRole("link", { name });
+    await button.hover();
+    await page.mouse.down();
+    await expect(button).toHaveCSS("scale", "0.98");
+    await page.mouse.up();
+  }
+  // Faded (buttons, not links) they are as wide: the browser gives a
+  // <button> no word space of its own, which made Copy as text 2px narrower.
+  const widths = () => page.locator(".results-head .btn").evaluateAll((els) => els.map((e) => (e as HTMLElement).offsetWidth)); // whatever its scale
+  const live = await widths();
+  await page.goto("/stock?q=nothing-has-this");
+  await expect(page.locator(".results-head .btn:disabled")).toHaveCount(2);
+  expect(await widths()).toEqual(live);
+});
+
+// Its name in the heading and in the empty list ran past a phone's screen.
+test("a vehicle's long unbroken name wraps on its page and on Stock", async ({ page }) => {
+  await page.goto("/vehicles/new");
+  await field(page, "Name").fill("M" + "o".repeat(74) + "ped");
+  await page.getByRole("textbox", { name: "Odometer (km)", exact: true }).fill("100");
+  await field(page, "Purchased on").fill("2024-03-01");
+  await page.locator("label", { hasText: exact("New") }).click();
+  await page.getByRole("button", { name: "Save vehicle" }).click();
+  await expect(page).toHaveURL(/\/vehicles\/\d+$/);
+  const own = page.url();
+  for (const path of [own, "/stock?v=" + own.match(/vehicles\/(\d+)/)![1]]) {
+    await page.goto(path);
+    await expect(page.locator(".empty h3")).toContainText("Nothing in stock for");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), path).toBeLessThanOrEqual(0);
+  }
+  await page.goto(own); // the tests after this one start without it
+  await page.locator('.page-head form[action$="/delete"]').evaluate((f: HTMLFormElement) => f.requestSubmit());
+  await expect(page).toHaveURL(/\/vehicles$/);
+});
+
 // Across a whole wide card, a long one left one word on its second line.
 test("an empty list's text has even lines, in the middle of its card", async ({ page }) => {
   await page.goto("/stock?q=nothing-has-this");

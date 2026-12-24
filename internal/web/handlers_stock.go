@@ -207,8 +207,20 @@ type stockPage struct {
 }
 
 // Heading names what the list under it holds, in the words of a vehicle's
-// page ("Stock for KTM 390"): the vehicles by name up to two of them.
+// page ("Stock for KTM 390").
 func (p stockPage) Heading() string {
+	switch {
+	case len(p.Selected) > 0:
+		return "Stock for " + p.Chosen()
+	case p.Filter.General:
+		return "General stock"
+	}
+	return "All stock"
+}
+
+// Chosen names the vehicles the stock is filtered to, up to two of them by
+// name, and General with them: "KTM 390 and General".
+func (p stockPage) Chosen() string {
 	var of []string
 	if len(p.Selected) > 2 {
 		of = append(of, fmt.Sprintf("%d vehicles", len(p.Selected)))
@@ -217,18 +229,13 @@ func (p stockPage) Heading() string {
 			of = append(of, v.Name)
 		}
 	}
-	switch {
-	case len(of) == 0 && p.Filter.General:
-		return "General stock"
-	case len(of) == 0:
-		return "All stock"
-	case p.Filter.General:
+	if p.Filter.General {
 		of = append(of, "General")
 	}
 	if last := len(of) - 1; last > 0 {
-		return "Stock for " + strings.Join(of[:last], ", ") + " and " + of[last]
+		return strings.Join(of[:last], ", ") + " and " + of[last]
 	}
-	return "Stock for " + of[0]
+	return strings.Join(of, "")
 }
 
 // Here is the one vehicle the stock is filtered to, or 0: the page names it

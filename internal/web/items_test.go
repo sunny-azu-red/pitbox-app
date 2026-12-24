@@ -790,6 +790,18 @@ func TestEmptyVehicleOnStock(t *testing.T) {
 		expect(t, rec, http.StatusOK, none, add, `href="/items/new?vehicle=`+v+`"`)
 		expectNot(t, rec, "Nothing matches")
 	}
+	// Several, too; what fits all of them is a search.
+	second, err := a.store.CreateVehicle(context.Background(), anchored(stock.VehicleInput{Name: "Quad", Kind: stock.KindMotorcycle, Color: "#336699"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	both := "/stock?v=" + v + "&v=" + itoa(second)
+	rec := a.get(both)
+	expect(t, rec, http.StatusOK, "<h3>Nothing in stock for Moped and Quad</h3>", "Add the parts and fluids you keep for them.")
+	expectNot(t, rec, "Nothing matches")
+	for _, path := range []string{both + "&match=all", both + "&low=1"} {
+		expect(t, a.get(path), http.StatusOK, "Nothing matches")
+	}
 	expect(t, a.get("/stock?general=1"), http.StatusOK, "<h3>No general stock yet</h3>", "aren&#39;t tied to a vehicle")
 	for _, path := range []string{"/stock?v=" + v + "&q=pads", "/stock?v=" + v + "&low=1", "/stock?general=1&instock=1&q=zzz"} {
 		rec := a.get(path)
@@ -799,7 +811,7 @@ func TestEmptyVehicleOnStock(t *testing.T) {
 	if err := a.store.ArchiveVehicle(context.Background(), id, cur(t, a.store, store.WhatVehicle, id)); err != nil {
 		t.Fatal(err)
 	}
-	rec := a.get("/stock?v=" + v)
+	rec = a.get("/stock?v=" + v)
 	expect(t, rec, http.StatusOK, none+"</div>") // no text or button after it
 	expectNot(t, rec, add)
 }

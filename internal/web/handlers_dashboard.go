@@ -145,6 +145,7 @@ type activityPage struct {
 	Item      *stock.Item // set when showing one item's activity
 	Page      int         // 1 is the newest
 	More      bool        // there are older entries
+	Any       bool        // the filters find something, on whichever page
 	Sort      sortOrder
 	// VehicleID is the vehicle whose stock changes are shown (0 for all;
 	// ignored with an item), and General adds the items that fit no
@@ -338,6 +339,7 @@ func (s *Server) activity(w http.ResponseWriter, r *http.Request) error {
 	if p.Years, err = s.store.MovementYears(r.Context(), store.MovementFilter{ItemID: itemID, Kind: stock.MovementKind(p.Kind), VehicleID: vid, General: p.General}); err != nil {
 		return err
 	}
+	p.Any = len(p.Years) > 0 && (p.Year == 0 || slices.Contains(p.Years, p.Year))
 	// A year with nothing in it yet (this year's first days) still gets
 	// its chip, so the filter shows.
 	if p.Year != 0 && !slices.Contains(p.Years, p.Year) {
