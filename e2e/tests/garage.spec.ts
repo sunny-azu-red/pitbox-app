@@ -5593,10 +5593,10 @@ test("the History switch is the Stock page's, over its card, and Schedule's rows
       await ring.scrollIntoViewIfNeeded();
       const [off, seen, circles, colours] = await ring.evaluate((r) => {
         const c = r.getBoundingClientRect(), i = r.querySelector(".icon")!.getBoundingClientRect(), m = getComputedStyle(r.querySelector("circle")!);
-        const of = (v: string) => { const p = document.createElement("i"); p.style.color = `var(${v})`; r.append(p); const got = getComputedStyle(p).color; p.remove(); return got; };
-        return [[i.left + i.right - c.left - c.right, i.top + i.bottom - c.top - c.bottom], !!document.elementFromPoint((c.left + c.right) / 2, (c.top + c.bottom) / 2)?.closest(".icon"), r.querySelectorAll("circle").length, [m.stroke === of("--danger"), m.fill === of("--danger-soft")]] as const;
+        const of = (v: string) => { const p = document.createElement("i"); p.style.color = v; r.append(p); const got = getComputedStyle(p).color; p.remove(); return got; };
+        return [[i.left + i.right - c.left - c.right, i.top + i.bottom - c.top - c.bottom], !!document.elementFromPoint((c.left + c.right) / 2, (c.top + c.bottom) / 2)?.closest(".icon"), r.querySelectorAll("circle").length, [m.stroke === of("color-mix(in oklab, var(--danger) 55%, var(--surface))"), m.fill === of("var(--danger-soft)"), getComputedStyle(r.querySelector(".icon")!).color === of("var(--danger)")]] as const;
       });
-      expect([off, seen, circles, colours]).toEqual([[0, 0], true, 1, [true, true]]); // seen: over the fill, not under it
+      expect([off, seen, circles, colours]).toEqual([[0, 0], true, 1, [true, true, true]]); // seen: over the fill, not under it
     }
     // The icon of a kit with one limit, where two have circles, is as tall
     // as the two lines beside it.
@@ -6184,7 +6184,7 @@ test("a kit's notes are beside what is next, or under it, and the app has one re
       colour('<p class="kit-next overdue" data-red>x</p>'), colour('<p class="kit-hero-next overdue" data-red>x</p>'),
       colour('<span class="kit-missing" data-red>x</span>'), colour('<span class="kit-state missing" data-red>x</span>'),
       colour('<span class="ring overdue"><svg class="icon" data-red></svg></span>'), colour('<div class="kit-limit"><span class="overdue" data-red>x</span></div>'),
-      colour('<svg><circle class="ring-over" data-red /></svg>', "stroke"), colour('<svg class="graph-lines"><path class="overdue" data-red /></svg>', "stroke"),
+      colour('<svg class="graph-lines"><path class="overdue" data-red /></svg>', "stroke"),
     ];
   });
   expect(new Set(reds).size, reds.join(" ")).toBe(1);

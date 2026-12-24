@@ -1888,16 +1888,19 @@
     & circle { fill: none; stroke-width: 11; }
     & b { position: relative; font-weight: 650; font-size: 1rem; --lh: 1.25; letter-spacing: -.03em; word-spacing: 0; }
     & .icon { position: relative; width: 18px; height: 18px; color: var(--muted); }
-    /* Overdue: all red, soft red inside, round a bold exclamation mark. */
+    /* Overdue: soft red inside a ring in about half its red (.ring-over),
+       round an exclamation mark in all of it. In full red, a list of
+       overdue kits shouted from every row; much paler, one alone was
+       quieter than a kit due soon. */
     &.overdue {
       & circle { fill: var(--danger-soft); }
-      & .icon { --icon-line: 3.4; width: 32px; height: 32px; color: var(--danger); }
+      & .icon { --icon-line: 2.6; width: 28px; height: 28px; color: var(--danger); }
     }
-    &.ring-lg { width: 188px; height: 188px; & b { font-size: var(--text-hero); --lh: 1.1; } &.overdue .icon { width: 104px; height: 104px; } }
+    &.ring-lg { width: 188px; height: 188px; & b { font-size: var(--text-hero); --lh: 1.1; } &.overdue .icon { --icon-line: 2.2; width: 92px; height: 92px; } }
   }
   .ring-track { stroke: var(--surface-3); &.none { stroke-dasharray: 4 5; } }
   .ring-fill { stroke: var(--ok); &.soon { stroke: var(--warn); } }
-  .ring-over { stroke: var(--danger); }
+  .ring-over { stroke: color-mix(in oklab, var(--danger) 55%, var(--surface)); }
 
   /* A kit in a list: its circle, what is next and when, what is missing. */
   .kit-row {
