@@ -67,7 +67,7 @@ func TestNewItemFromShoppingEntry(t *testing.T) {
 		}
 		// The trash says why it left the list: nobody deleted it.
 		page := a.get("/trash")
-		expect(t, page, http.StatusOK, `<span class="title">Shopping list: Chain lube (added to stock)</span>`, `<span class="meta">Added `, "</svg> Restore</button>")
+		expect(t, page, http.StatusOK, `<span class="title">Shopping list: Chain lube</span>`, `<span class="meta">Added to stock `, "</svg> Restore</button>")
 		expectNot(t, page, `<span class="meta">Deleted`)
 
 		rec = a.post("/trash/"+itoa(undo)+"/restore", nil)

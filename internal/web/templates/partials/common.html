@@ -87,7 +87,7 @@
 {{/* An empty list: dict "Icon" "Title" "Text" ("Sub" for an h3), its
      main action ("Href" "Action" "ActionIcon", plus by default) and
      before it, plain, another ("AltHref" "AltAction" "AltIcon"). */}}
-{{define "empty"}}<div class="empty">{{icon .Icon}}{{if .Sub}}<h3>{{.Title}}</h3>{{else}}<h2>{{.Title}}</h2>{{end}}{{with .Text}}<p>{{.}}</p>{{end}}{{if .AltHref}}<div class="empty-actions"><a class="btn" href="{{.AltHref}}">{{icon .AltIcon}} {{.AltAction}}</a>{{end}}{{with .Href}}<a class="btn btn-primary" href="{{.}}">{{icon (or $.ActionIcon "plus")}} {{$.Action}}</a>{{end}}{{if .AltHref}}</div>{{end}}</div>{{end}}
+{{define "empty"}}<div class="empty">{{icon .Icon}}{{if .Sub}}<h3>{{.Title}}</h3>{{else}}<h2>{{.Title}}</h2>{{end}}{{with .Text}}<p>{{.}}</p>{{end}}{{if or .Href .AltHref}}<div class="empty-actions">{{with .AltHref}}<a class="btn" href="{{.}}">{{icon $.AltIcon}} {{$.AltAction}}</a>{{end}}{{with .Href}}<a class="btn btn-primary" href="{{.}}">{{icon (or $.ActionIcon "plus")}} {{$.Action}}</a>{{end}}</div>{{end}}</div>{{end}}
 
 {{/* A vehicle (.) with nothing in stock, on its page and on Stock alike. An
      archived one takes no new items. */}}
@@ -349,7 +349,7 @@
 <section class="card section{{if $sec.Shared}} section-shared{{end}}" aria-label="{{$sec.Title}}"{{if not (or $sec.General $sec.Shared)}}{{with index $sec.Vehicles 0}} style="{{chipStyle .Color}}"{{end}}{{end}}>
   <div class="section-head">
     {{if $.Sub}}<h3>{{else}}<h2>{{end}}
-      {{if $sec.General}}{{icon "shapes"}} General <span class="muted small">(not tied to a vehicle)</span>
+      {{if $sec.General}}{{icon "toolbox"}} General <span class="muted small">(not tied to a vehicle)</span>
       {{else if and $sec.Shared $here}}{{icon "tag"}} Shared with {{range $sec.Vehicles}}{{if ne .ID $here}}{{template "chip" .}}{{end}}{{end}}
       {{else if $sec.Shared}}{{icon "tag"}} Shared {{range $sec.Vehicles}}{{template "chip" .}}{{end}}
       {{else if $here}}{{icon "warehouse"}} Only this vehicle

@@ -208,7 +208,30 @@ func optIntString(v *int) string {
 // re-renders at its POST-only URL (e.g. /items/5/movements), and going
 // back there would land on a 404.
 func (s *Server) back(r *http.Request, fallback string) string {
-	target := safeBack(r, fallback)
+	return s.shown(r, safeBack(r, fallback), fallback)
+}
+
+// formBack is where Cancel on the form for something new goes: the page
+// that opened it, whatever that was. The form posts it (back) and says it in
+// the address when it opens itself again (Save and add another, Start from a
+// kit); coming from itself without that, it is the fallback.
+func (s *Server) formBack(r *http.Request, fallback string) string {
+	if q := r.URL.Query().Get("back"); q != "" {
+		u, err := url.Parse(q)
+		if err != nil || u.Scheme != "" || u.Host != "" {
+			return fallback
+		}
+		return s.shown(r, localPath(u, fallback), fallback)
+	}
+	target := s.back(r, fallback)
+	if path, _, _ := strings.Cut(target, "?"); path == r.URL.Path {
+		return fallback
+	}
+	return target
+}
+
+// shown is target when it is a page that can be shown.
+func (s *Server) shown(r *http.Request, target, fallback string) string {
 	if target == fallback || s.mux == nil {
 		return target
 	}

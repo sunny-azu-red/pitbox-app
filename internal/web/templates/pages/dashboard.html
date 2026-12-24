@@ -37,7 +37,7 @@
       {{else if $d.KitCount}}
         <div class="card-body muted small">None of your service kits has an interval yet. Give a kit a distance or time to get reminders.</div>
       {{else}}
-        {{template "empty" (dict "Sub" true "Icon" "list-checks" "Title" "No kits yet" "Text" "A kit lists the parts of a recurring job (oil service, brake pads…). It shows what you have and what is missing, and can remind you when the job is due." "Href" (or (and $d.Vehicles (print "/kits/new" (or (and $d.VehicleID (print "?vehicle=" $d.VehicleID)) ""))) "") "Action" "Add kit")}}
+        {{template "empty" (dict "Sub" true "Icon" "list-checks" "Title" (or (and $d.ArchivedKits "No active kits") "No kits yet") "Text" (or (and $d.ArchivedKits "An active kit can remind you when its job is due.") "A kit lists the parts of a recurring job (oil service, brake pads…). It shows what you have and what is missing, and can remind you when the job is due.") "Href" (or (and $d.Vehicles (print "/kits/new" (or (and $d.VehicleID (print "?vehicle=" $d.VehicleID)) ""))) "") "Action" "Add kit")}}
       {{end}}
     </section>
 

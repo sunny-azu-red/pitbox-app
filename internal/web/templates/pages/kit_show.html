@@ -51,7 +51,7 @@
 {{end}}
 {{define "head-actions"}}{{$d := .Data}}{{$k := $d.View.Kit}}
 <a class="btn" href="/kits/{{$k.ID}}/edit" data-more="3">{{icon "pencil"}} Edit</a>
-{{$h := about "Start a similar kit, for this vehicle or another"}}<a class="btn" href="/kits/new?from={{$k.ID}}" {{$h.Attrs}} data-more="2">{{icon "copy"}} Duplicate</a>{{template "hint" $h}}
+{{$h := about "Start a similar kit, for this vehicle or another"}}<a class="btn" href="/kits/new?from={{$k.ID}}" {{$h.Attrs}} data-more="2">{{icon "copy-plus"}} Duplicate</a>{{template "hint" $h}}
 {{if $k.Archived}}
 <form class="inline-form" method="post" action="/kits/{{$k.ID}}/restore"><input type="hidden" name="version" value="{{$k.Version}}"><button class="btn btn-primary" type="submit">{{icon "archive-restore"}} Restore</button></form>
 {{else if not $d.Vehicle.Archived}}

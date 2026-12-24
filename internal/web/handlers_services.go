@@ -36,7 +36,8 @@ type serviceForm struct {
 	// a previous owner's parts are bought (on the invoice's day) before
 	// they are logged, so none comes from the user's stock by accident.
 	BookParts bool
-	Version   int // as the edit form was opened (see itemForm)
+	Back      string // see itemForm
+	Version   int    // as the edit form was opened (see itemForm)
 	Stale     *staleNote
 	FormKey   string // see itemForm
 	Errors    stock.Errors
@@ -310,12 +311,22 @@ func (s *Server) serviceNew(w http.ResponseWriter, r *http.Request) error {
 	} else if !q.Has("kit") {
 		f.VehicleID = wid
 	}
+	back := "/services"
+	if f.VehicleID != 0 {
+		back = vehiclePath(f.VehicleID)
+	}
 	if id := parseOptID(q.Get("kit")); id != nil {
 		k, err := s.store.GetKit(ctx, *id)
 		if err != nil {
 			return err
 		}
+		if k.Archived() {
+			s.setFlash(w, "error", "This kit is archived; restore it first.")
+			s.redirect(w, r, kitPath(k.ID), "")
+			return nil
+		}
 		f.KitID, f.KitName, f.VehicleID, f.Title = k.ID, k.Name, k.VehicleID, k.Name
+		back = kitPath(k.ID)
 		// The service due next.
 		switch {
 		case k.NextIsBreakIn(k.VehicleOdometer, s.now()):
@@ -349,6 +360,10 @@ func (s *Server) serviceNew(w http.ResponseWriter, r *http.Request) error {
 		http.Redirect(w, r, "/services/new", http.StatusSeeOther)
 		return nil
 	}
+	if done, err := s.refuseArchived(w, r, f.VehicleID); done || err != nil {
+		return err
+	}
+	f.Back = s.formBack(r, back)
 	var vehicle *stock.Vehicle
 	if f.VehicleID != 0 {
 		// The odometer starts empty: a reading copied from the vehicle would
@@ -391,6 +406,7 @@ func (s *Server) parseServiceForm(r *http.Request, id int64) (serviceForm, stock
 	f := serviceForm{
 		PerformedOn: formText(r, "performed_on"), Odometer: formText(r, "odometer"), Workshop: formText(r, "workshop"), Title: formText(r, "title"),
 		Notes: formText(r, "notes"), LaborCost: formText(r, "labor_cost"), KitName: formText(r, "kit_name"),
+		Back:    postedBack(r, "/services"),
 		KitTier: stock.KitTier(cmp.Or(formText(r, "kit_tier"), string(stock.TierFull))),
 		Version: parseVersion(r), FormKey: parseFormKey(r), Errors: stock.Errors{},
 	}

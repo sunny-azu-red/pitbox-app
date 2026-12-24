@@ -306,7 +306,7 @@ func putBought(ctx context.Context, tx pgx.Tx, entryID int64, before json.RawMes
 	if formKey != "" {
 		p["form_key"], _ = json.Marshal(formKey)
 	}
-	return putTrash(ctx, tx, TrashBought, trashLabel("Shopping list", title, "bought"), p)
+	return putTrash(ctx, tx, TrashBought, trashLabel("Shopping list", title, stock.TrashBoughtWhy), p)
 }
 
 // ItemsNamed returns the items, archived ones included, whose name or

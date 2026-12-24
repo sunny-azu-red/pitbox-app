@@ -1317,3 +1317,43 @@ func TestServicesAddKitInCard(t *testing.T) {
 	}
 	expectNot(t, a.get("/services?v="+itoa(k1290)), foot)
 }
+
+// A vehicle whose kits are all archived has no active kits, not "no kits
+// yet", and its card counts what is active.
+func TestOnlyArchivedKits(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	card := func(kits string) string { return `<strong>` + kits + `</strong> ` }
+	expect(t, a.get("/services?v="+itoa(k390)), http.StatusOK, "No kits yet. A kit lists")
+	rec := a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Chain"}})
+	expect(t, rec, http.StatusSeeOther)
+	kit := rec.Header().Get("Location")
+	expect(t, a.get("/vehicles"), http.StatusOK, card("1")+"kit<")
+	id, err := strconv.ParseInt(strings.TrimPrefix(kit, "/kits/"), 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, err := a.store.GetKit(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.store.ArchiveKit(context.Background(), id, k.Version); err != nil {
+		t.Fatal(err)
+	}
+	rec = a.get("/services?v=" + itoa(k390))
+	expect(t, rec, http.StatusOK, "No active kits.", "1 archived kit")
+	expectNot(t, rec, "No kits yet")
+	rec = a.get("/")
+	expect(t, rec, http.StatusOK, "No active kits<")
+	expectNot(t, rec, "No kits yet")
+	expectNot(t, a.get("/vehicles"), card("1")+"kit<")
+	// An archived vehicle's are all counted.
+	expect(t, a.postV(vehiclePath(k390)+"/archive", nil), http.StatusSeeOther)
+	expect(t, a.get("/vehicles?archived=1"), http.StatusOK, card("1")+"kit<")
+	// An archived kit's Log service, from an old address, goes to its page.
+	rec = a.get("/services/new?kit=" + strings.TrimPrefix(kit, "/kits/"))
+	expect(t, rec, http.StatusSeeOther)
+	if to, f := rec.Header().Get("Location"), flashOf(t, rec); to != kit || f.Message != "This kit is archived; restore it first." {
+		t.Errorf("to %s, %+v", to, f)
+	}
+}

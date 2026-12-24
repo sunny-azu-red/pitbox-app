@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 )
 
 // Photo is a stored item image.
@@ -22,7 +24,7 @@ func (s *Store) SetPhoto(ctx context.Context, itemID int64, contentType string, 
 			return err
 		}
 		var err error
-		if replacedTrashID, err = trashPhoto(ctx, tx, itemID, "replaced"); err != nil {
+		if replacedTrashID, err = trashPhoto(ctx, tx, itemID, stock.TrashReplaced); err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO item_photos (item_id, content_type, image, thumb) VALUES ($1, $2, $3, $4)`,

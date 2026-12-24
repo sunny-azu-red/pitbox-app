@@ -36,7 +36,7 @@ func TestArchiveVehicleFlow(t *testing.T) {
 
 	expect(t, a.postV(path+"/archive", nil), http.StatusSeeOther)
 	page = a.get(path)
-	expect(t, page, http.StatusOK, "Archived", `action="`+path+`/restore"`, "Restore this vehicle to log services or add kits")
+	expect(t, page, http.StatusOK, "Archived", `action="`+path+`/restore"`, "Restore this vehicle to update its odometer, log services, or add items and kits.")
 	// Nothing new for it: no service, kit or item buttons, no odometer form.
 	expectNot(t, page, `href="/services/new?vehicle=`, `href="/kits/new?vehicle=`, `href="/items/new?vehicle=`, `action="`+path+`/odometer"`)
 	expectNot(t, a.get("/vehicles"), `href="`+path+`"`)

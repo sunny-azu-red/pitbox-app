@@ -464,6 +464,8 @@
     background: var(--surface); color: var(--text);
     translate: 0 -4px; transition: translate .15s;
     :popover-open > & { translate: 0; @starting-style { translate: 0 -4px; } }
+    /* No hints in here: one would lie over the button below its own. */
+    & .float { display: none; }
     & > * { opacity: 0; transition: opacity .15s; }
     :popover-open > & > * { opacity: 1; transition-delay: calc((sibling-index() - 1) * 20ms); @starting-style { opacity: 0; } }
     & .btn { width: 100%; justify-content: flex-start; border-color: transparent; background: transparent; }
@@ -2253,8 +2255,9 @@
     /* About 520px wide on a wide card, its lines even: across all of it, one
        word was left on the second. A margin, so its box keeps to whole pixels. */
     & p { margin-inline: round(down, max(0px, (100% - 520px) / 2), 1px); text-wrap: balance; }
-    & .btn { margin-top: 12px; }
-    & .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; & .btn { margin-top: 0; } }
+    /* Its button or two, 12px under the text or the title. An even number
+       of pixels in an even row: centred, they start on a whole one. */
+    & .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; width: round(down, 100%, 2px); & .btn { width: calc-size(fit-content, round(up, size, 2px)); } }
   }
   .welcome ol { margin: 8px 0 0; padding-left: var(--inset); display: grid; gap: 6px; }
 

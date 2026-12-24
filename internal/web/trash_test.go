@@ -67,7 +67,7 @@ func TestUndoAndRecentlyDeleted(t *testing.T) {
 		t.Errorf("pads = %v, want 1", it.Quantity)
 	}
 	expect(t, a.post("/trash/empty", nil), http.StatusSeeOther)
-	expect(t, a.get("/trash"), http.StatusOK, "Nothing deleted")
+	expect(t, a.get("/trash"), http.StatusOK, "The trash is empty")
 	expectNot(t, a.get("/"), `href="/trash"`)
 }
 
@@ -109,7 +109,7 @@ func TestRestoreSaysWhatItLeftOut(t *testing.T) {
 	}
 	expect(t, a.post("/trash/"+itoa(ringTrash)+"/purge", nil), http.StatusSeeOther)
 	msg := flashOf(t, a.post("/trash/"+itoa(kitTrash)+"/restore", nil)).Message
-	if msg != "Restored Brakes (KTM 390). Left out 1 link to what was permanently deleted." {
+	if msg != "Restored Brakes. Left out 1 link to what was permanently deleted." {
 		t.Errorf("flash = %q", msg)
 	}
 }
@@ -341,7 +341,7 @@ func TestTrashNamesTheThing(t *testing.T) {
 		{deleted(stock.MoveUsed), "Used: OEM Rear Brake Pads (−1 pcs, ", "Deleted ", "the use of OEM Rear Brake Pads"},
 		{deleted(stock.MoveAdjusted), "Adjusted: OEM Rear Brake Pads (&#43;1 pcs, ", "Deleted ", "the adjustment of OEM Rear Brake Pads"},
 		{deleted(stock.MoveBought), "Bought: OEM Rear Brake Pads (&#43;2 pcs, ", "Deleted ", "the purchase of OEM Rear Brake Pads"},
-		{flashOf(t, a.postV(listed("Zip ties")+"/bought", nil)).Undo, "Shopping list: Zip ties (ticked off)<", "Ticked off ", "the shopping list entry Zip ties"},
+		{flashOf(t, a.postV(listed("Zip ties")+"/bought", nil)).Undo, "Shopping list: Zip ties<", "Ticked off ", "the shopping list entry Zip ties"},
 		{flashOf(t, a.postV(listed("Rags (blue)")+"/delete", nil)).Undo, "Shopping list: Rags (blue)<", "Removed ", "the shopping list entry Rags (blue)"},
 	} {
 		if tt.undo == 0 {

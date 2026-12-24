@@ -381,3 +381,31 @@ func TestShoppingCopyInCard(t *testing.T) {
 		t.Errorf("the shopping list's header has buttons:\n%s", headActions(t, rec))
 	}
 }
+
+// Adding what is on the list already adds up, and says what it came to.
+func TestAddingToAnEntrySaysTheTotal(t *testing.T) {
+	a := newApp(t)
+	a.seed()
+	pads := itemID(t, a.store, "Rear Brake")
+	const name = "OEM Rear Brake Pads"
+	add := func(path string, form url.Values, want Flash) {
+		t.Helper()
+		rec := a.post(path, form)
+		expect(t, rec, http.StatusSeeOther)
+		if f := flashOf(t, rec); f != want {
+			t.Errorf("%v: %+v, want %+v", form, f, want)
+		}
+	}
+	list := func(qty, note string) url.Values {
+		return url.Values{"item": {name}, "quantity": {qty}, "unit": {"pcs"}, "note": {note}}
+	}
+	add("/shopping", list("4", ""), Flash{Kind: "success", Message: "Added " + name + " to the shopping list"})
+	add("/shopping", list("2", ""), Flash{Kind: "success", Message: "Added 2 pcs of " + name + ": 6 pcs on the shopping list"})
+	add(itemPath(pads)+"/shopping", url.Values{"quantity": {"1"}, "quantity_unit": {"pcs"}}, Flash{Kind: "success", Message: "Added 1 pcs of " + name + ": 7 pcs on the shopping list"})
+	add("/shopping", list("", "sintered"), Flash{Kind: "success", Message: "Added the note to " + name + " on the shopping list"})
+	add("/shopping", list("", ""), Flash{Kind: "info", Message: name + " is already on the shopping list"})
+	// Free text is an entry of its own each time.
+	for range 2 {
+		add("/shopping", url.Values{"item": {"Rags"}}, Flash{Kind: "success", Message: "Added Rags to the shopping list"})
+	}
+}

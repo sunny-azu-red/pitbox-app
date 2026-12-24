@@ -54,7 +54,7 @@
            a section's note does, over what it is about. */}}
       <div class="card-body">
       {{if $v.Archived}}
-      <p class="hint">Restore this vehicle to log services or add kits.</p>
+      <p class="hint">Restore this vehicle to update its odometer, log services, or add items and kits.</p>
       <p class="mt">{{distance $v.Odometer $v.DistanceUnit}}</p>
       {{else}}
       <p class="hint" id="odometer-note">Used for distance-based service reminders. Logging a service also updates it.</p>

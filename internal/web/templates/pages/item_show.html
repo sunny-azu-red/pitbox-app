@@ -10,7 +10,7 @@
 {{end}}
 {{define "head-actions"}}{{$d := .Data}}{{$it := $d.Item}}
 <a class="btn" href="/items/{{$it.ID}}/edit" data-more="3">{{icon "pencil"}} Edit</a>
-{{$h := about "Start a similar item"}}<a class="btn" href="/items/new?from={{$it.ID}}" {{$h.Attrs}} data-more="2">{{icon "copy"}} Duplicate</a>{{template "hint" $h}}
+{{$h := about "Start a similar item"}}<a class="btn" href="/items/new?from={{$it.ID}}" {{$h.Attrs}} data-more="2">{{icon "copy-plus"}} Duplicate</a>{{template "hint" $h}}
 {{if $it.Archived}}
 <form class="inline-form" method="post" action="/items/{{$it.ID}}/restore"><input type="hidden" name="version" value="{{$it.Version}}"><button class="btn btn-primary" type="submit">{{icon "archive-restore"}} Restore</button></form>
 {{else if $d.Usage.InUse}}

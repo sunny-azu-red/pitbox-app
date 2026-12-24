@@ -222,6 +222,7 @@ type kitForm struct {
 	Lines                []lineRow
 	HalfwayLines         []lineRow
 	Stored               string // the saved name while editing, for the heading
+	Back                 string // see itemForm
 	Version              int    // as the edit form was opened (see itemForm)
 	Stale                *staleNote
 	FormKey              string // see itemForm
@@ -348,7 +349,7 @@ func (s *Server) parseKitForm(r *http.Request) (kitForm, stock.KitInput, error) 
 		Name: formText(r, "name"), IntervalDistance: formText(r, "interval_distance"), IntervalMonths: formText(r, "interval_months"),
 		Between: formText(r, "between"), Inspections: formText(r, "inspections"), BreakInAt: formText(r, "break_in_at"),
 		BreakInMonths: formText(r, "break_in_months"), WarrantyRequired: formText(r, "warranty_required") == "1",
-		Notes: formText(r, "notes"), Version: parseVersion(r), FormKey: parseFormKey(r), Errors: stock.Errors{},
+		Notes: formText(r, "notes"), Back: postedBack(r, "/services"), Version: parseVersion(r), FormKey: parseFormKey(r), Errors: stock.Errors{},
 	}
 	checkFormKey(f.Errors, f.FormKey)
 	if id := parseOptID(formText(r, "vehicle_id")); id != nil {
@@ -447,7 +448,14 @@ func (s *Server) kitNew(w http.ResponseWriter, r *http.Request) error {
 			http.Redirect(w, r, "/kits/new", http.StatusSeeOther)
 			return nil
 		}
+		if done, err := s.refuseArchived(w, r, *id); done || err != nil {
+			return err
+		}
 		f.VehicleID = *id
+	}
+	back := "/services"
+	if f.VehicleID != 0 {
+		back = vehiclePath(f.VehicleID)
 	}
 	if id := parseOptID(r.URL.Query().Get("from")); id != nil {
 		// Duplicate: start from another kit's fields; nothing is saved yet.
@@ -461,7 +469,9 @@ func (s *Server) kitNew(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		f = duplicateKitForm(k, f.VehicleID)
+		back = kitPath(k.ID)
 	}
+	f.Back = s.formBack(r, back)
 	if f.VehicleID == 0 {
 		// With one vehicle, the kit is for it.
 		if f.VehicleID, err = s.soleVehicleID(r.Context()); err != nil {

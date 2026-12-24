@@ -1092,7 +1092,7 @@ test("Log service offers the chosen vehicle's kits and keeps what was typed", as
 
   // Untouched, the kit's own link.
   await kit.click();
-  await expect(page).toHaveURL(/\/services\/new\?kit=\d+$/);
+  await expect(page).toHaveURL(/\/services\/new\?kit=\d+(&back=[^&]+)?$/);
   await expect(page.locator("#kit-starts")).toHaveCount(0);
 
   // What was changed comes along: the workshop, date, odometer and labour.
@@ -1103,7 +1103,7 @@ test("Log service offers the chosen vehicle's kits and keeps what was typed", as
   await odometer.fill("12345");
   await page.getByLabel(/^Labour cost/).fill("80");
   await kit.click();
-  await expect(page).toHaveURL(/\/services\/new\?kit=\d+&workshop=Moto24&performed_on=2026-10-05&odometer=12345&labor_cost=80$/);
+  await expect(page).toHaveURL(/\/services\/new\?kit=\d+&back=[^&]+&workshop=Moto24&performed_on=2026-10-05&odometer=12345&labor_cost=80$/);
   await expect(field(page, "Workshop")).toHaveValue("Moto24");
   await expect(page.getByLabel("Work performed")).toHaveValue(/^Oil Service/);
   await expect(page.getByLabel("Done on", { exact: true })).toHaveValue("2026-10-05");
@@ -1378,7 +1378,7 @@ test("a form's sections have a line between them, and none above the first", asy
   problems.push(...(await lines()).map((p) => `Log service: ${p}`));
   await pickVehicle(page, "KTM 390");
   await page.locator("#kit-starts").getByRole("link", { name: "Oil Service" }).click();
-  await expect(page).toHaveURL(/\/services\/new\?kit=\d+$/);
+  await expect(page).toHaveURL(/\/services\/new\?kit=\d+(&back=[^&]+)?$/);
   await page.getByLabel("Done on", { exact: true }).fill("");
   await page.getByRole("button", { name: "Save service" }).click();
   await expect(page.locator(".error-summary")).toBeVisible();
@@ -2041,7 +2041,7 @@ test("replaced photos show their thumbnails in the trash", async ({ page, isMobi
   await expect(page.locator(".flash-success")).toContainText("Restored the photo of Hiflofiltro Oil Filter. The newer photo is in the trash.");
 
   await page.goto("/trash");
-  const photos = page.locator("li").filter({ hasText: "Photo: Hiflofiltro Oil Filter (replaced)" });
+  const photos = page.locator("li").filter({ hasText: "Photo: Hiflofiltro Oil Filter" }).filter({ hasText: "Replaced today" });
   await expect(photos).toHaveCount(2);
   const thumbs = photos.locator("img.thumb");
   await expect(thumbs).toHaveCount(2);
@@ -4025,6 +4025,34 @@ test("an empty list's text has even lines, in the middle of its card", async ({ 
   expect(box.left % 1).toBe(0);
   expect(box.lines.length).toBeGreaterThan(1);
   expect(Math.min(...box.lines) / Math.max(...box.lines)).toBeGreaterThan(0.8);
+});
+
+// One button stood 24px under the text and two 12px, some on half pixels.
+test("an empty list's buttons stand 12px under the text, on whole pixels", async ({ page }) => {
+  for (const [path, buttons] of [["/stock?q=nothing-has-this", 1], ["/stock?q=5901234123457", 2], ["/services?page=99", 1]] as const) {
+    await page.goto(path);
+    const got = await page.locator(".empty").first().evaluate((e) => ({
+      gap: e.querySelector(".btn")!.getBoundingClientRect().top - e.querySelector("p")!.getBoundingClientRect().bottom,
+      lefts: [...e.querySelectorAll(".btn")].map((b) => b.getBoundingClientRect().left % 1),
+    }));
+    expect(got, path).toEqual({ gap: 12, lefts: Array(buttons).fill(0) });
+  }
+});
+
+// A button's hint lay over the one under it in the menu.
+test("the ⋯ menu's buttons show no hints", async ({ page }, testInfo) => {
+  test.skip(phone(testInfo), "a hint of the mouse and the keyboard");
+  await page.setViewportSize({ width: 480, height: 800 });
+  await page.goto("/services");
+  await page.goto((await page.locator("a.kit-row").first().getAttribute("href"))!);
+  await page.locator(".page-head .actions > .more-btn").click();
+  const menu = page.locator("#head-more");
+  const button = menu.locator("[interestfor]").first();
+  await menu.evaluate((m) => Promise.all(m.getAnimations({ subtree: true }).map((a) => a.finished))); // no hint opens over a moving button
+  const hint = page.locator("#" + (await button.getAttribute("interestfor")));
+  await button.hover();
+  await expect.poll(() => hint.evaluate((h) => h.matches(":popover-open")), "the browser still opens it").toBe(true);
+  await expect(hint).toBeHidden();
 });
 
 // Clicked before its hint had shown, the button's hint came .4s later over

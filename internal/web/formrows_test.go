@@ -140,7 +140,7 @@ func TestLogServiceOffersTheVehiclesKits(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	kit := rec.Header().Get("Location")
 	kitID := kit[len("/kits/"):]
-	start := `href="/services/new?kit=` + kitID + `" data-kit-start>`
+	start := `href="/services/new?kit=` + kitID + `&amp;back=` + url.QueryEscape(vehiclePath(k390)) + `" data-kit-start>`
 
 	// From the vehicle page: its kits show at once, each ending in its due badge.
 	// The odometer starts empty, the last reading as its placeholder.
@@ -179,10 +179,11 @@ func TestLogServiceOffersTheVehiclesKits(t *testing.T) {
 	coolant := logKit("Coolant", "24", "2026-10-01")
 	brakes := logKit("Brake fluid", "12", "2025-10-01") // due 2026-10-01, 28 days ago
 	page := a.get("/services/new?vehicle=" + itoa(k390))
+	back := `&amp;back=` + url.QueryEscape(vehiclePath(k390)) + `" data-kit-start>`
 	expect(t, page, http.StatusOK,
-		`">28 days overdue</span>`, `" href="/services/new?kit=`+brakes+`" data-kit-start>`,
+		`">28 days overdue</span>`, `" href="/services/new?kit=`+brakes+back,
 		`Brake fluid<span class="badge badge-danger">`,
-		`">in 23 months</span>`, `" href="/services/new?kit=`+coolant+`" data-kit-start>`, // due 2028-10-01
+		`">in 23 months</span>`, `" href="/services/new?kit=`+coolant+back, // due 2028-10-01
 		`Coolant<span class="badge badge-ok">On track</span></a>`)
 	body := page.Body.String()
 	if strings.Index(body, "Brake fluid<span") > strings.Index(body, "Oil service<span") {

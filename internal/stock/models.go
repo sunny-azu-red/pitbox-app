@@ -412,9 +412,10 @@ func (it Item) Fits(vehicleID int64) bool {
 	return len(it.VehicleIDs) == 0 || slices.Contains(it.VehicleIDs, vehicleID)
 }
 
-// IsLow reports whether the quantity is below the minimum stock level.
+// IsLow reports whether the quantity is below the minimum stock level. An
+// archived item isn't kept in stock, so it never is.
 func (it Item) IsLow() bool {
-	return it.MinQuantity != nil && it.Quantity < *it.MinQuantity
+	return !it.Archived() && it.MinQuantity != nil && it.Quantity < *it.MinQuantity
 }
 
 // IsOut reports whether there is nothing left.
@@ -448,9 +449,10 @@ func (it Item) LevelFor(need float64) StockLevel {
 }
 
 // ExpiryState returns "expired", "soon" (within days), or "" for an item.
-// An item with nothing left has nothing to expire.
+// An item with nothing left has nothing to expire, and an archived one warns
+// of nothing.
 func (it Item) ExpiryState(today time.Time, days int) string {
-	if it.ExpiresOn == nil || it.Quantity <= 0 {
+	if it.ExpiresOn == nil || it.Quantity <= 0 || it.Archived() {
 		return ""
 	}
 	t := DateOnly(today)
@@ -937,28 +939,46 @@ type TrashEntry struct {
 	DeletedAt time.Time
 }
 
-// What ends the label of a shopping list entry that left the list without
-// being deleted: added to stock as a new item, or just ticked off.
+// What ends the label of a trash entry that wasn't just deleted: what was
+// bought, added to stock as a new item or ticked off on the shopping list, and
+// a photo another took the place of.
 const (
+	TrashBoughtWhy    = "bought"
 	TrashAddedToStock = "added to stock"
 	TrashTickedOff    = "ticked off"
+	TrashReplaced     = "replaced"
 )
+
+// verbs are what each of those is said as, by the entry's kind; "" is
+// without any: what the message that took it away says.
+var verbs = map[string]map[string]string{
+	"bought":   {TrashBoughtWhy: "Bought", "": "Bought"},
+	"shopping": {TrashAddedToStock: "Added to stock", TrashTickedOff: "Ticked off", "": "Removed"},
+	"photo":    {TrashReplaced: "Replaced", "": "Removed"},
+}
+
+// TrashWhy cuts a trash entry's label from why it is there, if it ends in it
+// ("Shopping list: Rags", "ticked off").
+func TrashWhy(kind, label string) (title, why string) {
+	for w := range verbs[kind] {
+		if short, ok := strings.CutSuffix(label, " ("+w+")"); ok && w != "" {
+			return short, w
+		}
+	}
+	return label, ""
+}
+
+// Title is e's label without why it is there, which Verb says.
+func (e TrashEntry) Title() string {
+	title, _ := TrashWhy(e.Kind, e.Label)
+	return title
+}
 
 // Verb says what was done to e, before how long ago: not everything in the
 // trash was deleted.
 func (e TrashEntry) Verb() string {
-	switch {
-	case e.Kind == "bought":
-		return "Bought"
-	case e.Kind != "shopping":
-	case strings.HasSuffix(e.Label, " ("+TrashAddedToStock+")"):
-		return "Added"
-	case strings.HasSuffix(e.Label, " ("+TrashTickedOff+")"):
-		return "Ticked off"
-	default:
-		return "Removed" // as the list's own message says
-	}
-	return "Deleted"
+	_, why := TrashWhy(e.Kind, e.Label)
+	return cmp.Or(verbs[e.Kind][why], "Deleted")
 }
 
 // Qty renders q of the item in the unit it is shown in (FormatIn).

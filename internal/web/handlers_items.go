@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -47,6 +48,7 @@ type itemForm struct {
 	// Stored is the saved name while editing, for the heading: what is
 	// typed may be blank.
 	Stored string
+	Back   string // a new item's Cancel (formBack)
 	// Version is the item's version as the edit form was opened, posted
 	// back unchanged; Stale is set when saving was refused for it.
 	Version int
@@ -125,7 +127,7 @@ func parseItemForm(r *http.Request, isNew bool, today time.Time) (itemForm, stoc
 		QuantityWas: formText(r, "quantity_was"), ShownIn: formText(r, "shown_in"),
 		MinQuantity: formText(r, "min_quantity"), MinUnit: formText(r, "min_unit"), ExpiresOn: formText(r, "expires_on"),
 		Location: formText(r, "location"), Notes: formText(r, "notes"), VehicleIDs: parseIDs(r.PostForm["vehicle"]),
-		Version: parseVersion(r), FormKey: parseFormKey(r), Errors: stock.Errors{},
+		Version: parseVersion(r), FormKey: parseFormKey(r), Back: postedBack(r, "/stock"), Errors: stock.Errors{},
 	}
 	checkFormKey(f.Errors, f.FormKey)
 	in := stock.ItemInput{
@@ -266,6 +268,10 @@ func (s *Server) itemFormPage(r *http.Request, f itemForm, isNew bool) (itemForm
 
 func (s *Server) itemNew(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
+	if done, err := s.refuseArchived(w, r, parseIDs(q["vehicle"])...); done || err != nil {
+		return err
+	}
+	back := "/stock"
 	f := itemForm{
 		Unit: string(stock.UnitPiece), QuantityUnit: "pcs", MinUnit: "pcs", VehicleIDs: parseIDs(q["vehicle"]),
 		BoughtOn: s.now().Format("2006-01-02"),
@@ -298,6 +304,15 @@ func (s *Server) itemNew(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		f = duplicateForm(it, f.BoughtOn)
+		// Not for an archived vehicle: that would be new work for it.
+		vehicles, err := s.store.ListVehicles(r.Context())
+		if err != nil {
+			return err
+		}
+		f.VehicleIDs = slices.DeleteFunc(f.VehicleIDs, func(id int64) bool {
+			return slices.ContainsFunc(vehicles, func(v stock.Vehicle) bool { return v.ID == id && v.Archived() })
+		})
+		back = itemPath(it.ID)
 	}
 	if code := strings.Join(strings.Fields(q.Get("barcode")), ""); stock.ValidGTIN(code) {
 		// A scanned barcode nothing in stock has (the stock's empty state).
@@ -323,6 +338,9 @@ func (s *Server) itemNew(w http.ResponseWriter, r *http.Request) error {
 		if e.Quantity != nil {
 			f.Quantity, f.QuantityUnit = stock.SplitIn(*e.Quantity, e.ItemUnit, e.ItemShown)
 		}
+		f.Back = shoppingListPath(r) // the list, not the Bought page
+	} else {
+		f.Back = s.formBack(r, back)
 	}
 	page, err := s.itemFormPage(r, f, true)
 	if err != nil {
@@ -381,6 +399,7 @@ func (s *Server) itemCreate(w http.ResponseWriter, r *http.Request) error {
 				if len(in.VehicleIDs) == 0 {
 					q.Set("vehicle", "") // General: not the vehicle worked on
 				}
+				q.Set("back", f.Back)
 				s.redirect(w, r, "/items/new?"+q.Encode(), "Added "+displayInput(in)+". Add the next one.")
 				return nil
 			}
@@ -1063,7 +1082,8 @@ func (s *Server) itemToShopping(w http.ResponseWriter, r *http.Request) error {
 			in.Quantity, in.Note = &sugg.Quantity, strings.Join(sugg.Reasons, "; ")
 		}
 	}
-	if _, err := s.store.AddShopping(r.Context(), in); s.savedAlready(w, r, err, nil, back) {
+	entry, err := s.store.AddShopping(r.Context(), in)
+	if s.savedAlready(w, r, err, nil, back) {
 		return nil
 	} else if errors.Is(err, store.ErrNotFound) {
 		s.setFlash(w, "error", it.DisplayName()+" was archived or deleted meanwhile")
@@ -1076,6 +1096,9 @@ func (s *Server) itemToShopping(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	} else if err != nil {
 		return err
+	}
+	if done := s.toppedUp(w, r, entry, in, it.DisplayName(), back); done {
+		return nil
 	}
 	msg := "Added " + it.DisplayName() + " to the shopping list"
 	if in.Quantity != nil {

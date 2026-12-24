@@ -496,6 +496,9 @@ func replaceSKUsAndTags(ctx context.Context, tx pgx.Tx, id int64, in stock.ItemI
 			return err
 		}
 	}
+	if err := checkNewTags(ctx, tx, id, in.VehicleIDs); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM item_vehicles WHERE item_id = $1`, id); err != nil {
 		return err
 	}
@@ -513,6 +516,24 @@ func replaceSKUsAndTags(ctx context.Context, tx pgx.Tx, id int64, in stock.ItemI
 		}
 	}
 	return nil
+}
+
+// checkNewTags refuses to tag item id with an archived vehicle: archived
+// means nothing new. The tags the item has stay. No lock: a vehicle archived
+// while this saves reads as archived right after it.
+func checkNewTags(ctx context.Context, tx pgx.Tx, id int64, vehicles []int64) error {
+	var name string
+	err := tx.QueryRow(ctx, `
+		SELECT v.name FROM vehicles v WHERE v.id = ANY($2) AND v.archived_at IS NOT NULL
+		  AND NOT EXISTS (SELECT 1 FROM item_vehicles iv WHERE iv.item_id = $1 AND iv.vehicle_id = v.id)
+		ORDER BY v.id LIMIT 1`, id, vehicles).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return &ConflictError{Field: "form", Message: name + " is archived; restore it first, or untick it."}
 }
 
 // ItemUsage counts the records that refer to an item.

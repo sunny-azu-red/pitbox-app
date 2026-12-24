@@ -316,9 +316,11 @@ func WriteMovementsCSV(w io.Writer, moves []Movement) error {
 		if m.ServiceRecordID != nil {
 			note = "" // a service movement's note is the service title
 		}
+		// "2 pcs", as "+2 pcs" would be a formula (change has the sign).
+		added := strings.TrimPrefix(m.DeltaText(), "+")
 		row := []string{
 			m.OccurredOn.Format("2006-01-02"), strconv.FormatInt(m.ItemID, 10), csvSafe(m.ItemName), string(m.Kind),
-			FormatNumber(m.Delta), csvSafe(m.DeltaText()), string(m.ItemUnit),
+			FormatNumber(m.Delta), added, string(m.ItemUnit),
 			total, unitPrice, per, csvSafe(m.Supplier), csvSafe(note), csvSafe(m.ServiceTitle),
 		}
 		if err := cw.Write(row); err != nil {

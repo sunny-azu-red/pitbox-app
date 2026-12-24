@@ -517,7 +517,7 @@ type Restored struct {
 	Kind     string
 	ID       int64
 	Label    string
-	Name     string             // a restored photo's or stock change's item, as named now
+	Name     string             // a restored kit's or service's; for a photo or a stock change its item's, as named now
 	Movement stock.MovementKind // a restored stock change's kind
 	Dropped  int
 	Replaced int64
@@ -562,6 +562,16 @@ func (s *Store) RestoreTrash(ctx context.Context, id int64) (Restored, error) {
 		}
 		if err != nil {
 			return restoreConflict(err)
+		}
+		// Their names as they are back (restoreRows spells them).
+		switch out.Kind {
+		case TrashService:
+			err = tx.QueryRow(ctx, `SELECT title FROM service_records WHERE id = $1`, out.ID).Scan(&out.Name)
+		case TrashKit:
+			err = tx.QueryRow(ctx, `SELECT name FROM service_kits WHERE id = $1`, out.ID).Scan(&out.Name)
+		}
+		if err != nil {
+			return err
 		}
 		_, err = tx.Exec(ctx, `DELETE FROM trash WHERE id = $1`, id)
 		return err

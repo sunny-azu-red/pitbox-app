@@ -22,6 +22,7 @@ type dashboardPage struct {
 	Expiring        []stock.Item
 	Upcoming        []kitView
 	KitCount        int
+	ArchivedKits    bool // there are only archived ones
 	Recent          []stock.Movement
 	Stats           store.Stats
 	SuggestionCount int
@@ -111,6 +112,13 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 		kits = slices.DeleteFunc(kits, func(k stock.Kit) bool { return k.VehicleID != vid })
 	}
 	p.ItemCount, p.KitCount = len(items), len(kits)
+	if p.KitCount == 0 {
+		all, err := s.store.ListKits(ctx, store.KitFilter{IncludeArchived: true, VehicleID: vid})
+		if err != nil {
+			return err
+		}
+		p.ArchivedKits = slices.ContainsFunc(all, func(k stock.Kit) bool { return p.VehicleMap[k.VehicleID].ArchivedAt == nil })
+	}
 	today := s.now()
 	for _, it := range items {
 		if it.IsLow() {

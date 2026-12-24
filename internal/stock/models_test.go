@@ -23,6 +23,7 @@ func TestExpiryState(t *testing.T) {
 		{"within the window", Item{Quantity: 1, ExpiresOn: date(2026, 12, 1)}, "soon"},
 		{"later", Item{Quantity: 1, ExpiresOn: date(2027, 6, 30)}, ""},
 		{"expired but used up", Item{Quantity: 0, ExpiresOn: date(2020, 1, 1)}, ""},
+		{"expired but archived", Item{Quantity: 1, ExpiresOn: date(2020, 1, 1), ArchivedAt: date(2026, 1, 1)}, ""},
 	}
 	for _, tt := range tests {
 		if got := tt.it.ExpiryState(today, 60); got != tt.want {
@@ -408,5 +409,24 @@ func TestSortFormSKUs(t *testing.T) {
 				t.Errorf("got  %v\nwant %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// Trash rows: the label without why it is there, which the verb says.
+func TestTrashTitleAndVerb(t *testing.T) {
+	for _, tt := range []struct{ kind, label, title, verb string }{
+		{"bought", "Shopping list: Pads (bought)", "Shopping list: Pads", "Bought"},
+		{"shopping", "Shopping list: Rags (added to stock)", "Shopping list: Rags", "Added to stock"},
+		{"shopping", "Shopping list: Rags (ticked off)", "Shopping list: Rags", "Ticked off"},
+		{"shopping", "Shopping list: Rags (blue)", "Shopping list: Rags (blue)", "Removed"},
+		{"photo", "Photo: Pads", "Photo: Pads", "Removed"},
+		{"photo", "Photo: Pads (replaced)", "Photo: Pads", "Replaced"},
+		{"item", "Item: Pads (replaced)", "Item: Pads (replaced)", "Deleted"},
+		{"kit", "Kit: Chain (Kestrel)", "Kit: Chain (Kestrel)", "Deleted"},
+	} {
+		e := TrashEntry{Kind: tt.kind, Label: tt.label}
+		if e.Title() != tt.title || e.Verb() != tt.verb {
+			t.Errorf("%s: %q, %q", tt.label, e.Title(), e.Verb())
+		}
 	}
 }

@@ -81,6 +81,7 @@ func TestVocabulary(t *testing.T) {
 		{re: `[Ee]nter (an amount other|more) than 0`, use: `the field's name: "Amount bought must be more than 0" (stock.ZeroAmount)`},
 		{re: `Check the SKU rows`, use: `"Check the highlighted rows"`},
 		{re: `Nothing in stock for this`, use: `the vehicle's name: "Nothing in stock for KTM 390"`},
+		{re: `No services logged for this|No activity for this`, use: `the vehicle's name: "No services logged for KTM 390 yet"`},
 		{re: `[Mm]inimum quantity`, use: `the field's name: "Keep at least"`},
 		{re: `\b[Ss]hopping[- ]entr(y|ies)\b|(\w+ )?\blist entr(y|ies)\b`, use: `"shopping list entry"`, unless: "hopping list entr"},
 		{re: `[Vv]iew service\b`, use: `"Open service"`},

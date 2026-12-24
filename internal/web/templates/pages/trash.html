@@ -15,18 +15,18 @@
     <li>
       {{if eq .Kind "photo"}}<img class="thumb" src="/trash/{{.ID}}/thumb" alt="" width="36" height="36" loading="lazy">{{end}}
       <span class="grow">
-        <span class="title">{{.Label}}</span>
+        <span class="title">{{.Title}}</span>
         <span class="meta">{{.Verb}} {{ago .DeletedAt}}</span>
       </span>
       <form class="inline-form" method="post" action="/trash/{{.ID}}/restore"><button class="btn btn-sm btn-primary" type="submit">{{icon "undo-2"}} {{if eq .Kind "bought"}}Undo{{else}}Restore{{end}}</button></form>
       {{$h := hint "Delete permanently"}}<button class="icon-btn" type="button" commandfor="confirm-{{.ID}}" command="show-modal" aria-label="Delete {{trashAsk .Kind .Label}} permanently" {{$h.Attrs}}>{{icon "trash-2"}}</button>{{template "hint" $h}}
       {{$also := ""}}{{if eq .Kind "item"}}{{$also = " Deleted stock changes, services, photos and shopping list entries that used it go too."}}{{else if eq .Kind "vehicle"}}{{$also = " Its deleted services and kits go too."}}{{end}}
-      {{template "confirm-dialog" (dict "ID" (print "confirm-" .ID) "Title" (print "Delete " (trashAsk .Kind .Label) " permanently?") "Text" (print "It can't be " (or (and (eq .Kind "bought") "undone") "restored") " after that." $also) "Action" (print "/trash/" .ID "/purge") "Button" "Delete permanently")}}
+      {{template "confirm-dialog" (dict "ID" (print "confirm-" .ID) "Title" (print "Delete " (trashAsk .Kind .Label) " permanently?") "Text" (print (or (and (eq .Kind "bought") "You can't undo the purchase after that.") "It can't be restored after that.") $also) "Action" (print "/trash/" .ID "/purge") "Button" "Delete permanently")}}
     </li>
     {{end}}
   </ul>
   {{else}}
-  {{template "empty" (dict "Icon" "trash-2" "Title" "Nothing deleted" "Text" "Deleted services, kits, stock changes, shopping list entries, items, vehicles and photos show up here, ready to restore.")}}
+  {{template "empty" (dict "Icon" "trash-2" "Title" "The trash is empty" "Text" "What you delete shows up here, and what you tick off or buy on the shopping list, ready to put back.")}}
   {{end}}
 </section>
 {{end}}

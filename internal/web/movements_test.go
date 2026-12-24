@@ -75,7 +75,7 @@ func TestActivityExportCSV(t *testing.T) {
 	if got := rec.Header().Get("Content-Disposition"); !strings.Contains(got, `filename="activity-`) {
 		t.Errorf("the CSV's name: %s", got)
 	}
-	expect(t, rec, http.StatusOK, "date,item_id,item,kind,change", "Silkolene 15W50 PRO 4 XP,bought,1000,'+1 L,ml,19.90,19.90,L,Moto shop")
+	expect(t, rec, http.StatusOK, "date,item_id,item,kind,change", "Silkolene 15W50 PRO 4 XP,bought,1000,1 L,ml,19.90,19.90,L,Moto shop")
 	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/csv") {
 		t.Errorf("Content-Type = %q", ct)
 	}

@@ -29,7 +29,7 @@
 </form>
 {{end}}
 <form class="card page-form" method="post" action="{{if $f.ID}}/services/{{$f.ID}}{{else}}/services{{end}}" novalidate>
-  {{if $f.ID}}<input type="hidden" name="version" value="{{$f.Version}}">{{end}}
+  {{if $f.ID}}<input type="hidden" name="version" value="{{$f.Version}}">{{else}}<input type="hidden" name="back" value="{{$f.Back}}">{{end}}
   {{template "form-key" $f.FormKey}}
   {{template "form-banners" $f}}
   {{if or $f.KitID $f.ID}}{{with index $e "kit_id"}}<div class="form-section">{{template "err" .}}</div>{{end}}{{end}}
@@ -57,7 +57,7 @@
     <div class="field" id="kit-starts"{{if not $any}} hidden{{end}}>
       <div class="label-row"><span class="label" id="kit-starts-label">Start from a kit</span>{{template "tip" (dict "For" "Start from a kit" "ID" "kit-starts-tip" "Text" "A kit fills in its parts and counts the service towards its schedule.")}}</div>
       <div class="flex" role="group" aria-labelledby="kit-starts-label" aria-describedby="kit-starts-tip">
-        {{range $d.Kits}}<span class="flex" data-kit-vehicle="{{.Kit.VehicleID}}"{{if ne .Kit.VehicleID $f.VehicleID}} hidden{{end}}>{{$h := 0}}{{with .Due.Summary}}{{$h = about .}}{{end}}<a class="btn btn-sm kit-start"{{if $h}} {{$h.Attrs}}{{end}} href="/services/new?kit={{.Kit.ID}}" data-kit-start>{{icon "list-checks"}} {{.Kit.Name}}{{template "due-badge" .Due}}</a>{{if $h}}{{template "hint" $h}}{{end}}</span>{{end}}
+        {{range $d.Kits}}<span class="flex" data-kit-vehicle="{{.Kit.VehicleID}}"{{if ne .Kit.VehicleID $f.VehicleID}} hidden{{end}}>{{$h := 0}}{{with .Due.Summary}}{{$h = about .}}{{end}}<a class="btn btn-sm kit-start"{{if $h}} {{$h.Attrs}}{{end}} href="/services/new?kit={{.Kit.ID}}&amp;back={{$f.Back | urlquery}}" data-kit-start>{{icon "list-checks"}} {{.Kit.Name}}{{template "due-badge" .Due}}</a>{{if $h}}{{template "hint" $h}}{{end}}</span>{{end}}
       </div>
     </div>
     {{end}}
@@ -149,7 +149,7 @@
   </div>
   <div class="form-section form-actions">
     {{template "req-note"}}
-    <a class="btn btn-ghost spacer" href="{{if $f.ID}}/services/{{$f.ID}}{{else if $f.KitID}}/kits/{{$f.KitID}}{{else if $f.VehicleID}}/vehicles/{{$f.VehicleID}}{{else}}/services{{end}}">Cancel</a>
+    <a class="btn btn-ghost spacer" href="{{if $f.ID}}/services/{{$f.ID}}{{else}}{{$f.Back}}{{end}}">Cancel</a>
     <button class="btn btn-primary" type="submit" aria-keyshortcuts="Control+Enter">{{icon "check"}} Save service</button>
   </div>
 </form>

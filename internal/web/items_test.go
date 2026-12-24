@@ -815,3 +815,80 @@ func TestEmptyVehicleOnStock(t *testing.T) {
 	expect(t, rec, http.StatusOK, none+"</div>") // no text or button after it
 	expectNot(t, rec, add)
 }
+
+// Nothing new for an archived vehicle: an item can't be tagged with it, on any
+// way in, but one that is keeps it.
+func TestItemsForAnArchivedVehicle(t *testing.T) {
+	a := newApp(t)
+	k390, k1290 := a.seed()
+	oil := itemID(t, a.store, "Silkolene")
+	before, err := a.store.GetItem(context.Background(), oil)
+	if err != nil || !slices.Contains(before.VehicleIDs, k390) {
+		t.Fatalf("oil = %+v, %v", before, err)
+	}
+	stockOf := "/stock?v=" + itoa(k390)
+	add := `href="/items/new?vehicle=` + itoa(k390) + `"`
+	expect(t, a.get(stockOf), http.StatusOK, add)
+	if err := a.store.ArchiveVehicle(context.Background(), k390, cur(t, a.store, store.WhatVehicle, k390)); err != nil {
+		t.Fatal(err)
+	}
+
+	// No button for it; with an active one too, there is.
+	expectNot(t, a.get(stockOf), add, `class="btn btn-primary" href="/items/new`)
+	expect(t, a.get(stockOf+"&v="+itoa(k1290)), http.StatusOK, `class="btn btn-primary" href="/items/new"`)
+	// An old address goes to its page, which says so.
+	for _, form := range []string{"/items/new?vehicle=", "/kits/new?vehicle=", "/services/new?vehicle="} {
+		rec := a.get(form + itoa(k390))
+		expect(t, rec, http.StatusSeeOther)
+		if to, f := rec.Header().Get("Location"), flashOf(t, rec); to != vehiclePath(k390) || f.Kind != "error" || f.Message != "KTM 390 is archived; restore it first." {
+			t.Errorf("%s: to %s, %+v", form, to, f)
+		}
+	}
+	// A form opened before is refused, keeping what was typed.
+	rec := a.post("/items", url.Values{"name": {"Chain Lube"}, "unit": {"piece"}, "vehicle": {itoa(k390)}})
+	expect(t, rec, http.StatusUnprocessableEntity, "KTM 390 is archived; restore it first, or untick it.", `value="Chain Lube"`)
+	// An item it fits already is edited and keeps it; another doesn't get it.
+	edit := func(id int64, name string, vehicles ...int64) *httptest.ResponseRecorder {
+		it, err := a.store.GetItem(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		form := url.Values{"name": {name}, "unit": {string(it.Unit)}, "quantity": {stock.FormatNumber(it.Quantity)}, "quantity_was": {stock.FormatNumber(it.Quantity)}}
+		for _, v := range vehicles {
+			form.Add("vehicle", itoa(v))
+		}
+		return a.postV(itemPath(id), form)
+	}
+	expect(t, edit(oil, "Silkolene 15W50", before.VehicleIDs...), http.StatusSeeOther)
+	if it, _ := a.store.GetItem(context.Background(), oil); !slices.Equal(it.VehicleIDs, before.VehicleIDs) {
+		t.Errorf("oil's vehicles = %v, want %v", it.VehicleIDs, before.VehicleIDs)
+	}
+	other, err := a.store.CreateItem(context.Background(), stock.ItemInput{Name: "Rags", Unit: stock.UnitPiece})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, edit(other, "Rags", k390), http.StatusUnprocessableEntity, "KTM 390 is archived")
+	// A copy of what fits it isn't for it.
+	expectNot(t, a.get("/items/new?from="+itoa(oil)), `name="vehicle" value="`+itoa(k390)+`"`)
+}
+
+// An archived item warns of nothing: it isn't kept in stock.
+func TestArchivedItemWarnsOfNothing(t *testing.T) {
+	a := newApp(t)
+	in := stock.ItemInput{Name: "Grease", Unit: stock.UnitPiece, Quantity: 1, MinQuantity: ptr(5.0), ExpiresOn: ptr(time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC))}
+	id, err := a.store.CreateItem(context.Background(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := []string{itemPath(id), "/stock?archived=1&view=list"}
+	expect(t, a.get(pages[0]), http.StatusOK, "Low · min", "Expired", "big-qty low")
+	it, _ := a.store.GetItem(context.Background(), id)
+	if _, err := a.store.ArchiveItem(context.Background(), id, it.Version); err != nil {
+		t.Fatal(err)
+	}
+	for _, page := range pages {
+		rec := a.get(page)
+		expect(t, rec, http.StatusOK, "Grease")
+		expectNot(t, rec, "Low · min", "Expired", "big-qty low", `class="qty low"`, "badge-warn", "badge-danger")
+	}
+}

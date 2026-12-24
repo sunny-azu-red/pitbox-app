@@ -238,6 +238,11 @@ func (p stockPage) Chosen() string {
 	return strings.Join(of, "")
 }
 
+// AllArchived reports whether the stock is only that of archived vehicles.
+func (p stockPage) AllArchived() bool {
+	return len(p.Selected) > 0 && !slices.ContainsFunc(p.Selected, func(v stock.Vehicle) bool { return !v.Archived() })
+}
+
 // Here is the one vehicle the stock is filtered to, or 0: the page names it
 // once in its title, its rows and headings leave out its chip.
 func (p stockPage) Here() int64 {

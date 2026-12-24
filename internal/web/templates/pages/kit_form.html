@@ -9,7 +9,7 @@
 <div class="card">{{template "empty" (dict "Icon" "warehouse" "Title" "Add a vehicle first" "Text" "Kits belong to a vehicle." "Href" "/vehicles/new" "Action" "Add vehicle")}}</div>
 {{else}}
 <form class="card page-form" method="post" action="{{if $d.IsNew}}/kits{{else}}/kits/{{$f.ID}}{{end}}" novalidate>
-  {{if not $d.IsNew}}<input type="hidden" name="version" value="{{$f.Version}}">{{end}}
+  {{if not $d.IsNew}}<input type="hidden" name="version" value="{{$f.Version}}">{{else}}<input type="hidden" name="back" value="{{$f.Back}}">{{end}}
   {{template "form-key" $f.FormKey}}
   {{template "form-banners" $f}}
   {{/* While a vehicle is worked on, a new kit is for it: the Working on bar
@@ -123,7 +123,7 @@
   </div>
   <div class="form-section form-actions">
     {{template "req-note"}}
-    <a class="btn btn-ghost spacer" href="{{if $d.IsNew}}{{if $f.VehicleID}}/vehicles/{{$f.VehicleID}}{{else}}/services{{end}}{{else}}/kits/{{$f.ID}}{{end}}">Cancel</a>
+    <a class="btn btn-ghost spacer" href="{{if $d.IsNew}}{{$f.Back}}{{else}}/kits/{{$f.ID}}{{end}}">Cancel</a>
     <button class="btn btn-primary" type="submit" aria-keyshortcuts="Control+Enter">{{icon "check"}} Save kit</button>
   </div>
 </form>

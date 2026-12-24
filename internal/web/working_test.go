@@ -443,8 +443,8 @@ func TestWorkingOnPages(t *testing.T) {
 		// Log service offers only the worked-on vehicle's kits to start from.
 		rec = a.getWorking("/services/new", w)
 		expect(t, rec, http.StatusOK)
-		expectNot(t, rec, `href="/services/new?kit=`+itoa(kit)+`"`)
-		expect(t, a.get("/services/new"), http.StatusOK, `href="/services/new?kit=`+itoa(kit)+`"`)
+		expectNot(t, rec, `/services/new?kit=`+itoa(kit)+`&`)
+		expect(t, a.get("/services/new"), http.StatusOK, `href="/services/new?kit=`+itoa(kit)+`&amp;back=%2Fservices"`)
 	})
 	t.Run("add another keeps General", func(t *testing.T) {
 		rec := a.postWorking("/items", url.Values{"name": {"Zip ties"}, "unit": {"piece"}, "quantity": {"10"}, "next": {"new"}}, w)
@@ -768,9 +768,6 @@ func TestShoppingSoleVehicle(t *testing.T) {
 		return v
 	}
 	only, old := vehicle("Only"), vehicle("Old")
-	if err := a.store.ArchiveVehicle(ctx, old.ID, old.Version); err != nil {
-		t.Fatal(err)
-	}
 	for name, vehicles := range map[string][]int64{"Pads": {only.ID}, "Tyre": {old.ID}} {
 		in := stock.ItemInput{Name: name, Unit: stock.UnitPiece, VehicleIDs: vehicles}
 		in.Normalize()
@@ -781,6 +778,9 @@ func TestShoppingSoleVehicle(t *testing.T) {
 		if _, err := a.store.EnsureShopping(ctx, id, 1, ""); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := a.store.ArchiveVehicle(ctx, old.ID, old.Version); err != nil {
+		t.Fatal(err)
 	}
 	rec := a.get("/shopping")
 	expect(t, rec, http.StatusOK, ">Pads</a></span>", `>Tyre</a><span class="chip"`, `<span class="dot"></span>Old</span>`)

@@ -854,7 +854,11 @@ func TestEmptyStatesFollowFilters(t *testing.T) {
 	expect(t, a.post("/services", url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(k390)}, "title": {"Chain"}, "performed_on": {"2026-10-29"}}),
 		http.StatusSeeOther)
 	expect(t, a.get("/services?page=9"), http.StatusOK, "Nothing on this page", `href="/services"`)
-	expect(t, a.get("/services?v="+itoa(k1290)), http.StatusOK, "No services logged for this vehicle yet",
+	v1290, err := a.store.GetVehicle(context.Background(), k1290)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, a.get("/services?v="+itoa(k1290)), http.StatusOK, "No services logged for "+v1290.Name+" yet",
 		`href="/services/new?vehicle=`+itoa(k1290)+`"`)
 	expect(t, a.get("/activity?page=9"), http.StatusOK, "Nothing on this page", `href="/activity"`)
 	expect(t, a.get("/activity?kind=adjusted"), http.StatusOK, "Nothing matches<", "Try another type or year, or clear the filters.", "Clear filters")
@@ -984,7 +988,7 @@ func TestTrashTellsTickedOffFromDeleted(t *testing.T) {
 		t.Fatalf("movements = %v, %v", moves, err)
 	}
 	page := a.get("/trash")
-	expect(t, page, http.StatusOK, `<span class="title">Shopping list: OEM Rear Brake Pads (bought)</span>`, `<span class="meta">Bought `, "</svg> Undo</button>")
+	expect(t, page, http.StatusOK, `<span class="title">Shopping list: OEM Rear Brake Pads</span>`, `<span class="meta">Bought `, "</svg> Undo</button>")
 	expectNot(t, page, "Restore</button>", "Bought: ")
 	action := regexp.MustCompile(`/trash/\d+/restore`).FindString(page.Body.String())
 	// Refused, it is the undo that can't be done; used since, there is too
@@ -995,7 +999,7 @@ func TestTrashTellsTickedOffFromDeleted(t *testing.T) {
 	if f := flashOf(t, a.post(action, nil)); f.Kind != "error" || f.Message != "Can't undo: only 1 pcs of OEM Rear Brake Pads in stock, and it needs 2 pcs." {
 		t.Errorf("undo with too little left: flash = %+v", f)
 	}
-	expect(t, a.get("/trash"), http.StatusOK, "It can&#39;t be undone after that.")
+	expect(t, a.get("/trash"), http.StatusOK, "You can&#39;t undo the purchase after that.")
 	if err := a.store.AddMovement(ctx, stock.MovementInput{ItemID: pads, Kind: stock.MoveAdjusted, Delta: 2}); err != nil {
 		t.Fatal(err)
 	}

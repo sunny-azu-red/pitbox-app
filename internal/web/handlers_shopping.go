@@ -94,6 +94,28 @@ func shoppingVehicle(r *http.Request, vehicles []stock.Vehicle) (vid int64, redi
 	return vid, ""
 }
 
+// toppedUp answers adding in to the list when its item was on it already:
+// the entry id then holds both amounts, and the message says so. It reports
+// whether it did.
+func (s *Server) toppedUp(w http.ResponseWriter, r *http.Request, id int64, in stock.ShoppingInput, title, back string) bool {
+	if in.ItemID == nil {
+		return false // free text is always an entry of its own
+	}
+	e, err := s.store.GetShopping(r.Context(), id)
+	if err != nil || e.Version == 1 {
+		return false // a new one, or gone again already
+	}
+	switch {
+	case in.Quantity != nil && e.Quantity != nil:
+		s.redirect(w, r, back, "Added "+e.Qty(*in.Quantity)+" of "+title+": "+e.Qty(*e.Quantity)+" on the shopping list")
+	case in.Note != "":
+		s.redirect(w, r, back, "Added the note to "+title+" on the shopping list")
+	default:
+		s.redirectInfo(w, r, back, title+" is already on the shopping list")
+	}
+	return true
+}
+
 // shoppingListPath is the list an action on it goes back to: the part its
 // form or address names (v), so a list filtered by a chip stays filtered
 // (while a vehicle is worked on, /shopping is its part anyway).
@@ -275,8 +297,11 @@ func (s *Server) shoppingAdd(w http.ResponseWriter, r *http.Request) error {
 		f.Errors.Add(k, v)
 	}
 	if !f.Errors.Any() {
-		_, err := s.store.AddShopping(r.Context(), in)
+		id, err := s.store.AddShopping(r.Context(), in)
 		if err == nil {
+			if s.toppedUp(w, r, id, in, title, shoppingListPath(r)) {
+				return nil
+			}
 			s.redirect(w, r, shoppingListPath(r), "Added "+title+" to the shopping list")
 			return nil
 		}

@@ -129,6 +129,9 @@ func (s *Server) trashRestore(w http.ResponseWriter, r *http.Request) error {
 	name := trashName(res.Kind, res.Label)
 	msg := "Restored " + name
 	switch res.Kind {
+	case store.TrashKit, store.TrashService:
+		// Without its vehicle and day, which tell it apart in the trash.
+		msg = "Restored " + res.Name
 	case store.TrashMovement:
 		msg = "Restored the " + changeName(res.Movement) + " of " + res.Name
 	case store.TrashShopping:
@@ -136,8 +139,6 @@ func (s *Server) trashRestore(w http.ResponseWriter, r *http.Request) error {
 	case store.TrashBought:
 		msg = "Undid buying " + name + ". It's back on the shopping list."
 	case store.TrashPhoto:
-		// Not "Restored Photo: X (replaced)": the label says why it went to
-		// the trash, which is no longer news.
 		msg = "Restored the photo of " + res.Name
 	}
 	if res.Dropped > 0 {
@@ -161,18 +162,11 @@ func (s *Server) trashRestore(w http.ResponseWriter, r *http.Request) error {
 // goes without why it left the list; a stock change and a photo say what
 // they are, as their item is another thing, which is still there.
 func trashName(kind, label string) string {
+	label, _ = stock.TrashWhy(kind, label)
 	what, name, _ := strings.Cut(label, ": ")
 	switch kind {
-	case store.TrashBought:
-		return strings.TrimSuffix(name, " (bought)")
-	case store.TrashShopping:
-		for _, why := range []string{stock.TrashAddedToStock, stock.TrashTickedOff} {
-			if short, ok := strings.CutSuffix(name, " ("+why+")"); ok {
-				return short
-			}
-		}
 	case store.TrashPhoto:
-		return "the photo of " + strings.TrimSuffix(name, " (replaced)")
+		return "the photo of " + name
 	case store.TrashMovement:
 		name, _ = cutLast(name, " (") // its amount and day end the label
 		var of stock.MovementKind

@@ -222,7 +222,9 @@ func (s *Server) vehicleList(w http.ResponseWriter, r *http.Request) error {
 			if kv.Kit.VehicleID != v.ID {
 				continue
 			}
-			cards[i].Kits++
+			if !kv.Kit.Archived() || v.Archived() { // an archived vehicle's are all counted
+				cards[i].Kits++
+			}
 			if !kv.Kit.Archived() && kv.Due.State != stock.DueNone && cards[i].Next == nil {
 				cards[i].Next = kv
 			}
@@ -536,6 +538,27 @@ func activeVehicles(vehicles []stock.Vehicle, keep ...int64) []stock.Vehicle {
 		}
 	}
 	return out
+}
+
+// refuseArchived answers a form for something new for one of the vehicles
+// ids when it is archived: its page, saying so (the store refuses the save
+// too). It reports whether it redirected.
+func (s *Server) refuseArchived(w http.ResponseWriter, r *http.Request, ids ...int64) (bool, error) {
+	if len(ids) == 0 {
+		return false, nil
+	}
+	vehicles, err := s.store.ListVehicles(r.Context())
+	if err != nil {
+		return false, err
+	}
+	for _, v := range vehicles {
+		if v.Archived() && slices.Contains(ids, v.ID) {
+			s.setFlash(w, "error", v.Name+" is archived; restore it first.")
+			s.redirect(w, r, vehiclePath(v.ID), "")
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // kitView is a kit with its computed readiness and due state.
