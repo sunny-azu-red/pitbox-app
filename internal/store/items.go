@@ -505,12 +505,14 @@ func replaceSKUsAndTags(ctx context.Context, tx pgx.Tx, id int64, in stock.ItemI
 		return err
 	}
 	if len(in.VehicleIDs) > 0 {
-		_, err := tx.Exec(ctx, `
+		picked := slices.Compact(slices.Sorted(slices.Values(in.VehicleIDs)))
+		tag, err := tx.Exec(ctx, `
 			INSERT INTO item_vehicles (item_id, vehicle_id)
-			SELECT $1, v.id FROM vehicles v WHERE v.id = ANY($2)`, id, in.VehicleIDs)
-		if isForeignKeyViolation(err) {
-			// A vehicle deleted after this statement saw it: the tag's key
-			// check waited for the delete and then found it gone.
+			SELECT $1, v.id FROM vehicles v WHERE v.id = ANY($2)`, id, picked)
+		// Deleted before this statement, so it isn't there to tag (without
+		// this, the item would quietly be General), or after it saw the
+		// vehicle: the tag's key check waited for the delete.
+		if isForeignKeyViolation(err) || err == nil && tag.RowsAffected() < int64(len(picked)) {
 			return &ConflictError{Field: "form", Message: "A vehicle you picked was deleted meanwhile. Check the vehicles and save again."}
 		}
 		if err != nil {

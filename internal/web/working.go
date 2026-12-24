@@ -227,13 +227,9 @@ func (s *Server) setWorkingOn(w http.ResponseWriter, r *http.Request) error {
 	}
 	http.SetCookie(w, c)
 	to := unaddressed(s.back(r, "/"))
-	if u, err := url.Parse(to); err == nil && slices.Contains(newPages, u.Path) {
-		// The form opened again keeps where its Cancel goes (formBack).
-		if back := postedBack(r, ""); back != "" {
-			q := u.Query()
-			q.Set("back", back)
-			to = joinQuery(u.Path, q.Encode())
-		}
+	if path, _, _ := strings.Cut(to, "?"); cancelsBack(path) {
+		// The form opened again keeps where its Cancel goes.
+		to = withBack(to, postedBack(r, ""))
 	}
 	if onVehiclePages(to) {
 		// From a vehicle's page: the one now worked on, or, on stopping, the

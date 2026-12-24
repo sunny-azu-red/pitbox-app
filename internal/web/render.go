@@ -60,7 +60,7 @@ type View struct {
 	Data any
 }
 
-// FormBack is where Cancel goes on a form for something new, "" elsewhere:
+// FormBack is where Cancel goes on a form that goes back (cancelsBack), "" elsewhere:
 // Work on carries it, as it opens the form again (setWorkingOn).
 func (v View) FormBack() string {
 	switch p := v.Data.(type) {
@@ -76,6 +76,10 @@ func (v View) FormBack() string {
 		if p.Form.ID == 0 {
 			return p.Form.Back
 		}
+	case movementPage:
+		return p.Back
+	case settingsPage:
+		return p.Back
 	}
 	return ""
 }

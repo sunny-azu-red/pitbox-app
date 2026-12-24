@@ -527,9 +527,16 @@ type MovementEdit struct {
 	FormKey    string // see ItemInput.FormKey
 }
 
+// The notes the quick + and − buttons write.
+const (
+	NoteQuickAdd = "Quick +"
+	NoteQuickUse = "Quick −"
+)
+
 // ApplyEdit returns m corrected by e. A kind without a price and shop
 // (a use, a count) is saved without them. Starting stock that gets a price
-// or shop becomes a purchase, as when an item is created.
+// or shop becomes a purchase, as when an item is created. The note of a
+// quick + or − follows an adjustment turned the other way.
 func ApplyEdit(m Movement, e MovementEdit) (MovementInput, Errors) {
 	errs := Errors{}
 	if !m.Editable() {
@@ -549,6 +556,11 @@ func ApplyEdit(m Movement, e MovementEdit) (MovementInput, Errors) {
 	in.Delta = e.Amount
 	if m.Kind == MoveUsed || (m.Kind == MoveAdjusted && e.Removed) {
 		in.Delta = -e.Amount
+	}
+	if in.Note == NoteQuickAdd || in.Note == NoteQuickUse {
+		if in.Note = NoteQuickAdd; in.Delta < 0 {
+			in.Note = NoteQuickUse
+		}
 	}
 	if m.TakesPrice() {
 		in.TotalPrice, in.Supplier = e.TotalPrice, strings.TrimSpace(e.Supplier)
@@ -749,6 +761,8 @@ func (in KitInput) Validate() Errors {
 		case in.IntervalDistance == nil:
 			// The break-in comes before the full schedule's first distance.
 			errs.Add("interval_distance", "Enter the distance: the break-in comes before it")
+		case *in.IntervalDistance <= 0:
+			// The distance has its own error; nothing comes before it.
 		case in.Halfway && *in.BreakInAt >= *in.IntervalDistance/2:
 			// The halfway service counts from new too (stock.Start),
 			// so a break-in past it would leave it overdue.
@@ -771,7 +785,7 @@ func (in KitInput) Validate() Errors {
 			// The break-in is a new vehicle's first service by its reading;
 			// the months only give it a time.
 			errs.Add("break_in_at", "Enter Break-in at: Break-in by is its time")
-		case in.IntervalMonths != nil && *in.BreakInMonths >= *in.IntervalMonths:
+		case in.IntervalMonths != nil && *in.IntervalMonths > 0 && *in.BreakInMonths >= *in.IntervalMonths:
 			errs.Add("break_in_months", "The break-in comes before the first "+strconv.Itoa(*in.IntervalMonths)+" months")
 		case *in.BreakInMonths > maxIntervalMon:
 			errs.Add("break_in_months", "That is more than 20 years")

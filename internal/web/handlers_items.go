@@ -23,6 +23,7 @@ import (
 type skuRow struct {
 	Code, Kind, Brand, Pack, PackUnit string
 	Error                             string
+	WrongPack                         bool // Error is about the pack size, not the code
 	// n is the row's place among the SKUs saved (stock.ItemInput.SKUs),
 	// whose errors are keyed sku_<n>; -1 for an empty row, not saved.
 	n int
@@ -65,6 +66,7 @@ type itemFormPage struct {
 	Form            itemForm
 	IsNew           bool
 	Vehicles        []stock.Vehicle
+	OnlyArchived    bool // with no Vehicles: there are archived ones
 	Brands          []string
 	Categories      []string
 	Locations       []string
@@ -202,8 +204,8 @@ func parseItemForm(r *http.Request, isNew bool, today time.Time) (itemForm, stoc
 		}
 		sku := stock.SKU{Code: row.Code, Kind: stock.SKUKind(row.Kind), Brand: row.Brand}
 		if p, err := parseOptAmount(row.Pack, unit, row.PackUnit); err != nil {
-			row.Error = "Pack size: " + err.Error()
-			f.Errors.Add("skus", row.Error)
+			row.Error, row.WrongPack = "Pack size: "+err.Error(), true
+			f.Errors.Add("skus", "Check the highlighted rows")
 		} else if p != nil {
 			// The unit typed after the number, else the one picked: the
 			// pack reads as its label does (1 L), not in the item's unit.
@@ -234,7 +236,7 @@ func (f *itemForm) markSKUErrors() {
 			continue
 		}
 		if msg, ok := f.Errors[fmt.Sprintf("sku_%d", row.n)]; ok {
-			f.SKUs[i].Error = msg
+			f.SKUs[i].Error, f.SKUs[i].WrongPack = msg, strings.HasPrefix(msg, "Pack size")
 			f.Errors.Add("skus", "Check the highlighted rows")
 		}
 	}
@@ -265,7 +267,7 @@ func (s *Server) itemFormPage(r *http.Request, f itemForm, isNew bool) (itemForm
 	// One empty SKU row to type into, as in every repeating list (withEmptyRow).
 	f.SKUs = append(f.SKUs, skuRow{Kind: string(stock.SKUOEM)})
 	return itemFormPage{
-		Form: f, IsNew: isNew, Vehicles: activeVehicles(vehicles, f.VehicleIDs...), Brands: brands, Categories: cats, Locations: locs,
+		Form: f, IsNew: isNew, Vehicles: activeVehicles(vehicles, f.VehicleIDs...), OnlyArchived: len(vehicles) > 0, Brands: brands, Categories: cats, Locations: locs,
 		Suppliers: suppliers, Units: stock.Units, SubUnits: stock.SubUnits, ShownUnits: shownUnits(), SKUKinds: stock.SKUKinds,
 	}, nil
 }
@@ -1058,9 +1060,9 @@ func (s *Server) itemAdjust(w http.ResponseWriter, r *http.Request) error {
 		if it.Quantity <= 0 {
 			return s.adjustDone(w, r, it, "error", "Nothing left to take")
 		}
-		in = stock.MovementInput{ItemID: id, Kind: stock.MoveUsed, Delta: -min(step, it.Quantity), Note: "Quick −"}
+		in = stock.MovementInput{ItemID: id, Kind: stock.MoveUsed, Delta: -min(step, it.Quantity), Note: stock.NoteQuickUse}
 	} else {
-		in = stock.MovementInput{ItemID: id, Kind: stock.MoveAdjusted, Delta: step, Note: "Quick +"}
+		in = stock.MovementInput{ItemID: id, Kind: stock.MoveAdjusted, Delta: step, Note: stock.NoteQuickAdd}
 	}
 	in.OccurredOn = s.today()
 	if err := s.store.AddMovement(ctx, in); err != nil {
@@ -1152,7 +1154,11 @@ func (s *Server) itemToShopping(w http.ResponseWriter, r *http.Request) error {
 	if s.savedAlready(w, r, err, nil, back) {
 		return nil
 	} else if errors.Is(err, store.ErrNotFound) {
-		s.setFlash(w, "error", it.DisplayName()+" was archived or deleted meanwhile")
+		msg, err := s.notListable(r, id, it.DisplayName())
+		if err != nil {
+			return err
+		}
+		s.setFlash(w, "error", msg)
 		s.redirect(w, r, back, "")
 		return nil
 	} else if invalid := stock.Errors(nil); errors.As(err, &invalid) {

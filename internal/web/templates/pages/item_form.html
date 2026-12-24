@@ -41,7 +41,7 @@
       {{end}}
     </div>
     {{else}}
-    <p class="hint">No vehicles yet. <a href="/vehicles/new">Add one</a> to tag items with it.</p>
+    <p class="hint">{{if $d.OnlyArchived}}No active vehicles.{{else}}No vehicles yet.{{end}} <a href="/vehicles/new">Add one</a> to tag items with it.</p>
     {{end}}
   </div>
 
@@ -165,7 +165,7 @@
   <input class="input" name="sku_brand" value="{{if $r}}{{$r.Brand}}{{end}}" placeholder="e.g. Motorex" list="brands" autocomplete="off" aria-label="SKU brand">
   <div class="row-end">
   <div class="qty-input">
-    <input class="input" name="sku_pack" autocomplete="off" value="{{if $r}}{{$r.Pack}}{{end}}" inputmode="decimal" placeholder="{{example "pack" .Unit (and $r $r.PackUnit)}}" data-examples="{{examples "pack"}}" aria-label="Pack size">
+    <input class="input" name="sku_pack" autocomplete="off" value="{{if $r}}{{$r.Pack}}{{end}}" inputmode="decimal" placeholder="{{example "pack" .Unit (and $r $r.PackUnit)}}" data-examples="{{examples "pack"}}" aria-label="Pack size"{{if and $r $r.WrongPack}} aria-invalid="true"{{end}}>
     {{template "unit-select" (dict "Name" "sku_pack_unit" "Label" "Pack unit" "Units" .SubUnits "Value" (and $r $r.PackUnit) "Sub" true)}}
   </div>
   {{$h := hint "Remove"}}<button class="icon-btn row-remove" type="button" data-remove-row aria-label="Remove SKU" {{$h.Attrs}}>{{icon "x"}}</button>{{template "hint" $h}}

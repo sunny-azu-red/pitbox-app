@@ -525,6 +525,7 @@ type Movement struct {
 	ItemName        string
 	ItemUnit        Unit
 	ItemShown       string // the item's ShownIn
+	ItemArchived    bool   // so the change can't be edited
 	Kind            MovementKind
 	Delta           float64
 	TotalPrice      *float64

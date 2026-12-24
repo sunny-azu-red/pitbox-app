@@ -172,7 +172,10 @@ type handlerFunc func(http.ResponseWriter, *http.Request) error
 // already).
 func (s *Server) wrap(fn handlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		err := fn(w, r)
+		err := errBadAddress
+		if storable(r.URL.Query()) {
+			err = fn(w, r)
+		}
 		switch {
 		case err == nil:
 		case s.savedAlready(w, r, err, nil, s.back(r, "/")):
@@ -199,6 +202,10 @@ func (s *Server) wrap(fn handlerFunc) http.HandlerFunc {
 		case errors.Is(err, errBadForm):
 			s.render(w, r, http.StatusBadRequest, "error", View{Title: "Bad request", Data: errorPage{
 				Code: 400, Title: "Bad request", Message: "That form could not be read, so nothing was saved. Reload the page and try again.",
+			}})
+		case errors.Is(err, errBadAddress):
+			s.render(w, r, http.StatusBadRequest, "error", View{Title: "Bad request", Data: errorPage{
+				Code: 400, Title: "Bad request", Message: "That address could not be read. Check it and try again.",
 			}})
 		case errors.Is(err, context.Canceled):
 			// The client went away (a closed tab, a search typed over):

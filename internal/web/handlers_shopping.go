@@ -289,7 +289,11 @@ func (s *Server) shoppingAdd(w http.ResponseWriter, r *http.Request) error {
 	case err != nil:
 		return err
 	case gone:
-		f.Errors.Add("item", "That item was archived or deleted meanwhile")
+		msg, err := s.notListable(r, *parseOptID(formText(r, "item_id")), "That item")
+		if err != nil {
+			return err
+		}
+		f.Errors.Add("item", msg)
 	case it != nil && vid != 0 && !it.Fits(vid):
 		// Picked from a list that offered it, before it was retagged: a
 		// vehicle's part offers its own items and the General ones.
@@ -347,8 +351,12 @@ func (s *Server) shoppingAdd(w http.ResponseWriter, r *http.Request) error {
 				f.Errors.Add(k, v)
 			}
 		case errors.Is(err, store.ErrNotFound):
+			msg, err := s.notListable(r, f.ItemID, title)
+			if err != nil {
+				return err
+			}
 			f.ItemID = 0
-			f.Errors.Add("item", "That item was archived or deleted meanwhile")
+			f.Errors.Add("item", msg)
 		default:
 			return err
 		}
@@ -392,6 +400,19 @@ func (s *Server) shoppingItem(r *http.Request, text string, vid int64) (it *stoc
 		return nil, false, nil
 	}
 	return &named[0], false, nil
+}
+
+// notListable says why the store refused to put an item (called name when it
+// is gone) on the shopping list: it is archived, or deleted meanwhile.
+func (s *Server) notListable(r *http.Request, id int64, name string) (string, error) {
+	it, err := s.store.GetItem(r.Context(), id)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return name + " was deleted meanwhile", nil
+	case err != nil:
+		return "", err
+	}
+	return it.DisplayName() + " is archived; restore it first.", nil
 }
 
 // shoppingAddSuggestions adds one or more suggestions (item_id + qty + note

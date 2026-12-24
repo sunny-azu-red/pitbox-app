@@ -344,6 +344,19 @@ func TestEmptyPagesRender(t *testing.T) {
 	expect(t, a.get("/"), http.StatusOK, "Welcome to Pitbox")
 }
 
+// Bytes that aren't text, which Postgres refuses, are the sender's mistake,
+// not Pitbox's.
+func TestBytesThatArentText(t *testing.T) {
+	a := newApp(t)
+	for _, q := range []string{"%00", "%ff", "oil%00"} {
+		expect(t, a.get("/stock?q="+q), http.StatusBadRequest, "That address could not be read.")
+	}
+	for _, name := range []string{"Oil\x00", "\xff"} {
+		expect(t, a.post("/items", url.Values{"name": {name}, "unit": {"piece"}}), http.StatusBadRequest, "nothing was saved")
+	}
+	expect(t, a.get("/stock?q=%C8%99urub"), http.StatusOK)
+}
+
 func TestPagesRenderWithData(t *testing.T) {
 	a := newApp(t)
 	k390, _ := a.seed()
@@ -798,7 +811,7 @@ func TestRacesEndInMessages(t *testing.T) {
 	}
 	rec := a.post(path+"/shopping", nil)
 	expect(t, rec, http.StatusSeeOther)
-	if f := flashOf(t, rec); f.Kind != "error" || !strings.Contains(f.Message, "archived or deleted meanwhile") {
+	if f := flashOf(t, rec); f.Kind != "error" || f.Message != "OEM Rear Brake Pads is archived; restore it first." {
 		t.Errorf("flash = %+v", f)
 	}
 	if err := a.store.RestoreItem(ctx, pads, cur(t, a.store, store.WhatItem, pads)); err != nil {

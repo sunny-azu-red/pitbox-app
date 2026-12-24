@@ -454,7 +454,9 @@ func (s *Server) vehicleOdometer(w http.ResponseWriter, r *http.Request) error {
 	back := s.back(r, vehiclePath(id))
 	// The vehicle's unit and name, for the messages.
 	v, err := s.store.GetVehicle(r.Context(), id)
-	if err != nil {
+	if s.staleButton(w, r, s.gone(r, err, store.WhatVehicle, id), back, "/vehicles") {
+		return nil
+	} else if err != nil {
 		return err
 	}
 	odo, err := parseOptReading(formText(r, "odometer"), v.DistanceUnit)
@@ -468,9 +470,11 @@ func (s *Server) vehicleOdometer(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	var conflict *store.ConflictError
-	if err := s.store.SetOdometer(r.Context(), id, *odo); errors.As(err, &conflict) {
+	if err := s.gone(r, s.store.SetOdometer(r.Context(), id, *odo), store.WhatVehicle, id); errors.As(err, &conflict) {
 		s.setFlash(w, "error", conflict.Message)
 		s.redirect(w, r, back, "")
+		return nil
+	} else if s.staleButton(w, r, err, back, "/vehicles") {
 		return nil
 	} else if err != nil {
 		return err

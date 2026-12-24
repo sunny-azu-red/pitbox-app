@@ -418,7 +418,7 @@ func (s *Server) settingsEdit(w http.ResponseWriter, r *http.Request) error {
 	}
 	p := newSettingsPage(settingValues(set))
 	p.Version, p.FormKey = set.Version, newFormKey()
-	p.Back = s.back(r, "/")
+	p.Back = s.formBack(r, "/")
 	s.renderSettings(w, r, http.StatusOK, p)
 	return nil
 }
@@ -428,9 +428,13 @@ func (s *Server) settingsUpdate(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	key := parseFormKey(r)
-	settingsPath := func(int64) string { return "/settings" }
+	page := "/settings"
+	if back := postedBack(r, "/"); back != "/" {
+		page = withBack(page, back) // Cancel still goes where it did
+	}
+	settingsPath := func(int64) string { return page }
 	// Saved already comes first: the first save moved the version on.
-	if done, err := s.savedBefore(w, r, key, store.WhatSettings, settingsPath, "/settings"); done || err != nil {
+	if done, err := s.savedBefore(w, r, key, store.WhatSettings, settingsPath, page); done || err != nil {
 		return err
 	}
 	values := map[string]string{}
@@ -458,13 +462,13 @@ func (s *Server) settingsUpdate(w http.ResponseWriter, r *http.Request) error {
 		set, err := s.store.UpdateSettings(r.Context(), in)
 		if err == nil {
 			stock.UseSaved(set)
-			s.redirect(w, r, "/settings", "Saved settings")
+			s.redirect(w, r, page, "Saved settings")
 			return nil
 		}
-		if s.savedAlready(w, r, err, settingsPath, "/settings") {
+		if s.savedAlready(w, r, err, settingsPath, page) {
 			return nil
 		}
-		if stale = staleForm(err, "/settings"); stale == nil && !formConflict(errs, err) {
+		if stale = staleForm(err, page); stale == nil && !formConflict(errs, err) {
 			return err
 		}
 	}

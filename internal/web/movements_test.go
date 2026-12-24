@@ -227,10 +227,15 @@ func TestActivityYearFilter(t *testing.T) {
 		`<input type="hidden" name="kind" value="bought">`,
 		// The kind chips, the CSV and the column headers keep the year.
 		`href="/activity?kind=used&amp;year=2026"`, `href="/activity?year=2026">All types</a>`,
-		`href="/activity/export.csv?kind=bought&amp;year=2026"`, `&amp;year=2026" interestfor="hint-`)
+		`href="/activity/export.csv?kind=bought&amp;year=2026"`, `&amp;year=2026" interestfor="hint-`,
+		// Neither General nor a vehicle is on; a vehicle's year may have none.
+		`href="/activity?general=1&amp;kind=bought"`)
 	expectNot(t, page, "New Year&#39;s Eve", `name="year" value=`)
 	// Taking the picked vehicle off keeps the year, as taking a type off does.
 	expect(t, a.get("/activity?v="+itoa(k390)+"&kind=bought&year=2026"), http.StatusOK, `<a class="chip chip-toggle active" href="/activity?kind=bought&amp;year=2026" aria-current="page"`)
+	// So do taking General off, and All vehicles.
+	expect(t, a.get("/activity?general=1&kind=bought&year=2026"), http.StatusOK, `<a class="chip chip-toggle active" href="/activity?kind=bought&amp;year=2026" aria-current="page"`,
+		`href="/activity?kind=bought&amp;year=2026">All vehicles</a>`)
 	csv := a.get("/activity/export.csv?kind=bought&year=2026").Body.String()
 	if !strings.Contains(csv, "New Year's Day") || strings.Contains(csv, "New Year's Eve") {
 		t.Errorf("csv of 2026 = %q", csv)
@@ -241,12 +246,48 @@ func TestActivityYearFilter(t *testing.T) {
 		expect(t, a.get("/activity?kind=bought&"+q), http.StatusOK, "New Year&#39;s Eve", "New Year&#39;s Day", `<option value="2026">2026</option>`)
 	}
 	// An item's activity offers that item's years: the pads have none in 2025.
-	pads := a.get("/activity?item=" + itoa(itemID(t, a.store, "Rear Brake")))
+	id := itemID(t, a.store, "Rear Brake")
+	day := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
+	if err := a.store.AddMovement(ctx, stock.MovementInput{ItemID: id, Kind: stock.MoveBought, Delta: 1, OccurredOn: &day}); err != nil {
+		t.Fatal(err)
+	}
+	pads := a.get("/activity?item=" + itoa(id))
 	expect(t, pads, http.StatusOK, `<option value="2026">2026</option>`)
 	expectNot(t, pads, `<option value="2025">`)
 	// A year with nothing yet is still offered; Clear filters drops both.
 	expect(t, a.get("/activity?kind=bought&year=2027"), http.StatusOK, `<option value="2027" selected>2027</option>`, "Nothing matches<",
 		`<a class="btn btn-primary" href="/activity">`)
+	// CSV is off with nothing to export; past the end, it has the earlier pages.
+	off := `<button class="btn" type="button" disabled>`
+	expect(t, a.get("/activity?kind=bought&year=2027"), http.StatusOK, off)
+	expect(t, a.get("/activity?kind=adjusted&year=2025"), http.StatusOK, off)
+	expectNot(t, a.get("/activity?kind=bought&year=2026&page=9"), off)
+	expect(t, a.get("/activity?kind=bought&year=2027&page=9"), http.StatusOK, off)
+}
+
+// An archived item's stock changes can't be edited, so nothing offers it.
+func TestArchivedItemsChangesHaveNoPencil(t *testing.T) {
+	a := newApp(t)
+	a.seed()
+	pads := itemID(t, a.store, "Rear Brake")
+	for _, archived := range []bool{false, true} {
+		if archived {
+			if _, err := a.store.ArchiveItem(t.Context(), pads, cur(t, a.store, store.WhatItem, pads)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, page := range []string{itemPath(pads), "/activity?item=" + itoa(pads), "/activity"} {
+			row := `aria-label="Edit the starting stock of `
+			rec := a.get(page)
+			want := map[bool]int{false: 1, true: 0}[archived]
+			if page == "/activity" {
+				want += 5 // the other items'
+			}
+			if n := strings.Count(rec.Body.String(), row); n != want {
+				t.Errorf("%s (archived %v): %d pencils, want %d", page, archived, n, want)
+			}
+		}
+	}
 }
 
 // The line under Activity's title says what the filters leave.

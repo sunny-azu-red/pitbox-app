@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/sunny-azu-red/pitbox-app/internal/store"
 )
 
 func TestVehicleFlow(t *testing.T) {
@@ -49,14 +51,60 @@ func TestArchiveVehicleFlow(t *testing.T) {
 	pads := itemID(t, a.store, "Rear Brake")
 	expect(t, a.get("/items/"+itoa(pads)+"/edit"), http.StatusOK, `name="vehicle" value="`+itoa(k390)+`" checked`)
 
-	// The odometer can't go below the service's reading.
-	rec := a.post(path+"/odometer", url.Values{"odometer": {"11000"}})
-	expect(t, rec, http.StatusSeeOther)
-	if f := flashOf(t, rec); f.Kind != "error" || !strings.Contains(f.Message, "12\u202f000 km") {
-		t.Errorf("flash = %+v", f)
+	// Its odometer stays, from a page open since before too.
+	odometer := func(reading, want string) {
+		t.Helper()
+		rec := a.post(path+"/odometer", url.Values{"odometer": {reading}})
+		expect(t, rec, http.StatusSeeOther)
+		if f := flashOf(t, rec); f.Kind != "error" || !strings.Contains(f.Message, want) {
+			t.Errorf("flash = %+v, want %q", f, want)
+		}
+		if v, err := a.store.GetVehicle(t.Context(), k390); err != nil || v.Odometer != 12000 {
+			t.Errorf("odometer = %d, %v; want 12000", v.Odometer, err)
+		}
 	}
+	odometer("13000", "KTM 390 is archived; restore it first.")
 	expect(t, a.postV(path+"/restore", nil), http.StatusSeeOther)
 	expect(t, a.get("/vehicles"), http.StatusOK, `href="`+path+`"`)
+	// The odometer can't go below the service's reading.
+	odometer("11000", "12\u202f000 km")
+}
+
+// A reading sent from the page of a vehicle deleted meanwhile says so, as
+// its other buttons do: it was a page not found.
+func TestOdometerOfADeletedVehicle(t *testing.T) {
+	a := newApp(t)
+	_, k1290 := a.seed()
+	path := vehiclePath(k1290)
+	expect(t, a.postV(path+"/delete", nil), http.StatusSeeOther)
+	rec := a.post(path+"/odometer", url.Values{"odometer": {"11000"}})
+	expect(t, rec, http.StatusSeeOther)
+	if f := flashOf(t, rec); f.Kind != "error" || !strings.Contains(f.Message, "trash") || rec.Header().Get("Location") != "/trash" {
+		t.Errorf("flash = %+v, to %q", f, rec.Header().Get("Location"))
+	}
+}
+
+// With every vehicle archived, no page says there never was one.
+func TestOnlyArchivedVehicles(t *testing.T) {
+	a := newApp(t)
+	k390, k1290 := a.seed()
+	expect(t, a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Chain"}}), http.StatusSeeOther)
+	for _, id := range []int64{k390, k1290} {
+		if err := a.store.ArchiveVehicle(t.Context(), id, cur(t, a.store, store.WhatVehicle, id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	home := a.get("/")
+	expect(t, home, http.StatusOK, `All your vehicles are <a href="/vehicles?archived=1">archived</a>.`, "No active kits")
+	expectNot(t, home, "Welcome to Pitbox", "to start tagging items", "No kits yet")
+	expect(t, a.get("/vehicles"), http.StatusOK, "No active vehicles", "2 archived vehicles")
+	expect(t, a.get("/items/new"), http.StatusOK, "No active vehicles.")
+	services := a.get("/services")
+	expect(t, services, http.StatusOK, "No active kits.")
+	expectNot(t, services, "No kits yet")
+	form := a.get("/services/new")
+	expect(t, form, http.StatusOK, "Add a vehicle first")
+	expectNot(t, form, "The parts below")
 }
 
 // The edit form has no odometer (Add vehicle has, then the vehicle's page

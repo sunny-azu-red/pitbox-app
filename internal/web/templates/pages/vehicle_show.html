@@ -86,7 +86,7 @@
         </span></li>
       {{end}}
       </ul>
-      <div class="card-foot"><p class="hint">Log a missed service with its real date and reading, or correct a wrong one, and it comes off this list.</p></div>
+      <div class="card-foot"><p class="hint">{{if $v.Archived}}Restore this vehicle to log a missed service. A wrong one can be corrected as it is.{{else}}Log a missed service with its real date and reading, or correct a wrong one, and it comes off this list.{{end}}</p></div>
     </section>
     {{end}}
 

@@ -352,7 +352,10 @@ func TestShoppingFlowsThatRaceOtherTabs(t *testing.T) {
 	if _, err := a.store.ArchiveItem(ctx, pads, cur(t, a.store, store.WhatItem, pads)); err != nil {
 		t.Fatal(err)
 	}
-	expect(t, a.post("/shopping", url.Values{"item_id": {itoa(pads)}}), http.StatusUnprocessableEntity, "archived or deleted meanwhile")
+	expect(t, a.post("/shopping", url.Values{"item_id": {itoa(pads)}}), http.StatusUnprocessableEntity, "OEM Rear Brake Pads is archived; restore it first.")
+	filter := itemID(t, a.store, "Hiflofiltro")
+	expect(t, a.postV(itemPath(filter)+"/delete", nil), http.StatusSeeOther)
+	expect(t, a.post("/shopping", url.Values{"item_id": {itoa(filter)}, "item": {"Hiflofiltro Oil Filter"}}), http.StatusUnprocessableEntity, "That item was deleted meanwhile")
 }
 
 func TestNewItemFromShoppingKeepsMatchesAfterAnError(t *testing.T) {

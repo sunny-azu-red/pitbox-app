@@ -141,7 +141,7 @@ func (s *Server) movementEdit(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	f := movementEditForm{Supplier: m.Supplier, Note: m.Note, OccurredOn: m.OccurredOn.Format("2006-01-02"),
-		Removed: m.Delta < 0, Back: s.back(r, itemPath(m.ItemID)), Version: m.Version}
+		Removed: m.Delta < 0, Back: s.formBack(r, itemPath(m.ItemID)), Version: m.Version}
 	f.Amount, f.AmountUnit = stock.SplitIn(math.Abs(m.Delta), m.ItemUnit, m.ItemShown)
 	if m.TotalPrice != nil {
 		f.TotalPrice = stock.FormatMoney(*m.TotalPrice)
@@ -207,7 +207,7 @@ func (s *Server) movementUpdate(w http.ResponseWriter, r *http.Request) error {
 		if s.savedAlready(w, r, err, func(int64) string { return f.Back }, f.Back) {
 			return nil
 		}
-		if f.Stale = staleForm(err, fmt.Sprintf("/movements/%d/edit", m.ID)); f.Stale == nil && !movementConflict(f.Errors, err) {
+		if f.Stale = staleForm(err, movementPath(m, f.Back)); f.Stale == nil && !movementConflict(f.Errors, err) {
 			return err
 		}
 	}
@@ -226,13 +226,13 @@ func (s *Server) movementDelete(w http.ResponseWriter, r *http.Request) error {
 	if errors.Is(err, errMovementGone) {
 		err = s.store.Gone(r.Context(), store.WhatMovement, m.ID)
 	}
-	if s.staleDelete(w, r, err, fmt.Sprintf("/movements/%d/edit", m.ID), back) {
+	if s.staleDelete(w, r, err, movementPath(m, back), back) {
 		return nil
 	} else if err != nil {
 		return err
 	}
 	deleted, trashID, err := s.store.DeleteMovement(r.Context(), m.ID, parseVersion(r))
-	if s.staleDelete(w, r, err, fmt.Sprintf("/movements/%d/edit", m.ID), back) {
+	if s.staleDelete(w, r, err, movementPath(m, back), back) {
 		return nil
 	}
 	if err == nil {
@@ -254,6 +254,16 @@ func (s *Server) movementDelete(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return s.renderMovementForm(w, r, http.StatusUnprocessableEntity, m, f)
+}
+
+// movementPath is a stock change's page, its edit form, whose Cancel goes to
+// back.
+func movementPath(m stock.Movement, back string) string {
+	path := fmt.Sprintf("/movements/%d/edit", m.ID)
+	if back == movementBack(m) {
+		return path // where it goes by itself
+	}
+	return withBack(path, back)
 }
 
 func itemPath(id int64) string { return fmt.Sprintf("/items/%d", id) }

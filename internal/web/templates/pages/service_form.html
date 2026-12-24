@@ -10,9 +10,9 @@
      service book). A previous owner's parts come from stock too: Bought
      on the invoice's day first. */}}
 {{$parts := "The parts below are taken from stock when you save."}}{{if $f.ID}}{{$parts = "Saving puts the old parts back in stock and takes the ones below."}}{{end}}
-<span data-own-line{{if $d.Book}} hidden{{end}}>{{$parts}}</span>
+{{if $d.Vehicles}}<span data-own-line{{if $d.Book}} hidden{{end}}>{{$parts}}</span>
 {{with $d.BreakInMissed}}<span data-break-in-missed>In place of the break-in, missed {{.}}.</span>{{end}}
-<span data-book-line{{if not $d.Book}} hidden{{end}}>Before you bought it: a previous owner's service. {{if $f.ID}}{{$parts}}{{else}}Its parts are taken from stock too, so add them as Bought on the invoice's day first.{{end}}</span>
+<span data-book-line{{if not $d.Book}} hidden{{end}}>Before you bought it: a previous owner's service. {{if $f.ID}}{{$parts}}{{else}}Its parts are taken from stock too, so add them as Bought on the invoice's day first.{{end}}</span>{{end}}
 {{end}}
 {{define "content"}}{{$d := .Data}}{{$f := $d.Form}}{{$e := $f.Errors}}
 {{if not $d.Vehicles}}

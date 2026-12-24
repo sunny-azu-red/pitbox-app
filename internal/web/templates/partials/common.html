@@ -327,11 +327,11 @@
   <div class="item-actions">
     <form class="inline-form" method="post" action="/items/{{$it.ID}}/adjust" hx-post="/items/{{$it.ID}}/adjust" hx-target="#item-{{$it.ID}}" hx-swap="outerHTML" hx-sync="closest .item-actions:drop">
       <input type="hidden" name="dir" value="down">{{if .HideChips}}<input type="hidden" name="hide_chips" value="1">{{end}}{{with .Here}}<input type="hidden" name="here" value="{{.}}">{{end}}
-      {{$h := hint (print "Use " (step $it))}}<button class="icon-btn" type="submit" {{$h.Attrs}} aria-label="Use {{step $it}} of {{$it.DisplayName}}" {{if $it.IsOut}}disabled{{end}}>{{icon "minus"}}</button>{{template "hint" $h}}
+      {{$h := hint (print "Use " (step $it))}}<button class="icon-btn" type="submit" id="item-{{$it.ID}}-use" {{$h.Attrs}} aria-label="Use {{step $it}} of {{$it.DisplayName}}" {{if $it.IsOut}}disabled{{end}}>{{icon "minus"}}</button>{{template "hint" $h}}
     </form>
     <form class="inline-form" method="post" action="/items/{{$it.ID}}/adjust" hx-post="/items/{{$it.ID}}/adjust" hx-target="#item-{{$it.ID}}" hx-swap="outerHTML" hx-sync="closest .item-actions:drop">
       <input type="hidden" name="dir" value="up">{{if .HideChips}}<input type="hidden" name="hide_chips" value="1">{{end}}{{with .Here}}<input type="hidden" name="here" value="{{.}}">{{end}}
-      {{$h := hint (print "Add " (step $it) " (Adjusted)")}}<button class="icon-btn" type="submit" {{$h.Attrs}} aria-label="Add {{step $it}} of {{$it.DisplayName}} (Adjusted)">{{icon "plus"}}</button>{{template "hint" $h}}
+      {{$h := hint (print "Add " (step $it) " (Adjusted)")}}<button class="icon-btn" type="submit" id="item-{{$it.ID}}-add" {{$h.Attrs}} aria-label="Add {{step $it}} of {{$it.DisplayName}} (Adjusted)">{{icon "plus"}}</button>{{template "hint" $h}}
     </form>
   </div>
   {{end}}
@@ -387,7 +387,7 @@
       <td class="num {{if lt .Delta 0.0}}delta-neg{{else}}delta-pos{{end}}">{{.DeltaText}}</td>
       <td class="num">{{with .TotalPrice}}{{money .}}{{end}}</td>
       <td class="muted small">{{if .ServiceRecordID}}Used in this service{{else}}{{.Note}}{{end}}</td>
-      <td class="num">{{if .Editable}}{{$h := hint "Edit or delete"}}<a class="icon-btn" href="/movements/{{.ID}}/edit" aria-label="Edit the {{changeName .Kind}} of {{date .OccurredOn}}" {{$h.Attrs}}>{{icon "pencil"}}</a>{{template "hint" $h}}{{else if and .ServiceRecordID $link}}{{$h := hint "Open service"}}<a class="icon-btn" href="/services/{{.ServiceRecordID}}" aria-label="Open service {{.ServiceTitle}}" {{$h.Attrs}}>{{icon "eye"}}</a>{{template "hint" $h}}{{end}}</td>
+      <td class="num">{{if and .Editable (not .ItemArchived)}}{{$h := hint "Edit or delete"}}<a class="icon-btn" href="/movements/{{.ID}}/edit" aria-label="Edit the {{changeName .Kind}} of {{date .OccurredOn}}" {{$h.Attrs}}>{{icon "pencil"}}</a>{{template "hint" $h}}{{else if and .ServiceRecordID $link}}{{$h := hint "Open service"}}<a class="icon-btn" href="/services/{{.ServiceRecordID}}" aria-label="Open service {{.ServiceTitle}}" {{$h.Attrs}}>{{icon "eye"}}</a>{{template "hint" $h}}{{end}}</td>
     </tr>
   {{end}}
   </tbody>

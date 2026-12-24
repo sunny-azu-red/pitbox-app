@@ -166,13 +166,22 @@ func (s *Store) UpdateVehicle(ctx context.Context, id int64, in stock.VehicleInp
 
 // SetOdometer records the current odometer reading of a vehicle. It may
 // not be lower than a service's reading or the vehicle's purchase reading.
+// An archived vehicle's can't be set (correcting a past service still moves
+// it).
 func (s *Store) SetOdometer(ctx context.Context, id int64, odo int) error {
 	return s.inTx(ctx, func(tx pgx.Tx) error {
 		var current, purchasedOdo int
 		var unit stock.DistanceUnit
-		if err := tx.QueryRow(ctx, `SELECT odometer, odometer_at_purchase, distance_unit FROM vehicles WHERE id = $1 FOR NO KEY UPDATE`, id).
-			Scan(&current, &purchasedOdo, &unit); err != nil {
+		var name string
+		var archived bool
+		if err := tx.QueryRow(ctx, `
+			SELECT name, odometer, odometer_at_purchase, distance_unit, archived_at IS NOT NULL
+			FROM vehicles WHERE id = $1 FOR NO KEY UPDATE`, id).
+			Scan(&name, &current, &purchasedOdo, &unit, &archived); err != nil {
 			return notFound(err)
+		}
+		if archived {
+			return &ConflictError{Field: "form", Message: name + " is archived; restore it first."}
 		}
 		if odo < purchasedOdo {
 			return &ConflictError{Field: "odometer", Message: fmt.Sprintf(

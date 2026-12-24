@@ -1148,6 +1148,8 @@
   .has-error .input, .input:user-invalid, .item-box:has(> input:user-invalid) {
     border-color: var(--danger); --ring: var(--danger); --ring-soft: alpha(from var(--danger) / 22%);
   }
+  /* A choice refused (none picked, mostly): its options, but the picked one. */
+  .has-error :is(.segmented, .step-chips) label, .has-error .chip-toggle { border-color: var(--danger); }
   /* Dates: Chromium pads the inner fields and draws its calendar icon in
      black whatever the theme: strip the padding, lighten it in dark. */
   input[type="date"].input {

@@ -9,7 +9,7 @@
        swapped into the page (app.js says it in a toast); requests only to
        this site. The CSP (script-src 'self') keeps htmx from evaluating
        code and from running scripts in what it swaps in. */}}
-  <meta name="htmx-config" content='{"includeIndicatorCSS": false, "noSwap": [204, 304, "4xx", "5xx"], "mode": "same-origin"}'>
+  <meta name="htmx-config" content='{"includeIndicatorCSS": false, "noSwap": [204, 304, "4xx", "5xx"], "mode": "same-origin", "history": "reload"}'>
   <title>{{.Title}} · Pitbox</title>
   <link rel="icon" href="{{asset "favicon.svg"}}" type="image/svg+xml">
   <link rel="stylesheet" href="{{asset "app.css"}}">

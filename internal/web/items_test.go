@@ -405,7 +405,7 @@ func TestArchiveItemFlow(t *testing.T) {
 	expectNot(t, a.get("/stock?archived=1"), "Everything on the shelf")
 	expect(t, a.get("/stock?archived=1&general=1"), http.StatusOK, "<h1>Archived items</h1>", "Archived General items <")
 	expect(t, a.get("/stock?archived=1&v="+itoa(k390)), http.StatusOK, "<title>KTM 390 archived items ·", "<h1>KTM 390 archived items</h1>", "Archived items for KTM 390 <")
-	expect(t, a.get("/stock?archived=1"), http.StatusOK, "<title>Archived items ·", "<h1>Archived items</h1>", "All archived items <", "15W50 PRO 4 XP", `<span class="badge badge-muted" data-hint="Archived `, `<svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> <span class="badge-word">Archived</span></span>`)
+	expect(t, a.get("/stock?archived=1"), http.StatusOK, "<title>Archived items ·", "<h1>Archived items</h1>", "<span>Items you no longer keep. Open one to restore it.</span>", "All archived items <", "15W50 PRO 4 XP", `<span class="badge badge-muted" data-hint="Archived `, `<svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> <span class="badge-word">Archived</span></span>`)
 	expect(t, a.get(kit), http.StatusOK, "15W50 PRO 4 XP", `Edit the kit to replace or remove it."><svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> Archived</span>`)
 
 	// Saving the kit keeps the archived line.
@@ -1032,4 +1032,35 @@ func TestItemPageOrder(t *testing.T) {
 	rec := a.get("/items/" + itoa(oil))
 	expect(t, rec, http.StatusOK)
 	inOrder(t, rec.Body.String(), "photo-card", `<dl class="facts">`, "</svg> SKUs</h2>", "</svg> Service kits</h2>")
+}
+
+// An item saved for a vehicle deleted in another tab isn't saved: it
+// quietly became a General one, or lost that vehicle.
+func TestItemForADeletedVehicle(t *testing.T) {
+	a := newApp(t)
+	k390, k1290 := a.seed()
+	oil := itemPath(itemID(t, a.store, "Motorex 10W50"))
+	version := a.versionOf(oil)
+	expect(t, a.postV(vehiclePath(k1290)+"/delete", nil), http.StatusSeeOther)
+
+	form := url.Values{"name": {"Rags"}, "unit": {"piece"}, "vehicle": {itoa(k1290)}}
+	const gone = "A vehicle you picked was deleted meanwhile. Check the vehicles and save again."
+	expect(t, a.post("/items", form), http.StatusUnprocessableEntity, gone, `value="Rags"`)
+	form["vehicle"] = []string{itoa(k390), itoa(k1290)}
+	expect(t, a.post("/items", form), http.StatusUnprocessableEntity, gone)
+	expect(t, a.post(oil, url.Values{"name": {"10W50"}, "unit": {"ml"}, "quantity": {"1500"}, "quantity_unit": {"ml"}, "quantity_was": {"1500"}, "version": {version}, "vehicle": {itoa(k1290)}}), http.StatusUnprocessableEntity, gone)
+	// Without it, or with one picked twice, it saves.
+	form["vehicle"] = []string{itoa(k390), itoa(k390)}
+	expect(t, a.post("/items", form), http.StatusSeeOther)
+}
+
+// A refused pack size is marked itself, so the form starts there, and the
+// rows' error says where to look, as a kit's parts' does.
+func TestRefusedPackSize(t *testing.T) {
+	a := newApp(t)
+	for pack, msg := range map[string]string{"lots": "Pack size: ", "0": "Pack size must be more than 0"} {
+		expect(t, a.post("/items", url.Values{"name": {"Oil"}, "unit": {"ml"}, "sku_code": {"MO-1"}, "sku_kind": {"oem"}, "sku_pack": {pack}, "sku_pack_unit": {"l"}}),
+			http.StatusUnprocessableEntity, `<p class="field-error">Check the highlighted rows</p>`, msg, `aria-label="Pack size" aria-invalid="true"`)
+	}
+	expectNot(t, a.post("/items", url.Values{"name": {"Oil"}, "unit": {"ml"}, "sku_code": {""}, "sku_brand": {"Motorex"}, "sku_kind": {"oem"}}), `aria-invalid="true"`)
 }

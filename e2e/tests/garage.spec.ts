@@ -2401,6 +2401,74 @@ test("Back to Activity from Chrome's page cache shows that page's year", async (
   }
 });
 
+test("Back from Chrome's page cache comes with no card open", async ({ baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "laptop", "Chrome's page cache is the same on every screen");
+  const browser = await chromium.launch({ channel: "chromium", ignoreDefaultArgs: ["--disable-back-forward-cache"] });
+  try {
+    const page = await browser.newPage({ baseURL });
+    await page.addInitScript(() => {
+      window.addEventListener("pageshow", (e) => { (window as any).fromCache = e.persisted; });
+    });
+    await page.goto("/settings");
+    await page.locator("main").locator(".tip-btn").first().click();
+    await expect(page.locator(":popover-open")).toHaveCount(1);
+    await page.waitForTimeout(300); // the hover's own delay, which would open it on the way back
+    await page.evaluate(() => { location.href = "/stock"; });
+    await expect(page).toHaveURL(/\/stock$/);
+    await page.mouse.move(0, 0); // off the "?", which would open it again
+    await page.evaluate(() => history.back());
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect.poll(() => page.evaluate(() => (window as any).fromCache)).toBe(true);
+    await expect(page.locator(":popover-open")).toHaveCount(0);
+  } finally {
+    await browser.close();
+  }
+});
+
+// The × of a row, by its key: the focus goes to the row now in its place,
+// not to the top of the page.
+test("a row removed by its key leaves the focus on the next", async ({ page }) => {
+  await page.goto("/items/new");
+  const codes = page.locator('#sku-rows input[name="sku_code"]');
+  await codes.nth(0).fill("A-1");
+  await codes.nth(1).fill("B-2");
+  const removes = page.locator("#sku-rows").getByRole("button", { name: "Remove SKU" });
+  await removes.nth(0).focus();
+  await page.keyboard.press("Enter");
+  await expect(codes.nth(0)).toHaveValue("B-2");
+  await expect(removes.nth(0)).toBeFocused();
+  // The last one with something in it: the empty row's box.
+  await page.keyboard.press("Enter");
+  await expect(codes).toHaveCount(1);
+  await expect(codes.nth(0)).toHaveValue("");
+  await expect(codes.nth(0)).toBeFocused();
+});
+
+// A refused form's red: a choice with nothing picked has it too, and the
+// form starts at the pack size when that is what is wrong.
+test("a refused choice and a refused pack size are marked", async ({ page }) => {
+  await page.goto("/vehicles/new");
+  await page.getByRole("button", { name: "Save vehicle" }).click();
+  const red = await page.locator(".has-error input").first().evaluate(() => {
+    const probe = document.body.appendChild(document.createElement("i"));
+    probe.style.color = "var(--danger)";
+    const c = getComputedStyle(probe).color;
+    probe.remove();
+    return c;
+  });
+  const choices = page.locator(".has-error .segmented");
+  expect(await choices.count()).toBeGreaterThan(0);
+  await expect(choices.first().locator("label").first()).toHaveCSS("border-top-color", red);
+  await page.goto("/items/new");
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Refused");
+  await page.locator('input[name="sku_code"]').first().fill("A-1");
+  const pack = page.locator('input[name="sku_pack"]').first();
+  await pack.fill("lots");
+  await page.keyboard.press("Control+Enter");
+  await expect(page.getByText("Check the highlighted rows")).toBeVisible();
+  await expect(pack).toBeFocused();
+});
+
 test("sort the stock with Sort by and its direction", async ({ page }) => {
   await page.goto("/stock?view=list");
   const names = () => page.locator("#results .item-row .item-name").allInnerTexts();
@@ -4672,6 +4740,45 @@ test("htmx's answers: a toast, never an error page, the focus kept and Back", as
   await expect(page).toHaveURL(/\/stock\?view=list$/);
   await expect(page.locator("#results .item-row")).toHaveCount(all);
   await expect(page.locator("#q")).toHaveValue("");
+  // All of the page works after it: a button's hint still opens, and a
+  // quick button used by its key keeps the focus, as its row is swapped.
+  const add = oil().getByRole("button", { name: /^Add 100 ml of/ }), use = oil().getByRole("button", { name: /^Use 100 ml of/ });
+  await use.focus();
+  await page.keyboard.press("Tab");
+  await expect(add).toBeFocused();
+  await expect(page.locator(".float:popover-open")).toHaveText(/^Add 100 ml/);
+  await page.keyboard.press("Enter");
+  await expect(oil().locator(".qty")).not.toHaveText(qty);
+  await expect(add).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Enter");
+  await expect(oil().locator(".qty")).toHaveText(qty);
+  await expect(use).toBeFocused();
+  // Moved on before the answer, the focus stays where it went.
+  await page.route("**/items/*/adjust", async (r) => {
+    await new Promise((f) => setTimeout(f, 300));
+    await r.continue();
+  });
+  await page.keyboard.press("Enter");
+  await page.locator("#q").focus();
+  await expect(oil().locator(".qty")).not.toHaveText(qty);
+  await expect(page.locator("#q")).toBeFocused();
+  await add.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Shift+Tab");
+  await expect(oil().locator(".qty")).toHaveText(qty);
+  await expect(use).toBeFocused();
+  await page.unroute("**/items/*/adjust");
+  // At 0 the − is off, and leaves it to the +.
+  const last = page.locator(".item-row").filter({ has: page.locator(".qty", { hasText: /^1\spcs$/ }) }).first();
+  const id = await last.getAttribute("id");
+  await last.locator(`#${id}-add`).focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(`#${id} .qty`)).toHaveText(/^0\spcs$/);
+  await expect(page.locator(`#${id}-add`)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(`#${id} .qty`)).toHaveText(/^1\spcs$/);
 
   // The service form's Add to shopping list (a post with no swap) takes one tap at
   // a time too: a second while the first is on its way isn't sent.

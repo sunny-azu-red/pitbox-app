@@ -15,14 +15,17 @@ import (
 )
 
 type dashboardPage struct {
-	Vehicles      []stock.Vehicle
-	VehicleMap    map[int64]stock.Vehicle
-	ItemCount     int
-	LowItems      []stock.Item
-	Expiring      []stock.Item
-	Upcoming      []kitView
-	KitCount      int
-	ArchivedKits  bool // there are only archived ones
+	Vehicles     []stock.Vehicle
+	VehicleMap   map[int64]stock.Vehicle
+	ItemCount    int
+	LowItems     []stock.Item
+	Expiring     []stock.Item
+	Upcoming     []kitView
+	KitCount     int
+	ArchivedKits bool // there are only archived ones
+	// NoVehicles is a Pitbox without any vehicle; with only archived ones,
+	// Vehicles is empty too.
+	NoVehicles    bool
 	Recent        []stock.Movement
 	Stats         store.Stats
 	ShoppingCount int // entries on the vehicle's part of the shopping list
@@ -97,7 +100,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	p := dashboardPage{
-		Vehicles: activeVehicles(vehicles), VehicleMap: vehicleMap(vehicles),
+		Vehicles: activeVehicles(vehicles), NoVehicles: len(vehicles) == 0, VehicleMap: vehicleMap(vehicles),
 		Recent: recent, Stats: stats, VehicleID: vid, Working: working,
 	}
 	// The vehicle's part of the shopping list, as its tile opens it.
@@ -115,7 +118,9 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		p.ArchivedKits = slices.ContainsFunc(all, func(k stock.Kit) bool { return p.Archived || p.VehicleMap[k.VehicleID].ArchivedAt == nil })
+		p.ArchivedKits = slices.ContainsFunc(all, func(k stock.Kit) bool {
+			return p.Archived || len(p.Vehicles) == 0 || p.VehicleMap[k.VehicleID].ArchivedAt == nil
+		})
 	}
 	today := s.now()
 	for _, it := range items {
@@ -126,6 +131,8 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 			p.Expiring = append(p.Expiring, it)
 		}
 	}
+	// The first to expire first, those of one day by name.
+	slices.SortStableFunc(p.Expiring, func(a, b stock.Item) int { return a.ExpiresOn.Compare(*b.ExpiresOn) })
 	for _, kv := range scopeKits(s.kitViews(kits, vehicles), cmp.Or(vid, soleVehicle(vehicles))) {
 		if kv.Due.State != stock.DueNone {
 			p.Upcoming = append(p.Upcoming, kv)
@@ -151,7 +158,7 @@ type activityPage struct {
 	Item      *stock.Item // set when showing one item's activity
 	Page      int         // 1 is the newest
 	More      bool        // there are older entries
-	Any       bool        // the filters find something, on whichever page
+	Any       bool        // the filters find something, on whichever page (for the CSV button)
 	Sort      sortOrder
 	// VehicleID is the vehicle whose stock changes are shown (0 for all;
 	// ignored with an item), and General adds the items that fit no
@@ -176,15 +183,30 @@ func (p activityPage) ChipQuery(id int64, general bool) string {
 	return p.filterValues(p.Kind, 0).Encode()
 }
 
-// VehicleChip and KindChip are where a vehicle's and a type's chip lead: to
-// what it filters by, or, the chosen one's, to the page without that filter
-// and with the others, the year too.
+// VehicleChip, GeneralChip and KindChip are where a vehicle's, General's and
+// a type's chip lead: to what it filters by, or, the chosen one's, to the
+// page without that filter and with the others, the year too.
 func (p activityPage) VehicleChip(id int64) string {
 	if id == p.VehicleID {
 		p.VehicleID = 0
 		return p.KindQuery(p.Kind)
 	}
 	return p.ChipQuery(id, p.General)
+}
+
+// GeneralChip: see VehicleChip.
+func (p activityPage) GeneralChip() string {
+	if p.General {
+		p.General = false
+		return p.KindQuery(p.Kind)
+	}
+	return p.ChipQuery(p.VehicleID, true)
+}
+
+// AllVehiclesChip takes off the vehicle and General, keeping the year.
+func (p activityPage) AllVehiclesChip() string {
+	p.VehicleID, p.General = 0, false
+	return p.KindQuery(p.Kind)
 }
 
 // KindChip: see VehicleChip.
@@ -428,7 +450,6 @@ func (s *Server) activity(w http.ResponseWriter, r *http.Request) error {
 	if p.Years, err = s.store.MovementYears(r.Context(), store.MovementFilter{ItemID: itemID, Kind: stock.MovementKind(p.Kind), VehicleID: vid, General: p.General}); err != nil {
 		return err
 	}
-	p.Any = len(p.Years) > 0 && (p.Year == 0 || slices.Contains(p.Years, p.Year))
 	// A year with nothing in it yet (this year's first days) still gets
 	// its chip, so the filter shows.
 	if p.Year != 0 && !slices.Contains(p.Years, p.Year) {
@@ -446,6 +467,15 @@ func (s *Server) activity(w http.ResponseWriter, r *http.Request) error {
 	}
 	if len(p.Movements) > activityPageSize {
 		p.Movements, p.More = p.Movements[:activityPageSize], true
+	}
+	if p.Any = len(p.Movements) > 0; !p.Any && p.Page > 1 {
+		// Past the end: the earlier pages may have some.
+		f.Limit, f.Offset = 1, 0
+		first, err := s.store.ListMovements(r.Context(), f)
+		if err != nil {
+			return err
+		}
+		p.Any = len(first) > 0
 	}
 	title := "Activity"
 	if item != nil {

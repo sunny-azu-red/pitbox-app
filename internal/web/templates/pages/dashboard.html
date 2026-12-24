@@ -6,7 +6,7 @@
 <a class="btn btn-primary" href="/items/new{{with $d.VehicleID}}?vehicle={{.}}{{end}}">{{icon "plus"}} Add item</a>
 {{end}}{{end}}
 {{define "content"}}{{$d := .Data}}
-{{if not $d.Vehicles}}
+{{if $d.NoVehicles}}
 <div class="card card-pad welcome mb">
   <h2>Welcome to Pitbox 👋</h2>
   <p class="muted">Your <strong>P</strong>arts &amp; <strong>I</strong>nventory <strong>T</strong>racker: the parts and fluids you keep on the shelf for your vehicles, and what to buy before the next service.</p>
@@ -69,7 +69,8 @@
         </li>
         {{end}}
       </ul>
-      {{else}}<div class="card-body"><a href="/vehicles/new">Add a vehicle</a> to start tagging items.</div>{{end}}
+      {{else if $d.NoVehicles}}<div class="card-body"><a href="/vehicles/new">Add a vehicle</a> to start tagging items.</div>
+      {{else}}<div class="card-body muted small">All your vehicles are <a href="/vehicles?archived=1">archived</a>.</div>{{end}}
     </section>
     {{end}}
 

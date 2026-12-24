@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 	"github.com/sunny-azu-red/pitbox-app/internal/store"
@@ -22,6 +23,9 @@ var errBadID = errors.New("invalid id")
 // errBadForm is a body that can't be read as a form (a bad %-escape, an
 // unreadable Content-Type): the client's mistake, so a 400, not a 500.
 var errBadForm = errors.New("malformed form")
+
+// errBadAddress is a query with bytes that aren't text (storable).
+var errBadAddress = errors.New("malformed address")
 
 const maxFormBytes = 1 << 20 // 1 MiB for regular forms
 
@@ -38,10 +42,28 @@ func pathID(r *http.Request, name string) (int64, error) {
 func parseForm(w http.ResponseWriter, r *http.Request) error {
 	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
 	err := r.ParseForm()
-	if err == nil || errors.As(err, new(*http.MaxBytesError)) {
+	switch {
+	case errors.As(err, new(*http.MaxBytesError)):
 		return err
+	case err != nil:
+		return fmt.Errorf("%w: %w", errBadForm, err)
+	case !storable(r.PostForm):
+		return errBadForm
 	}
-	return fmt.Errorf("%w: %w", errBadForm, err)
+	return nil
+}
+
+// storable reports whether every value is text Postgres takes: UTF-8, with
+// no NUL. No page sends anything else.
+func storable(q url.Values) bool {
+	for _, vals := range q {
+		for _, v := range vals {
+			if !utf8.ValidString(v) || strings.ContainsRune(v, 0) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func formText(r *http.Request, key string) string { return strings.TrimSpace(r.PostFormValue(key)) }
@@ -211,12 +233,11 @@ func (s *Server) back(r *http.Request, fallback string) string {
 	return s.shown(r, safeBack(r, fallback), fallback)
 }
 
-// formBack is where Cancel on the form for something new goes: the page
-// that opened it, whatever that was. The form posts it (back) and says it in
-// the address when it opens itself again (Save and add another, Start from a
-// kit). Coming from a form whose own Cancel goes back too (itself, another of
-// these by the nav, Settings), it is the fallback: two could lead to each
-// other for ever.
+// formBack is where Cancel goes on the forms that go back (cancelsBack): the
+// page that opened it, whatever that was. The form posts it (back) and says
+// it in the address when it opens itself again (Save and add another, Start
+// from a kit, Work on, Reload: withBack). Coming from another of these (or
+// itself), it is the fallback: two could lead to each other for ever.
 func (s *Server) formBack(r *http.Request, fallback string) string {
 	if q := r.URL.Query().Get("back"); q != "" {
 		u, err := url.Parse(q)
@@ -226,11 +247,30 @@ func (s *Server) formBack(r *http.Request, fallback string) string {
 		return s.shown(r, localPath(u, fallback), fallback)
 	}
 	target := s.back(r, fallback)
-	switch path, _, _ := strings.Cut(target, "?"); path {
-	case "/items/new", "/kits/new", "/services/new", "/settings":
+	if path, _, _ := strings.Cut(target, "?"); cancelsBack(path) {
 		return fallback
 	}
 	return target
+}
+
+// cancelsBack reports whether path is a form whose Cancel goes back to the
+// page that opened it: for something new, a stock change's, Settings. The
+// others' goes to their record.
+func cancelsBack(path string) bool {
+	return slices.Contains(newPages, path) || path == "/settings" ||
+		strings.HasPrefix(path, "/movements/") && strings.HasSuffix(path, "/edit")
+}
+
+// withBack is the address of a form that goes back, opened again: it says
+// where its Cancel goes (formBack).
+func withBack(path, back string) string {
+	u, err := url.Parse(path)
+	if err != nil || back == "" {
+		return path
+	}
+	q := u.Query()
+	q.Set("back", back)
+	return joinQuery(u.Path, q.Encode())
 }
 
 // shown is target when it is a page that can be shown.

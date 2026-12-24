@@ -1,6 +1,8 @@
 package stock
 
 import (
+	"cmp"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -12,6 +14,13 @@ const NoteSep = " · "
 // shortFor starts every reason a part is on the shopping list for a kit or
 // a service (ShortNote).
 const shortFor = "Short for the "
+
+// belowMinimum starts the reason of an item below its Keep at least.
+const belowMinimum = "Below the minimum of "
+
+// belowMinimumRe is that reason whole (Item.Qty): one with more words in it
+// is the user's.
+var belowMinimumRe = regexp.MustCompile(`^` + belowMinimum + `\d\P{L}*(pcs|ml|L|g|kg|fl oz|qt|gal|oz|lb)$`)
 
 // ShortNote is the reason a part goes on the shopping list: "Short for the
 // Air Filter kit", "Short for the Oil change service", or, needed by
@@ -45,14 +54,34 @@ func ShortNote(noun string, names ...string) string {
 // "Short for the A kit · sintered · Short for the B and A kits", as the list
 // adds one reason after another, becomes "Short for the A and B kits ·
 // sintered". kits are the kits' names: one may have a comma or an "and" of
-// its own. A note with one reason, or none, isn't changed.
+// its own. Of two minimums (Keep at least was changed) the last one added
+// stays, in the first one's place. A note with one reason, or none, isn't
+// changed.
 func TidyShortNotes(note string, kits []string) string {
 	parts := strings.Split(note, NoteSep)
+	first := -1
+	for i := 0; i < len(parts); i++ {
+		switch {
+		case !belowMinimumRe.MatchString(parts[i]):
+		case first < 0:
+			first = i
+		default:
+			parts[first] = parts[i]
+			parts = slices.Delete(parts, i, i+1)
+			i--
+		}
+	}
 	for _, noun := range []string{"kit", "service"} {
 		var known, names []string
 		if noun == "kit" {
 			for _, k := range kits {
 				known = append(known, withoutNoun(strings.TrimSpace(k), noun))
+			}
+		}
+		// A name alone in a reason of its own is known too, a service's.
+		for _, p := range parts {
+			if rest, ok := strings.CutPrefix(p, shortFor); ok && withoutNoun(rest, noun) != rest {
+				known = append(known, withoutNoun(rest, noun))
 			}
 		}
 		at := []int{}
@@ -92,9 +121,9 @@ func shortNames(text, noun string, known []string) []string {
 	return nil
 }
 
-// splitNames undoes "A, B and C": of the ways to cut it, the one that
-// makes the fewest names not in known, and then the most names. nil without
-// an " and ".
+// splitNames undoes "A, B and C": of the ways to cut it, the one that makes
+// the most names in known, then the fewest others, and then the most names.
+// nil without an " and ".
 func splitNames(s string, known []string) []string {
 	const and, comma = " and ", ", "
 	unknown := func(names []string) (n int) {
@@ -110,7 +139,7 @@ func splitNames(s string, known []string) []string {
 			return true
 		}
 		ua, ub := unknown(a), unknown(b)
-		return ua < ub || ua == ub && len(a) > len(b)
+		return cmp.Or(cmp.Compare(len(a)-ua, len(b)-ub), cmp.Compare(ub, ua), cmp.Compare(len(a), len(b))) > 0
 	}
 	// The best way to cut what is before each comma, a longer one each time.
 	list := func(s string) []string {

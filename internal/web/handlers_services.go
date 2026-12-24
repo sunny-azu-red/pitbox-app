@@ -684,6 +684,7 @@ type servicesPage struct {
 	Archived          bool   // the filtered vehicle is archived: no new services
 	ShowArchivedKits  bool
 	ArchivedKitsCount int
+	OnlyArchived      bool    // every vehicle is archived, and they have kits
 	Labor             float64 // labour cost of all the user's own services logged (for the vehicle filter), not just this page
 	Total             int     // how many of the user's own services are logged (for the filter)
 	Page              int
@@ -820,6 +821,7 @@ func (s *Server) serviceList(w http.ResponseWriter, r *http.Request) error {
 	var activeKits, archivedKits []stock.Kit
 	for _, k := range allKits {
 		if p.VehicleID == 0 && vehicleArchived[k.VehicleID] {
+			p.OnlyArchived = len(activeVehicles(allVehicles)) == 0
 			continue
 		}
 		if k.Archived() {

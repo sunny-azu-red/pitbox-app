@@ -262,7 +262,7 @@ func untaggedSQL(col string) string {
 func (s *Store) ListMovements(ctx context.Context, f MovementFilter) ([]stock.Movement, error) {
 	var args sqlArgs
 	sql := `
-		SELECT m.id, m.version, m.item_id, i.brand, i.name, i.unit, COALESCE(i.shown_in, ''), m.kind, m.delta,
+		SELECT m.id, m.version, m.item_id, i.brand, i.name, i.unit, COALESCE(i.shown_in, ''), i.archived_at IS NOT NULL, m.kind, m.delta,
 		       m.total_price, m.supplier, m.note,
 		       m.occurred_on, m.service_record_id, COALESCE(sr.title, ''), COALESCE(sr.vehicle_id, 0), m.created_at
 		FROM stock_movements m
@@ -283,7 +283,7 @@ func (s *Store) ListMovements(ctx context.Context, f MovementFilter) ([]stock.Mo
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (stock.Movement, error) {
 		var m stock.Movement
 		var brand, name string
-		err := r.Scan(&m.ID, &m.Version, &m.ItemID, &brand, &name, &m.ItemUnit, &m.ItemShown, &m.Kind, &m.Delta, &m.TotalPrice, &m.Supplier,
+		err := r.Scan(&m.ID, &m.Version, &m.ItemID, &brand, &name, &m.ItemUnit, &m.ItemShown, &m.ItemArchived, &m.Kind, &m.Delta, &m.TotalPrice, &m.Supplier,
 			&m.Note, &m.OccurredOn, &m.ServiceRecordID, &m.ServiceTitle, &m.ServiceVehicleID, &m.CreatedAt)
 		m.ItemName = displayName(brand, name)
 		return m, err

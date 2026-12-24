@@ -174,6 +174,20 @@ func TestTidyShortNotes(t *testing.T) {
 		{"Short for the Chain and Sprockets kit · Short for the Oil kit", "Short for the Chain and Sprockets and Oil kits"},
 		// Kits and services apart.
 		{"Short for the Oil kit · Short for the Oil change service · Short for the Winter kit · Short for the Brake service", "Short for the Oil and Winter kits · Short for the Oil change and Brake services"},
+		// Three services, one of them again.
+		{"Short for the Oil, Brake and Chain services · Short for the Oil service", "Short for the Oil, Brake and Chain services"},
+		{"Short for the Oil, Brake and Chain services · Short for the Brake service", "Short for the Oil, Brake and Chain services"},
+		// Four, whichever comes again.
+		{"Short for the Oil, Pads, Coolant and Chain services · Short for the Oil service", "Short for the Oil, Pads, Coolant and Chain services"},
+		{"Short for the Oil, Pads, Coolant and Chain services · Short for the Pads service", "Short for the Oil, Pads, Coolant and Chain services"},
+		{"Short for the Oil, Pads, Coolant and Chain services · Short for the Coolant service", "Short for the Oil, Pads, Coolant and Chain services"},
+		{"Short for the Oil, Pads, Coolant and Chain services · Short for the Chain service", "Short for the Oil, Pads, Coolant and Chain services"},
+		// Words of one's own after the minimum are kept.
+		{"Below the minimum of 2 pcs, the H7 ones · Below the minimum of 4 pcs", "Below the minimum of 2 pcs, the H7 ones · Below the minimum of 4 pcs"},
+		{"Below the minimum of 1\u202f500 ml · Below the minimum of 1.64 L", "Below the minimum of 1.64 L"},
+		// Keep at least was changed: the last one, where the first was.
+		{"Below the minimum of 2 pcs · red ones · Below the minimum of 4 pcs", "Below the minimum of 4 pcs · red ones"},
+		{"Below the minimum of 2 pcs · Short for the Oil kit · Below the minimum of 4 pcs · Short for the Winter kit", "Below the minimum of 4 pcs · Short for the Oil and Winter kits"},
 		{"Short for the Winter Kit · Short for the winter kit", "Short for the Winter Kit"},
 		{"Short for a kit · Short for the trip", "Short for a kit · Short for the trip"},
 	} {
@@ -238,6 +252,24 @@ func TestNamesItem(t *testing.T) {
 	for _, tt := range tests {
 		if got := NamesItem(tt.text, tt.brand, tt.name); got != tt.want {
 			t.Errorf("NamesItem(%q, %q, %q) = %v, want %v", tt.text, tt.brand, tt.name, got, tt.want)
+		}
+	}
+}
+
+// Every amount a minimum can read as is known as Pitbox's own reason.
+func TestBelowMinimumIsKnown(t *testing.T) {
+	old := Current()
+	t.Cleanup(func() { Use(old) })
+	for _, nf := range NumberFormats {
+		set := DefaultSettings()
+		set.NumberFormat = nf
+		Use(set)
+		for _, su := range SubUnits {
+			for _, q := range []float64{1, 1234, 1234567} {
+				if note := belowMinimum + FormatIn(q*su.Factor, su.Base, su.Value); !belowMinimumRe.MatchString(note) {
+					t.Errorf("%s: %q isn't", nf, note)
+				}
+			}
 		}
 	}
 }

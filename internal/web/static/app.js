@@ -35,24 +35,25 @@
     toast("Can't reach the server.", "error");
   });
 
-  // Preserve keyboard focus across htmx out-of-band swap of sort direction.
-  var focusedSortDir = null;
-  document.addEventListener("htmx:before:request", function () {
+  // Preserve keyboard focus across an htmx swap: of the sort direction (out
+  // of band), and of a stock row, whose − and + come back as new buttons. −
+  // off at 0 leaves it to +. Where it is as the answer comes: moved on
+  // meanwhile, it stays there.
+  var focusedId = null;
+  document.addEventListener("htmx:before:swap", function () {
     var active = document.activeElement;
-    if (active && (active.id === "dir-asc" || active.id === "dir-desc")) {
-      focusedSortDir = active.id;
-    } else {
-      focusedSortDir = null;
-    }
+    var quick = active && active.closest(".item-actions") && active.matches(":focus-visible");
+    focusedId = active && (quick || active.id === "dir-asc" || active.id === "dir-desc") ? active.id : null;
   });
   // After the whole swap: htmx 4 swaps the out-of-band parts (the sort
   // direction among them) after the results, each settling on its own.
   document.addEventListener("htmx:after:swap", function () {
-    if (focusedSortDir) {
-      var el = document.getElementById(focusedSortDir);
+    if (focusedId && document.activeElement === document.body) {
+      var el = document.getElementById(focusedId);
+      if (el && el.disabled) el = el.closest(".item-actions").querySelector("button:enabled");
       if (el) el.focus();
-      focusedSortDir = null;
     }
+    focusedId = null;
   });
 
   // ---- Double submits ---------------------------------------------------
@@ -178,7 +179,9 @@
       row.querySelectorAll(".field-error").forEach(function (el) { el.remove(); });
       row.querySelectorAll("input[data-item-pick]").forEach(followItem);
       syncUnits(row.closest("form"));
+      if (e.detail === 0) keyBox(row).focus();
     } else {
+      var at = container ? visibleRows(container).indexOf(row) : -1;
       row.remove();
       if (!container) return;
       // Still one empty row at the end (the one removed may have been it).
@@ -187,6 +190,13 @@
       if (last && keyBox(last) && keyBox(last).value.trim()) addRow(container);
       // The rows left may share the removed row's item.
       updateStockBadges(container);
+      // A key's click (detail 0) leaves the focus on the × of the row now in
+      // its place, or in the box of the empty one, which has none.
+      if (e.detail === 0) {
+        shown = visibleRows(container);
+        var next = shown[Math.min(at, shown.length - 1)];
+        (blankRow(next) ? keyBox(next) : next.querySelector("[data-remove-row]")).focus();
+      }
     }
   });
 
@@ -438,7 +448,7 @@
     }
     if (e.target.matches("input[data-autosubmit]")) sendPhoto(e.target);
     // A picker that filters the page (Activity's year). Back shows the page
-    // it left with the picker as it was, not as the page is (pageshow, below).
+    // it left with the picker as it was, not as the page is (pageshow, above).
     if (e.target.matches("select[data-submit-on-change]")) e.target.form.requestSubmit();
   });
 
@@ -1762,11 +1772,11 @@
     if (now !== (document.documentElement.getAttribute("data-working-on") || "") && !dirty) location.reload();
   });
 
-  // The phone's More sheet (the sidebar, a popover, with Appearance in it)
-  // and the header's ⋯ menu close on the way out, so a page that Back brings
-  // from the page cache doesn't come with one open.
+  // Whatever popover is open (the phone's More sheet, the header's ⋯ menu, a
+  // graph's card) closes on the way out, so a page that Back brings from the
+  // page cache doesn't come with one open.
   window.addEventListener("pagehide", function () {
-    document.querySelectorAll("#more:popover-open, #head-more:popover-open").forEach(function (p) { p.hidePopover(); });
+    document.querySelectorAll(":popover-open").forEach(function (p) { p.hidePopover(); });
   });
   // While Appearance is in the More sheet's place, the tab bar's More goes
   // back to More, as ‹ does. A tap there is outside Appearance, which closes

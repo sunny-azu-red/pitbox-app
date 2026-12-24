@@ -442,9 +442,32 @@ func TestApplyEdit(t *testing.T) {
 			}
 		})
 	}
+	// A quick button's note follows an adjustment turned the other way; a
+	// note of one's own doesn't.
+	for _, tt := range []struct {
+		note    string
+		removed bool
+		want    string
+	}{{NoteQuickAdd, false, NoteQuickAdd}, {NoteQuickAdd, true, NoteQuickUse}, {NoteQuickUse, false, NoteQuickAdd}, {"Quick + twice", true, "Quick + twice"}} {
+		if in, _ := ApplyEdit(Movement{Kind: MoveAdjusted, Delta: 1, OccurredOn: day}, MovementEdit{Amount: 1, Removed: tt.removed, Note: tt.note}); in.Note != tt.want {
+			t.Errorf("note %q, removed %v: %q, want %q", tt.note, tt.removed, in.Note, tt.want)
+		}
+	}
 	m := Movement{Kind: MoveBought, Delta: 1, OccurredOn: day}
 	if in, _ := ApplyEdit(m, MovementEdit{Amount: 1, OccurredOn: &other}); !in.OccurredOn.Equal(other) {
 		t.Errorf("date = %v, want %v", in.OccurredOn, other)
+	}
+}
+
+// A distance or months refused say so once: not that the break-in comes
+// before "the first −1 km".
+func TestBreakInOfARefusedInterval(t *testing.T) {
+	for _, n := range []int{0, -1} {
+		in := KitInput{VehicleID: 1, Name: "A", IntervalDistance: ptr(n), IntervalMonths: ptr(n), Halfway: true, BreakInAt: ptr(1000), BreakInMonths: ptr(1)}
+		errs := in.Validate()
+		if errs["interval_distance"] == "" || errs["interval_months"] == "" || errs["break_in_at"] != "" || errs["break_in_months"] != "" {
+			t.Errorf("interval %d: %v", n, errs)
+		}
 	}
 }
 
