@@ -1360,6 +1360,81 @@ func TestServicesAddKitInCard(t *testing.T) {
 	expectNot(t, a.get("/services?v="+itoa(k1290)), foot)
 }
 
+// Duplicate for a vehicle that has its own item of a part's name takes that
+// one, as picking the vehicle on the form does; with several it can't tell.
+func TestKitDuplicateTakesTheVehiclesOwn(t *testing.T) {
+	a := newApp(t)
+	k390, k1290 := a.seed()
+	item := func(brand, name string, unit stock.Unit, vehicle int64) int64 {
+		t.Helper()
+		id, err := a.store.CreateItem(context.Background(), stock.ItemInput{Brand: brand, Name: name, Unit: unit, Quantity: 3, VehicleIDs: []int64{vehicle}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	plug, ownPlug := item("KTM", "Spark Plug", stock.UnitPiece, k390), item("KTM", "spark plug", stock.UnitPiece, k1290)
+	clip := item("", "Clip", stock.UnitPiece, k390)
+	general, err := a.store.CreateItem(context.Background(), stock.ItemInput{Name: "Clip", Unit: stock.UnitPiece, Quantity: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	item("", "Clip", stock.UnitPiece, k1290)
+	fluid, ownFluid := item("", "Fork Fluid", stock.UnitPiece, k390), item("", "Fork Fluid", stock.UnitML, k1290)
+	rec := a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Tune-up"}, "interval_distance": {"5000"}, "between": {"halfway"},
+		"line_item": {itoa(plug), itoa(clip), itoa(general), itoa(fluid)}, "line_qty": {"2", "1", "1", "7"}, "line_unit": {"", "", "", ""},
+		"halfway_line_item": {itoa(plug)}, "halfway_line_qty": {"1"}, "halfway_line_unit": {""}})
+	expect(t, rec, http.StatusSeeOther)
+	src := itoa(mustID(t, rec.Header().Get("Location")))
+	const note = "<span>Clip isn&#39;t for KTM 1290, so it isn&#39;t in this copy.</span>"
+	for _, form := range []*httptest.ResponseRecorder{a.get("/kits/new?from=" + src + "&vehicle=" + itoa(k1290)),
+		// Sent back, with the rows the page had.
+		a.post("/kits", url.Values{"copy_of": {src}, "vehicle_id": {itoa(k1290)}, "name": {""}, "interval_distance": {"5000"}, "between": {"halfway"},
+			"line_item": {itoa(ownPlug), itoa(general), itoa(ownFluid)}, "line_item_text": {"KTM Spark Plug", "Clip", "Fork Fluid"}, "line_qty": {"2", "1", "7"}, "line_unit": {"", "", "pcs"},
+			"halfway_line_item": {itoa(ownPlug)}, "halfway_line_item_text": {"KTM Spark Plug"}, "halfway_line_qty": {"1"}, "halfway_line_unit": {""}})} {
+		body := form.Body.String()
+		if !strings.Contains(body, note) {
+			t.Errorf("%d: the note isn't %s", form.Code, note)
+		}
+		for _, row := range []string{`name="line_item" value="` + itoa(ownPlug) + `"`, `name="halfway_line_item" value="` + itoa(ownPlug) + `"`, `name="line_item" value="` + itoa(ownFluid) + `"`} {
+			if !strings.Contains(body, row) {
+				t.Errorf("%d: no row %s", form.Code, row)
+			}
+		}
+		// Its amount keeps its unit, seven pieces, which ml can't be read
+		// from: saving says so.
+		if !strings.Contains(body, `name="line_qty" value="7"`) || strings.Contains(body, "use pcs") != (form.Code != http.StatusOK) {
+			t.Errorf("%d: the row with another unit isn't kept, or isn't refused on saving", form.Code)
+		}
+	}
+}
+
+// The copy's note is about what the vehicle lacks: not its own item, whose
+// row was removed, nor one of two picked by hand.
+func TestKitCopyNoteNamesWhatTheVehicleLacks(t *testing.T) {
+	a := newApp(t)
+	k390, k1290 := a.seed()
+	ids := map[string]int64{}
+	for name, v := range map[string]int64{"Plug": k390, "Plug ": k1290, "Clip": k390, "Clip ": k1290, "Clip  ": k1290} {
+		id, err := a.store.CreateItem(context.Background(), stock.ItemInput{Name: strings.TrimSpace(name), Unit: stock.UnitPiece, Quantity: 3, VehicleIDs: []int64{v}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[name] = id
+	}
+	rec := a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Tune-up"},
+		"line_item": {itoa(ids["Plug"]), itoa(ids["Clip"])}, "line_qty": {"2", "1"}, "line_unit": {"", ""}})
+	expect(t, rec, http.StatusSeeOther)
+	src := itoa(mustID(t, rec.Header().Get("Location")))
+	form := url.Values{"copy_of": {src}, "vehicle_id": {itoa(k1290)}, "name": {""},
+		"line_item": {itoa(ids["Clip "])}, "line_item_text": {"Clip"}, "line_qty": {"1"}, "line_unit": {""}}
+	rec = a.post("/kits", form)
+	expect(t, rec, http.StatusUnprocessableEntity, "Clip")
+	expectNot(t, rec, "in this copy")
+	form.Del("line_item")
+	expect(t, a.post("/kits", form), http.StatusUnprocessableEntity, "<span>Clip isn&#39;t for KTM 1290, so it isn&#39;t in this copy.</span>")
+}
+
 // A vehicle whose kits are all archived has no active kits, not "no kits
 // yet", and its card counts what is active.
 func TestOnlyArchivedKits(t *testing.T) {
@@ -1383,7 +1458,9 @@ func TestOnlyArchivedKits(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec = a.get("/services?v=" + itoa(k390))
-	expect(t, rec, http.StatusOK, "No active kits.", "1 archived kit")
+	expect(t, rec, http.StatusOK, "No active kits.", "1 archived kit", "<span>Service kits with their reminders, and everything you have done.</span>")
+	// An archived kit reminds of nothing.
+	expect(t, a.get("/services?archived=1"), http.StatusOK, "<span>Your archived kits, and everything you have done.</span>")
 	expectNot(t, rec, "No kits yet")
 	rec = a.get("/")
 	expect(t, rec, http.StatusOK, "No active kits<")
@@ -1392,6 +1469,7 @@ func TestOnlyArchivedKits(t *testing.T) {
 	// An archived vehicle's are all counted.
 	expect(t, a.postV(vehiclePath(k390)+"/archive", nil), http.StatusSeeOther)
 	expect(t, a.get("/vehicles?archived=1"), http.StatusOK, card("1")+"kit<")
+	expect(t, a.get("/services?v="+itoa(k390)), http.StatusOK, "<span>Service kits, and everything you have done.</span>")
 	// An archived kit's Log service, from an old address, goes to its page.
 	rec = a.get("/services/new?kit=" + strings.TrimPrefix(kit, "/kits/"))
 	expect(t, rec, http.StatusSeeOther)

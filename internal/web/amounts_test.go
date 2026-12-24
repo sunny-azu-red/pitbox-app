@@ -229,11 +229,11 @@ func TestUnitBoxesLock(t *testing.T) {
 	expectNot(t, a.get(oil), `name="amount_unit" aria-label="Unit" `+locked)
 	// A part row before its item: the locked "unit".
 	a.seed()
-	expect(t, a.get("/services/new"), http.StatusOK, `name="part_unit" aria-label="Unit" data-part-unit `+locked+`>`,
+	expect(t, a.get("/services/new"), http.StatusOK, `name="part_unit" aria-label="Unit" autocomplete="off" data-part-unit `+locked+`>`,
 		`<option value="" data-base="">unit</option>`)
 	// Shopping's Item may be something new, counted in any unit: no "unit".
 	shopping := a.get("/shopping")
-	expect(t, shopping, http.StatusOK, `name="quantity_unit" aria-label="Unit" data-part-unit>`)
+	expect(t, shopping, http.StatusOK, `name="quantity_unit" aria-label="Unit" autocomplete="off" data-part-unit>`)
 	expectNot(t, shopping, `<option value="" data-base="">unit</option>`)
 	// A locked unit is posted like any other.
 	expect(t, a.post(filter+"/movements", url.Values{"kind": {"used"}, "amount": {"1"}, "amount_unit": {"pcs"}}), http.StatusSeeOther)
@@ -476,7 +476,7 @@ func TestPacksReadAsTyped(t *testing.T) {
 	expectNot(t, page, "000 ml")
 	expect(t, a.get("/stock/export.csv"), http.StatusOK, "pack 1 L", "pack 4 L", "pack 250 ml")
 	l := `<option value="l" data-base="ml" data-kind="ml" selected>L</option>`
-	expect(t, a.get(fork+"/edit"), http.StatusOK, `name="sku_pack" value="1"`, `name="sku_pack" value="4"`, `name="sku_pack" value="250"`, l)
+	expect(t, a.get(fork+"/edit"), http.StatusOK, `name="sku_pack" autocomplete="off" value="1"`, `name="sku_pack" autocomplete="off" value="4"`, `name="sku_pack" autocomplete="off" value="250"`, l)
 
 	rec = a.post("/items", url.Values{"name": {"Motor oil"}, "unit": {"ml"}, "quantity": {"5"}, "quantity_unit": {"qt"}, "shown_in": {"qt"},
 		"sku_code": {"MO-32"}, "sku_kind": {"oem"}, "sku_pack": {"32"}, "sku_pack_unit": {"floz"}})

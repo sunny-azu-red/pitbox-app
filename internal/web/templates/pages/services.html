@@ -1,6 +1,7 @@
 {{/* The page header (layout.html writes it from these). */}}
 {{define "head-title"}}{{with .Data.TitleName}}{{.}} services{{else}}Services{{end}}{{end}}
-{{define "head-line"}}<span>Service kits with their reminders, and everything you have done.</span>{{end}}
+{{/* What is archived reminds of nothing. */}}
+{{define "head-line"}}<span>{{if .Data.ShowArchivedKits}}Your archived kits{{else if .Data.Archived}}Service kits{{else}}Service kits with their reminders{{end}}, and everything you have done.</span>{{end}}
 {{define "head-actions"}}{{$d := .Data}}
 {{if not $d.Archived}}
 <a class="btn" href="/kits/new{{with $d.VehicleID}}?vehicle={{.}}{{end}}" data-more="4">{{icon "plus"}} Add kit</a>

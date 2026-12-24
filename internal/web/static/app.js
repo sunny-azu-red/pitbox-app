@@ -433,11 +433,7 @@
     if (e.target.matches('input[name="inspections"]')) countSteps(e.target.closest("[data-steps]"));
     if (e.target.matches('input[name="vehicle_id"]')) {
       writeOutDistances(e.target.form);
-      syncDistanceExamples(e.target.form);
-      syncSteps(e.target.form);
-      showKitStarts(e.target.form);
-      followVehicle(e.target.form);
-      syncBook(e.target.form);
+      vehiclePicked(e.target.form);
     }
     if (e.target.matches("input[data-autosubmit]")) sendPhoto(e.target);
     // A picker that filters the page (Activity's year).
@@ -471,6 +467,23 @@
     // once one is picked (showKitStarts).
     form.querySelectorAll("[data-example-km]:not([data-last-reading])").forEach(function (box) {
       box.placeholder = exampleOf(box, unit);
+    });
+  }
+
+  // vehiclePicked makes the rest of a kit or service form fit its Vehicle.
+  function vehiclePicked(form) {
+    syncDistanceExamples(form);
+    syncSteps(form);
+    showKitStarts(form);
+    followVehicle(form);
+    syncBook(form);
+  }
+  // restored: Back reloaded the page (when it isn't in the browser's page
+  // cache), and the browser put back something else in the fields than the
+  // server sent, with no change event.
+  function restored(form, fields) {
+    return Array.prototype.some.call(form.querySelectorAll(fields), function (el) {
+      return el.checked !== el.defaultChecked || el.value !== el.defaultValue;
     });
   }
 
@@ -2475,6 +2488,10 @@
     root.querySelectorAll("form").forEach(syncBook);
     root.querySelectorAll('input[list]:not([type="color"])').forEach(enhanceCombo);
     root.querySelectorAll("input[data-item-pick]").forEach(followItem);
+    root.querySelectorAll("form").forEach(function (f) {
+      if (restored(f, 'input[type="radio"][name="vehicle_id"]')) vehiclePicked(f);
+      else if (restored(f, "#interval_distance, #interval_months")) syncSteps(f);
+    });
     watchHeads(root);
   }
   document.addEventListener("DOMContentLoaded", function () {

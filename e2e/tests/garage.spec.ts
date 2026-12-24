@@ -3804,6 +3804,62 @@ test("a part row moves to the picked vehicle's item of its name", async ({ page 
   await expect(id).toHaveValue(k390);
 });
 
+test("Back to a kit's form keeps its rows with the vehicle picked", async ({ page }) => {
+  // Not from the page cache (Playwright's Chrome has none): the browser
+  // loads the page again and fills in its fields, without an event.
+  await page.goto("/services");
+  await page.locator('a[href^="/kits/"]:not([href^="/kits/new"])').first().click();
+  await (await headAction(page, "link", "Duplicate")).click();
+  const shown = page.locator("#kit-lines .part-line:not(.row-head)").locator("visible=true");
+  const aside = page.locator("#kit-lines + .put-aside");
+  await pickVehicle(page, "KTM 1290");
+  await expect(aside).toBeVisible();
+  const [rows, said] = [await shown.count(), await aside.innerText()];
+  await page.goto("/stock");
+  await page.goBack();
+  await expect(page.locator("#vehicle_id label.chip-toggle").filter({ hasText: exact("KTM 1290") }).locator("input")).toBeChecked();
+  await expect(aside).toHaveText(said);
+  await expect(shown).toHaveCount(rows);
+  await pickVehicle(page, "KTM 390");
+  await expect(aside).toBeHidden();
+  // With a row removed, each amount is still its own part's.
+  const amounts = () => page.locator("#kit-lines .part-line:not(.row-head)").evaluateAll((rows) =>
+    rows.map((r) => ["line_item_text", "line_qty", "line_unit"].map((n) => (r.querySelector(`[name="${n}"]`) as HTMLInputElement).value).join(" ")));
+  await page.goto("/kits/new");
+  await pickVehicle(page, "KTM 390");
+  const first = page.locator("#kit-lines .part-line:not(.row-head)");
+  await pickPart(first.nth(0).locator('input[name="line_item_text"]'), "KTM Spark Plug");
+  await first.nth(0).locator('input[name="line_qty"]').fill("3");
+  await pickPart(first.nth(1).locator('input[name="line_item_text"]'), "Silkolene 15W50 PRO 4 XP");
+  await first.nth(1).locator('input[name="line_qty"]').fill("400");
+  await first.nth(1).locator('select[name="line_unit"]').selectOption("ml");
+  await field(page, "Name").fill("Back and forth");
+  await page.getByRole("button", { name: "Save kit" }).click();
+  await expect(page.locator(".flash-success")).toBeVisible();
+  const kit = page.url();
+  await page.goto(kit + "/edit");
+  const saved = await amounts();
+  expect(saved.join()).toContain("400 ml");
+  await first.nth(0).getByRole("button", { name: "Remove row" }).click();
+  await page.goto("/stock");
+  await page.goBack();
+  expect(await amounts()).toEqual(saved);
+  await page.goto(kit);
+  await (await headAction(page, "button", "Delete")).click();
+  await expect(page.locator(".flash-success")).toBeVisible();
+  // So do the steps its inspections can take.
+  await page.goto("/kits/new");
+  await page.locator("#interval_distance").fill("12000");
+  await between(page, "Inspections");
+  const steps = page.locator(".step-chips label");
+  const offered = await steps.allInnerTexts();
+  expect(offered.length).toBeGreaterThan(1);
+  await page.goto("/stock");
+  await page.goBack();
+  await expect(page.locator("#interval_distance")).toHaveValue("12000");
+  expect(await steps.allInnerTexts()).toEqual(offered);
+});
+
 test("a part row moved to an item of the other system keeps its number's unit", async ({ page }) => {
   // The same lube for each bike, one bought in litres, one in quarts.
   await addItem(page, { brand: "Motul", name: "Chain lube", volume: true, qty: "1", qtyUnit: "l", vehicles: ["KTM 390"] });

@@ -70,7 +70,7 @@
 <div id="results" class="loading-dim">
   <div class="results-head">
     <div class="results-title">
-      <h2>{{icon "package"}} <span>{{$d.Heading}} <span class="muted small">· {{plural (len $d.Items) "item"}}{{if $f.Narrowed}} match{{if eq (len $d.Items) 1}}es{{end}}{{end}}{{with $d.Others}} · {{.}} more in other vehicles{{end}}</span></span></h2>
+      <h2>{{icon "package"}} <span>{{$d.Heading}} <span class="muted small">· {{plural (len $d.Items) "item"}}{{if $f.Searched}} match{{if eq (len $d.Items) 1}}es{{end}}{{end}}{{with $d.Others}} · {{.}} more in other vehicles{{end}}</span></span></h2>
       {{if $f.Active}}<a class="reset-link" href="{{withQuery "/stock" $f.Cleared}}">Clear filters {{icon "x"}}</a>{{end}}
     </div>
     <div class="flex">
@@ -90,6 +90,8 @@
     <div class="card">
       {{if $d.Barcode}}{{/* A barcode nothing in stock has (a scan): a new item with it. */}}
         {{template "empty" (dict "Sub" true "Icon" "search" "Title" "Nothing matches" "Text" (print "Nothing in stock has " $d.Barcode ".") "AltHref" (withQuery "/stock" $f.Cleared) "AltAction" "Clear filters" "AltIcon" "x" "Href" (print "/items/new?barcode=" $d.Barcode) "Action" "Add item with this barcode")}}
+      {{else if and $f.Archived (not $f.Searched) (or (not $f.MatchAll) (lt (len $d.Selected) 2))}}{{/* Nor are the archived ones. */}}
+        {{template "empty" (dict "Sub" true "Icon" "archive" "Title" $d.NoneArchived "Href" (withQuery "/stock" $f.Cleared) "Action" "Clear filters" "ActionIcon" "x")}}
       {{else if and (not $f.Narrowed) (eq (len $d.Selected) 1)}}{{/* One vehicle (and General) isn't a search. */}}
         {{template "empty-vehicle" (index $d.Selected 0)}}
       {{else if and (not $f.Narrowed) $d.Selected (not $f.MatchAll)}}{{/* Nor are several; what fits all of them is. */}}

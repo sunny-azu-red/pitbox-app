@@ -72,8 +72,12 @@ func (f stockFilter) followsWorking() bool {
 }
 
 // Narrowed reports whether anything but the vehicles narrows the stock.
-func (f stockFilter) Narrowed() bool {
-	return f.Query != "" || f.Category != "" || f.Low || f.Expiring || f.InStock || f.Archived
+func (f stockFilter) Narrowed() bool { return f.Searched() || f.Archived }
+
+// Searched is Narrowed but for Archived, which is another list rather than
+// a search in this one: its heading counts "3 items", not "3 items match".
+func (f stockFilter) Searched() bool {
+	return f.Query != "" || f.Category != "" || f.Low || f.Expiring || f.InStock
 }
 
 func (f stockFilter) store() store.ItemFilter {
@@ -235,6 +239,17 @@ func (p stockPage) Heading() string {
 		return "General stock"
 	}
 	return "All stock"
+}
+
+// NoneArchived says that nothing in the stock shown was archived.
+func (p stockPage) NoneArchived() string {
+	switch {
+	case len(p.Selected) > 0:
+		return "No archived items for " + p.Chosen()
+	case p.Filter.General:
+		return "No archived General items"
+	}
+	return "No archived items"
 }
 
 // Chosen names the vehicles the stock is filtered to, up to two of them by
@@ -430,7 +445,11 @@ func (s *Server) stockExportText(w http.ResponseWriter, r *http.Request) error {
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_, err = w.Write([]byte(stock.ExportText(sections)))
+	text := stock.ExportText(sections)
+	if p.Filter.Archived {
+		text = "Archived items\n\n" + text
+	}
+	_, err = w.Write([]byte(text))
 	return err
 }
 
@@ -453,7 +472,11 @@ func (s *Server) stockExportCSV(w http.ResponseWriter, r *http.Request) error {
 	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Disposition", `attachment; filename="stock-`+s.now().Format("2006-01-02")+`.csv"`)
+	name := "stock-"
+	if p.Filter.Archived {
+		name = "archived-stock-"
+	}
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+s.now().Format("2006-01-02")+`.csv"`)
 	_, err = buf.WriteTo(w)
 	return err
 }

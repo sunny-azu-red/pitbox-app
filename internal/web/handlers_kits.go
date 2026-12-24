@@ -356,7 +356,8 @@ func (s *Server) renderKitForm(w http.ResponseWriter, r *http.Request, status in
 
 // kitCopyNote says which parts of the kit it is a copy of the form f is
 // without: the archived ones, and those that don't fit v, its vehicle (nil
-// when none is chosen yet: then they are there). Not one in its rows, as on
+// when none is chosen yet: then they are there), unless v has its own item
+// of that name, which took the row (fittingRows). Not one in its rows, as on
 // a form that came back over it or whose item was archived since. nil
 // without any.
 func (s *Server) kitCopyNote(ctx context.Context, f kitForm, v *stock.Vehicle) (*Flash, error) {
@@ -378,22 +379,27 @@ func (s *Server) kitCopyNote(ctx context.Context, f kitForm, v *stock.Vehicle) (
 		says = append(says, andList(left)+pluralWord(len(left), " is archived, so it isn't in this copy.", " are archived, so they aren't in this copy."))
 	}
 	if v != nil {
-		var ids []int64
+		items, err := s.store.ListItems(ctx, store.ItemFilter{}) // the archived are named above
+		if err != nil {
+			return nil, err
+		}
+		missing := map[int64]bool{}
 		for _, l := range lines {
-			if !l.Archived { // those are named above
-				ids = append(ids, l.ItemID)
-			}
+			missing[l.ItemID] = true
+		}
+		// Of two of v's own, one was picked by hand: a row of that name with
+		// an item the kit hasn't.
+		theirs := map[int64]bool{}
+		for _, l := range slices.Concat(k.Lines, k.HalfwayLines) {
+			theirs[l.ItemID] = true
 		}
 		var left []string
-		if len(ids) > 0 {
-			items, err := s.store.ListItems(ctx, store.ItemFilter{IDs: ids})
-			if err != nil {
-				return nil, err
+		for _, it := range items {
+			if !missing[it.ID] || it.Fits(v.ID) || ownItem(items, it, v.ID) != 0 {
+				continue
 			}
-			for _, it := range items {
-				if !it.Fits(v.ID) && !slices.ContainsFunc(rows, func(r lineRow) bool { return r.ItemID == 0 && stock.NamesItem(r.Text, it.Brand, it.Name) }) {
-					left = append(left, it.DisplayName())
-				}
+			if !slices.ContainsFunc(rows, func(r lineRow) bool { return !theirs[r.ItemID] && stock.NamesItem(r.Text, it.Brand, it.Name) }) {
+				left = append(left, it.DisplayName())
 			}
 		}
 		if len(left) > 0 {
@@ -561,8 +567,8 @@ func (s *Server) kitNew(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	if f.VehicleID != 0 {
-		// A copy (Duplicate, often for another vehicle) keeps only the
-		// parts that fit its vehicle, as the form offers only those.
+		// A copy (Duplicate, often for another vehicle) has only parts
+		// that fit its vehicle, as the form offers only those.
 		if f.Lines, err = s.fittingRows(r.Context(), f.Lines, f.VehicleID); err != nil {
 			return err
 		}

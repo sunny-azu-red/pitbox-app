@@ -915,6 +915,17 @@ func TestArchivedItemWarnsOfNothing(t *testing.T) {
 	if _, err := a.store.ArchiveItem(context.Background(), id, it.Version); err != nil {
 		t.Fatal(err)
 	}
+	// The archived ones are a list of their own, not a search in the stock:
+	// counted as one, and its files say what they are.
+	expect(t, a.get(pages[1]), http.StatusOK, `All archived items <span class="muted small">· 1 item</span>`)
+	expect(t, a.get("/stock?archived=1&q=grease"), http.StatusOK, `All archived items <span class="muted small">· 1 item matches</span>`)
+	text := a.get("/stock/export.txt?archived=1").Body.String()
+	if !strings.HasPrefix(text, "Archived items\n\nGeneral\n") {
+		t.Errorf("export.txt = %q", text)
+	}
+	if got := a.get("/stock/export.csv?archived=1").Header().Get("Content-Disposition"); got != `attachment; filename="archived-stock-2026-10-29.csv"` {
+		t.Errorf("Content-Disposition = %q", got)
+	}
 	for _, page := range pages {
 		rec := a.get(page)
 		expect(t, rec, http.StatusOK, "Grease")
@@ -924,6 +935,28 @@ func TestArchivedItemWarnsOfNothing(t *testing.T) {
 	for _, filter := range []string{"low=1", "exp=1"} {
 		expectNot(t, a.get("/stock?archived=1&"+filter), "Grease")
 		expectNot(t, a.get("/stock/export.txt?archived=1&"+filter), "Grease")
+	}
+}
+
+// Nothing archived is no failed search, unless there is one.
+func TestNoArchivedItems(t *testing.T) {
+	a := newApp(t)
+	k390, k1290 := a.seed()
+	one, two := "v="+itoa(k390), "&v="+itoa(k1290)
+	for query, want := range map[string]string{
+		"":                       "No archived items",
+		"&general=1":             "No archived General items",
+		"&" + one:                "No archived items for KTM 390",
+		"&" + one + two:          "No archived items for KTM 390 and KTM 1290",
+		"&" + one + "&general=1": "No archived items for KTM 390 and General",
+		"&" + one + "&match=all": "No archived items for KTM 390", // the second vehicle was unticked
+	} {
+		rec := a.get("/stock?archived=1" + query)
+		expect(t, rec, http.StatusOK, "<h3>"+want+"</h3>", "Clear filters", "· 0 items</span>")
+		expectNot(t, rec, "Nothing matches")
+	}
+	for _, query := range []string{"&q=chain", "&low=1", "&instock=1", "&match=all&" + one + two} {
+		expect(t, a.get("/stock?archived=1"+query), http.StatusOK, "<h3>Nothing matches</h3>")
 	}
 }
 

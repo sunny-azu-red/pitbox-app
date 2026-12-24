@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -81,27 +80,46 @@ func (s *Server) soleVehicleID(ctx context.Context) (int64, error) {
 	return soleVehicle(vehicles), nil
 }
 
-// fittingRows keeps the rows whose item fits the vehicle (and empty ones):
-// a form prefilled from elsewhere (a duplicated kit) offers only those.
+// fittingRows are a duplicated kit's rows for its vehicle, as picking the
+// vehicle on the form leaves them (app.js, followVehicle): a row whose item
+// doesn't fit it takes the one item of that name that does (two bikes' "Oil
+// Filter"), else is left out. Its amount keeps its unit: one the other item
+// can't take is refused on its row, as on the page. Empty rows stay.
 func (s *Server) fittingRows(ctx context.Context, rows []lineRow, vehicleID int64) ([]lineRow, error) {
-	var ids []int64
-	for _, r := range rows {
-		if r.ItemID != 0 {
-			ids = append(ids, r.ItemID)
-		}
-	}
-	if len(ids) == 0 {
-		return rows, nil
-	}
-	items, err := s.store.ListItems(ctx, store.ItemFilter{IDs: ids})
+	items, err := s.store.ListItems(ctx, store.ItemFilter{})
 	if err != nil {
 		return nil, err
 	}
 	byID := itemsByID(items)
-	return slices.DeleteFunc(rows, func(r lineRow) bool {
+	var out []lineRow
+	for _, r := range rows {
 		it, ok := byID[r.ItemID]
-		return ok && !it.Fits(vehicleID)
-	}), nil
+		if !ok || it.Fits(vehicleID) {
+			out = append(out, r)
+			continue
+		}
+		if own := ownItem(items, it, vehicleID); own != 0 {
+			r.ItemID, r.Text = own, it.DisplayName()
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// ownItem is the one of the active items that fits the vehicle and has the
+// name of it, which doesn't; 0 for none, or several.
+func ownItem(items []stock.Item, it stock.Item, vehicleID int64) int64 {
+	var own int64
+	for _, other := range items {
+		if !other.Fits(vehicleID) || !stock.NamesItem(it.DisplayName(), other.Brand, other.Name) {
+			continue
+		}
+		if own != 0 {
+			return 0
+		}
+		own = other.ID
+	}
+	return own
 }
 
 // matchRow is an item already in stock with a free-text shopping list entry's

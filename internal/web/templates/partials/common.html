@@ -436,7 +436,7 @@
      "ID" (a select with a <label> of its own, not an
      aria-label) "Attrs" (invalid's) */}}
 {{define "unit-select"}}{{$v := print .Value}}
-<select class="input"{{with .ID}} id="{{.}}"{{end}} name="{{.Name}}"{{if not .ID}} aria-label="{{.Label}}"{{end}}{{with .Attrs}} {{.}}{{end}}{{if .Sub}} data-subunit{{end}}{{if .Part}} data-part-unit{{end}}{{if .Shown}} data-shown-in{{if .Follow}} data-follow{{end}}{{end}}{{if or (eq (len .Units) 1) (and .Placeholder (not .Value))}} aria-disabled="true" tabindex="-1"{{end}}>
+<select class="input"{{with .ID}} id="{{.}}"{{end}} name="{{.Name}}"{{if not .ID}} aria-label="{{.Label}}"{{end}}{{with .Attrs}} {{.}}{{end}}{{if .Sub}} data-subunit{{end}}{{if .Part}} autocomplete="off" data-part-unit{{end}}{{if .Shown}} data-shown-in{{if .Follow}} data-follow{{end}}{{end}}{{if or (eq (len .Units) 1) (and .Placeholder (not .Value))}} aria-disabled="true" tabindex="-1"{{end}}>
   {{if .Placeholder}}<option value="" data-base="">unit</option>{{end}}{{if .Shown}}<option value="" data-base=""{{if not .Value}} selected{{end}}>Auto</option>{{end}}
   {{range .Units}}{{if .SepBefore}}<hr>{{end}}<option value="{{.Value}}" data-base="{{.Base}}" data-kind="{{.Base.Kind}}"{{if .Base.Imperial}} data-imperial{{end}}{{if eq .Value $v}} selected{{end}}>{{.Label}}</option>{{end}}
 </select>{{end}}
@@ -450,6 +450,8 @@
      "stock-badge-templates" and "part-items" once). The item is picked
      from the list or typed (Text): the hidden _item is its id, which
      app.js keeps on the item the text names; parseLines decides the same.
+     Every field has autocomplete off: Back puts typed values in by place,
+     which after a row was removed is another item's row.
      dict "Row" lineRow "Prefix" "line"|"halfway_line"|"part" */}}
 {{define "line-row"}}{{$row := .Row}}
 <div class="row-line part-line{{if or $row.Error $row.Short}} has-error{{end}}"{{if $row.Short}} data-short{{end}}{{if not (or $row.Text $row.Qty)}} data-blank{{end}}>
@@ -463,7 +465,7 @@
   </div>
   <div class="row-end">
     <div class="qty-input">
-      <input class="input" name="{{.Prefix}}_qty" value="{{$row.Qty}}" placeholder="e.g. 2" aria-label="Quantity"{{if $row.WrongQty}} aria-invalid="true"{{end}} data-part-qty>
+      <input class="input" name="{{.Prefix}}_qty" value="{{$row.Qty}}" placeholder="e.g. 2" aria-label="Quantity" autocomplete="off"{{if $row.WrongQty}} aria-invalid="true"{{end}} data-part-qty>
       {{template "unit-select" (dict "Name" (print .Prefix "_unit") "Label" "Unit" "Units" subUnits "Value" $row.Unit "Part" true "Placeholder" true)}}
     </div>
     {{$h := hint "Remove"}}<button class="icon-btn row-remove" type="button" data-remove-row aria-label="Remove row" {{$h.Attrs}}>{{icon "x"}}</button>{{template "hint" $h}}
