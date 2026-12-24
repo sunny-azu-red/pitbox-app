@@ -548,7 +548,7 @@ func TestDuplicateKeepsBarcodesButNotExpiry(t *testing.T) {
 	form := url.Values{"name": {"Coolant 5 L"}, "unit": {"ml"}, "quantity": {"0"},
 		"sku_code": {"M30", "2011197108903"}, "sku_kind": {"manufacturer", "barcode"}, "sku_brand": {"", ""}, "sku_pack": {"", ""}}
 	rec = a.post("/items", form)
-	expect(t, rec, http.StatusUnprocessableEntity, "Already on Coolant. A barcode belongs to one item.", "Check the SKU rows")
+	expect(t, rec, http.StatusUnprocessableEntity, "Already on Coolant. A barcode belongs to one item.", "Check the highlighted rows")
 	form["sku_code"] = []string{"M30", "4006381333931"}
 	expect(t, a.post("/items", form), http.StatusSeeOther)
 }
@@ -739,4 +739,37 @@ func TestItemFormTakesTheSpellingInUse(t *testing.T) {
 	if err != nil || !slices.Equal(shops, []string{"asfalt uscat"}) {
 		t.Errorf("shops = %v, %v; want asfalt uscat once", shops, err)
 	}
+}
+
+// With nothing to copy or download the buttons stay where they are, faded:
+// pressing one replaced what was on the clipboard with nothing.
+func TestNothingToExportIsFaded(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	const copyOff = `<button class="btn btn-sm" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg> Copy as text</button>`
+	const csvOff = `<button class="btn btn-sm" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg> CSV</button>`
+	for _, path := range []string{"/stock?q=zzz", "/stock?q=zzz&view=list"} {
+		rec := a.get(path)
+		expect(t, rec, http.StatusOK, copyOff, csvOff)
+		expectNot(t, rec, "/stock/export")
+	}
+	for _, path := range []string{"/stock", vehiclePath(k390)} {
+		rec := a.get(path)
+		expect(t, rec, http.StatusOK, "data-copy-url=")
+		expectNot(t, rec, copyOff, csvOff)
+	}
+	// A vehicle without any: said as Stock does while working on it.
+	empty, err := a.store.CreateVehicle(context.Background(), anchored(stock.VehicleInput{Name: "Moped", Kind: stock.KindMotorcycle, Color: "#336699"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := a.get(vehiclePath(empty))
+	expect(t, rec, http.StatusOK, copyOff, "Nothing in stock for Moped", "Add the parts and fluids you keep for it.", "Stock list")
+	expectNot(t, rec, "/stock/export")
+	if err := a.store.ArchiveVehicle(context.Background(), empty, cur(t, a.store, store.WhatVehicle, empty)); err != nil {
+		t.Fatal(err)
+	}
+	rec = a.get(vehiclePath(empty))
+	expect(t, rec, http.StatusOK, "Nothing in stock for Moped")
+	expectNot(t, rec, "Add the parts and fluids you keep for it.")
 }

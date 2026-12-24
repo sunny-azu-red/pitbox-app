@@ -608,7 +608,7 @@ func checkArchivedParts(ctx context.Context, tx pgx.Tx, serviceID int64, parts [
 }
 
 // takeServiceParts takes a service's parts from stock, in item id order
-// so two services sharing parts cannot deadlock. Parts that are short are
+// so two services sharing parts can't deadlock. Parts that are short are
 // all reported in one *ShortPartsError; the caller rolls back.
 func takeServiceParts(ctx context.Context, tx pgx.Tx, serviceID int64, in stock.ServiceInput) error {
 	parts := slices.Clone(in.Parts)

@@ -601,7 +601,7 @@
        (data-anchor: ⋯, a button with a hint), which would move with it. */
     &:active:not([disabled], [data-anchor]) { scale: .98; }
     &:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-    &[disabled] { opacity: .5; cursor: not-allowed; }
+    &[disabled] { opacity: .5; cursor: not-allowed; background: var(--surface); } /* hovered too */
     & .icon { width: 16px; height: 16px; }
   }
   /* The main action: a tint of the accent with accent text and an accent
@@ -1113,7 +1113,10 @@
     }
   }
   /* (⋯ has its hint before it. Only its own: the hint before any other
-     control is the control before's.) */
+     control is the control before's.) Nor does ⋯'s show while its menu is
+     open, or the palette button's (and the gear's beside it) while Appearance
+     is: it would lie on what the click has just opened. */
+  .float:has(> .hint-text):has(+ .more-btn + .float:popover-open), body:has(#appearance:popover-open) .appearance-btn:not(.appearance-back) + .float { visibility: hidden; }
   :focus:not(:focus-visible, :hover, :active) + .float:has(> .hint-text):not(:has(+ .more-btn)), .float:has(> .hint-text):has(+ .more-btn:focus:not(:focus-visible, :hover, :active)) { visibility: hidden; }
 
   /* Fields: 36px, a light border, the ring on any focus (design.md#14-focus-rings):
@@ -1598,8 +1601,18 @@
     /* Stock's heading, with Clear filters beside it on the baseline of its
        text: the h2's own would be its icon's foot. The link's box ends 1px
        lower than the heading's there, which isn't counted: the heading stays
-       where it is without the link, on whole pixels. */
-    & .results-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; & h2 > span { align-self: baseline; } & .reset-link { margin-bottom: -1px; } }
+       where it is without the link, on whole pixels. A · parts the two, 6px
+       from each as in a card head's .meta. It hangs before the link, so on a
+       line of its own (a phone) the link starts at the edge, its · cut off;
+       what is kept around it is the focus ring's. */
+    & .results-title {
+      display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; min-width: 0; clip-path: inset(-4px -4px -5px);
+      & h2 > span { align-self: baseline; }
+      & .reset-link {
+        position: relative; margin-bottom: -1px;
+        &::before { content: "·" / ""; position: absolute; top: 0; left: -16px; width: 16px; text-align: center; color: var(--muted); font-weight: 500; pointer-events: none; }
+      }
+    }
   }
 
   /* A stock section's heading, washed in its vehicle's colour (--chip, set
@@ -2237,6 +2250,9 @@
     text-align: center; padding: 36px var(--inset); color: var(--muted);
     & > .icon { width: 36px; height: 36px; color: var(--surface-3); margin: 0 auto 10px; display: block; }
     & h2, & h3 { color: var(--text); margin-bottom: 6px; }
+    /* About 520px wide on a wide card, its lines even: across all of it, one
+       word was left on the second. A margin, so its box keeps to whole pixels. */
+    & p { margin-inline: round(down, max(0px, (100% - 520px) / 2), 1px); text-wrap: balance; }
     & .btn { margin-top: 12px; }
     & .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; & .btn { margin-top: 0; } }
   }

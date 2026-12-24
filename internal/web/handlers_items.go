@@ -229,7 +229,7 @@ func (f *itemForm) markSKUErrors() {
 		}
 		if msg, ok := f.Errors[fmt.Sprintf("sku_%d", row.n)]; ok {
 			f.SKUs[i].Error = msg
-			f.Errors.Add("skus", "Check the SKU rows")
+			f.Errors.Add("skus", "Check the highlighted rows")
 		}
 	}
 }

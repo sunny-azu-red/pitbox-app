@@ -8,7 +8,7 @@ import (
 
 func TestWarrantyOf(t *testing.T) {
 	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
-	today := day(2026, 11, 23)
+	today := day(2026, 11, 22)
 	tests := []struct {
 		name   string
 		endsOn *time.Time
@@ -18,10 +18,10 @@ func TestWarrantyOf(t *testing.T) {
 	}{
 		{name: "none entered", odo: 12000, want: WarrantyNone},
 		{name: "date far off", endsOn: ptr(day(2028, 3, 1)), want: WarrantyActive},
-		{name: "date in 31 days", endsOn: ptr(day(2026, 12, 24)), want: WarrantyActive},
-		{name: "date in 30 days is soon", endsOn: ptr(day(2026, 12, 23)), want: WarrantySoon},
+		{name: "date in 31 days", endsOn: ptr(day(2026, 12, 23)), want: WarrantyActive},
+		{name: "date in 30 days is soon", endsOn: ptr(day(2026, 12, 22)), want: WarrantySoon},
 		{name: "its last day still counts", endsOn: ptr(today), want: WarrantySoon},
-		{name: "the day after, ended", endsOn: ptr(day(2026, 11, 22)), want: WarrantyEnded},
+		{name: "the day after, ended", endsOn: ptr(day(2026, 11, 21)), want: WarrantyEnded},
 		{name: "reading far off", endsAt: ptr(100000), odo: 12000, want: WarrantyActive},
 		{name: "reading 1 000 km off is soon", endsAt: ptr(13000), odo: 12000, want: WarrantySoon},
 		{name: "reading 1 001 km off", endsAt: ptr(13001), odo: 12000, want: WarrantyActive},

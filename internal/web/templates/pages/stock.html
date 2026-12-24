@@ -77,8 +77,11 @@
         <a href="{{withQuery "/stock" ($f.WithView "")}}"{{if ne $f.View "list"}} aria-current="page"{{end}}>{{icon "layers"}}Grouped</a>
         <a href="{{withQuery "/stock" ($f.WithView "list")}}"{{if eq $f.View "list"}} aria-current="page"{{end}}>{{icon "list"}}List</a>
       </span>
-      <a class="btn btn-sm" href="{{withQuery "/stock/export.txt" $f.Encode}}" data-copy-url="{{withQuery "/stock/export.txt" $f.Encode}}">{{icon "copy"}} Copy as text</a>
-      {{$h := about "Download as CSV"}}<a class="btn btn-sm" href="{{withQuery "/stock/export.csv" $f.Encode}}" {{$h.Attrs}}>{{icon "download"}} CSV</a>{{template "hint" $h}}
+      {{/* Nothing to take along: they stay in their places, faded. */}}
+      {{if not $d.Items}}<button class="btn btn-sm" type="button" disabled>{{icon "copy"}} Copy as text</button>
+      <button class="btn btn-sm" type="button" disabled>{{icon "download"}} CSV</button>
+      {{else}}<a class="btn btn-sm" href="{{withQuery "/stock/export.txt" $f.Encode}}" data-copy-url="{{withQuery "/stock/export.txt" $f.Encode}}">{{icon "copy"}} Copy as text</a>
+      {{$h := about "Download as CSV"}}<a class="btn btn-sm" href="{{withQuery "/stock/export.csv" $f.Encode}}" {{$h.Attrs}}>{{icon "download"}} CSV</a>{{template "hint" $h}}{{end}}
     </div>
   </div>
 

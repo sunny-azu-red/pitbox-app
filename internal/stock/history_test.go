@@ -161,7 +161,7 @@ Full due @1090 15919 [14 May 2028] | 17 months to go
 `},
 		// Dated tomorrow (a day ahead is allowed): now stays today, drawn at it.
 		"serviced tomorrow": {Kit{IntervalMonths: ptr(12), VehicleDistanceUnit: UnitKm, VehiclePurchasedOn: date(2025, 12, 23)}, 5000,
-			[]ServiceRecord{did(TierFull, date(2026, 12, 24), 5000)}, `
+			[]ServiceRecord{did(TierFull, today.AddDate(0, 0, 1), 5000)}, `
 Bought @0 0 | 5000 km & 1 year ago
 Full @366 5000 | 5000 km & 1 year after you bought it
 Now @366 5000 | Serviced today
@@ -242,12 +242,12 @@ Full due @365 0 [23 Dec 2027] | 1 year to go
 	// Under each mark its day and its reading in the vehicle's unit, now's
 	// own day too when it is drawn at a service dated tomorrow; and beside
 	// the graph round readings, each at its height.
-	h := historyOf(Kit{IntervalMonths: ptr(12), VehicleDistanceUnit: UnitMi, VehiclePurchasedOn: date(2025, 12, 23)}, 5000, today, did(TierFull, date(2026, 12, 24), 4100))
+	h := historyOf(Kit{IntervalMonths: ptr(12), VehicleDistanceUnit: UnitMi, VehiclePurchasedOn: date(2025, 12, 20)}, 5000, date(2026, 12, 20), did(TierFull, date(2026, 12, 21), 4100))
 	var under []string
 	for _, m := range h.Marks[:3] {
 		under = append(under, strings.Join(m.Under, " "))
 	}
-	if got, want := strings.ReplaceAll(strings.Join(under, ", "), "\u202f", ""), "23 Dec 2025 0 mi, 24 Dec 2026 4100 mi, 23 Dec 2026 5000 mi"; got != want {
+	if got, want := strings.ReplaceAll(strings.Join(under, ", "), "\u202f", ""), "20 Dec 2025 0 mi, 21 Dec 2026 4100 mi, 20 Dec 2026 5000 mi"; got != want {
 		t.Errorf("under the marks %q, want %q", got, want)
 	}
 	h = historyOf(filter, 13000, today)

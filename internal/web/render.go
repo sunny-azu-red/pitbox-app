@@ -255,6 +255,7 @@ func (s *Server) funcs() template.FuncMap {
 		"about":         newAbout,
 		"join":          strings.Join,
 		"plural":        plural,
+		"trashAsk":      trashAsk,
 		"pluralOnly":    pluralOnly,
 		"accentPresets": accentPresets,
 		"accentPick":    accentPick,

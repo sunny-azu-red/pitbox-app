@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -300,6 +301,79 @@ func TestRestoredStockChangeIsNamed(t *testing.T) {
 	} {
 		if got := flashOf(t, a.post("/trash/"+itoa(id)+"/restore", nil)); got != (Flash{Kind: "error", Message: want}) {
 			t.Errorf("restore: %+v, want %q", got, want)
+		}
+	}
+}
+
+// A message or a question about a trash entry names the thing, not its
+// label; a deleted stock change or photo isn't its item, which is still
+// there; and what was only ticked off wasn't deleted.
+func TestTrashNamesTheThing(t *testing.T) {
+	a := newApp(t)
+	a.seed()
+	ctx := context.Background()
+	pads := itemID(t, a.store, "Rear Brake")
+	for _, in := range []stock.MovementInput{{Kind: stock.MoveBought, Delta: 2}, {Kind: stock.MoveUsed, Delta: -1}, {Kind: stock.MoveAdjusted, Delta: 1}} {
+		in.ItemID = pads
+		if err := a.store.AddMovement(ctx, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	moves, err := a.store.ListMovements(ctx, store.MovementFilter{ItemID: pads})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleted := func(kind stock.MovementKind) int64 {
+		i := slices.IndexFunc(moves, func(m stock.Movement) bool { return m.Kind == kind })
+		return flashOf(t, a.postV("/movements/"+itoa(moves[i].ID)+"/delete", nil)).Undo
+	}
+	listed := func(text string) string {
+		id, err := a.store.AddShopping(ctx, stock.ShoppingInput{FreeText: text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return "/shopping/" + itoa(id)
+	}
+	for _, tt := range []struct {
+		undo              int64
+		title, meta, name string // the question also says which stock change
+	}{
+		{deleted(stock.MoveUsed), "Used: OEM Rear Brake Pads (−1 pcs, ", "Deleted ", "the use of OEM Rear Brake Pads"},
+		{deleted(stock.MoveAdjusted), "Adjusted: OEM Rear Brake Pads (&#43;1 pcs, ", "Deleted ", "the adjustment of OEM Rear Brake Pads"},
+		{deleted(stock.MoveBought), "Bought: OEM Rear Brake Pads (&#43;2 pcs, ", "Deleted ", "the purchase of OEM Rear Brake Pads"},
+		{flashOf(t, a.postV(listed("Zip ties")+"/bought", nil)).Undo, "Shopping list: Zip ties (ticked off)<", "Ticked off ", "Zip ties"},
+		{flashOf(t, a.postV(listed("Rags (blue)")+"/delete", nil)).Undo, "Shopping list: Rags (blue)<", "Deleted ", "Rags (blue)"},
+	} {
+		if tt.undo == 0 {
+			t.Fatalf("%s: no Undo", tt.name)
+		}
+		_, row, _ := strings.Cut(a.get("/trash").Body.String(), `<span class="title">`+tt.title)
+		row, _, _ = strings.Cut(row, "</li>")
+		for _, want := range []string{`<span class="meta">` + tt.meta, "Delete " + tt.name} {
+			if !strings.Contains(row, want) {
+				t.Errorf("%s: no %q in its row:\n%s", tt.title, want, row)
+			}
+		}
+		asks := regexp.MustCompile(`Delete ` + regexp.QuoteMeta(tt.name) + `( \(&#43;2 pcs, [^()]+\)| \(&#43;1 pcs, [^()]+\)| \(−1 pcs, [^()]+\))? permanently\?`).FindStringSubmatch(row)
+		if asks == nil || (asks[1] != "") != strings.HasPrefix(tt.name, "the ") {
+			t.Errorf("%s: asked %q", tt.name, asks)
+		}
+		if got := flashOf(t, a.post("/trash/"+itoa(tt.undo)+"/purge", nil)); got != (Flash{Kind: "success", Message: "Permanently deleted " + tt.name}) {
+			t.Errorf("purge: %+v, want %q", got, tt.name)
+		}
+	}
+	// Undoing a tick says the thing alone.
+	undo := flashOf(t, a.postV(listed("Zip ties")+"/bought", nil)).Undo
+	if got := flashOf(t, a.post("/trash/"+itoa(undo)+"/restore", nil)).Message; got != "Restored Zip ties to the shopping list" {
+		t.Errorf("restore: %q", got)
+	}
+	// Photos: removed, or replaced by another.
+	for label, want := range map[string]string{
+		"Photo: OEM Rear Brake Pads":            "the photo of OEM Rear Brake Pads",
+		"Photo: OEM Rear Brake Pads (replaced)": "the photo of OEM Rear Brake Pads",
+	} {
+		if got := trashName(store.TrashPhoto, label); got != want {
+			t.Errorf("trashName(%q) = %q, want %q", label, got, want)
 		}
 	}
 }

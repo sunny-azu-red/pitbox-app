@@ -3,12 +3,15 @@ package web
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/sunny-azu-red/pitbox-app/internal/stock"
+	"github.com/sunny-azu-red/pitbox-app/internal/store"
 )
 
 // grease adds an item counted in grams, with qty in stock.
@@ -323,10 +326,10 @@ func TestSystemChangeRefusedAtInStock(t *testing.T) {
 	form := url.Values{"name": {"15W50 PRO 4 XP"}, "brand": {"Silkolene"}, "unit": {"ml"}, "quantity": {"16"},
 		"quantity_unit": {"floz"}, "quantity_was": {"525"}}
 	expect(t, a.postV(path, form), http.StatusUnprocessableEntity, `id="quantity-err"`,
-		"This item is counted in ml, which cannot be changed once the item has stock changes")
+		"This item is counted in ml, which can&#39;t be changed once the item has stock changes")
 	form.Set("unit", "g")
 	form.Set("quantity_unit", "g")
-	expect(t, a.postV(path, form), http.StatusUnprocessableEntity, `id="unit-err"`, "Counted in cannot be changed")
+	expect(t, a.postV(path, form), http.StatusUnprocessableEntity, `id="unit-err"`, "Counted in can&#39;t be changed")
 }
 
 // TestItemsShownInTheirUnit checks that an item's amounts read in its
@@ -502,4 +505,63 @@ func TestPacksReadAsTyped(t *testing.T) {
 	}
 	expect(t, a.get(fork), http.StatusOK, `<td class="num">1 L</td>`)
 	expectNot(t, a.get(fork), "000 ml")
+}
+
+// A stock change refused for what is left says so in the unit the item is
+// shown in, as its page does.
+func TestRefusedChangeKeepsShownIn(t *testing.T) {
+	a := newApp(t)
+	oil := a.newItem(stock.ItemInput{Name: "Fork oil", Unit: stock.UnitFlOz, ShownIn: "qt"})
+	page := itemPath(oil)
+	expect(t, a.post(page+"/movements", url.Values{"kind": {"bought"}, "amount": {"8"}, "amount_unit": {"qt"}}), http.StatusSeeOther)
+	expect(t, a.post(page+"/movements", url.Values{"kind": {"used"}, "amount": {"3"}, "amount_unit": {"qt"}}), http.StatusSeeOther)
+	moves, err := a.store.ListMovements(context.Background(), store.MovementFilter{ItemID: oil})
+	if err != nil || len(moves) != 2 {
+		t.Fatalf("changes = %+v, %v", moves, err)
+	}
+	bought := "/movements/" + itoa(moves[1].ID)
+	expect(t, a.postV(bought+"/delete", nil), http.StatusUnprocessableEntity, "Only 5 qt left in stock, so this change can&#39;t take away 8 qt.")
+	expect(t, a.postV(bought, url.Values{"amount": {"1"}, "amount_unit": {"qt"}, "occurred_on": {"2026-10-20"}}),
+		http.StatusUnprocessableEntity, "Only 5 qt left in stock, so this change can&#39;t take away 7 qt.")
+}
+
+// 0 gets one answer in every form of a stock change, with its box's name.
+func TestZeroAmountIsRefusedOneWay(t *testing.T) {
+	a := newApp(t)
+	a.seed()
+	pads := itemID(t, a.store, "Rear Brake")
+	zero := url.Values{"amount": {"0"}, "amount_unit": {"pcs"}, "occurred_on": {"2026-10-20"}}
+	kind := func(k string) url.Values {
+		form := url.Values{"kind": {k}}
+		for key, v := range zero {
+			form[key] = v
+		}
+		return form
+	}
+	refused := func(rec *httptest.ResponseRecorder, label string) {
+		t.Helper()
+		expect(t, rec, http.StatusUnprocessableEntity, ">"+label+"</label>", label+" must be more than 0")
+	}
+	change := func(k stock.MovementKind) string {
+		t.Helper()
+		moves, err := a.store.ListMovements(context.Background(), store.MovementFilter{ItemID: pads})
+		i := slices.IndexFunc(moves, func(m stock.Movement) bool { return m.Kind == k })
+		if err != nil || i < 0 {
+			t.Fatalf("no %s change: %+v, %v", k, moves, err)
+		}
+		return "/movements/" + itoa(moves[i].ID)
+	}
+	page := itemPath(pads)
+	for k, label := range map[string]string{"bought": "Amount bought", "used": "Amount used"} {
+		expect(t, a.post(page+"/movements", url.Values{"kind": {k}, "amount": {"1"}}), http.StatusSeeOther)
+		refused(a.post(page+"/movements", kind(k)), label)
+		refused(a.postV(change(stock.MovementKind(k)), zero), label)
+	}
+	expect(t, a.post(page+"/adjust", url.Values{"dir": {"up"}}), http.StatusSeeOther)
+	refused(a.postV(change(stock.MoveAdjusted), zero), "Amount")
+	entry, err := a.store.AddShopping(context.Background(), stock.ShoppingInput{ItemID: &pads})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused(a.postV("/shopping/"+itoa(entry)+"/bought", zero), "Amount bought")
 }

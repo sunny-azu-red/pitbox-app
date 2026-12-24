@@ -3925,6 +3925,19 @@ test("Stock's heading wraps as one text on a phone, and ⋯ shows its hint after
   }));
   expect(Math.abs(count - clear)).toBeLessThan(0.5);
   await page.goto("/stock?q=e");
+  // A · halfway between the two, and none before a link on its own line.
+  const dot = () => page.locator(".results-title").evaluate((title) => {
+    const link = title.querySelector(".reset-link")!, l = link.getBoundingClientRect(), own = getComputedStyle(link, "::before");
+    const count = title.querySelector(".muted")!.getBoundingClientRect(), from = l.left + parseFloat(own.left);
+    // The clip keeps 4px at the left; the · is in the middle of its box, up to 4px wide.
+    const kept = getComputedStyle(title).clipPath === "inset(-4px -4px -5px)" ? 4 : Infinity;
+    return { text: own.content, same: l.top < count.bottom, from: from - count.right, width: l.left - from, shown: (from + l.left) / 2 + 2 > title.getBoundingClientRect().left - kept };
+  });
+  const beside = await dot();
+  expect(beside.text).toContain("·");
+  expect(beside.same && beside.shown).toBe(true);
+  expect(beside.width).toBe(16);
+  expect(Math.abs(beside.from)).toBeLessThan(1);
   await page.locator(".results-head h2").evaluate((h) => { h.querySelector("span")!.firstChild!.textContent = "Stock for a vehicle with quite a long name and General "; });
   await page.setViewportSize({ width: 360, height: 800 });
   const box = await page.locator(".results-head h2").evaluate((h) => {
@@ -3933,6 +3946,8 @@ test("Stock's heading wraps as one text on a phone, and ⋯ shows its hint after
   });
   expect(box.top, "the count goes on after the name's last word").toBeGreaterThan(10);
   expect(box.right).toBeLessThanOrEqual(0);
+  const under = await dot();
+  expect(under.same || under.shown, "the · of a link on its own line is cut off").toBe(false);
 
   await page.goto("/vehicles");
   await page.goto((await page.locator("a.vehicle-card").first().getAttribute("href"))!);
@@ -3942,7 +3957,46 @@ test("Stock's heading wraps as one text on a phone, and ⋯ shows its hint after
   await page.locator("main h1").click();
   await page.evaluate(() => { const b = [...document.querySelectorAll<HTMLElement>(".page-head .actions > *")].filter((e) => e.matches(".btn:not(.more-btn)") && e.getClientRects().length).pop()!; b.focus({ focusVisible: false } as FocusOptions); });
   await more.hover();
-  await expect(page.locator("#" + (await more.getAttribute("interestfor")))).toBeVisible();
+  const hint = page.locator("#" + (await more.getAttribute("interestfor")));
+  await expect(hint).toBeVisible();
+});
+
+// Across a whole wide card, a long one left one word on its second line.
+test("an empty list's text has even lines, in the middle of its card", async ({ page }) => {
+  await page.goto("/stock?q=nothing-has-this");
+  const text = page.locator(".empty p");
+  const box = await text.evaluate((p) => {
+    p.textContent = "A kit lists the parts of a recurring job (oil service, brake pads…). It shows what you have and what is missing, and can remind you when the job is due.";
+    const range = document.createRange(), own = p.getBoundingClientRect(), card = p.closest(".card")!.getBoundingClientRect();
+    range.selectNodeContents(p);
+    return { lines: [...range.getClientRects()].map((r) => r.width), width: own.width, off: own.left - card.left - (card.right - own.right), left: own.left };
+  });
+  expect(box.width).toBeLessThanOrEqual(521);
+  expect(Math.abs(box.off)).toBeLessThanOrEqual(1);
+  expect(box.left % 1).toBe(0);
+  expect(box.lines.length).toBeGreaterThan(1);
+  expect(Math.min(...box.lines) / Math.max(...box.lines)).toBeGreaterThan(0.8);
+});
+
+// Clicked before its hint had shown, the button's hint came .4s later over
+// the menu the click had opened.
+test("no hint lies over the menu its button has just opened", async ({ page }, testInfo) => {
+  test.skip(phone(testInfo), "a hint of the mouse");
+  const quiet = async (button: Locator, menu: Locator) => {
+    const hint = page.locator("#" + (await button.getAttribute("interestfor")));
+    await button.click();
+    await expect(menu).toBeVisible();
+    await expect.poll(() => hint.evaluate((h) => h.matches(":popover-open")), "the browser still opens it").toBe(true);
+    await expect(hint).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+  };
+  await page.goto("/");
+  await quiet(page.getByRole("button", { name: "Appearance", exact: true }), page.locator("#appearance"));
+  await page.setViewportSize({ width: 480, height: 800 });
+  await page.goto("/services");
+  await page.goto((await page.locator("a.kit-row").first().getAttribute("href"))!);
+  await quiet(page.locator(".page-head .actions > .more-btn"), page.locator("#head-more"));
 });
 
 // The hint opened, but the rule that hides one while a dialog's opener has

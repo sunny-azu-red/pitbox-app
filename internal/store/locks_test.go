@@ -357,7 +357,7 @@ func TestUnitChangesAndKitLinesTakeTurns(t *testing.T) {
 		if saved != nil {
 			t.Fatalf("save kit: %v", saved)
 		}
-		wantConflict(t, "unit change after the kit", changed, "Counted in cannot be changed")
+		wantConflict(t, "unit change after the kit", changed, "Counted in can't be changed")
 		if it := mustGet(t, s, oil); it.Unit != stock.UnitML {
 			t.Errorf("oil unit = %s, want ml", it.Unit)
 		}
@@ -778,7 +778,7 @@ func TestRestoringAKitAndChangingAnItemsUnitTakeTurns(t *testing.T) {
 	if restored != nil {
 		t.Fatalf("restore: %v", restored)
 	}
-	wantConflict(t, "unit change", changed, "Counted in cannot be changed")
+	wantConflict(t, "unit change", changed, "Counted in can't be changed")
 	if it := mustGet(t, s, oil); it.Unit != stock.UnitML {
 		t.Errorf("oil unit = %s, want ml", it.Unit)
 	}

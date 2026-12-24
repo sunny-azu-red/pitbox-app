@@ -937,13 +937,26 @@ type TrashEntry struct {
 	DeletedAt time.Time
 }
 
-// TrashAddedToStock ends the label of a shopping list entry that left the
-// list because it was added to stock as a new item.
-const TrashAddedToStock = "added to stock"
+// What ends the label of a shopping list entry that left the list without
+// being deleted: added to stock as a new item, or just ticked off.
+const (
+	TrashAddedToStock = "added to stock"
+	TrashTickedOff    = "ticked off"
+)
 
-// AddedToStock reports whether e is such an entry: it wasn't deleted.
-func (e TrashEntry) AddedToStock() bool {
-	return e.Kind == "shopping" && strings.HasSuffix(e.Label, " ("+TrashAddedToStock+")")
+// Verb says what was done to e, before how long ago: not everything in the
+// trash was deleted.
+func (e TrashEntry) Verb() string {
+	switch {
+	case e.Kind == "bought":
+		return "Bought"
+	case e.Kind != "shopping":
+	case strings.HasSuffix(e.Label, " ("+TrashAddedToStock+")"):
+		return "Added"
+	case strings.HasSuffix(e.Label, " ("+TrashTickedOff+")"):
+		return "Ticked off"
+	}
+	return "Deleted"
 }
 
 // Qty renders q of the item in the unit it is shown in (FormatIn).

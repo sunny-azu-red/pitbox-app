@@ -225,7 +225,7 @@ var settingDefs = []settingDef{
 		"The changes an item's page shows, newest first, from 10 to 1 000. Older ones are under All activity.",
 		"", func(s *stock.Settings) *int { return &s.ItemHistory }),
 	numberSetting("services_page_size", "Visits per page", "",
-		"Visits on one page of Service history (Services), and of Previous owners beside it, the older ones behind Older, from 10 to 1 000. A visit is a vehicle's services on one day at one workshop.",
+		"Visits on one page of Service history (Services), and of Previous owners under it, the older ones behind Older, from 10 to 1 000. A visit is a vehicle's services on one day at one workshop.",
 		"", func(s *stock.Settings) *int { return &s.ServicesPageSize }),
 	numberSetting("vehicle_services", "Visits per vehicle", "",
 		"The latest visits in a vehicle's Service history card, and in its Previous owners card, from 1 to 100. The rest are under All services.",

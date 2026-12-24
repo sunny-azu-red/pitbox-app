@@ -126,16 +126,15 @@ func (s *Server) trashRestore(w http.ResponseWriter, r *http.Request) error {
 		s.redirect(w, r, s.back(r, "/trash"), "")
 		return nil
 	}
-	// The record's name, not its trash label ("Item: Brake Pads").
-	_, name, _ := strings.Cut(res.Label, ": ")
+	name := trashName(res.Kind, res.Label)
 	msg := "Restored " + name
 	switch res.Kind {
 	case store.TrashMovement:
 		msg = "Restored the " + changeName(res.Movement) + " of " + res.Name
 	case store.TrashShopping:
-		msg = "Restored " + entryName(res.Kind, name) + " to the shopping list"
+		msg = "Restored " + name + " to the shopping list"
 	case store.TrashBought:
-		msg = "Undid buying " + entryName(res.Kind, name) + ". It's back on the shopping list."
+		msg = "Undid buying " + name + ". It's back on the shopping list."
 	case store.TrashPhoto:
 		// Not "Restored Photo: X (replaced)": the label says why it went to
 		// the trash, which is no longer news.
@@ -157,16 +156,55 @@ func (s *Server) trashRestore(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// entryName is what a shopping list entry in the trash was for, without
-// why it left the list: a message names the thing.
-func entryName(kind, name string) string {
+// trashName is what a message or a question calls a trash entry: the thing
+// ("Brake Pads"), not its label ("Item: Brake Pads"). A shopping list entry
+// goes without why it left the list; a stock change and a photo say what
+// they are, as their item is another thing, which is still there.
+func trashName(kind, label string) string {
+	what, name, _ := strings.Cut(label, ": ")
 	switch kind {
 	case store.TrashBought:
 		return strings.TrimSuffix(name, " (bought)")
 	case store.TrashShopping:
-		return strings.TrimSuffix(name, " ("+stock.TrashAddedToStock+")")
+		for _, why := range []string{stock.TrashAddedToStock, stock.TrashTickedOff} {
+			if short, ok := strings.CutSuffix(name, " ("+why+")"); ok {
+				return short
+			}
+		}
+	case store.TrashPhoto:
+		return "the photo of " + strings.TrimSuffix(name, " (replaced)")
+	case store.TrashMovement:
+		name, _ = cutLast(name, " (") // its amount and day end the label
+		var of stock.MovementKind
+		for _, k := range []stock.MovementKind{stock.MoveBought, stock.MoveUsed, stock.MoveAdjusted, stock.MoveStarting} {
+			if k.Label() == what {
+				of = k
+			}
+		}
+		return "the " + changeName(of) + " of " + name
 	}
 	return name
+}
+
+// trashAsk is what the question before deleting a trash entry for good
+// calls it: its name, and which one, as an item may have several stock
+// changes there ("the purchase of Brake Pads (+2 pcs, 3 Jan 2027)").
+func trashAsk(kind, label string) string {
+	name := trashName(kind, label)
+	if kind == store.TrashMovement {
+		if _, which := cutLast(label, " ("); which != "" {
+			name += " (" + which
+		}
+	}
+	return name
+}
+
+// cutLast cuts s around the last sep; without one, after is empty.
+func cutLast(s, sep string) (before, after string) {
+	if i := strings.LastIndex(s, sep); i >= 0 {
+		return s[:i], s[i+len(sep):]
+	}
+	return s, ""
 }
 
 func (s *Server) trashPurge(w http.ResponseWriter, r *http.Request) error {
@@ -174,13 +212,9 @@ func (s *Server) trashPurge(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	label, err := s.store.TrashLabel(r.Context(), id) // for the message
+	e, err := s.store.GetTrash(r.Context(), id) // for the message
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return err
-	}
-	what, name, _ := strings.Cut(label, ": ")
-	if what == "Shopping list" {
-		name = entryName(store.TrashBought, entryName(store.TrashShopping, name)) // whichever it was
 	}
 	others, err := s.store.PurgeTrash(r.Context(), id)
 	if errors.Is(err, store.ErrNotFound) {
@@ -189,7 +223,7 @@ func (s *Server) trashPurge(w http.ResponseWriter, r *http.Request) error {
 	} else if err != nil {
 		return err
 	}
-	msg := "Permanently deleted " + name
+	msg := "Permanently deleted " + trashName(e.Kind, e.Label)
 	if others > 0 {
 		msg += fmt.Sprintf(", and %d more %s in the trash that needed it", others, pluralOnly(others, "thing"))
 	}

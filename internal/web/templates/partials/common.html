@@ -345,7 +345,7 @@
 <section class="card section{{if $sec.Shared}} section-shared{{end}}" aria-label="{{$sec.Title}}"{{if not (or $sec.General $sec.Shared)}}{{with index $sec.Vehicles 0}} style="{{chipStyle .Color}}"{{end}}{{end}}>
   <div class="section-head">
     {{if $.Sub}}<h3>{{else}}<h2>{{end}}
-      {{if $sec.General}}{{icon "package"}} General <span class="muted small">(not tied to a vehicle)</span>
+      {{if $sec.General}}{{icon "shapes"}} General <span class="muted small">(not tied to a vehicle)</span>
       {{else if and $sec.Shared $here}}{{icon "tag"}} Shared with {{range $sec.Vehicles}}{{if ne .ID $here}}{{template "chip" .}}{{end}}{{end}}
       {{else if $sec.Shared}}{{icon "tag"}} Shared {{range $sec.Vehicles}}{{template "chip" .}}{{end}}
       {{else if $here}}{{icon "warehouse"}} Only this vehicle

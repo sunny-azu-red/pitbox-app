@@ -123,7 +123,7 @@ func TestBought(t *testing.T) {
 	// future; what was typed comes back, the choice too.
 	for _, tt := range []struct{ on, msg string }{
 		{"", "First registered on is required"},
-		{"2024-07-10", "First registered on cannot be after Purchased on"},
+		{"2024-07-10", "First registered on can&#39;t be after Purchased on"},
 		{"2026-12-25", "That is in the future"},
 	} {
 		form.Set("name", "Demo "+tt.on)

@@ -582,8 +582,10 @@ func (s *Server) shoppingBought(w http.ResponseWriter, r *http.Request) error {
 	}
 	checkFormKey(f.Errors, f.FormKey)
 	in := stock.MovementInput{Kind: stock.MoveBought, Supplier: f.Supplier, Note: f.Note, FormKey: f.FormKey}
-	if q, err := stock.ParseAmount(f.Amount, e.ItemUnit, f.AmountUnit); err != nil || q <= 0 {
+	if q, err := stock.ParseAmount(f.Amount, e.ItemUnit, f.AmountUnit); err != nil {
 		f.Errors.Add("amount", amountError(err, e.ItemUnit, "Enter how much you bought"))
+	} else if q <= 0 {
+		f.Errors.Add("amount", stock.ZeroAmount(in.Kind))
 	} else {
 		in.Delta = q
 	}

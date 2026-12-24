@@ -429,11 +429,11 @@ var hardLinks = map[string][][2]string{
 	"vehicles": {{"service_records", "vehicle_id"}, {"service_kits", "vehicle_id"}},
 }
 
-// TrashLabel is a trash entry's label ("Item: Brake Pads"), for messages.
-func (s *Store) TrashLabel(ctx context.Context, id int64) (string, error) {
-	var label string
-	err := s.pool.QueryRow(ctx, `SELECT label FROM trash WHERE id = $1`, id).Scan(&label)
-	return label, notFound(err)
+// GetTrash returns a trash entry, for messages.
+func (s *Store) GetTrash(ctx context.Context, id int64) (stock.TrashEntry, error) {
+	var e stock.TrashEntry
+	err := s.pool.QueryRow(ctx, `SELECT id, kind, label, deleted_at FROM trash WHERE id = $1`, id).Scan(&e.ID, &e.Kind, &e.Label, &e.DeletedAt)
+	return e, notFound(err)
 }
 
 // PurgeTrash deletes one entry for good, together with the entries that

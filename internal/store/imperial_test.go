@@ -35,7 +35,7 @@ func TestImperialItemKeepsItsSystem(t *testing.T) {
 	if !errors.As(err, &conflict) || conflict.Field != "quantity" {
 		t.Errorf("fl oz to ml: %v, want a conflict at quantity", err)
 	}
-	wantConflict(t, "fl oz to ml", err, "This item is counted in fl oz, which cannot be changed")
+	wantConflict(t, "fl oz to ml", err, "This item is counted in fl oz, which can't be changed")
 	in = itemV(t, s, oil, stock.ItemInput{Name: "Motor oil", Unit: stock.UnitOz, Quantity: 248})
 	in.Normalize()
 	err = s.UpdateItem(ctx, oil, in, time.Now())

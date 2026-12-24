@@ -35,14 +35,15 @@
     <div class="results-head">
       <h2>{{icon "package"}} <span>Stock for {{$v.Name}} <span class="muted small">· {{plural $d.ItemCount "item"}}</span></span></h2>
       <div class="flex">
-        <a class="btn btn-sm" href="{{withQuery "/stock/export.txt" $d.StockQuery}}" data-copy-url="{{withQuery "/stock/export.txt" $d.StockQuery}}">{{icon "copy"}} Copy as text</a>
+        {{if $d.Sections}}<a class="btn btn-sm" href="{{withQuery "/stock/export.txt" $d.StockQuery}}" data-copy-url="{{withQuery "/stock/export.txt" $d.StockQuery}}">{{icon "copy"}} Copy as text</a>
+        {{else}}<button class="btn btn-sm" type="button" disabled>{{icon "copy"}} Copy as text</button>{{end}}
         <a class="btn btn-sm" href="{{withQuery "/stock" $d.StockQuery}}">Stock list {{icon "chevron-right"}}</a>
       </div>
     </div>
     {{if $d.Sections}}
       {{range $d.Sections}}{{template "stock-section" (dict "Section" . "Vehicles" $d.VehicleMap "Here" $v.ID "Sub" true)}}{{end}}
     {{else}}
-      <div class="card">{{template "empty" (dict "Icon" "package" "Title" "Nothing in stock for this vehicle" "Href" (or (and (not $v.Archived) (print "/items/new?vehicle=" $v.ID)) "") "Action" "Add item")}}</div>
+      <div class="card">{{template "empty" (dict "Sub" true "Icon" "package" "Title" (print "Nothing in stock for " $v.Name) "Text" (or (and (not $v.Archived) "Add the parts and fluids you keep for it.") "") "Href" (or (and (not $v.Archived) (print "/items/new?vehicle=" $v.ID)) "") "Action" "Add item")}}</div>
     {{end}}
   </div>
 

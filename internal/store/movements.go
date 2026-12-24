@@ -26,7 +26,7 @@ func applyMovement(ctx context.Context, tx pgx.Tx, in stock.MovementInput) (int6
 	// (The pages refuse finer amounts; see stock.ParseAmount.)
 	in.Delta = stock.RoundQty(in.Delta)
 	if in.Delta == 0 {
-		return 0, stock.Errors{"amount": "Enter an amount other than 0"}
+		return 0, stock.Errors{"amount": stock.ZeroAmount(in.Kind)}
 	}
 	var qty float64
 	var name, brand, shown string
@@ -366,7 +366,7 @@ func lockVersionedMovement(ctx context.Context, tx pgx.Tx, id int64, version int
 func reviseMovement(ctx context.Context, tx pgx.Tx, m lockedMovement, delta float64) error {
 	qty := stock.RoundQty(m.qty - m.Delta + delta)
 	if qty < 0 {
-		return &InsufficientStockError{ItemID: m.ItemID, ItemName: m.ItemName, Unit: m.ItemUnit, Have: m.qty, Need: m.Delta - delta}
+		return &InsufficientStockError{ItemID: m.ItemID, ItemName: m.ItemName, Unit: m.ItemUnit, Shown: m.ItemShown, Have: m.qty, Need: m.Delta - delta}
 	}
 	if qty > stock.MaxQuantity {
 		return stock.Errors{"amount": "That would be more than " + stock.FormatQuantity(stock.MaxQuantity, m.ItemUnit) + " in stock"}
@@ -395,7 +395,7 @@ func (s *Store) UpdateMovement(ctx context.Context, id int64, e stock.MovementEd
 		}
 		in.Delta = stock.RoundQty(in.Delta)
 		if in.Delta == 0 {
-			return stock.Errors{"amount": "Enter an amount other than 0"}
+			return stock.Errors{"amount": stock.ZeroAmount(in.Kind)}
 		}
 		if err := reviseMovement(ctx, tx, m, in.Delta); err != nil {
 			return err

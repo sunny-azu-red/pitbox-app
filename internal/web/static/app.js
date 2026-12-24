@@ -1209,7 +1209,7 @@
 
   // ---- Suggestion lists ---------------------------------------------------
   // <input list="…"> gets a dropdown styled like the selects. The browser's
-  // datalist popup cannot be styled and mixes in autofill history. Without
+  // datalist popup can't be styled and mixes in autofill history. Without
   // JS the plain datalist still works. The list is a
   // popover so cards with overflow: clip do not cut it off.
   // An option for a stock item (data-have, as the part rows' options) shows

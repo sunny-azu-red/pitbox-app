@@ -165,7 +165,7 @@ func (in ItemInput) Validate() Errors {
 		errs.Add("shown_in", "Choose Auto or a unit of what the item is counted in")
 	}
 	if in.Quantity < 0 {
-		errs.Add("quantity", "In stock cannot be negative")
+		errs.Add("quantity", "In stock can't be negative")
 	} else if in.Bought() && in.Quantity == 0 {
 		errs.Add("quantity", "Enter how much you bought")
 	} else if in.BoughtNote != "" && in.Quantity == 0 {
@@ -175,7 +175,7 @@ func (in ItemInput) Validate() Errors {
 		errs.Add("total_price", "Enter a price between 0 and "+FormatInt(MaxMoney))
 	}
 	if in.MinQuantity != nil && *in.MinQuantity < 0 {
-		errs.Add("min_quantity", "Keep at least cannot be negative")
+		errs.Add("min_quantity", "Keep at least can't be negative")
 	}
 	seen := map[string]bool{}
 	for i, s := range in.SKUs {
@@ -380,12 +380,12 @@ func (in VehicleInput) Validate() Errors {
 		} else if in.PurchasedOn != nil && in.FirstRegisteredOn.After(*in.PurchasedOn) {
 			// A vehicle is registered by the time it is sold to its owner
 			// (the column's CHECK too).
-			errs.Add("first_registered_on", "First registered on cannot be after Purchased on")
+			errs.Add("first_registered_on", "First registered on can't be after Purchased on")
 		}
 	}
 	if in.OdometerAtPurchase != nil {
 		if *in.OdometerAtPurchase < 0 {
-			errs.Add("odometer_at_purchase", "Odometer at purchase cannot be negative")
+			errs.Add("odometer_at_purchase", "Odometer at purchase can't be negative")
 		} else if *in.OdometerAtPurchase > MaxOdometer {
 			errs.Add("odometer_at_purchase", "That is more than "+FormatDistance(MaxOdometer, in.DistanceUnit))
 		}
@@ -427,11 +427,11 @@ func (in VehicleInput) ValidateNew() Errors {
 	case in.Odometer == nil:
 		errs.Add("odometer", "Odometer is required")
 	case *in.Odometer < 0:
-		errs.Add("odometer", "Odometer cannot be negative")
+		errs.Add("odometer", "Odometer can't be negative")
 	case *in.Odometer > MaxOdometer:
 		errs.Add("odometer", "That is more than "+FormatDistance(MaxOdometer, in.DistanceUnit))
 	case in.OdometerAtPurchase != nil && *in.Odometer < *in.OdometerAtPurchase:
-		errs.Add("odometer", "Odometer cannot be lower than Odometer at purchase")
+		errs.Add("odometer", "Odometer can't be lower than Odometer at purchase")
 	}
 	return errs
 }
@@ -456,7 +456,7 @@ type MovementInput struct {
 func (in MovementInput) Validate() Errors {
 	errs := Errors{}
 	if in.Delta == 0 {
-		errs.Add("amount", "Enter an amount other than 0")
+		errs.Add("amount", ZeroAmount(in.Kind))
 	}
 	switch in.Kind {
 	case MoveBought, MoveStarting:
@@ -489,6 +489,19 @@ func (in MovementInput) Validate() Errors {
 	limitText(errs, maxShortText, "Shop", in.Supplier)
 	limitText(errs, maxShortText, "Note", in.Note)
 	return errs
+}
+
+// ZeroAmount refuses a stock change of nothing, calling its amount what the
+// form of its kind does.
+func ZeroAmount(k MovementKind) string {
+	name := "Amount"
+	switch k {
+	case MoveBought:
+		name = "Amount bought"
+	case MoveUsed:
+		name = "Amount used"
+	}
+	return name + " must be more than 0"
 }
 
 // Editable reports whether a stock change can be edited or deleted on
@@ -531,7 +544,7 @@ func ApplyEdit(m Movement, e MovementEdit) (MovementInput, Errors) {
 		in.OccurredOn = e.OccurredOn
 	}
 	if e.Amount <= 0 {
-		errs.Add("amount", "Enter more than 0")
+		errs.Add("amount", ZeroAmount(m.Kind))
 	}
 	in.Delta = e.Amount
 	if m.Kind == MoveUsed || (m.Kind == MoveAdjusted && e.Removed) {
@@ -850,7 +863,7 @@ func (in ServiceInput) Validate() Errors {
 	case in.Odometer == nil:
 		errs.Add("odometer", "Odometer is required")
 	case *in.Odometer < 0:
-		errs.Add("odometer", "Odometer cannot be negative")
+		errs.Add("odometer", "Odometer can't be negative")
 	case *in.Odometer > MaxOdometer:
 		errs.Add("odometer", "That is more than "+FormatDistance(MaxOdometer, in.Unit))
 	}

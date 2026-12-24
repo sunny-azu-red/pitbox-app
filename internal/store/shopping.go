@@ -273,7 +273,7 @@ func (s *Store) MarkBought(ctx context.Context, id int64, version int, purchase 
 			if trashID, err = putBought(ctx, tx, id, before, movementID, in.FormKey); err != nil {
 				return err
 			}
-		} else if trashID, err = trashShopping(ctx, tx, id, ""); err != nil {
+		} else if trashID, err = trashShopping(ctx, tx, id, stock.TrashTickedOff); err != nil {
 			return err
 		}
 		if left > 0 {
