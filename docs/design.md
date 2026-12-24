@@ -418,6 +418,10 @@ What a kit's page and its row in a list answer, in this order: what is next, how
   * **The days are spaced as they are**; a gap grows only where two marks would touch (4px of line stays between any two) or, on the timeline, two names on the same side would. What doesn't fit scrolls sideways inside the card with Now in view, never the page. Printed, all of it is on the paper: `layGraph` lays it out 640px wide, or as wide as its marks need, and it is scaled to the page.
   * **A mark's card** (hover, focus or tap) says only what isn't written beside it: how long and how far after the service before. It has the hints' look ([Hints](#6-layout)), 16px from its mark, clear of the halo round it (its point, when it is right under **Open service**, takes the link's hover shade), and opens sooner (.08s), as one reads along the line from mark to mark. Without room on its own side it covers the mark's name, and says that too. A click opens the service; a tap shows the card first, with **Open service**.
 
+### An item's page
+
+Beside Stock, Prices and Activity: the photo, the facts and the notes (where it is kept, what one looks up on the way to it; short, much the same height on every item), the SKUs, which can be many, then the kits that use it.
+
 ### Prices
 
 What an item cost each time it was bought (the "prices-card" partial in `item_show.html`), between Stock and Activity on its page, archived or not. The design's options and awkward cases, drawn: [artifact](https://claude.ai/artifact/PUCSUJS2j9Z6yRtCno41Y1).

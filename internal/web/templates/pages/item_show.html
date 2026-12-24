@@ -95,6 +95,16 @@
       {{end}}
     </section>
 
+    <section class="card card-pad">
+      <dl class="facts">
+        <div><dt>Location</dt><dd>{{or $it.Location "—"}}</dd></div>
+        <div><dt>Best before</dt><dd>{{date $it.ExpiresOn}}</dd></div>
+        <div><dt>Added</dt><dd>{{date $it.CreatedAt}}</dd></div>
+        <div><dt>Updated</dt><dd data-hint="{{ago $it.UpdatedAt}}">{{date $it.UpdatedAt}}</dd></div>
+      </dl>
+      {{with $it.Notes}}<hr><p class="notes">{{.}}</p>{{end}}
+    </section>
+
     <section class="card">
       <div class="card-head"><h2>{{icon "barcode"}} SKUs</h2>{{if $it.SKUs}}<span class="meta">{{plural (len $it.SKUs) "unit"}}</span>{{end}}</div>
       {{if $it.SKUs}}
@@ -105,16 +115,6 @@
         </tbody>
       </table>
       {{else}}<div class="card-body muted small">{{if $it.Archived}}No SKUs.{{else}}No SKUs yet. <a href="/items/{{$it.ID}}/edit">Add some</a> to find this item by its codes.{{end}}</div>{{end}}
-    </section>
-
-    <section class="card card-pad">
-      <dl class="facts">
-        <div><dt>Location</dt><dd>{{or $it.Location "—"}}</dd></div>
-        <div><dt>Best before</dt><dd>{{date $it.ExpiresOn}}</dd></div>
-        <div><dt>Added</dt><dd>{{date $it.CreatedAt}}</dd></div>
-        <div><dt>Updated</dt><dd data-hint="{{ago $it.UpdatedAt}}">{{date $it.UpdatedAt}}</dd></div>
-      </dl>
-      {{with $it.Notes}}<hr><p class="notes">{{.}}</p>{{end}}
     </section>
 
     {{if $d.Kits}}

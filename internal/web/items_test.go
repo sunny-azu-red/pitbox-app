@@ -1021,3 +1021,15 @@ func TestInStockIsRequiredOnTheEditForm(t *testing.T) {
 		t.Error("the new item's In stock is required")
 	}
 }
+
+// The side column: the photo, the facts, the SKUs, which can be many, then
+// the kits.
+func TestItemPageOrder(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	oil := itemID(t, a.store, "Silkolene")
+	expect(t, a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Oil service"}, "line_item": {itoa(oil)}, "line_qty": {"1"}, "line_unit": {"l"}}), http.StatusSeeOther)
+	rec := a.get("/items/" + itoa(oil))
+	expect(t, rec, http.StatusOK)
+	inOrder(t, rec.Body.String(), "photo-card", `<dl class="facts">`, "</svg> SKUs</h2>", "</svg> Service kits</h2>")
+}
