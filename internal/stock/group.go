@@ -3,6 +3,7 @@ package stock
 import (
 	"encoding/csv"
 	"io"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -222,7 +223,18 @@ func PriceIn(p float64, u Unit, shown string) (float64, string) {
 
 // FormatMoney renders an amount with two decimals and no separators, for
 // files read by other programs.
-func FormatMoney(v float64) string { return strconv.FormatFloat(v, 'f', 2, 64) }
+func FormatMoney(v float64) string { return strconv.FormatFloat(roundCents(v), 'f', 2, 64) }
+
+// roundCents rounds to a cent, half of one up (away from 0), as people do:
+// 9.125 is 9.13. Go's own formatting makes it 9.12 (to even), and a price
+// worked out in floats may be a hair under its half (9.124999999999998).
+func roundCents(v float64) float64 {
+	c := math.Floor(math.Abs(v)*100+.5+1e-6) / 100
+	if v < 0 && c != 0 {
+		return -c
+	}
+	return c
+}
 
 // skuCell describes one SKU of it for the CSV: "Manufacturer:408100
 // (Motorex, pack 1 L)", the pack in the unit it was typed in (SKU.Pack).

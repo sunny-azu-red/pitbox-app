@@ -4,6 +4,10 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -124,4 +128,43 @@ func TestATypedDateIsThatDay(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Every date a page shows is in the Settings page's format (the "date"
+// func): a template formats one itself only for the browser, as 2006-01-02.
+func TestDatesFollowTheSetting(t *testing.T) {
+	re := regexp.MustCompile(`\.Format\s*\(?\s*("[^"]*"|` + "`[^`]*`" + `)`)
+	files, err := filepath.Glob("templates/*.html")
+	more, err2 := filepath.Glob("templates/*/*.html")
+	if files = append(files, more...); err != nil || err2 != nil || len(files) < 20 {
+		t.Fatalf("%d templates, %v, %v", len(files), err, err2)
+	}
+	own, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range append(files, own...) {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range re.FindAllStringSubmatch(string(b), -1) {
+			if m[1] != `"2006-01-02"` {
+				t.Errorf("%s: %s: write {{date .X}} (stock.FormatDate)", f, m[0])
+			}
+		}
+	}
+
+	a := newApp(t)
+	a.seed()
+	useSettings(t, func(s *stock.Settings) { s.DateFormat = "02.01.2006" })
+	page := itemPath(itemID(t, a.store, "Silkolene"))
+	for _, on := range []string{"2026-10-02", "2026-10-20"} {
+		expect(t, a.post(page+"/movements", url.Values{"kind": {"bought"}, "amount": {"1"}, "amount_unit": {"l"}, "total_price": {"24.90"}, "supplier": {"Moto24"}, "occurred_on": {on}}), http.StatusSeeOther)
+	}
+	expect(t, a.post(page+"/movements", url.Values{"kind": {"bought"}, "amount": {"1"}, "amount_unit": {"l"}, "total_price": {"26"}, "supplier": {"Louis"}, "occurred_on": {"2026-10-05"}}), http.StatusSeeOther)
+	expect(t, a.get(page), http.StatusOK, `<div class="price-latest"><strong>24.90</strong><span>20.10.2026</span></div>`)
 }

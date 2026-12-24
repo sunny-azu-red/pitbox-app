@@ -42,12 +42,10 @@
       {{else}}{{with len $d.Kits}}<span class="meta">{{plural . "kit"}}</span>{{end}}{{end}}
     </div>
     {{if $d.Kits}}{{range $d.Kits}}{{template "kit-row" .}}{{end}}
-    {{else if $d.ShowArchivedKits}}<div class="card-body muted small">No archived kits.</div>
-    {{else if or $d.ArchivedKitsCount $d.OnlyArchived}}<div class="card-body muted small">No active kits.</div>
-    {{else if $d.Archived}}<div class="card-body muted small">No kits.</div>
-    {{else}}<div class="card-body muted small">No kits yet. A kit lists the parts of a recurring job (oil service, brake pads…). It shows what you have and what is missing, and can remind you when the job is due.</div>{{end}}
+    {{else if $d.ShowArchivedKits}}{{template "empty" (dict "Sub" true "Icon" "archive" "Title" "No archived kits" "Text" "A kit you archive shows up here, ready to restore.")}}
+    {{else}}{{template "empty-kits" (dict "Archived" $d.Archived "OnlyArchived" (or $d.ArchivedKitsCount $d.OnlyArchived) "Href" (print "/kits/new" (or (and $d.VehicleID (print "?vehicle=" $d.VehicleID)) "")))}}{{end}}
     {{/* The header has it too: with a long history the card is far down. */}}
-    {{if and (not $d.ShowArchivedKits) (not $d.Archived)}}<div class="card-foot card-actions"><a class="btn btn-sm" href="/kits/new{{with $d.VehicleID}}?vehicle={{.}}{{end}}">{{icon "plus"}} Add kit</a></div>{{end}}
+    {{if and $d.Kits (not $d.ShowArchivedKits) (not $d.Archived)}}<div class="card-foot card-actions"><a class="btn btn-sm" href="/kits/new{{with $d.VehicleID}}?vehicle={{.}}{{end}}">{{icon "plus"}} Add kit</a></div>{{end}}
   </section>
 </div>
 {{end}}

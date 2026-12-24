@@ -203,7 +203,7 @@ var settingDefs = []settingDef{
 	// it: the "?" says the rest.
 	// Three in the first row: Dates takes two columns (Forms rules).
 	selectSetting("date_format", "Dates",
-		"Every date the pages show. Date boxes follow your browser's own format, and the exports write 2026-01-02. Trash entries keep the format they were deleted with.",
+		"Every date the pages show. Date boxes follow your browser's own format, and the exports write 2026-01-02.",
 		func(s *stock.Settings) *string { return &s.DateFormat },
 		func() []settingOption {
 			var o []settingOption

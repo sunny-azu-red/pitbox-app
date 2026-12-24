@@ -79,6 +79,27 @@ func TestFormatDecimal(t *testing.T) {
 	}
 }
 
+// Half a cent rounds up, on pages and in exports alike, also where floats
+// make it a hair less; an amount under it doesn't.
+func TestHalfACentRoundsUp(t *testing.T) {
+	useSettings(t, func(*Settings) {})
+	for _, c := range []struct {
+		in   float64
+		want string
+	}{{73.0 / 8, "9.13"}, {25.875, "25.88"}, {10.70 / 4, "2.68"}, {1.005, "1.01"}, {.125, "0.13"}, {9.1249999999, "9.13"}, {9.1249, "9.12"},
+		{-9.125, "-9.13"}, {-.001, "0.00"}, {.005, "0.01"}, {9.995, "10.00"}, {99999999.99, "99999999.99"}} {
+		if got := FormatMoney(c.in); got != c.want {
+			t.Errorf("FormatMoney(%v) = %q, want %q", c.in, got, c.want)
+		}
+		if got := strings.ReplaceAll(FormatDecimal(c.in), narrowSpace, ""); got != c.want {
+			t.Errorf("FormatDecimal(%v) = %q, want %q", c.in, got, c.want)
+		}
+		if got := FormatMoney(float64(Price{Value: c.in}.Cents()) / 100); got != c.want {
+			t.Errorf("%v in cents reads %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
 func TestFormatDate(t *testing.T) {
 	day := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
 	for _, layout := range DateFormats {

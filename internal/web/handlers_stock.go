@@ -241,6 +241,41 @@ func (p stockPage) Heading() string {
 	return "All stock"
 }
 
+// Line says under the title what the page lists: everything, what fits the
+// vehicles chosen (named in the title or the heading) or what the filters
+// leave. Each fits one line of a phone: the filters under it would jump as
+// one is used.
+func (p stockPage) Line() string {
+	f := p.Filter
+	what := ""
+	switch {
+	case f.Archived && len(p.Items) == 0:
+		return "Items you no longer keep."
+	case f.Archived:
+		return "Items you no longer keep. Open one to restore it."
+	case f.Searched():
+		return "Only what matches your filters."
+	case p.TitleName != "":
+		what = "Everything that fits it"
+	case len(p.Selected) == 1: // the bar names it
+		what = "What fits the vehicle you work on"
+	case len(p.Selected) > 0 && f.MatchAll:
+		what = "What fits all of the vehicles chosen"
+	case len(p.Selected) > 0:
+		what = "What fits any of the vehicles chosen"
+	case f.General:
+		return "Everything that fits no vehicle."
+	case f.View == "list":
+		return "Everything on the shelf."
+	default:
+		return "Everything on the shelf, grouped by vehicle."
+	}
+	if f.General {
+		what += ", and General"
+	}
+	return what + "."
+}
+
 // NoneArchived says that nothing in the stock shown was archived.
 func (p stockPage) NoneArchived() string {
 	switch {

@@ -101,7 +101,7 @@
       {{end}}
     </ul>
     {{else}}
-    <div class="card-body muted small">{{if $d.Archived}}Items below their minimum show up here.{{else}}Items below their minimum, and parts missing for {{with $d.VehicleName}}{{.}}'s{{else}}your{{end}} service kits, show up here.{{end}}</div>
+    {{template "empty" (dict "Sub" true "Icon" "circle-check" "Title" "No suggestions" "Text" (or (and $d.Archived "Items below their minimum show up here.") (print "Items below their minimum, and parts missing for " (or (and $d.VehicleName (print $d.VehicleName "'s")) "your") " service kits, show up here.")))}}
     {{end}}
     {{if gt (len $d.Suggestions) 1}}
     <div class="card-foot card-actions">

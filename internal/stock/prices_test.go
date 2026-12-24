@@ -141,8 +141,8 @@ func TestPricesChange(t *testing.T) {
 		{1, 10.99, "999% more than the time before"},
 		{1, 31, "more than 10 times the time before"},
 		{1e-10, 1e8, "more than 10 times the time before"},
-		{9.125, 9.12, "the same as the time before"}, // written 9.12 too
-		{9.125, 9.13, "about the same as the time before"},
+		{9.125, 9.13, "the same as the time before"}, // written 9.13 too
+		{9.125, 9.12, "about the same as the time before"},
 	} {
 		p := PricesOf([]Purchase{paid(2024, 1, 1, 1, c.before, ""), paid(2024, 1, 2, 1, c.last, "")}, UnitPiece, "")
 		if got := p.Change(); got != c.want {
@@ -186,8 +186,8 @@ func TestPricesNamedAndByShop(t *testing.T) {
 			t.Errorf("%d prices written of %d, want %d", named, n, want)
 		}
 	}
-	// The lowest is the lowest as written: 9.125 reads 9.12.
-	if p := PricesOf([]Purchase{paid(2024, 1, 1, 2, 18.25, "A"), paid(2024, 1, 2, 1, 9.13, "B")}, UnitPiece, ""); p.Lowest().Shop != "A" || p.Shops[0].Name != "A" {
+	// The lowest is the lowest as written: 9.124 reads 9.12.
+	if p := PricesOf([]Purchase{paid(2024, 1, 1, 2, 18.248, "A"), paid(2024, 1, 2, 1, 9.13, "B")}, UnitPiece, ""); p.Lowest().Shop != "A" || p.Shops[0].Name != "A" {
 		t.Errorf("lowest %+v, first shop %q; want A", p.Lowest(), p.Shops[0].Name)
 	}
 	for _, c := range []struct {

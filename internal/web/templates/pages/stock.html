@@ -1,6 +1,6 @@
 {{/* The page header (layout.html writes it from these). */}}
 {{define "head-title"}}{{.Data.Title}}{{end}}
-{{define "head-line"}}{{if .Data.Filter.Archived}}<span>Items you no longer keep.{{if .Data.Items}} Open one to restore it.{{end}}</span>{{else}}<span>Everything on the shelf{{if ne .Data.Filter.View "list"}}, grouped by the vehicles it fits{{end}}.</span>{{end}}{{end}}
+{{define "head-line"}}<span>{{.Data.Line}}</span>{{end}}
 {{define "head-actions"}}{{$d := .Data}}
 {{/* An archived vehicle takes nothing new, as on its own page. */}}
 {{if not $d.AllArchived}}<a class="btn btn-primary" href="{{$d.AddHref}}">{{icon "plus"}} Add item</a>{{end}}

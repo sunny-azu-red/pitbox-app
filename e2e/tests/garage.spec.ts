@@ -4250,12 +4250,27 @@ test("a vehicle's long unbroken name wraps on its page and on Stock", async ({ p
   const own = page.url();
   for (const path of [own, "/stock?v=" + own.match(/vehicles\/(\d+)/)![1]]) {
     await page.goto(path);
-    await expect(page.locator(".empty h3")).toContainText("Nothing in stock for");
+    await expect(page.locator(".empty h3", { hasText: "Nothing in stock for" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), path).toBeLessThanOrEqual(0);
   }
   await page.goto(own); // the tests after this one start without it
   await page.locator('.page-head form[action$="/delete"]').evaluate((f: HTMLFormElement) => f.requestSubmit());
   await expect(page).toHaveURL(/\/vehicles$/);
+});
+
+// The line under Stock's title says what the filters leave: a longer one
+// wrapped on a phone, and the filters moved under the finger.
+test("Stock's filters stay in place whatever the line over them says", async ({ page }, testInfo) => {
+  if (phone(testInfo)) await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/stock");
+  const vehicles = await page.locator('#filters input[name="v"]').evaluateAll((all) => all.map((v) => "v=" + (v as HTMLInputElement).value));
+  const top = () => page.locator("#filters").evaluate((f) => f.getBoundingClientRect().top + scrollY);
+  const at = await top();
+  const some = vehicles.slice(0, 2).join("&");
+  for (const query of ["q=a", "low=1", "general=1", "general=1&" + vehicles[0], some, some + "&match=all", some + "&match=all&general=1", some + "&general=1&view=list"]) {
+    await page.goto("/stock?" + query);
+    expect(await top(), query).toBe(at);
+  }
 });
 
 // Across a whole wide card, a long one left one word on its second line.

@@ -695,6 +695,27 @@ func scopeKits(kvs []kitView, here int64) []kitView {
 	return kvs
 }
 
+// kitCount counts a list's kits in its heading: "6 kits · 1 archived", as
+// the vehicle's card counts the active ones; "" for none. An archived
+// vehicle's (whole) are counted together, there as here.
+func kitCount(kits []kitView, whole bool) string {
+	archived := 0
+	for _, k := range kits {
+		if k.Kit.Archived() && !whole {
+			archived++
+		}
+	}
+	switch {
+	case len(kits) == 0:
+		return ""
+	case archived == 0:
+		return plural(len(kits), "kit")
+	case archived == len(kits):
+		return plural(archived, "archived kit")
+	}
+	return plural(len(kits)-archived, "kit") + " · " + strconv.Itoa(archived) + " archived"
+}
+
 // kitViews computes readiness and due state, most urgent first: overdue,
 // due soon, on track, no interval, and in each the most used up first (a
 // kit every two months is due soon at 50%, before one on track at 90%).

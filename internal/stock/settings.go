@@ -376,7 +376,7 @@ func DecimalExample(s string) string { return decimalMark(s) }
 // FormatDecimal writes f with two decimals and thousands separators, in
 // the number format in use: "1 234.50".
 func FormatDecimal(f float64) string {
-	return grouped(fmt.Sprintf("%.2f", f), Current().NumberFormat)
+	return grouped(FormatMoney(f), Current().NumberFormat)
 }
 
 // grouped rewrites a number as strconv writes it ("-1234.5") in a number

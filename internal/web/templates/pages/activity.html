@@ -34,7 +34,7 @@
   {{if $d.Movements}}{{template "movement-table" (dict "Movements" $d.Movements "ShowItem" (not $d.Item) "Sort" $d.Heads "Working" (and $.WorkingOn $.WorkingOn.ID))}}
   {{else if gt $d.Page 1}}{{template "empty" (dict "Icon" "activity" "Title" "Nothing on this page" "Text" "There are no older stock changes." "Href" (withQuery "/activity" ($d.PageQuery 1)) "Action" "Back to the newest" "ActionIcon" "chevron-left")}}
   {{else if or $d.Kind $d.Year}}{{template "empty" (dict "Icon" "activity" "Title" "Nothing matches" "Text" "Try another type or year, or clear the filters." "Href" (withQuery "/activity" $d.AllQuery) "Action" "Clear filters" "ActionIcon" "x")}}
-  {{else}}{{template "empty" (dict "Icon" "activity" "Title" $d.EmptyTitle)}}{{end}}
+  {{else}}{{template "empty" (dict "Icon" "activity" "Title" $d.EmptyTitle "Text" $d.EmptyText)}}{{end}}
   {{if and $d.Movements (or $d.More (gt $d.Page 1))}}
   {{template "pager" (dict "Prev" (and (gt $d.Page 1) (withQuery "/activity" ($d.PageQuery (add $d.Page -1)))) "Next" (and $d.More (withQuery "/activity" ($d.PageQuery (add $d.Page 1)))))}}
   {{end}}

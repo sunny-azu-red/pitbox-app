@@ -35,7 +35,7 @@ func TestVocabulary(t *testing.T) {
 		{re: `take parts from stock|Delete &amp; return parts|Delete & return parts`, use: `"Save service" and "Delete": the header line, Delete's tooltip and the message say what happens to the parts`},
 		{re: `Something went wrong`, use: `what happened and what to do: "Pitbox hit an error. Try again."`},
 		{re: `\bService log\b`, use: `"Service history"`},
-		{re: `Running low`, use: `"Low stock"`},
+		{re: `[Rr]unning low`, use: `"Low stock"`},
 		{re: `Below minimum of`, use: `"Below the minimum of" (the stock badge's words)`},
 		{re: `"Short for "\s*\+`, use: `stock.ShortNote: "Short for the Air Filter kit" (what needs it; its vehicle is a chip, never text)`},
 		{re: `since you opened this`, use: `"since you opened it"`},

@@ -33,7 +33,8 @@
   {{if .Lines}}
   {{template "kit-parts-table" (dict "Lines" .Lines "Sort" .Sort "Listed" .Listed)}}
   {{else}}
-  <div class="card-body muted small">No {{.Empty}}{{if .CanShop}} yet. <a href="/kits/{{.KitID}}/edit">Add the parts</a> {{.EmptyAdd}}{{else}}.{{end}}</div>
+  {{if .CanShop}}{{template "empty" (dict "Sub" true "Icon" "package" "Title" (print "No " .Empty " yet") "Text" (print "Add the parts " .EmptyAdd) "Href" (print "/kits/" .KitID "/edit") "Action" "Add parts")}}
+  {{else}}{{template "empty" (dict "Sub" true "Icon" "package" "Title" (print "No " .Empty))}}{{end}}
   {{end}}
   {{/* What you do with the parts sits under them (docs/design.md, "Card footer"). */}}
   {{if $shop}}
@@ -140,7 +141,7 @@
   <div class="stack">
     {{template "kit-schedule" $d}}
     {{template "services-card" (dict "Services" $d.Services "Here" $k.VehicleID "Meta" (and $d.Services (plural (len $d.Services) "service"))
-      "Empty" (or (and $d.Book "No services logged with this kit since you bought the vehicle.") (and (not $d.Active) "No services logged with this kit.") "No services logged with this kit yet."))}}
+      "EmptyBox" (dict "Sub" true "Icon" "wrench" "Title" (or (and $d.Book "No services logged with this kit since you bought the vehicle") (and (not $d.Active) "No services logged with this kit") "No services logged with this kit yet") "Text" (or (and $d.Active (not $d.Book) "Every service logged with it shows up here.") "")))}}
     {{if $d.Book}}{{template "services-card" (dict "Book" true "Services" $d.Book "Here" $k.VehicleID "Meta" (plural (len $d.Book) "service"))}}{{end}}
   </div>
 </div>

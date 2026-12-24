@@ -84,14 +84,24 @@
      It shows only where the device can scan (data-scan on <html>). */}}
 {{define "scan-btn"}}{{$h := hint "Scan a barcode"}}<button class="scan-btn" type="button" data-scan-btn="{{if .}}lookup{{else}}fill{{end}}" aria-label="Scan a barcode" {{$h.Attrs}}>{{icon "scan-barcode"}}</button>{{template "hint" $h}}{{end}}
 
-{{/* An empty list: dict "Icon" "Title" "Text" ("Sub" for an h3), its
-     main action ("Href" "Action" "ActionIcon", plus by default) and
+{{/* Every list with nothing in it, a page's or a card's, never a line
+     written by hand (TestEmptyLists): dict "Icon" (the list's own),
+     "Title" (what there is none of), "Text" (what will show up here, or
+     how to get it there; none for what is archived), "Sub" (an h3) under
+     a heading of its own, its main action ("Href" "Action" "ActionIcon", plus by default) and
      before it, plain, another ("AltHref" "AltAction" "AltIcon"). */}}
 {{define "empty"}}<div class="empty">{{icon .Icon}}{{if .Sub}}<h3>{{.Title}}</h3>{{else}}<h2>{{.Title}}</h2>{{end}}{{with .Text}}<p>{{.}}</p>{{end}}{{if or .Href .AltHref}}<div class="empty-actions">{{with .AltHref}}<a class="btn" href="{{.}}">{{icon $.AltIcon}} {{$.AltAction}}</a>{{end}}{{with .Href}}<a class="btn btn-primary" href="{{.}}">{{icon (or $.ActionIcon "plus")}} {{$.Action}}</a>{{end}}</div>{{end}}</div>{{end}}
 
 {{/* A vehicle (.) with nothing in stock, on its page and on Stock alike. An
      archived one takes no new items. */}}
 {{define "empty-vehicle"}}{{template "empty" (dict "Sub" true "Icon" "package" "Title" (print "Nothing in stock for " .Name) "Text" (or (and (not .Archived) "Add the parts and fluids you keep for it.") "") "Href" (or (and (not .Archived) (print "/items/new?vehicle=" .ID)) "") "Action" "Add item")}}{{end}}
+
+{{/* A list of kits with none, on every page that has one: dict "Archived"
+     (an archived vehicle's), "OnlyArchived" (there are archived ones),
+     "Href" the Add kit form. */}}
+{{define "empty-kits"}}{{if .Archived}}{{template "empty" (dict "Sub" true "Icon" "list-checks" "Title" "No kits")}}
+{{- else if .OnlyArchived}}{{template "empty" (dict "Sub" true "Icon" "list-checks" "Title" "No active kits" "Text" "An active kit can remind you when its job is due." "Href" .Href "Action" "Add kit")}}
+{{- else}}{{template "empty" (dict "Sub" true "Icon" "list-checks" "Title" "No kits yet" "Text" "A kit lists the parts of a recurring job (oil service, brake pads…). It shows what you have and what is missing, and can remind you when the job is due." "Href" .Href "Action" "Add kit")}}{{end}}{{end}}
 
 {{/* A kit's state beside its name, where there is no room for its circle:
      a vehicle's card, and Log service's kits to start from. */}}
@@ -532,8 +542,8 @@
      other. Both look and work alike. dict "Book" bool, "Visits" []Visit
      (visit-list) or "Services" []ServiceRecord (service-list), "Here"
      (service-list), "More" an address for "All services" in the head,
-     else "Meta" (e.g. how many), "Empty" the text without services, or
-     "EmptyBox" a dict for the "empty" partial, "Prev" and "Next" the
+     else "Meta" (e.g. how many), "EmptyBox" a dict for the "empty"
+     partial, for no services, "Prev" and "Next" the
      pager's addresses, "Labor" float64: the labour of all of them, not
      just those listed. */}}
 {{define "services-card"}}
@@ -541,8 +551,7 @@
   <div class="card-head"><h2>{{if .Book}}{{icon "book-open"}} Previous owners{{else}}{{icon "wrench"}} Service history{{end}}</h2>{{with .More}}<a class="more" href="{{.}}">All services {{icon "chevron-right"}}</a>{{else}}{{with .Meta}}<span class="meta">{{.}}</span>{{end}}{{end}}</div>
   {{if .Visits}}{{template "visit-list" (dict "Visits" .Visits "Here" .Here)}}
   {{else if .Services}}{{template "service-list" (dict "Services" .Services "Here" .Here)}}
-  {{else if .EmptyBox}}{{template "empty" .EmptyBox}}
-  {{else}}<div class="card-body muted small">{{.Empty}}</div>{{end}}
+  {{else}}{{template "empty" .EmptyBox}}{{end}}
   {{if and (or .Visits .Services) (or .Labor .Prev .Next)}}
   <div class="card-foot">
     {{- template "pager" (dict "Prev" .Prev "Next" .Next)}}

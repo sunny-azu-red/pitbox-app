@@ -26,11 +26,10 @@
 <div class="split">
   <div class="stack">
     <section class="card">
-      <div class="card-head"><h2>{{icon "list-checks"}} Service kits</h2>{{with len $d.Kits}}<span class="meta">{{plural . "kit"}}</span>{{end}}</div>
+      <div class="card-head"><h2>{{icon "list-checks"}} Service kits</h2>{{with kitCount $d.Kits $v.Archived}}<span class="meta">{{.}}</span>{{end}}</div>
       {{if $d.Kits}}{{range $d.Kits}}{{if not .Kit.Archived}}{{template "kit-row" .}}{{end}}{{end}}{{range $d.Kits}}{{if .Kit.Archived}}{{template "kit-row" .}}{{end}}{{end}}
-      {{else if $v.Archived}}<div class="card-body muted small">No kits.</div>
-      {{else}}<div class="card-body muted small">No kits yet. A kit lists the parts of a recurring job (oil service, brake pads…). It shows what you have and what is missing, and can remind you when the job is due.</div>{{end}}
-      {{if not $v.Archived}}<div class="card-foot card-actions"><a class="btn btn-sm" href="/kits/new?vehicle={{$v.ID}}">{{icon "plus"}} Add kit</a></div>{{end}}
+      {{else}}{{template "empty-kits" (dict "Archived" $v.Archived "Href" (print "/kits/new?vehicle=" $v.ID))}}{{end}}
+      {{if and $d.Kits (not $v.Archived)}}<div class="card-foot card-actions"><a class="btn btn-sm" href="/kits/new?vehicle={{$v.ID}}">{{icon "plus"}} Add kit</a></div>{{end}}
     </section>
 
     <div class="results-head">
@@ -111,7 +110,7 @@
 
     {{$all := withQuery "/services" (print "v=" $v.ID)}}
     {{template "services-card" (dict "Visits" $d.Visits "Here" $v.ID "More" $all "Labor" $d.Labor
-      "Empty" (or (and $d.Book "No services logged since you bought it.") (and $v.Archived "No services logged.") "No services logged yet."))}}
+      "EmptyBox" (dict "Sub" true "Icon" "wrench" "Title" (or (and $d.Book "No services logged since you bought it") (and $v.Archived "No services logged") "No services logged yet") "Text" (or (and $v.Archived "Restore this vehicle to log services.") "Log a service to keep the history and take the parts from stock.")))}}
     {{if $d.Book}}{{template "services-card" (dict "Book" true "Visits" $d.Book "Here" $v.ID "More" (and $d.BookMore $all) "Meta" (plural $d.BookCount "service") "Labor" $d.BookLabor)}}{{end}}
   </div>
 </div>

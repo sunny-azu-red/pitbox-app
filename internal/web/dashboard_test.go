@@ -1,9 +1,12 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -51,4 +54,33 @@ func TestDashboardRecentActivity(t *testing.T) {
 	expect(t, a.post("/services", url.Values{"vehicle_id": {itoa(k390)}, "title": {"Oil change"}, "performed_on": {"2026-10-28"}, "odometer": {"10000"},
 		"part_item": {itoa(oil)}, "part_qty": {"100"}, "part_unit": {"ml"}}), http.StatusSeeOther)
 	expect(t, a.get("/"), http.StatusOK, `<span class="meta">Bought · Moto24 · 24.90 EUR · yesterday</span>`, `<span class="meta">Used in service · Oil change · yesterday</span>`)
+}
+
+// Upcoming service shows every kit that is overdue or due soon, however
+// many, then what comes next up to six.
+func TestUpcomingShown(t *testing.T) {
+	kits := func(overdue, soon, ok int) (out []kitView) {
+		for state, n := range map[stock.DueState]int{stock.DueOverdue: overdue, stock.DueSoon: soon, stock.DueOK: ok} {
+			for range n {
+				out = append(out, kitView{Due: stock.Due{State: state}})
+			}
+		}
+		slices.SortStableFunc(out, func(a, b kitView) int { return cmp.Compare(a.Due.State.Rank(), b.Due.State.Rank()) })
+		return out
+	}
+	for _, c := range []struct{ overdue, soon, ok, want int }{{0, 0, 0, 0}, {1, 0, 2, 3}, {2, 1, 9, 6}, {4, 2, 3, 6}, {5, 3, 4, 8}, {9, 0, 0, 9}} {
+		if got := len(upcomingShown(kits(c.overdue, c.soon, c.ok))); got != c.want {
+			t.Errorf("%d overdue, %d soon, %d on track: shows %d, want %d", c.overdue, c.soon, c.ok, got, c.want)
+		}
+	}
+
+	a := newApp(t)
+	k390, _ := a.seed()
+	for i := range 8 {
+		expect(t, a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Job " + itoa(int64(i))}, "interval_distance": {"1000"}}), http.StatusSeeOther)
+	}
+	expect(t, a.post(vehiclePath(k390)+"/odometer", url.Values{"odometer": {"50000"}}), http.StatusSeeOther)
+	if n := strings.Count(a.get("/").Body.String(), `class="kit-row`); n != 8 {
+		t.Errorf("the dashboard lists %d overdue kits, want all 8", n)
+	}
 }

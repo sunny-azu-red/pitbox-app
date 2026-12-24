@@ -107,12 +107,8 @@ func PricesOf(purchases []Purchase, u Unit, shown string) *Prices {
 }
 
 // Cents is the price as it is written, in hundredths: two that read the
-// same are the same. Rounded as FormatDecimal does, which isn't always as
-// Value*100 would be: 9.125 is written 9.12.
-func (p Price) Cents() int64 {
-	n, _ := strconv.ParseInt(strings.Replace(strconv.FormatFloat(p.Value, 'f', 2, 64), ".", "", 1), 10, 64)
-	return n
-}
+// same are the same.
+func (p Price) Cents() int64 { return int64(math.Round(roundCents(p.Value) * 100)) }
 
 // Last is the latest purchase.
 func (p *Prices) Last() Price { return p.List[len(p.List)-1] }

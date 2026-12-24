@@ -40,6 +40,21 @@ type dashboardPage struct {
 	TitleName string
 }
 
+// upcomingRows is how many kits Upcoming service shows when fewer need doing:
+// how tall the card is, not a threshold, as what needs doing always shows.
+const upcomingRows = 6
+
+// upcomingShown are the kits of Upcoming service: all that are overdue or
+// due soon, then what comes next up to upcomingRows. kits are the most
+// pressing first (kitViews).
+func upcomingShown(kits []kitView) []kitView {
+	n := 0
+	for n < len(kits) && (n < upcomingRows || kits[n].Due.State == stock.DueOverdue || kits[n].Due.State == stock.DueSoon) {
+		n++
+	}
+	return kits[:n]
+}
+
 // Link is the list a tile or a "more" link opens: path with extra (an
 // encoded query) for the dashboard's vehicle, so the number on the tile is
 // the number of rows it opens. The stock and the activity include General,
@@ -138,6 +153,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 			p.Upcoming = append(p.Upcoming, kv)
 		}
 	}
+	p.Upcoming = upcomingShown(p.Upcoming)
 	if vid != working {
 		p.TitleName = p.VehicleName
 	}
@@ -237,22 +253,38 @@ func (p activityPage) YearFields() []hiddenField {
 // hiddenField is an <input type="hidden">.
 type hiddenField struct{ Name, Value string }
 
+// archived reports whether the item or vehicle shown is, so nothing more
+// will come.
+func (p activityPage) archived() bool {
+	if p.Item != nil {
+		return p.Item.Archived()
+	}
+	return slices.ContainsFunc(p.Vehicles, func(v stock.Vehicle) bool { return v.ID == p.VehicleID && v.Archived() })
+}
+
+// EmptyText says what will show up in an empty list; nothing when archived.
+func (p activityPage) EmptyText() string {
+	if p.archived() {
+		return ""
+	}
+	return "What you buy, use and adjust shows up here, and the parts of your services."
+}
+
 // EmptyTitle says whose activity there is none of; "yet" unless it is
-// archived, so nothing more will come.
+// archived.
 func (p activityPage) EmptyTitle() string {
-	of, archived := "", false
+	of := ""
 	switch {
 	case p.Item != nil:
-		of, archived = p.Item.DisplayName(), p.Item.Archived()
+		of = p.Item.DisplayName()
 	case p.VehicleID != 0:
 		of = p.VehicleName
-		archived = slices.ContainsFunc(p.Vehicles, func(v stock.Vehicle) bool { return v.ID == p.VehicleID && v.Archived() })
 	case p.General:
 		return "No general activity yet"
 	default:
 		return "No activity yet"
 	}
-	if archived {
+	if p.archived() {
 		return "No activity for " + of
 	}
 	return "No activity for " + of + " yet"

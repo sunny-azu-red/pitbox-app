@@ -1,11 +1,14 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"io/fs"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -169,3 +172,26 @@ var (
 	headButton      = regexp.MustCompile(`<(?:a class="btn[^"]*"|form class="inline-form")[^>]*>`)
 	lifecycleAction = regexp.MustCompile(`action="[^"]*/(?:archive|delete|restore)"`)
 )
+
+// Every empty list is the "empty" partial (docs/design.md, An empty list),
+// on a new page too: never a line of its own in a card.
+func TestEmptyLists(t *testing.T) {
+	re := regexp.MustCompile(`(?s)<(?:div|p|section|li)\b[^>]*>\s*(?:\{\{[^}]*\}\}\s*)*(?:No [a-z]|No SKUs|None of|Nothing |All your )[^<]*|` +
+		`\{\{else[^}]*\}\}\s*<div class="[^"]*card-body[^"]*muted[^>]*>[^<]*`) // and any other muted line in a list's place
+	files, err := filepath.Glob("templates/*/*.html")
+	if err != nil || len(files) < 20 {
+		t.Fatalf("%d templates, %v", len(files), err)
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, loc := range re.FindAllIndex(b, -1) {
+			if bytes.HasPrefix(b[loc[0]:], []byte(`<p class="hint">`)) {
+				continue // a form's note
+			}
+			t.Errorf(`%s:%d: %q: write {{template "empty" (dict …)}}`, f, bytes.Count(b[:loc[0]], []byte("\n"))+1, b[loc[0]:loc[1]])
+		}
+	}
+}

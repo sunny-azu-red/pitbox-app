@@ -20,7 +20,7 @@
       <thead><tr><th class="rest">Item</th><th class="num">Quantity</th></tr></thead>
       <tbody>{{range $s.Parts}}<tr><td><a href="/items/{{.ItemID}}">{{.ItemName}}</a></td><td class="num qty-col">{{.QuantityText}}</td></tr>{{end}}</tbody>
     </table>
-    {{else}}<div class="card-body muted small">No parts were taken from stock.</div>{{end}}
+    {{else}}{{template "empty" (dict "Sub" true "Icon" "package" "Title" "No parts" "Text" "This service took nothing from stock.")}}{{end}}
   </section>
   <section class="card card-pad">
     <dl class="facts">

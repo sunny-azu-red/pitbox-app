@@ -1068,9 +1068,22 @@ func TestShortForSeveralKitsIsSaidOnce(t *testing.T) {
 // item with none left is worth nothing to mention.
 func TestStockPageWords(t *testing.T) {
 	a := newApp(t)
-	a.seed()
-	expect(t, a.get("/stock?q=pads"), http.StatusOK, `</svg> <span>All stock <span class="muted small">· 1 item matches</span></span></h2>`, "Everything on the shelf, grouped by the vehicles it fits.")
+	k390, k1290 := a.seed()
+	expect(t, a.get("/stock?q=pads"), http.StatusOK, `</svg> <span>All stock <span class="muted small">· 1 item matches</span></span></h2>`, "<span>Only what matches your filters.</span>")
 	expect(t, a.get("/stock?q=filter"), http.StatusOK, "· 2 items match</span></span></h2>")
+	expect(t, a.get("/stock"), http.StatusOK, "<span>Everything on the shelf, grouped by vehicle.</span>")
+	for query, line := range map[string]string{
+		"?v=" + itoa(k390):                                           "Everything that fits it.",
+		"?general=1&v=" + itoa(k390):                                 "Everything that fits it, and General.",
+		"?v=" + itoa(k390) + "&v=" + itoa(k1290):                     "What fits any of the vehicles chosen.",
+		"?match=all&v=" + itoa(k390) + "&v=" + itoa(k1290):           "What fits all of the vehicles chosen.",
+		"?general=1&view=list&v=" + itoa(k390) + "&v=" + itoa(k1290): "What fits any of the vehicles chosen, and General.",
+		"?low=1&v=" + itoa(k390):                                     "Only what matches your filters.",
+		"?general=1":                                                 "Everything that fits no vehicle.",
+	} {
+		expect(t, a.get("/stock"+query), http.StatusOK, "<span>"+line+"</span>")
+	}
+	expect(t, a.getWorking("/stock?v="+itoa(k390)+"&general=1", itoa(k390)), http.StatusOK, "<span>What fits the vehicle you work on, and General.</span>")
 	expect(t, a.get("/stock?view=list"), http.StatusOK, "<span>Everything on the shelf.</span>", "· 6 items</span></span></h2>")
 
 	pads := itemID(t, a.store, "Rear Brake")

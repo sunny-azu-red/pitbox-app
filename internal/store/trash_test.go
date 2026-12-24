@@ -776,3 +776,59 @@ func TestTrashPurgeTakesDependentsAlong(t *testing.T) {
 		t.Errorf("kit lines = %+v", k.Lines)
 	}
 }
+
+// A trash entry's day is in the date format in use now, not the one of when
+// it was deleted: in the list, for Undo and once restored. A label without a
+// day, or whose service's title or note looks like one, stays as it is.
+func TestTrashDatesFollowTheFormat(t *testing.T) {
+	useSettings(t, func(*stock.Settings) {})
+	s, ctx := newStore(t)
+	odo := 10000
+	vin := stock.VehicleInput{Name: "KTM 390", Odometer: &odo}
+	vin.Normalize()
+	v, _ := s.CreateVehicle(ctx, anchored(vin))
+	on := time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC)
+	reading := 12000
+	in := stock.ServiceInput{VehicleID: v, Title: "Wash (quick, 2 Oct 2026)", PerformedOn: on, Odometer: &reading}
+	in.Normalize()
+	svc, err := s.CreateService(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svcTrash, err := s.DeleteService(ctx, svc, cur(t, s, store.WhatService, svc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	oil := mustItem(t, s, stock.ItemInput{Name: "Oil", Unit: stock.UnitML, Quantity: 2000})
+	if _, err := s.DeleteItem(ctx, oil, cur(t, s, store.WhatItem, oil)); err != nil {
+		t.Fatal(err)
+	}
+	pads := mustItem(t, s, stock.ItemInput{Name: "Pads", Unit: stock.UnitPiece, Quantity: 4})
+	if err := s.AddMovement(ctx, stock.MovementInput{ItemID: pads, Kind: stock.MoveUsed, Delta: -1, OccurredOn: &on}); err != nil {
+		t.Fatal(err)
+	}
+	moves, err := s.ListMovements(ctx, store.MovementFilter{ItemID: pads, Kind: stock.MoveUsed})
+	if err != nil || len(moves) != 1 {
+		t.Fatal(moves, err)
+	}
+	if _, _, err := s.DeleteMovement(ctx, moves[0].ID, moves[0].Version); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range stock.DateFormats {
+		useSettings(t, func(s *stock.Settings) { s.DateFormat = f })
+		want := "Service: Wash (quick, 2 Oct 2026) (KTM 390, " + on.Format(f) + ")"
+		entries, err := s.ListTrash(ctx)
+		if err != nil || len(entries) != 3 || entries[1].Label != "Item: Oil" || entries[2].Label != want {
+			t.Fatalf("%s: %+v, %v; want %q", f, entries, err, want)
+		}
+		if l := entries[0].Label; !strings.HasSuffix(l, ", "+on.Format(f)+")") {
+			t.Errorf("%s: a stock change's %q", f, l)
+		}
+		if e, err := s.GetTrash(ctx, svcTrash); err != nil || e.Label != want {
+			t.Errorf("%s: %q, %v; want %q", f, e.Label, err, want)
+		}
+	}
+	if res := mustRestore(t, s, svcTrash); !strings.HasSuffix(res.Label, "(KTM 390, 10/02/2026)") {
+		t.Errorf("restored %q", res.Label)
+	}
+}

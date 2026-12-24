@@ -849,7 +849,7 @@ func TestItemsForAnArchivedVehicle(t *testing.T) {
 	expect(t, a.get(stockOf+"&general=1"), http.StatusOK, `class="btn btn-primary" href="/items/new"`)
 	// Its dashboard, from an old address, offers nothing new either.
 	rec := a.get("/?v=" + itoa(k390))
-	expect(t, rec, http.StatusOK, "KTM 390 dashboard", "Nothing is due on an archived vehicle.")
+	expect(t, rec, http.StatusOK, "KTM 390 dashboard", "<h3>Nothing is due</h3><p>An archived vehicle has no reminders.</p>")
 	expectNot(t, rec, `class="btn btn-primary" href="/items/new`, "new?vehicle="+itoa(k390), "No kits yet", "No active kits")
 	// Its kit's edit form names the item form without it.
 	rec = a.get(kit + "/edit")
@@ -992,14 +992,14 @@ func TestArchivedItemNamesWhatItKeeps(t *testing.T) {
 	expect(t, made, http.StatusSeeOther)
 	page := made.Header().Get("Location")
 	id := strings.TrimPrefix(page, "/items/")
-	expect(t, a.get(page), http.StatusOK, "No activity yet.")
+	expect(t, a.get(page), http.StatusOK, "<h3>No activity yet</h3>", "<h3>No SKUs yet</h3>")
 	expect(t, a.get("/activity?item="+id), http.StatusOK, "<h2>No activity for Gasket yet</h2>")
 	expect(t, a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Head"}, "line_item": {id}, "line_qty": {"1"}, "line_unit": {"pcs"}}), http.StatusSeeOther)
 	rec := a.postV(page+"/archive", nil)
 	if f := flashOf(t, rec); f.Message != "Archived Gasket. Restore it any time." {
 		t.Errorf("message = %q", f.Message)
 	}
-	expect(t, a.get(page), http.StatusOK, "Left out of stock, part lists and suggestions. It stays in 1 kit.", "No activity.<", "No SKUs.<")
+	expect(t, a.get(page), http.StatusOK, "Left out of stock, part lists and suggestions. It stays in 1 kit.", "<h3>No activity</h3></div>", "<h3>No SKUs</h3></div>")
 	expect(t, a.get("/activity?item="+id), http.StatusOK, "<h2>No activity for Gasket</h2>")
 }
 

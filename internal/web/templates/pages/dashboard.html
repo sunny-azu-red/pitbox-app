@@ -33,21 +33,17 @@
     <section class="card">
       <div class="card-head"><h2>{{icon "wrench"}} Upcoming service</h2><a class="more" href="{{$d.Link "/services" ""}}">All services {{icon "chevron-right"}}</a></div>
       {{if $d.Upcoming}}
-        {{range $i, $k := $d.Upcoming}}{{if lt $i 6}}{{template "kit-row" $k}}{{end}}{{end}}
-      {{else if and $d.Archived (or $d.KitCount $d.ArchivedKits)}}
-        <div class="card-body muted small">Nothing is due on an archived vehicle.</div>
-      {{else if $d.KitCount}}
-        <div class="card-body muted small">None of your service kits has an interval yet. Give a kit a distance or time to get reminders.</div>
-      {{else}}
-        {{template "empty" (dict "Sub" true "Icon" "list-checks" "Title" (or (and $d.Archived "No kits") (and $d.ArchivedKits "No active kits") "No kits yet") "Text" (or (and $d.Archived "Nothing is due on an archived vehicle.") (and $d.ArchivedKits "An active kit can remind you when its job is due.") "A kit lists the parts of a recurring job (oil service, brake pads…). It shows what you have and what is missing, and can remind you when the job is due.") "Href" (or (and $d.Vehicles (not $d.Archived) (print "/kits/new" (or (and $d.VehicleID (print "?vehicle=" $d.VehicleID)) ""))) "") "Action" "Add kit")}}
-      {{end}}
+        {{range $d.Upcoming}}{{template "kit-row" .}}{{end}}
+      {{else if and $d.Archived (or $d.KitCount $d.ArchivedKits)}}{{template "empty" (dict "Sub" true "Icon" "list-checks" "Title" "Nothing is due" "Text" "An archived vehicle has no reminders.")}}
+      {{else if $d.KitCount}}{{template "empty" (dict "Sub" true "Icon" "list-checks" "Title" "No reminders yet" "Text" "Give a kit a distance or a time to be reminded when its job is due.")}}
+      {{else}}{{template "empty-kits" (dict "Archived" $d.Archived "OnlyArchived" $d.ArchivedKits "Href" (or (and $d.Vehicles (print "/kits/new" (or (and $d.VehicleID (print "?vehicle=" $d.VehicleID)) ""))) ""))}}{{end}}
     </section>
 
     <section class="card">
       <div class="card-head"><h2>{{icon "activity"}} Recent activity</h2><a class="more" href="{{$d.Link "/activity" ""}}">All activity {{icon "chevron-right"}}</a></div>
       {{if $d.Recent}}{{template "activity-list" $d.Recent}}
-      {{else if $d.Archived}}<div class="card-body muted small">No activity for {{$d.VehicleName}}.</div>
-      {{else}}<div class="card-body muted small">What you buy, use and adjust, and the parts of your services, will show up here.</div>{{end}}
+      {{else if $d.Archived}}{{template "empty" (dict "Sub" true "Icon" "activity" "Title" (print "No activity for " $d.VehicleName))}}
+      {{else}}{{template "empty" (dict "Sub" true "Icon" "activity" "Title" "No activity yet" "Text" "What you buy, use and adjust shows up here, and the parts of your services.")}}{{end}}
     </section>
   </div>
 
@@ -69,8 +65,8 @@
         </li>
         {{end}}
       </ul>
-      {{else if $d.NoVehicles}}<div class="card-body"><a href="/vehicles/new">Add a vehicle</a> to start tagging items.</div>
-      {{else}}<div class="card-body muted small">All your vehicles are <a href="/vehicles?archived=1">archived</a>.</div>{{end}}
+      {{else if $d.NoVehicles}}{{template "empty" (dict "Sub" true "Icon" "warehouse" "Title" "No vehicles yet" "Text" "Add one to start tagging items with it." "Href" "/vehicles/new" "Action" "Add vehicle")}}
+      {{else}}{{template "empty" (dict "Sub" true "Icon" "warehouse" "Title" "No active vehicles" "Text" "All of yours are archived." "AltHref" "/vehicles?archived=1" "AltAction" "Archived vehicles" "AltIcon" "archive")}}{{end}}
     </section>
     {{end}}
 
@@ -82,7 +78,7 @@
         <li><span class="grow"><a class="title" href="/items/{{.ID}}">{{.DisplayName}}</a><span class="meta">min {{.Qty (deref .MinQuantity)}}</span></span><span class="end qty {{if .IsOut}}zero{{else}}low{{end}}">{{.Qty .Quantity}}</span></li>
         {{end}}
       </ul>
-      {{else}}<div class="card-body muted small">Nothing is below its minimum.{{if not $d.Archived}} Fill in Keep at least on an item to get warned here.{{end}}</div>{{end}}
+      {{else}}{{template "empty" (dict "Sub" true "Icon" "circle-check" "Title" "No low stock" "Text" (or (and (not $d.Archived) "Fill in Keep at least on an item to be warned here.") ""))}}{{end}}
     </section>
 
     {{if $d.Expiring}}

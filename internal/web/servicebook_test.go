@@ -113,7 +113,7 @@ func TestServiceBookOverHTTP(t *testing.T) {
 		}
 		if page == kitPath {
 			own = history + 1 // the kit has no own service
-			if !strings.Contains(body, "No services logged with this kit since you bought the vehicle.") {
+			if !strings.Contains(body, "No services logged with this kit since you bought the vehicle</h3>") {
 				t.Errorf("%s: its own card doesn't say it has none since the purchase", page)
 			}
 		}

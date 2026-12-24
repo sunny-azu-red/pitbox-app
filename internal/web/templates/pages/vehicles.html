@@ -29,7 +29,7 @@
   {{end}}
 </div>
 {{else if $d.ShowArchived}}
-<div class="card card-body muted">No archived vehicles.</div>
+<div class="card">{{template "empty" (dict "Icon" "archive" "Title" "No archived vehicles" "Text" "A vehicle you archive shows up here, ready to restore.")}}</div>
 {{else}}
 <div class="card">{{template "empty" (dict "Icon" "warehouse" "Title" (or (and $d.Archived "No active vehicles") "No vehicles yet") "Text" "Add your motorcycles and cars, then tag stock items with the vehicles they fit." "Href" "/vehicles/new" "Action" "Add vehicle")}}</div>
 {{end}}

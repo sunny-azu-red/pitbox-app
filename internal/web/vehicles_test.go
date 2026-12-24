@@ -95,12 +95,12 @@ func TestOnlyArchivedVehicles(t *testing.T) {
 		}
 	}
 	home := a.get("/")
-	expect(t, home, http.StatusOK, `All your vehicles are <a href="/vehicles?archived=1">archived</a>.`, "No active kits")
+	expect(t, home, http.StatusOK, "<h3>No active vehicles</h3><p>All of yours are archived.</p>", "No active kits")
 	expectNot(t, home, "Welcome to Pitbox", "to start tagging items", "No kits yet")
 	expect(t, a.get("/vehicles"), http.StatusOK, "No active vehicles", "2 archived vehicles")
 	expect(t, a.get("/items/new"), http.StatusOK, "No active vehicles.")
 	services := a.get("/services")
-	expect(t, services, http.StatusOK, "No active kits.")
+	expect(t, services, http.StatusOK, "<h3>No active kits</h3>")
 	expectNot(t, services, "No kits yet")
 	form := a.get("/services/new")
 	expect(t, form, http.StatusOK, "Add a vehicle first")
@@ -355,8 +355,8 @@ func TestVehicleNamesWhatItKeeps(t *testing.T) {
 	expect(t, a.get(kit), http.StatusOK, "Never done")
 	expectNot(t, a.get(kit), "Not done yet")
 	// Nothing more will come, so nothing is "yet".
-	expect(t, a.get(page), http.StatusOK, "No services logged.<")
-	expect(t, a.get(kit), http.StatusOK, ">No services logged with this kit.<", ">No parts.<")
+	expect(t, a.get(page), http.StatusOK, "<h3>No services logged</h3>")
+	expect(t, a.get(kit), http.StatusOK, "<h3>No services logged with this kit</h3></div>", "<h3>No parts</h3></div>")
 	expect(t, a.get("/activity?v="+itoa(k390)+"&kind=used"), http.StatusOK, "Nothing matches")
 
 	expect(t, a.postV(page+"/restore", nil), http.StatusSeeOther)
@@ -380,7 +380,7 @@ func TestVehicleNamesWhatItKeeps(t *testing.T) {
 	expect(t, made, http.StatusSeeOther)
 	empty := made.Header().Get("Location")
 	rec := a.get(empty)
-	expect(t, rec, http.StatusOK, "You can undo it", "No kits yet.", "No services logged yet.")
+	expect(t, rec, http.StatusOK, "You can undo it", "<h3>No kits yet</h3>", "<h3>No services logged yet</h3>")
 	expectNot(t, rec, "stay in stock", `<span class="meta">0`)
 	if f := flashOf(t, a.postV(empty+"/delete", nil)); f.Message != "Deleted Plover" {
 		t.Errorf("message = %q", f.Message)

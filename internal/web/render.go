@@ -283,6 +283,7 @@ func (s *Server) funcs() template.FuncMap {
 		"about":         newAbout,
 		"join":          strings.Join,
 		"noteSep":       func() string { return stock.NoteSep },
+		"kitCount":      kitCount,
 		"plural":        plural,
 		"trashAsk":      trashAsk,
 		"pluralOnly":    pluralOnly,

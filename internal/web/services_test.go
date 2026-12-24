@@ -1343,21 +1343,23 @@ func TestKitDuplicate(t *testing.T) {
 	expectRedirect(t, a.getWorking(dup, itoa(k1290)), "/vehicles/"+itoa(k1290))
 }
 
-// TestServicesAddKitInCard: the Service kits card has its own Add kit in its
-// foot, with kits or none (the header keeps one too), but not for an
-// archived vehicle or on the archived kits.
+// TestServicesAddKitInCard: the Service kits card has its own Add kit, in its
+// foot or, without kits, under its empty text (the header keeps one too), but
+// not for an archived vehicle or on the archived kits.
 func TestServicesAddKitInCard(t *testing.T) {
 	a := newApp(t)
 	k390, k1290 := a.seed()
 	foot := `<div class="card-foot card-actions"><a class="btn btn-sm" href="/kits/new`
-	expect(t, a.get("/services"), http.StatusOK, foot+`">`)
+	none := a.get("/services")
+	expect(t, none, http.StatusOK, `<div class="empty-actions"><a class="btn btn-primary" href="/kits/new">`)
+	expectNot(t, none, foot)
 	expect(t, a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Chain"}}), http.StatusSeeOther)
 	expect(t, a.get("/services?v="+itoa(k390)), http.StatusOK, foot+`?vehicle=`+itoa(k390)+`">`, "Chain")
 	expectNot(t, a.get("/services?archived=1"), foot)
 	if err := a.store.ArchiveVehicle(context.Background(), k1290, cur(t, a.store, store.WhatVehicle, k1290)); err != nil {
 		t.Fatal(err)
 	}
-	expectNot(t, a.get("/services?v="+itoa(k1290)), foot)
+	expectNot(t, a.get("/services?v="+itoa(k1290)), foot, `href="/kits/new?vehicle=`+itoa(k1290))
 }
 
 // Duplicate for a vehicle that has its own item of a part's name takes that
@@ -1441,7 +1443,7 @@ func TestOnlyArchivedKits(t *testing.T) {
 	a := newApp(t)
 	k390, _ := a.seed()
 	card := func(kits string) string { return `<strong>` + kits + `</strong> ` }
-	expect(t, a.get("/services?v="+itoa(k390)), http.StatusOK, "No kits yet. A kit lists")
+	expect(t, a.get("/services?v="+itoa(k390)), http.StatusOK, "<h3>No kits yet</h3><p>A kit lists")
 	rec := a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Chain"}})
 	expect(t, rec, http.StatusSeeOther)
 	kit := rec.Header().Get("Location")
@@ -1458,7 +1460,7 @@ func TestOnlyArchivedKits(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec = a.get("/services?v=" + itoa(k390))
-	expect(t, rec, http.StatusOK, "No active kits.", "1 archived kit", "<span>Service kits with their reminders, and everything you have done.</span>")
+	expect(t, rec, http.StatusOK, "<h3>No active kits</h3>", "1 archived kit", "<span>Service kits with their reminders, and everything you have done.</span>")
 	// An archived kit reminds of nothing.
 	expect(t, a.get("/services?archived=1"), http.StatusOK, "<span>Your archived kits, and everything you have done.</span>")
 	expectNot(t, rec, "No kits yet")

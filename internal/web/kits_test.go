@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sunny-azu-red/pitbox-app/internal/stock"
+	"github.com/sunny-azu-red/pitbox-app/internal/store"
 )
 
 var (
@@ -651,4 +652,42 @@ func TestArchivedPartOnTheKitForm(t *testing.T) {
 	made = a.post("/services", url.Values{"vehicle_id": {itoa(k390)}, "title": {"Chain clean"}, "performed_on": {"2026-10-20"}, "odometer": {"10000"}})
 	expect(t, made, http.StatusSeeOther)
 	expect(t, a.get(made.Header().Get("Location")), http.StatusOK, "<title>Chain clean · KTM 390 ·")
+}
+
+// A list of kits counts its archived ones apart, as the vehicle's card
+// leaves them out; an archived vehicle's are counted together there too.
+func TestKitCount(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	oil := itemID(t, a.store, "Silkolene")
+	var kits []string
+	for _, name := range []string{"Chain", "Oil", "Forks"} {
+		rec := a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {name}, "line_item": {itoa(oil)}, "line_qty": {"100"}, "line_unit": {"ml"}})
+		expect(t, rec, http.StatusSeeOther)
+		kits = append(kits, rec.Header().Get("Location"))
+	}
+	meta := func(want string) string { return `Service kits</h2><span class="meta">` + want + `</span>` }
+	pages := func(want string) {
+		t.Helper()
+		for _, page := range []string{vehiclePath(k390), itemPath(oil)} {
+			expect(t, a.get(page), http.StatusOK, meta(want))
+		}
+	}
+	pages("3 kits")
+	for i, want := range []string{"2 kits · 1 archived", "1 kit · 2 archived", "3 archived kits"} {
+		id := mustID(t, kits[i])
+		k, err := a.store.GetKit(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := a.store.ArchiveKit(t.Context(), id, k.Version); err != nil {
+			t.Fatal(err)
+		}
+		pages(want)
+	}
+	if err := a.store.ArchiveVehicle(t.Context(), k390, cur(t, a.store, store.WhatVehicle, k390)); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, a.get(vehiclePath(k390)), http.StatusOK, meta("3 kits"))
+	expect(t, a.get("/vehicles?archived=1"), http.StatusOK, "<strong>3</strong> kits")
 }

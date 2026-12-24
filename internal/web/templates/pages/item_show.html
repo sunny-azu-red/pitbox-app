@@ -61,7 +61,7 @@
         </span>
       </div>
       {{if $d.Movements}}{{template "movement-table" (dict "Movements" $d.Movements "ShowItem" false "Sort" $d.History "Working" (and $.WorkingOn $.WorkingOn.ID))}}
-      {{else}}<div class="card-body muted small">No activity{{if not $it.Archived}} yet{{end}}.</div>{{end}}
+      {{else}}{{template "empty" (dict "Sub" true "Icon" "activity" "Title" (or (and $it.Archived "No activity") "No activity yet") "Text" (or (and (not $it.Archived) "What you buy, use and adjust shows up here.") ""))}}{{end}}
     </section>
   </div>
 
@@ -114,12 +114,13 @@
         {{range $it.DisplaySKUs}}<tr><td>{{$h := about (print skuSearchTitle)}}<a class="sku-link" href="{{skuSearch .Code .Brand}}" target="_blank" rel="noopener noreferrer" style="--n: {{len .Code}}" {{$h.Attrs}}>{{.Code}}</a>{{template "hint" $h}}</td><td>{{.Kind.Label}}{{with .Brand}} · {{.}}{{end}}</td><td class="num">{{.Pack $it.Unit}}</td></tr>{{end}}
         </tbody>
       </table>
-      {{else}}<div class="card-body muted small">{{if $it.Archived}}No SKUs.{{else}}No SKUs yet. <a href="/items/{{$it.ID}}/edit">Add some</a> to find this item by its codes.{{end}}</div>{{end}}
+      {{else if $it.Archived}}{{template "empty" (dict "Sub" true "Icon" "barcode" "Title" "No SKUs")}}
+      {{else}}{{template "empty" (dict "Sub" true "Icon" "barcode" "Title" "No SKUs yet" "Text" "With its codes added, a search or a scan finds this item." "Href" (print "/items/" $it.ID "/edit") "Action" "Add SKUs")}}{{end}}
     </section>
 
     {{if $d.Kits}}
     <section class="card">
-      <div class="card-head"><h2>{{icon "list-checks"}} Service kits</h2><span class="meta">{{plural (len $d.Kits) "kit"}}</span></div>
+      <div class="card-head"><h2>{{icon "list-checks"}} Service kits</h2><span class="meta">{{kitCount $d.Kits false}}</span></div>
       {{/* While a vehicle is worked on, another one's kit is out of view
            (working.go): named, not linked. */}}
       {{range $d.Kits}}{{if and $.WorkingOn (ne $.WorkingOn.ID .Kit.VehicleID)}}<div class="kit-row{{if .Kit.Archived}} muted{{end}}">{{template "kit-line" .}}</div>{{else}}{{template "kit-row" .}}{{end}}{{end}}
@@ -204,7 +205,7 @@
     {{range $p.Shops}}<li>
       <div class="price-shop"><strong>{{or .Name "No shop"}}</strong><span>{{plural .Count "purchase"}}</span></div>
       <div class="price-track"><i></i>{{range .Prices}}{{template "price-dot" (dict "M" . "Unit" $unit "Name" false)}}{{end}}</div>
-      <div class="price-latest"><strong>{{figure .Last.Value}}</strong><span>{{.Last.On.Format "Jan 2006"}}</span></div>
+      <div class="price-latest"><strong>{{figure .Last.Value}}</strong><span>{{date .Last.On}}</span></div>
     </li>{{end}}
     <li class="price-ends" aria-hidden="true"><div><span>cheaper</span><span>dearer</span></div></li>
   </ul>
