@@ -468,12 +468,11 @@ func TestKitWarrantyEachFromItsOwnStart(t *testing.T) {
 	}
 }
 
-// An archived vehicle's services are judged on the day it was archived: one
-// that fell due since isn't missed, one missed by then still is, and the
-// warranty still ends on its day.
+// While a vehicle is archived its services aren't judged, however late they
+// are: only the day (or reading) its warranty ends counts. Restored, it is
+// judged as if it had never been archived.
 func TestWarrantyOfAnArchivedVehicle(t *testing.T) {
-	day := date
-	v := Vehicle{PurchasedOn: day(2025, 1, 1), DistanceUnit: UnitKm, Odometer: 4000, WarrantyEndsOn: ptr(day(2028, 1, 1)),
+	v := Vehicle{PurchasedOn: date(2025, 1, 1), DistanceUnit: UnitKm, Odometer: 4000, WarrantyEndsOn: ptr(date(2028, 1, 1)),
 		WarrantyKits: []WarrantyKit{{KitID: 1, Name: "Oil", IntervalDistance: ptr(10000), IntervalMonths: ptr(12)}}}
 	for _, tc := range []struct {
 		name     string
@@ -481,19 +480,18 @@ func TestWarrantyOfAnArchivedVehicle(t *testing.T) {
 		today    time.Time
 		want     WarrantyState
 	}{
-		{"kept, past its first service", nil, day(2026, 6, 1), WarrantyLost},
-		{"archived before it", ptr(day(2025, 9, 1)), day(2026, 6, 1), WarrantyActive},
-		{"archived within the grace", ptr(day(2026, 1, 31)), day(2026, 6, 1), WarrantyActive},
-		{"archived after missing it", ptr(day(2026, 3, 1)), day(2026, 6, 1), WarrantyLost},
-		{"archived, and ended since", ptr(day(2025, 9, 1)), day(2028, 1, 2), WarrantyEnded},
+		{"in use, past its first service", nil, date(2026, 6, 1), WarrantyLost},
+		{"archived before that", ptr(date(2025, 9, 1)), date(2026, 6, 1), WarrantyActive},
+		{"archived after that", ptr(date(2026, 3, 1)), date(2026, 6, 1), WarrantyActive},
+		{"archived, about to end", ptr(date(2025, 9, 1)), date(2027, 12, 20), WarrantySoon},
+		{"archived, and ended since", ptr(date(2025, 9, 1)), date(2028, 1, 2), WarrantyEnded},
 	} {
 		v.ArchivedAt = tc.archived
-		if got := v.Warranty(tc.today).State; got != tc.want {
-			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
-		}
-		k := Kit{VehiclePurchasedOn: v.PurchasedOn, VehicleDistanceUnit: UnitKm, VehicleWarrantyEndsOn: v.WarrantyEndsOn, VehicleWarrantyKits: v.WarrantyKits, VehicleArchivedAt: tc.archived}
-		if got := k.Warranty(4000, tc.today).State; got != tc.want {
-			t.Errorf("%s: its kit says %s, want %s", tc.name, got, tc.want)
+		k := Kit{VehiclePurchasedOn: v.PurchasedOn, VehicleDistanceUnit: UnitKm, VehicleWarrantyEndsOn: v.WarrantyEndsOn, VehicleWarrantyKits: v.WarrantyKits, VehicleArchived: v.Archived()}
+		for of, w := range map[string]Warranty{"it": v.Warranty(tc.today), "its kit": k.Warranty(4000, tc.today)} {
+			if w.State != tc.want || (len(w.Misses) > 0) != (tc.want == WarrantyLost) {
+				t.Errorf("%s: %s says %s, %d missed; want %s", tc.name, of, w.State, len(w.Misses), tc.want)
+			}
 		}
 	}
 }

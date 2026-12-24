@@ -692,9 +692,10 @@ func TestKitCount(t *testing.T) {
 	expect(t, a.get("/vehicles?archived=1"), http.StatusOK, "<strong>3</strong> kits")
 }
 
-// A vehicle archived under warranty keeps it: a service that fell due after
-// that isn't missed. Restored, it is judged today again.
-func TestArchivedVehicleKeepsItsWarranty(t *testing.T) {
+// An archived vehicle's services aren't judged for its warranty: archived
+// once, restored to look something up and archived again, its page says the
+// same. In use, it says what was missed.
+func TestArchivedVehicleWarranty(t *testing.T) {
 	now := time.Now()
 	clock := now
 	a := newAppAt(t, func() time.Time { return clock })
@@ -704,13 +705,20 @@ func TestArchivedVehicleKeepsItsWarranty(t *testing.T) {
 	bike := rec.Header().Get("Location")
 	rec = a.post("/kits", url.Values{"vehicle_id": {itoa(mustID(t, bike))}, "name": {"Oil Service"}, "interval_months": {"12"}, "warranty_required": {"1"}})
 	expect(t, rec, http.StatusSeeOther)
-	expect(t, a.postV(bike+"/archive", url.Values{}), http.StatusSeeOther)
-
+	archived := func(when string) {
+		t.Helper()
+		expect(t, a.postV(bike+"/archive", url.Values{}), http.StatusSeeOther)
+		rec := a.get(bike)
+		expect(t, rec, http.StatusOK, "Curlew", "<dt>Warranty ends</dt>", "not checked while archived")
+		expectNot(t, rec, "Warranty lost", `<span class="lost">`)
+		if t.Failed() {
+			t.Fatal(when)
+		}
+	}
+	archived("the first time")
 	clock = now.AddDate(2, 0, 0)
-	rec = a.get(bike)
-	expect(t, rec, http.StatusOK, "Curlew", "<dt>Warranty ends</dt>")
-	expectNot(t, rec, "Warranty lost")
-
 	expect(t, a.postV(bike+"/restore", url.Values{}), http.StatusSeeOther)
-	expect(t, a.get(bike), http.StatusOK, "Warranty lost")
+	expect(t, a.get(bike), http.StatusOK, "Warranty lost", `<span class="lost">lost</span>`)
+	expectNot(t, a.get(bike), "not checked")
+	archived("again, two years on")
 }

@@ -151,15 +151,18 @@ func WarrantyOf(endsOn *time.Time, endsAt *int, unit DistanceUnit, odo int, toda
 // their order on a tie). Every limit that passed fell before it ended (the
 // first is the first milestone after the purchase, or after the kit's first
 // service from the service book, Start.from, never before the first
-// registration), so once it has ended it shows as ended, lost or not. The
-// kits are judged on the day judged (judgedOn), the end on today.
-func warrantyWithKits(endsOn *time.Time, endsAt *int, start Start, kits []WarrantyKit, odo int, judged, today time.Time) Warranty {
+// registration), so once it has ended it shows as ended, lost or not.
+//
+// An archived vehicle's services aren't judged: it takes none, so sooner or
+// later it would miss one. Its kits have no due dates either. Restored, it
+// is judged as any other, whenever and however often it was archived.
+func warrantyWithKits(endsOn *time.Time, endsAt *int, start Start, kits []WarrantyKit, archived bool, odo int, today time.Time) Warranty {
 	w := WarrantyOf(endsOn, endsAt, start.Unit, odo, today)
-	if !w.Runs() {
+	if !w.Runs() || archived {
 		return w
 	}
 	for _, k := range kits {
-		w.Misses = append(w.Misses, k.misses(start, odo, judged)...)
+		w.Misses = append(w.Misses, k.misses(start, odo, today)...)
 	}
 	if len(w.Misses) > 0 {
 		w.State = WarrantyLost
@@ -340,20 +343,10 @@ func (s WarrantyState) Label() string {
 	return ""
 }
 
-// judgedOn is the day a vehicle's missed services are judged on: today, or
-// the day it was archived (archivedAt). It takes no services after that, so
-// one that fell due later isn't missed. Restored, it is judged today again.
-func judgedOn(archivedAt *time.Time, today time.Time) time.Time {
-	if archivedAt == nil {
-		return today
-	}
-	return DateOnly(*archivedAt)
-}
-
 // Warranty works out the vehicle's warranty on the day today, lost if one
-// of its WarrantyKits missed a service.
+// of its WarrantyKits missed a service (never while it is archived).
 func (v Vehicle) Warranty(today time.Time) Warranty {
-	return warrantyWithKits(v.WarrantyEndsOn, v.WarrantyEndsAt, v.start(), v.WarrantyKits, v.Odometer, judgedOn(v.ArchivedAt, today), today)
+	return warrantyWithKits(v.WarrantyEndsOn, v.WarrantyEndsAt, v.start(), v.WarrantyKits, v.Archived(), v.Odometer, today)
 }
 
 // Warranty works out the warranty of the kit's vehicle, from its odometer
@@ -361,5 +354,5 @@ func (v Vehicle) Warranty(today time.Time) Warranty {
 // the purchase's Start to its own first service (WarrantyKit.misses), so
 // this passes the purchase's, never this kit's.
 func (k Kit) Warranty(currentOdo int, today time.Time) Warranty {
-	return warrantyWithKits(k.VehicleWarrantyEndsOn, k.VehicleWarrantyEndsAt, k.bought(), k.VehicleWarrantyKits, currentOdo, judgedOn(k.VehicleArchivedAt, today), today)
+	return warrantyWithKits(k.VehicleWarrantyEndsOn, k.VehicleWarrantyEndsAt, k.bought(), k.VehicleWarrantyKits, k.VehicleArchived, currentOdo, today)
 }

@@ -85,7 +85,7 @@
         </span></li>
       {{end}}
       </ul>
-      <div class="card-foot"><p class="hint">{{if $v.Archived}}Restore this vehicle to log a missed service. A wrong one can be corrected as it is.{{else}}Log a missed service with its real date and reading, or correct a wrong one, and it comes off this list.{{end}}</p></div>
+      <div class="card-foot"><p class="hint">Log a missed service with its real date and reading, or correct a wrong one, and it comes off this list.</p></div>
     </section>
     {{end}}
 
@@ -102,8 +102,9 @@
         {{else}}<div><dt>Purchased</dt><dd>{{date $v.PurchasedOn}} · {{distance $v.OdometerAtPurchase $v.DistanceUnit}}</dd></div>
         <div><dt>First registered</dt><dd>{{date $v.FirstRegisteredOn}}</dd></div>{{end}}
         {{/* While lost it would still run: "· lost", so it doesn't read as
-             covered (the badge and the Warranty lost card say what). */}}
-        {{if or $v.WarrantyEndsOn $v.WarrantyEndsAt}}<div><dt>Warranty {{if eq ($v.Warranty $.Today).State "ended"}}ended{{else}}ends{{end}}</dt><dd>{{with $v.WarrantyEndsOn}}{{date .}}{{end}}{{if and $v.WarrantyEndsOn $v.WarrantyEndsAt}} · {{end}}{{with $v.WarrantyEndsAt}}{{distance . $v.DistanceUnit}}{{end}}{{if eq ($v.Warranty $.Today).State "lost"}} · <span class="lost">lost</span>{{end}}</dd></div>{{end}}
+             covered (the badge and the Warranty lost card say what). Nor does
+             an archived vehicle's, whose services aren't judged. */}}
+        {{if or $v.WarrantyEndsOn $v.WarrantyEndsAt}}<div><dt>Warranty {{if eq ($v.Warranty $.Today).State "ended"}}ended{{else}}ends{{end}}</dt><dd>{{with $v.WarrantyEndsOn}}{{date .}}{{end}}{{if and $v.WarrantyEndsOn $v.WarrantyEndsAt}} · {{end}}{{with $v.WarrantyEndsAt}}{{distance . $v.DistanceUnit}}{{end}}{{if eq ($v.Warranty $.Today).State "lost"}} · <span class="lost">lost</span>{{else if and $v.Archived $v.WarrantyKits ($v.Warranty $.Today).Runs}} · <span class="muted">not checked while archived</span>{{end}}</dd></div>{{end}}
       </dl>
       {{with $v.Notes}}<hr><p class="notes">{{.}}</p>{{end}}
     </section>
