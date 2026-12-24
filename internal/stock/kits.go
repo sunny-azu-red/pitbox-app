@@ -14,7 +14,11 @@ import (
 type Readiness struct {
 	Lines      int
 	ShortLines int
+	Archived   int // lines for archived items, which count in neither
 }
+
+// All is how many lines the kit has, the archived ones too.
+func (r Readiness) All() int { return r.Lines + r.Archived }
 
 // Ready reports whether every line is covered (and the kit is not empty).
 func (r Readiness) Ready() bool { return r.Lines > 0 && r.ShortLines == 0 }
@@ -26,6 +30,7 @@ func ReadinessOf(lines []KitLine) Readiness {
 	var r Readiness
 	for _, l := range lines {
 		if l.Archived {
+			r.Archived++
 			continue
 		}
 		r.Lines++

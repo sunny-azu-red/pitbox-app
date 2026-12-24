@@ -149,7 +149,7 @@
       {{if $k.Archived}}{{template "archived-badge" $k.ArchivedAt}}{{end}}
     </span>
     {{if .Reminds}}<span class="kit-next{{if eq .Due.State "overdue"}} overdue{{end}}">{{.Sentence}}</span>{{end}}
-    <span class="meta">{{if .Reminds}}{{.Due.Targets}}{{else}}{{with $k.LastDone}}Last done {{date .PerformedOn}}{{else}}Not done yet{{end}}{{end}}
+    <span class="meta">{{if .Reminds}}{{.Due.Targets}}{{else}}{{with $k.LastDone}}Last done {{date .PerformedOn}}{{else}}{{$.NotDone}}{{end}}{{end}}
       {{- if not (or $k.Archived .VehicleArchived)}}{{with .Readiness.ShortLines}} · <span class="kit-missing">{{plural . "part"}} missing</span>{{end}}{{end}}</span>
   </span>
 {{end}}
@@ -440,6 +440,10 @@
   {{if .Placeholder}}<option value="" data-base="">unit</option>{{end}}{{if .Shown}}<option value="" data-base=""{{if not .Value}} selected{{end}}>Auto</option>{{end}}
   {{range .Units}}{{if .SepBefore}}<hr>{{end}}<option value="{{.Value}}" data-base="{{.Base}}" data-kind="{{.Base.Kind}}"{{if .Base.Imperial}} data-imperial{{end}}{{if eq .Value $v}} selected{{end}}>{{.Label}}</option>{{end}}
 </select>{{end}}
+
+{{/* Under a form's part rows: the ones put aside because their item isn't
+     for the vehicle picked (app.js, followVehicle, names them). */}}
+{{define "put-aside"}}<div class="flash flash-info put-aside" role="status" hidden>{{icon "info"}}<span></span></div>{{end}}
 
 {{/* Item + quantity row for kit / service forms, with the chosen item's
      stock badge at the end of its box (app.js keeps it up to date; the page renders

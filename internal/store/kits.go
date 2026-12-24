@@ -535,13 +535,21 @@ func (s *Store) ArchiveKit(ctx context.Context, id int64, version int) error {
 		var have int
 		var name string
 		var required bool
-		err := tx.QueryRow(ctx, `SELECT version, name, warranty_required FROM service_kits WHERE id = $1 FOR NO KEY UPDATE`, id).
-			Scan(&have, &name, &required)
+		var services int
+		err := tx.QueryRow(ctx, `SELECT version, name, warranty_required, (SELECT count(*) FROM service_records WHERE kit_id = k.id)
+			FROM service_kits k WHERE id = $1 FOR NO KEY UPDATE`, id).Scan(&have, &name, &required, &services)
 		if err := lockedVersion(ctx, tx, err, have, version, WhatKit, id); err != nil {
 			return err
 		}
 		if required {
-			return &ConflictError{Field: "form", Message: `Untick "Required by the warranty" before archiving ` + name + ": its services count for the warranty."}
+			why := ": its services count for the warranty."
+			switch services {
+			case 0: // from a page opened before its last service was deleted
+				why = "."
+			case 1:
+				why = ": its service counts for the warranty."
+			}
+			return &ConflictError{Field: "form", Message: `Untick "Required by the warranty" before archiving ` + name + why}
 		}
 		// Archiving changes the kit's page: a new version.
 		return checkAffected(tx.Exec(ctx, `UPDATE service_kits SET version = version + 1, updated_at = now(), archived_at = COALESCE(archived_at, now())

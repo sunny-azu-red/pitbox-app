@@ -36,6 +36,7 @@ type View struct {
 	Nav      string
 	Path     string // the request's path
 	Flash    *Flash
+	Notes    []Flash // more of them, the page's own
 	Currency string
 	Version  string
 	Today    time.Time
@@ -119,6 +120,9 @@ type Flash struct {
 	Kind    string `json:"k"` // "success", "error" or "info" (nothing was done, nothing needs doing)
 	Message string `json:"m"`
 	Undo    int64  `json:"u,omitempty"` // trash id: the message offers to undo it
+	// For shows it only while Log service fills in those of the kit's parts,
+	// "full" or "halfway" (CSS, by data-kit-parts).
+	For string `json:"-"`
 }
 
 type templates struct {

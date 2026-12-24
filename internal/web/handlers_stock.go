@@ -206,10 +206,29 @@ type stockPage struct {
 	defaulted bool
 }
 
+// Title is the page's name: "Stock", "KTM 390 stock", or, listing what was
+// archived, "Archived items" and "KTM 390 archived items".
+func (p stockPage) Title() string {
+	title := "Stock"
+	if p.Filter.Archived {
+		title = "Archived items"
+	}
+	if p.TitleName != "" {
+		title = p.TitleName + " " + strings.ToLower(title)
+	}
+	return title
+}
+
 // Heading names what the list under it holds, in the words of a vehicle's
 // page ("Stock for KTM 390").
 func (p stockPage) Heading() string {
 	switch {
+	case p.Filter.Archived && len(p.Selected) > 0:
+		return "Archived items for " + p.Chosen()
+	case p.Filter.Archived && p.Filter.General:
+		return "Archived General items"
+	case p.Filter.Archived:
+		return "All archived items"
 	case len(p.Selected) > 0:
 		return "Stock for " + p.Chosen()
 	case p.Filter.General:
@@ -393,12 +412,10 @@ func (s *Server) stockPage(w http.ResponseWriter, r *http.Request) error {
 			p.Barcode = code
 		}
 	}
-	title := "Stock"
 	if len(p.Selected) == 1 && p.Selected[0].ID != f.Working {
 		p.TitleName = p.Selected[0].Name
-		title = p.TitleName + " stock"
 	}
-	s.render(w, r, http.StatusOK, "stock", View{Title: title, Nav: "stock", Data: p})
+	s.render(w, r, http.StatusOK, "stock", View{Title: p.Title(), Nav: "stock", Data: p})
 	return nil
 }
 

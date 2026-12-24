@@ -41,7 +41,7 @@ settings (one row: the Settings page; no foreign keys)
 **item_photos:** one photo per item, stored as JPEG (`image` up to 1600 px, `thumb` 320 px square).
 
 **stock_movements:** the ledger.
-- `kind`: `starting` (stock already on the shelf when the item was created), `bought`, `used`, `adjusted` (an adjustment, an edit or a quick +/-), `service`.
+- `kind`: `starting` (stock already on the shelf when the item was created), `bought`, `used` (a quick − too), `adjusted` (an adjustment, an edit or a quick +), `service`.
 - A new item's starting stock is `bought` when a price or shop is entered on the form (`stock.ItemInput.StartMovement`), otherwise `starting`. Starting stock can also carry an optional note (`stock.ItemInput.BoughtNote`). Only priced purchases feed the spending, and only those that cost something the last price and stock value.
 - `delta`: signed, in base units, rounded to two decimals (`stock.RoundQty`) before it is applied, so the stored delta is exactly the change to the quantity.
 - Optional `total_price` and `supplier` (purchases only: `stock.MovementInput.Validate`), `note`, `occurred_on`. `occurred_on` must be between 1990-01-01 and tomorrow (`stock.CheckEventDate`).

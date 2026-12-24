@@ -1,6 +1,6 @@
 {{/* The page header (layout.html writes it from these). */}}
 {{define "head-title"}}{{if .Data.ShowArchived}}Archived vehicles{{else}}Vehicles{{end}}{{end}}
-{{define "head-line"}}<span>{{if .Data.ShowArchived}}Their services and kits stay. Open one to restore it.{{else}}Items are tagged with the vehicles they fit.{{end}}</span>{{end}}
+{{define "head-line"}}{{if not .Data.ShowArchived}}<span>Items are tagged with the vehicles they fit.</span>{{else if .Data.Cards}}<span>Open one to restore it.</span>{{end}}{{end}}
 {{define "head-actions"}}<a class="btn btn-primary" href="/vehicles/new">{{icon "plus"}} Add vehicle</a>{{end}}
 {{define "content"}}{{$d := .Data}}
 {{if $d.Cards}}

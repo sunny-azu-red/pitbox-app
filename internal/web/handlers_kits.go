@@ -226,6 +226,7 @@ type kitForm struct {
 	HalfwayLines         []lineRow
 	Stored               string // the saved name while editing, for the heading
 	Back                 string // see itemForm
+	CopyOf               int64  // the kit it is a copy of (Duplicate), when that left parts out (kitCopyNote)
 	Version              int    // as the edit form was opened (see itemForm)
 	Stale                *staleNote
 	FormKey              string // see itemForm
@@ -341,8 +342,80 @@ func (s *Server) renderKitForm(w http.ResponseWriter, r *http.Request, status in
 			title += " · " + p.Vehicle.Name
 		}
 	}
-	s.render(w, r, status, "kit_form", View{Title: title, Nav: "services", Data: p})
+	var note *Flash
+	if isNew && f.CopyOf != 0 {
+		// Also when the form comes back with something to correct: it is
+		// still a copy.
+		if note, err = s.kitCopyNote(ctx, f, findVehicle(vehicles, f.VehicleID)); err != nil {
+			return err
+		}
+	}
+	s.render(w, r, status, "kit_form", View{Title: title, Nav: "services", Flash: note, Data: p})
 	return nil
+}
+
+// kitCopyNote says which parts of the kit it is a copy of the form f is
+// without: the archived ones, and those that don't fit v, its vehicle (nil
+// when none is chosen yet: then they are there). Not one in its rows, as on
+// a form that came back over it or whose item was archived since. nil
+// without any.
+func (s *Server) kitCopyNote(ctx context.Context, f kitForm, v *stock.Vehicle) (*Flash, error) {
+	k, err := s.store.GetKit(ctx, f.CopyOf)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil // deleted meanwhile: nothing to compare with
+	} else if err != nil {
+		return nil, err
+	}
+	rows := slices.Concat(f.Lines, f.HalfwayLines)
+	// Its lines the form is without. (A refused row has only its text.)
+	lines := slices.DeleteFunc(slices.Concat(k.Lines, k.HalfwayLines), func(l stock.KitLine) bool {
+		return slices.ContainsFunc(rows, func(r lineRow) bool {
+			return r.ItemID == l.ItemID || r.ItemID == 0 && strings.EqualFold(r.Text, l.ItemName)
+		})
+	})
+	var says []string
+	if left := archivedParts(lines); len(left) > 0 {
+		says = append(says, andList(left)+pluralWord(len(left), " is archived, so it isn't in this copy.", " are archived, so they aren't in this copy."))
+	}
+	if v != nil {
+		var ids []int64
+		for _, l := range lines {
+			if !l.Archived { // those are named above
+				ids = append(ids, l.ItemID)
+			}
+		}
+		var left []string
+		if len(ids) > 0 {
+			items, err := s.store.ListItems(ctx, store.ItemFilter{IDs: ids})
+			if err != nil {
+				return nil, err
+			}
+			for _, it := range items {
+				if !it.Fits(v.ID) && !slices.ContainsFunc(rows, func(r lineRow) bool { return r.ItemID == 0 && stock.NamesItem(r.Text, it.Brand, it.Name) }) {
+					left = append(left, it.DisplayName())
+				}
+			}
+		}
+		if len(left) > 0 {
+			says = append(says, andList(left)+pluralWord(len(left), " isn't for ", " aren't for ")+v.Name+pluralWord(len(left), ", so it isn't in this copy.", ", so they aren't in this copy."))
+		}
+	}
+	if len(says) == 0 {
+		return nil, nil
+	}
+	return &Flash{Kind: "info", Message: strings.Join(says, " ")}, nil
+}
+
+// archivedParts names the archived items of a kit's lines, each once: new
+// work leaves them out.
+func archivedParts(lines []stock.KitLine) []string {
+	var of []string
+	for _, l := range lines {
+		if l.Archived && !slices.Contains(of, l.ItemName) {
+			of = append(of, l.ItemName)
+		}
+	}
+	return of
 }
 
 func (s *Server) parseKitForm(r *http.Request) (kitForm, stock.KitInput, error) {
@@ -359,6 +432,9 @@ func (s *Server) parseKitForm(r *http.Request) (kitForm, stock.KitInput, error) 
 	checkFormKey(f.Errors, f.FormKey)
 	if id := parseOptID(formText(r, "vehicle_id")); id != nil {
 		f.VehicleID = *id
+	}
+	if id := parseOptID(formText(r, "copy_of")); id != nil {
+		f.CopyOf = *id
 	}
 	f.Halfway = f.Between == betweenHalfway
 	in := stock.KitInput{VehicleID: f.VehicleID, Name: f.Name, Halfway: f.Halfway, WarrantyRequired: f.WarrantyRequired,
@@ -474,6 +550,7 @@ func (s *Server) kitNew(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		f = duplicateKitForm(k, f.VehicleID)
+		f.CopyOf = k.ID
 		back = kitPath(k.ID)
 	}
 	f.Back = s.formBack(r, back)
@@ -670,7 +747,17 @@ func (s *Server) kitArchive(w http.ResponseWriter, r *http.Request) error {
 	} else if err != nil {
 		return err
 	}
-	s.redirect(w, r, page, "Archived "+k.Name+". Its services keep it; restore it any time.")
+	services, err := s.store.KitServices(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	msg := "Archived " + k.Name + ". "
+	if services > 0 {
+		msg += "Its " + pluralWord(services, "service keeps", "services keep") + " it; restore it any time."
+	} else { // the last one was deleted since the page was opened
+		msg += "Restore it any time."
+	}
+	s.redirect(w, r, page, msg)
 	return nil
 }
 

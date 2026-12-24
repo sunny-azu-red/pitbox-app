@@ -124,7 +124,7 @@ One name for each thing, everywhere: pages, messages, comments and docs. `TestVo
 | Add to shopping list (the item page's button, a kit parts card's, the one at a kit page's top for the next service, and the service form's; what is missing is said beside it) · On shopping list (once all of it is, in the button's place at a kit page's top and on the item page, and beside each listed part's name) | Add missing, Add 2 missing |
 | Added X · Saved X · Deleted X · Archived X · Restored X · Logged X (a service) (messages lead with the verb and name the thing) | Created kit X, Photo saved, Added to the shopping list |
 | Shopping list (the list, and its dashboard tile) · Suggestions, *28 suggestions* (what the list could take) · shopping list entry (one thing on it) · Add to the list (a suggestion's +, on its page) | To buy, N suggested, shopping entry, list entry |
-| All stock · General stock · Stock for KTM 390 · Stock for KTM 390 and General · Stock for 3 vehicles (Stock's heading over its list, a vehicle's page alike) | a bare "19 items" |
+| All stock · General stock · Stock for KTM 390 · Stock for KTM 390 and General · Stock for 3 vehicles (Stock's heading over its list, a vehicle's page alike) · Archived items · All archived items · Archived items for KTM 390 · Archived General items (Stock with only the archived ones, its title and its heading) | a bare "19 items" |
 | Open service (a link to a service's page) | View service |
 | X is archived; restore it first. (new work on anything archived is refused; a page's own note may say what restoring it is for) | Restore X to … as a refusal |
 | No kits yet · No SKUs yet · No general stock yet · Nothing in stock for KTM 390 (a vehicle chosen on Stock, or its page) · Nothing matches (an empty list, then what to do); without *yet*, or how to add one, for what is archived: *No kits*, *No activity for KTM 390* | No service kits yet, No part numbers yet, Nothing in stock for this vehicle, Nothing matches these filters |
@@ -139,7 +139,7 @@ One name for each thing, everywhere: pages, messages, comments and docs. `TestVo
 | can't | cannot |
 | Check the highlighted rows (a mistake in an item's SKUs, a kit's or a service's parts) | Check the SKU rows |
 | Visit (a vehicle's services on one day at one workshop, your own work a workshop of its own: a row of Service history that opens to them; *Visits per page*) · 2 services (its count) | Trip, appointment, job |
-| Not done yet (a kit, or a kind of its service, with nothing logged: the lists, its top card and its Schedule alike) · Missed (a break-in no longer waited for) · Not logged (the Warranty lost card: there is no record of it, which isn't that it wasn't done) | Never, Never done |
+| Not done yet (a kit, or a kind of its service, with nothing logged: the lists, its top card and its Schedule alike; *Never done* once it or its vehicle is archived, `kitView.NotDone`) · Missed (a break-in no longer waited for) · Not logged (the Warranty lost card: there is no record of it, which isn't that it wasn't done) | Never, and Never done while it still can be |
 | 2 between fulls (the Schedule's short form, in a narrow column, of the kit form's *2 between full services*) | 2 inspections, ×2 |
 | Its stock changes stay (an archived item) · Its services and kit stay (an archived vehicle: a message and a hint name only what there is, never *0 services*) | Its history stays, stock history |
 | 300 km overdue · overdue by 3 days (a kit's sentence) · done overdue | over, late, too late |

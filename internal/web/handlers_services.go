@@ -220,6 +220,7 @@ func (s *Server) renderServiceForm(w http.ResponseWriter, r *http.Request, statu
 	}
 	describeRows(f.Parts, items, true)
 	p := serviceFormPage{Vehicles: activeVehicles(vehicles, f.VehicleID), ServiceTitles: titles, Workshops: workshops}
+	var notes []Flash // the kit's parts it doesn't fill in
 	if f.KitID != 0 {
 		k, err := s.store.GetKit(ctx, f.KitID)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -244,6 +245,7 @@ func (s *Server) renderServiceForm(w http.ResponseWriter, r *http.Request, statu
 				p.BreakInMissed = breakInMissedWhen(k, s.now())
 			}
 			if f.ID == 0 {
+				notes = notFilledIn(k)
 				// The rows of each choice, for app.js to swap in: of the
 				// tiers, and when the date moves out of the service book.
 				p.KitFullParts = kitPartRows(k.Lines)
@@ -294,8 +296,25 @@ func (s *Server) renderServiceForm(w http.ResponseWriter, r *http.Request, statu
 	if p.Vehicle != nil && (f.KitID != 0 || f.ID != 0) {
 		title += " · " + p.Vehicle.Name
 	}
-	s.render(w, r, status, "service_form", View{Title: title, Nav: "services", Data: p})
+	s.render(w, r, status, "service_form", View{Title: title, Nav: "services", Notes: notes, Data: p})
 	return nil
+}
+
+// notFilledIn names the archived items among the kit's parts, which Log
+// service leaves out: a note for each of its lists, shown while the form
+// fills in that one (none for an inspection or a previous owner's service).
+func notFilledIn(k stock.Kit) []Flash {
+	var notes []Flash
+	for _, set := range []struct {
+		parts string
+		lines []stock.KitLine
+	}{{"full", k.Lines}, {"halfway", k.HalfwayLines}} {
+		if left := archivedParts(set.lines); len(left) > 0 {
+			notes = append(notes, Flash{Kind: "info", For: set.parts,
+				Message: andList(left) + pluralWord(len(left), " is archived, so it isn't filled in from the kit.", " are archived, so they aren't filled in from the kit.")})
+		}
+	}
+	return notes
 }
 
 func (s *Server) serviceNew(w http.ResponseWriter, r *http.Request) error {

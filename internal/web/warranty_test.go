@@ -740,7 +740,7 @@ func TestArchiveRequiredKit(t *testing.T) {
 
 	rec = a.postV(kit+"/archive", nil)
 	expect(t, rec, http.StatusSeeOther)
-	if f := flashOf(t, rec); f.Kind != "error" || f.Message != `Untick "Required by the warranty" before archiving Oil Service: its services count for the warranty.` {
+	if f := flashOf(t, rec); f.Kind != "error" || f.Message != `Untick "Required by the warranty" before archiving Oil Service: its service counts for the warranty.` {
 		t.Errorf("flash = %+v", f)
 	}
 	if rec.Header().Get("Location") != kit {
@@ -754,7 +754,7 @@ func TestArchiveRequiredKit(t *testing.T) {
 	expect(t, a.get(path), http.StatusOK, "Under warranty")
 	rec = a.postV(kit+"/archive", nil)
 	expect(t, rec, http.StatusSeeOther)
-	if f := flashOf(t, rec); f.Kind == "error" || f.Message != "Archived Oil Service. Its services keep it; restore it any time." {
+	if f := flashOf(t, rec); f.Kind == "error" || f.Message != "Archived Oil Service. Its service keeps it; restore it any time." {
 		t.Errorf("flash = %+v", f)
 	}
 	expect(t, a.get(kit), http.StatusOK, "Archived")
@@ -1014,4 +1014,35 @@ func TestBreakInByOverHTTP(t *testing.T) {
 	expect(t, a.post("/services", service), http.StatusSeeOther)
 	expect(t, a.get(vehicle), http.StatusOK, "Under warranty")
 	expectNot(t, a.get(kit), "the break-in was missed")
+}
+
+// Archiving a kit says what keeps it: its service, its services or, with
+// none, nothing.
+func TestArchiveKitSays(t *testing.T) {
+	a := warrantyApp(t)
+	rec := a.post("/vehicles", url.Values{"name": {"Falcon"}, "kind": {"motorcycle"}, "color": {"#d65151"}, "odometer": {"11500"}})
+	expect(t, rec, http.StatusSeeOther)
+	id := itoa(mustID(t, rec.Header().Get("Location")))
+	// (One with none has Delete instead: the button of a page opened before
+	// its last service went.)
+	for _, tc := range []struct {
+		name     string
+		services []string
+		want     string
+	}{
+		{"Oil", []string{"2026-11-02"}, "Archived Oil. Its service keeps it; restore it any time."},
+		{"Chain", []string{"2026-11-02", "2026-11-03"}, "Archived Chain. Its services keep it; restore it any time."},
+		{"Forks", nil, "Archived Forks. Restore it any time."},
+	} {
+		rec := a.post("/kits", url.Values{"vehicle_id": {id}, "name": {tc.name}, "interval_months": {"12"}})
+		expect(t, rec, http.StatusSeeOther)
+		kit := rec.Header().Get("Location")
+		for _, on := range tc.services {
+			expect(t, a.post("/services", url.Values{"vehicle_id": {id}, "kit_id": {itoa(mustID(t, kit))}, "kit_tier": {"full"}, "title": {tc.name},
+				"performed_on": {on}, "odometer": {"11500"}}), http.StatusSeeOther)
+		}
+		if f := flashOf(t, a.post(kit+"/archive", url.Values{"version": {"1"}})); f.Message != tc.want {
+			t.Errorf("%d services: flash = %q, want %q", len(tc.services), f.Message, tc.want)
+		}
+	}
 }

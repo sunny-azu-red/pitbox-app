@@ -9,7 +9,7 @@
 <div class="card">{{template "empty" (dict "Icon" "warehouse" "Title" "Add a vehicle first" "Text" "Kits belong to a vehicle." "Href" "/vehicles/new" "Action" "Add vehicle")}}</div>
 {{else}}
 <form class="card page-form" method="post" action="{{if $d.IsNew}}/kits{{else}}/kits/{{$f.ID}}{{end}}" novalidate>
-  {{if not $d.IsNew}}<input type="hidden" name="version" value="{{$f.Version}}">{{else}}<input type="hidden" name="back" value="{{$f.Back}}">{{end}}
+  {{if not $d.IsNew}}<input type="hidden" name="version" value="{{$f.Version}}">{{else}}<input type="hidden" name="back" value="{{$f.Back}}">{{with $f.CopyOf}}<input type="hidden" name="copy_of" value="{{.}}">{{end}}{{end}}
   {{template "form-key" $f.FormKey}}
   {{template "form-banners" $f}}
   {{/* While a vehicle is worked on, a new kit is for it: the Working on bar
@@ -78,6 +78,7 @@
       {{template "part-line-head"}}
       {{range $f.Lines}}{{template "line-row" (dict "Row" . "Prefix" "line")}}{{end}}
     </div>
+    {{template "put-aside"}}
     {{template "stock-badge-templates"}}
     {{template "item-picker" $d.Picker}}
     <template id="kit-line-template">{{template "line-row" (dict "Row" (emptyLine) "Prefix" "line")}}</template>
@@ -115,6 +116,7 @@
         {{template "part-line-head"}}
         {{range $f.HalfwayLines}}{{template "line-row" (dict "Row" . "Prefix" "halfway_line")}}{{end}}
       </div>
+      {{template "put-aside"}}
       <template id="halfway-line-template">{{template "line-row" (dict "Row" (emptyLine) "Prefix" "halfway_line")}}</template>
     </div>
   </div>

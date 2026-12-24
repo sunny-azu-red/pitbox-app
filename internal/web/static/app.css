@@ -2334,6 +2334,10 @@
   .flash-success { background: var(--ok-soft); color: var(--ok); }
   .flash-error { background: var(--danger-soft); color: var(--danger); }
   .flash-info { background: var(--info-soft); color: var(--info); } /* nothing was done, nothing needs doing */
+  /* Log service's, for the kit's parts it fills in now (Flash.For). */
+  .main:not(:has([data-kit-parts="full"])) > [data-for-parts="full"],
+  .main:not(:has([data-kit-parts="halfway"])) > [data-for-parts="halfway"] { display: none; }
+  .put-aside { margin: 12px 0 0; }
   .flash-undo { margin-left: auto; }
   @keyframes flash-in { from { opacity: 0; translate: 0 -4px; } }
 

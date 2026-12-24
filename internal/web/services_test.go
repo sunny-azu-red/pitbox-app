@@ -863,7 +863,7 @@ func TestKitMissingStates(t *testing.T) {
 	// No reminders: its schedule is there, with nothing next or due.
 	page = a.get(twoURL)
 	expectNot(t, page, "kit-hero", "(next)")
-	kitSays(t, page, "| Full 15 000 km Not done yet — | Halfway 7 500 km Not done yet —")
+	kitSays(t, page, "| Full 15 000 km Never done — | Halfway 7 500 km Never done —")
 }
 
 // A post without a schedule (from a kit page opened before each parts card
@@ -1271,6 +1271,27 @@ func TestKitDuplicate(t *testing.T) {
 	expect(t, form, http.StatusOK, "<h1>Add kit</h1>", `value="Oil service"`, `value="5000"`, "Warm the engine first",
 		`name="line_item" value="`+itoa(oil)+`"`, `name="line_item" value="`+itoa(ring)+`"`)
 	expectNot(t, form, `name="line_item" value="`+itoa(pads)+`"`, `name="version"`)
+	// It says what it leaves out, also when it comes back with an error; the
+	// oil is in its row then, with the refusal.
+	const archived = "OEM Rear Brake Pads is archived, so it isn&#39;t in this copy."
+	expect(t, form, http.StatusOK, `<div class="flash flash-info" role="status">`, archived+"</span>", `name="copy_of" value="`+itoa(src)+`"`)
+	back := url.Values{"copy_of": {itoa(src)}, "vehicle_id": {itoa(k1290)}, "name": {"Oil service"},
+		"line_item": {itoa(oil)}, "line_item_text": {"Silkolene 15W50 PRO 4 XP"}, "line_qty": {"2"}, "line_unit": {"l"}}
+	expect(t, a.post("/kits", back), http.StatusUnprocessableEntity, archived+"</span>")
+	// A part archived while the form was open is in it still.
+	back.Set("line_item", itoa(pads))
+	back.Set("line_item_text", "OEM Rear Brake Pads")
+	back.Set("line_unit", "")
+	back.Set("vehicle_id", itoa(k390))
+	back.Set("name", "")
+	came := a.post("/kits", back)
+	expect(t, came, http.StatusUnprocessableEntity, `name="line_item" value="`+itoa(pads)+`"`)
+	expectNot(t, came, "in this copy")
+	// The oil put aside (app.js sends no such row) is named, too.
+	back.Set("vehicle_id", itoa(k1290))
+	back.Set("line_item", itoa(ring))
+	back.Set("line_item_text", "")
+	expect(t, a.post("/kits", back), http.StatusUnprocessableEntity, archived+" Silkolene 15W50 PRO 4 XP isn&#39;t for KTM 1290, so it isn&#39;t in this copy.</span>")
 	if vehicleChecked(form.Body.String(), k390) {
 		t.Error("the copy starts with the source's vehicle picked")
 	}
@@ -1295,6 +1316,27 @@ func TestKitDuplicate(t *testing.T) {
 	}
 	expect(t, form, http.StatusOK, `name="line_item" value="`+itoa(ring)+`"`)
 	expectNot(t, form, `name="line_item" value="`+itoa(oil)+`"`)
+	expect(t, form, http.StatusOK, archived+" Silkolene 15W50 PRO 4 XP isn&#39;t for KTM 1290, so it isn&#39;t in this copy.</span>")
+	// Log service with the kit says it too, and the count over its parts
+	// has every row.
+	const notFilled = "OEM Rear Brake Pads is archived, so it isn&#39;t filled in from the kit.</span>"
+	const forFull = `role="status" data-for-parts="full">`
+	expect(t, a.get("/services/new?kit="+itoa(src)), http.StatusOK, notFilled, forFull)
+	expect(t, a.post("/services", url.Values{"kit_id": {itoa(src)}, "vehicle_id": {itoa(k390)}}), http.StatusUnprocessableEntity, notFilled)
+	expect(t, a.get(kitPath(src)), http.StatusOK, "<span>3 parts · 1 archived · 1 missing</span>")
+	// Each of its lists has its own note, which shows with it (CSS).
+	both := a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Chain"}, "interval_distance": {"5000"}, "between": {"halfway"},
+		"line_item": {itoa(oil)}, "line_qty": {"1"}, "line_unit": {"ml"}, "halfway_line_item": {itoa(ring)}, "halfway_line_qty": {"1"}, "halfway_line_unit": {""}})
+	expect(t, both, http.StatusSeeOther)
+	if _, err := a.store.ArchiveItem(context.Background(), ring, cur(t, a.store, store.WhatItem, ring)); err != nil {
+		t.Fatal(err)
+	}
+	bothPath := both.Header().Get("Location")
+	log := a.get("/services/new?kit=" + itoa(mustID(t, bothPath)))
+	expect(t, log, http.StatusOK, `data-for-parts="halfway">`)
+	expectNot(t, log, forFull)
+	// Nothing missing beside an archived one isn't "all in stock".
+	expect(t, a.get(bothPath), http.StatusOK, "<span>1 part · 1 archived</span>")
 	// While a vehicle is worked on, the copy is for it, and another
 	// vehicle's kit is out of view, as its page is.
 	expect(t, a.getWorking(dup, itoa(k390)), http.StatusOK, `name="vehicle_id" value="`+itoa(k390)+`"`)

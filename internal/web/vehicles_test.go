@@ -303,13 +303,16 @@ func TestVehicleNamesWhatItKeeps(t *testing.T) {
 	if f := flashOf(t, a.postV(page+"/archive", nil)); f.Message != "Archived KTM 390. Its kit stays; restore it any time." {
 		t.Errorf("message = %q", f.Message)
 	}
-	expect(t, a.get("/vehicles?archived=1"), http.StatusOK, "<title>Archived vehicles ·", "<h1>Archived vehicles</h1>")
+	expect(t, a.get("/vehicles?archived=1"), http.StatusOK, "<title>Archived vehicles ·", "<h1>Archived vehicles</h1>", "<span>Open one to restore it.</span>")
+	expect(t, a.get(kit), http.StatusOK, "Never done")
+	expectNot(t, a.get(kit), "Not done yet")
 	// Nothing more will come, so nothing is "yet".
 	expect(t, a.get(page), http.StatusOK, "No services logged.<")
 	expect(t, a.get(kit), http.StatusOK, ">No services logged with this kit.<", ">No parts.<")
 	expect(t, a.get("/activity?v="+itoa(k390)+"&kind=used"), http.StatusOK, "Nothing matches")
 
 	expect(t, a.postV(page+"/restore", nil), http.StatusSeeOther)
+	expectNot(t, a.get("/vehicles?archived=1"), "Open one to restore it")
 	expect(t, a.post("/services", url.Values{"vehicle_id": {itoa(k390)}, "title": {"Chain clean"}, "performed_on": {"2026-10-20"}, "odometer": {"10000"}}), http.StatusSeeOther)
 	expect(t, a.get(page), http.StatusOK, "It has 1 service and 1 kit, so", "keeps its service and kit,")
 	if f := flashOf(t, a.postV(page+"/archive", nil)); f.Message != "Archived KTM 390. Its service and kit stay; restore it any time." {

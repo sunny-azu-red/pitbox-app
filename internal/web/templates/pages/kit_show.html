@@ -28,7 +28,7 @@
   {{$shop := and .CanShop (toList .Lines .Listed)}}
   <div class="card-head">
     <h2>{{icon "package"}} {{.Title}}</h2>
-    <span class="meta">{{if .Sort.Custom}}{{$h := about "Show the parts in the order of the kit"}}<a class="more sort-reset" href="{{.Sort.ResetHref}}" {{$h.Attrs}}>{{icon "x"}} Reset order</a>{{template "hint" $h}}{{if .Readiness.Lines}}<span>·</span>{{end}}{{end}}{{if .Readiness.Lines}}<span>{{plural .Readiness.Lines "part"}}{{if .Readiness.Ready}} · all in stock{{else if .Readiness.ShortLines}} · {{.Readiness.ShortLines}} missing{{end}}</span>{{end}}</span>
+    <span class="meta">{{if .Sort.Custom}}{{$h := about "Show the parts in the order of the kit"}}<a class="more sort-reset" href="{{.Sort.ResetHref}}" {{$h.Attrs}}>{{icon "x"}} Reset order</a>{{template "hint" $h}}{{if .Lines}}<span>·</span>{{end}}{{end}}{{if .Lines}}<span>{{plural .Readiness.All "part"}}{{with .Readiness.Archived}} · {{.}} archived{{end}}{{if and .Readiness.Ready (not .Readiness.Archived)}} · all in stock{{else if .Readiness.ShortLines}} · {{.Readiness.ShortLines}} missing{{end}}</span>{{end}}</span>
   </div>
   {{if .Lines}}
   {{template "kit-parts-table" (dict "Lines" .Lines "Sort" .Sort "Listed" .Listed)}}
@@ -79,7 +79,7 @@
     {{else if $due.Lead}}
       {{template "kit-limit" (dict "L" $due.Lead)}}
     {{else}}
-      <div class="kit-limit">{{icon "history"}}<span>{{with $k.LastDone}}<strong>Last done {{date .PerformedOn}}</strong><span class="muted">at {{distance .Odometer $k.VehicleDistanceUnit}}</span>{{else}}<strong>Not done yet</strong>{{end}}</span></div>
+      <div class="kit-limit">{{icon "history"}}<span>{{with $k.LastDone}}<strong>Last done {{date .PerformedOn}}</strong><span class="muted">at {{distance .Odometer $k.VehicleDistanceUnit}}</span>{{else}}<strong>{{.View.NotDone}}</strong>{{end}}</span></div>
     {{end}}
     </div>
     <div class="kit-parts">
@@ -107,7 +107,7 @@
     <tr{{if .Next}} class="next {{$d.View.Due.State}}"{{end}}>
       <th scope="row"><span class="schedule-kind">{{template "tier-mark" (dict "Tier" .Tier)}} {{.Tier.Label}}{{if .Next}}<span class="sr-only"> (next)</span>{{end}}</span>{{with .Between}}<span class="schedule-count">{{.}} between fulls</span>{{end}}</th>
       <td>{{if .Months}}{{months .Months}}{{end}}{{with .Distance}}<span>{{distance . $unit}}</span>{{end}}{{if .Past}}—{{else if not (or .Months .Distance)}}No interval{{end}}</td>
-      <td>{{with .Last}}<a href="/services/{{.ID}}">{{date .PerformedOn}}</a><span>{{distance .Odometer $unit}}</span>{{else}}{{if .Missed}}Missed{{else}}Not done yet{{end}}{{end}}</td>
+      <td>{{with .Last}}<a href="/services/{{.ID}}">{{date .PerformedOn}}</a><span>{{distance .Odometer $unit}}</span>{{else}}{{if .Missed}}Missed{{else}}{{$d.View.NotDone}}{{end}}{{end}}</td>
       <td>{{with .Due.DueDate}}{{date .}}{{end}}{{with .Due.DueOdometer}}<span>{{distance . $unit}}</span>{{end}}{{if not (or .Due.DueDate .Due.DueOdometer)}}—{{end}}</td>
     </tr>
     {{end}}

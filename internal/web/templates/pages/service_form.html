@@ -124,6 +124,7 @@
       {{template "part-line-head"}}
       {{range $f.Parts}}{{template "line-row" (dict "Row" . "Prefix" "part")}}{{end}}
     </div>
+    {{template "put-aside"}}
     {{/* A new service with a kit: the rows of each tier, and none (an
          inspection's, or a previous owner's service: app.js). */}}
     {{if and (not $f.ID) $f.KitID}}

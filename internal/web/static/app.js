@@ -647,7 +647,8 @@
   // "KTM Oil Filter Service Kit"), else is put aside (hidden, its fields
   // disabled so they aren't sent) where it is, and comes back when a
   // vehicle it fits is picked again, as typed. Empty rows and text that
-  // names no item stay. The list follows by itself (itemScope); "add the
+  // names no item stay. What is put aside is named under the rows (the
+  // "put-aside" partial). The list follows by itself (itemScope); "add the
   // item" adds one for it. A save refused for another field forgets the
   // rows put aside: they weren't sent.
   function followVehicle(form) {
@@ -675,6 +676,7 @@
       // What a row's text names may change with what is offered: "oil
       // filter", two items' name, is one vehicle's own.
       rows.querySelectorAll(".part-line:not(.row-head):not([hidden]) input[data-item-pick]").forEach(followItem);
+      nameAside(rows); // also when only the vehicle's name changes
       if (!changed) return;
       if (!rows.querySelector(".part-line:not(.row-head):not([hidden])")) {
         if (rows.hasAttribute("data-row-template")) addRow(rows);
@@ -685,6 +687,21 @@
     form.querySelectorAll("a[data-vehicle-href]").forEach(function (a) {
       a.href = a.getAttribute("data-vehicle-href") + (picked ? "?vehicle=" + encodeURIComponent(picked.value) : "");
     });
+  }
+  // nameAside says which of the rows' parts are put aside: "Chain and
+  // Sprocket aren't for KTM 390, so they're left out."
+  function nameAside(rows) {
+    var note = rows.nextElementSibling;
+    if (!note || !note.matches(".put-aside")) return;
+    var names = Array.prototype.map.call(rows.querySelectorAll(".part-line:not(.row-head)[hidden] input[data-item-pick]"), function (input) {
+      return input.value.trim();
+    }).filter(function (name, i, all) { return all.indexOf(name) === i; });
+    note.hidden = !names.length;
+    if (!names.length) return;
+    var last = names.pop();
+    var scope = itemScope(document.getElementById(rows.querySelector("input[data-item-pick]").getAttribute("data-item-pick")));
+    note.querySelector("span").textContent = (names.length ? names.join(", ") + " and " + last + " aren't" : last + " isn't") + " for " + scope.name +
+      (names.length ? ", so they're left out." : ", so it's left out.");
   }
   document.addEventListener("click", function (e) {
     var start = e.target.closest("a[data-kit-start]");

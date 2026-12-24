@@ -643,6 +643,15 @@ func (v kitView) Reminds() bool {
 	return !v.Kit.Archived() && !v.VehicleArchived && v.Due.State != stock.DueNone
 }
 
+// NotDone says that nothing is logged with the kit, or for a kind of its
+// service: "yet" while it still can be.
+func (v kitView) NotDone() string {
+	if v.Kit.Archived() || v.VehicleArchived {
+		return "Never done"
+	}
+	return "Not done yet"
+}
+
 // NextName is the next service's name ("Halfway"), empty for a kit with one
 // kind to do, which needs none: its sentence is "Due in 2 000 km".
 func (v kitView) NextName() string {

@@ -400,7 +400,10 @@ func TestArchiveItemFlow(t *testing.T) {
 	expect(t, a.get(path), http.StatusOK, "Archived", "Its stock changes stay, and it stays in 1 kit.", `action="`+path+`/restore"`)
 	stockPage := a.get("/stock")
 	expectNot(t, stockPage, "15W50 PRO 4 XP")
-	expect(t, a.get("/stock?archived=1"), http.StatusOK, "15W50 PRO 4 XP", `<span class="badge badge-muted" data-hint="Archived `, `<svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> <span class="badge-word">Archived</span></span>`)
+	expectNot(t, a.get("/stock?archived=1"), "Everything on the shelf")
+	expect(t, a.get("/stock?archived=1&general=1"), http.StatusOK, "<h1>Archived items</h1>", "Archived General items <")
+	expect(t, a.get("/stock?archived=1&v="+itoa(k390)), http.StatusOK, "<title>KTM 390 archived items ·", "<h1>KTM 390 archived items</h1>", "Archived items for KTM 390 <")
+	expect(t, a.get("/stock?archived=1"), http.StatusOK, "<title>Archived items ·", "<h1>Archived items</h1>", "All archived items <", "15W50 PRO 4 XP", `<span class="badge badge-muted" data-hint="Archived `, `<svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> <span class="badge-word">Archived</span></span>`)
 	expect(t, a.get(kit), http.StatusOK, "15W50 PRO 4 XP", `Edit the kit to replace or remove it."><svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> Archived</span>`)
 
 	// Saving the kit keeps the archived line.

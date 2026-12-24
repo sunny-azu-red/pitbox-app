@@ -763,3 +763,61 @@ func TestNoteDotsMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// 00012 gives the notes of a stock row's − and + their new words, on the
+// items and in the trash, and leaves what the user wrote.
+func TestQuickNotesMigration(t *testing.T) {
+	pool, provider := migrationDB(t)
+	ctx := context.Background()
+	if _, err := provider.UpTo(ctx, 11); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO items (name, unit, quantity) VALUES ('Chain lube', 'piece', 10)`); err != nil {
+		t.Fatal(err)
+	}
+	notes := []struct {
+		kind, was string
+		delta     int
+		want      string
+	}{
+		{"used", "Quick adjust", -1, "Quick −"},
+		{"adjusted", "Quick adjust", 1, "Quick +"},
+		{"adjusted", "Quick adjust", -1, "Quick −"}, // turned round on its edit form
+		{"bought", "Quick adjust", 1, "Quick adjust"},
+		{"adjusted", "Quick adjust, twice", 1, "Quick adjust, twice"},
+		{"used", "", -1, ""},
+	}
+	for _, n := range notes {
+		if _, err := pool.Exec(ctx, `INSERT INTO stock_movements (item_id, kind, delta, note, occurred_on) VALUES (1, $1, $2, $3, '2027-01-03')`, n.kind, n.delta, n.was); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO trash (kind, label, payload)
+		SELECT 'movement', 'All', jsonb_build_object('item_id', 1, 'stock_movements', jsonb_agg(to_jsonb(m) ORDER BY id)) FROM stock_movements m
+		UNION ALL SELECT 'shopping', 'None', '{"shopping_entries": []}'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(ctx, 12); err != nil {
+		t.Fatal(err)
+	}
+	for i, n := range notes {
+		wantVersion := 1
+		if n.want != n.was {
+			wantVersion = 2
+		}
+		var got, kept string
+		var version int
+		if err := pool.QueryRow(ctx, `
+			SELECT m.note, m.version, t.payload->'stock_movements'->($1::int)->>'note'
+			FROM stock_movements m, trash t WHERE m.id = $1::int + 1 AND t.kind = 'movement'`, i).Scan(&got, &version, &kept); err != nil {
+			t.Fatal(err)
+		}
+		if got != n.want || kept != n.want || version != wantVersion {
+			t.Errorf("%s %+d %q: %q (version %d), in the trash %q, want %q (version %d)", n.kind, n.delta, n.was, got, version, kept, n.want, wantVersion)
+		}
+	}
+	if _, err := provider.DownTo(ctx, 11); err != nil {
+		t.Fatal(err)
+	}
+}

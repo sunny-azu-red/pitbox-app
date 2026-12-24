@@ -3736,8 +3736,11 @@ test("duplicate a kit for another vehicle", async ({ page }, testInfo) => {
   await empty.fill("");
   // Its parts are KTM 390's: for KTM 1290 they are put aside (not sent),
   // and the list offers KTM 1290's items and the General ones.
+  const aside = page.locator("#kit-lines + .put-aside");
+  await expect(aside).toBeHidden();
   await pickVehicle(page, "KTM 1290");
   await expect(shown).toHaveCount(1);
+  await expect(aside).toHaveText(/^KTM Oil Filter.* for KTM 1290, so (it's|they're) left out\.$/);
   const left = shown.first().locator('input[name="line_item_text"]');
   await expect(left).toHaveValue("");
   await left.fill("e");
@@ -3751,6 +3754,7 @@ test("duplicate a kit for another vehicle", async ({ page }, testInfo) => {
   // Back to KTM 390: they come back as they were.
   await pickVehicle(page, "KTM 390");
   await expect(shown).toHaveCount(parts + 1);
+  await expect(aside).toBeHidden();
   await expect(page.locator('#kit-lines input[name="line_item"]:not(:disabled)')).toHaveCount(parts + 1);
   // For KTM 1290 they stay out of what is saved.
   await pickVehicle(page, "KTM 1290");
@@ -5880,6 +5884,47 @@ test("a kit's notes are beside what is next, or under it, and the app has one re
     ];
   });
   expect(new Set(reds).size, reds.join(" ")).toBe(1);
+
+  await page.goto(kit);
+  await (await headAction(page, "button", "Delete")).click();
+  await expect(page.locator(".flash-success")).toBeVisible();
+});
+
+test("Log service says which of the kit's archived parts it leaves out, for the schedule picked", async ({ page }) => {
+  await page.goto("/vehicles");
+  const vehicle = (await page.locator("a.vehicle-card").filter({ hasText: "KTM 1290" }).first().getAttribute("href"))!.match(/\d+/)![0];
+  for (const name of ["Cable tie", "Hose clip"]) await addItem(page, { name, qty: "4", vehicles: ["KTM 1290"] });
+  await page.goto(`/kits/new?vehicle=${vehicle}`);
+  await page.getByLabel("Name", { exact: true }).fill("Hoses");
+  await showBetween(page);
+  await pickPart(page.locator('input[name="line_item_text"]').first(), "Cable tie");
+  await page.locator('input[name="line_qty"]').first().fill("1");
+  await pickPart(page.locator('input[name="halfway_line_item_text"]').first(), "Hose clip");
+  await page.locator('input[name="halfway_line_qty"]').first().fill("1");
+  await page.getByRole("button", { name: "Save kit" }).click();
+  await expect(page.locator(".flash-success")).toBeVisible();
+  const kit = page.url();
+  for (const name of ["Cable tie", "Hose clip"]) {
+    await page.goto(kit);
+    await page.locator(".kit-lines").getByRole("link", { name }).first().click();
+    await (await headAction(page, "button", "Archive")).click();
+    await expect(page.locator(".flash-success")).toContainText("Archived");
+  }
+
+  await page.goto(kit);
+  await (await headAction(page, "link", "Log service")).click();
+  const notes = page.locator(".flash").locator("visible=true");
+  const pick = (tier: string) => page.locator("label").filter({ has: page.locator(`input[name="kit_tier"][value="${tier}"]`) }).click();
+  await pick("full");
+  await expect(notes).toHaveText(["Cable tie is archived, so it isn't filled in from the kit."]);
+  await pick("halfway");
+  await expect(notes).toHaveText(["Hose clip is archived, so it isn't filled in from the kit."]);
+  // A previous owner's service takes nothing from the kit.
+  const on = page.locator('input[name="performed_on"]'), today = await on.inputValue();
+  await on.fill("2024-01-10");
+  await expect(notes).toHaveCount(0);
+  await on.fill(today);
+  await expect(notes).toHaveText(["Hose clip is archived, so it isn't filled in from the kit."]);
 
   await page.goto(kit);
   await (await headAction(page, "button", "Delete")).click();

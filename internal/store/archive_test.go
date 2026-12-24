@@ -262,7 +262,7 @@ func TestArchiveKitRequiredByWarranty(t *testing.T) {
 	}
 	var conflict *store.ConflictError
 	err = s.ArchiveKit(ctx, id, cur(t, s, store.WhatKit, id))
-	if !errors.As(err, &conflict) || conflict.Message != `Untick "Required by the warranty" before archiving Oil Service: its services count for the warranty.` {
+	if !errors.As(err, &conflict) || conflict.Message != `Untick "Required by the warranty" before archiving Oil Service.` {
 		t.Fatalf("ticked: want the ConflictError, got %v", err)
 	}
 	if k, _ := s.GetKit(ctx, id); k.Archived() {
