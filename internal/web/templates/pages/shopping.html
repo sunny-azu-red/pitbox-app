@@ -30,10 +30,10 @@
         </li>
         {{end}}
       </ul>
-      {{/* Its export goes with it, as the stock's does. */}}
       {{$export := withQuery "/shopping/export.txt" ($d.VehicleQuery $d.VehicleID)}}<div class="card-foot card-actions"><a class="btn btn-sm" href="{{$export}}" data-copy-url="{{$export}}">{{icon "copy"}} Copy as text</a></div>
       {{else}}
       {{template "empty" (dict "Sub" true "Icon" "shopping-cart" "Title" "Nothing to buy" "Text" "Add items below, or use the suggestions.")}}
+      <div class="card-foot card-actions"><button class="btn btn-sm" type="button" disabled>{{icon "copy"}} Copy as text</button></div>
       {{end}}
     </section>
 

@@ -773,3 +773,33 @@ func TestNothingToExportIsFaded(t *testing.T) {
 	expect(t, rec, http.StatusOK, "Nothing in stock for Moped")
 	expectNot(t, rec, "Add the parts and fluids you keep for it.")
 }
+
+// A vehicle, or General, without any stock says so on Stock too: choosing it
+// isn't a search that found nothing. A search in it is.
+func TestEmptyVehicleOnStock(t *testing.T) {
+	a := newApp(t)
+	a.seed()
+	id, err := a.store.CreateVehicle(context.Background(), anchored(stock.VehicleInput{Name: "Moped", Kind: stock.KindMotorcycle, Color: "#336699"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := itoa(id)
+	const none, add = "<h3>Nothing in stock for Moped</h3>", "Add the parts and fluids you keep for it."
+	for _, path := range []string{vehiclePath(id), "/stock?v=" + v, "/stock?v=" + v + "&view=list", "/stock?v=" + v + "&general=1"} {
+		rec := a.get(path)
+		expect(t, rec, http.StatusOK, none, add, `href="/items/new?vehicle=`+v+`"`)
+		expectNot(t, rec, "Nothing matches")
+	}
+	expect(t, a.get("/stock?general=1"), http.StatusOK, "<h3>No general stock yet</h3>", "aren&#39;t tied to a vehicle")
+	for _, path := range []string{"/stock?v=" + v + "&q=pads", "/stock?v=" + v + "&low=1", "/stock?general=1&instock=1&q=zzz"} {
+		rec := a.get(path)
+		expect(t, rec, http.StatusOK, "Nothing matches")
+		expectNot(t, rec, none, "No general stock yet")
+	}
+	if err := a.store.ArchiveVehicle(context.Background(), id, cur(t, a.store, store.WhatVehicle, id)); err != nil {
+		t.Fatal(err)
+	}
+	rec := a.get("/stock?v=" + v)
+	expect(t, rec, http.StatusOK, none+"</div>") // no text or button after it
+	expectNot(t, rec, add)
+}

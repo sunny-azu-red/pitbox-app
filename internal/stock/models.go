@@ -955,6 +955,8 @@ func (e TrashEntry) Verb() string {
 		return "Added"
 	case strings.HasSuffix(e.Label, " ("+TrashTickedOff+")"):
 		return "Ticked off"
+	default:
+		return "Removed" // as the list's own message says
 	}
 	return "Deleted"
 }

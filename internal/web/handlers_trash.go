@@ -186,11 +186,21 @@ func trashName(kind, label string) string {
 	return name
 }
 
-// trashAsk is what the question before deleting a trash entry for good
-// calls it: its name, and which one, as an item may have several stock
-// changes there ("the purchase of Brake Pads (+2 pcs, 3 Jan 2027)").
-func trashAsk(kind, label string) string {
+// trashGone is what a trash entry is called once it is deleted for good: a
+// shopping list entry says it is one, or it would read as the item going.
+func trashGone(kind, label string) string {
 	name := trashName(kind, label)
+	if kind == store.TrashShopping || kind == store.TrashBought {
+		return "the shopping list entry " + name
+	}
+	return name
+}
+
+// trashAsk is what the question before that calls it: also which one, as an
+// item may have several stock changes there ("the purchase of Brake Pads
+// (+2 pcs, 3 Jan 2027)").
+func trashAsk(kind, label string) string {
+	name := trashGone(kind, label)
 	if kind == store.TrashMovement {
 		if _, which := cutLast(label, " ("); which != "" {
 			name += " (" + which
@@ -223,7 +233,7 @@ func (s *Server) trashPurge(w http.ResponseWriter, r *http.Request) error {
 	} else if err != nil {
 		return err
 	}
-	msg := "Permanently deleted " + trashName(e.Kind, e.Label)
+	msg := "Permanently deleted " + trashGone(e.Kind, e.Label)
 	if others > 0 {
 		msg += fmt.Sprintf(", and %d more %s in the trash that needed it", others, pluralOnly(others, "thing"))
 	}

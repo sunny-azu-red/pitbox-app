@@ -365,14 +365,18 @@ func TestNewItemFromShoppingKeepsMatchesAfterAnError(t *testing.T) {
 
 // TestShoppingCopyInCard: Copy as text goes with the list it copies, in the
 // "On the list" card's foot, not in the page header; with nothing on the
-// list there is none.
+// list it is faded.
 func TestShoppingCopyInCard(t *testing.T) {
 	a := newApp(t)
 	a.seed()
-	expectNot(t, a.get("/shopping"), "Copy as text")
+	const off = `<button class="btn btn-sm" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg> Copy as text</button>`
+	empty := a.get("/shopping")
+	expect(t, empty, http.StatusOK, "Nothing to buy", `<div class="card-foot card-actions">`+off)
+	expectNot(t, empty, "/shopping/export.txt")
 	expect(t, a.post("/shopping", url.Values{"item": {"Chain lube"}, "quantity": {"2"}}), http.StatusSeeOther)
 	rec := a.get("/shopping")
 	expect(t, rec, http.StatusOK, `<div class="card-foot card-actions"><a class="btn btn-sm" href="/shopping/export.txt" data-copy-url="/shopping/export.txt">`)
+	expectNot(t, rec, off)
 	if strings.Contains(headActions(t, rec), "Copy as text") || strings.Contains(headActions(t, rec), "actions") {
 		t.Errorf("the shopping list's header has buttons:\n%s", headActions(t, rec))
 	}

@@ -1,6 +1,6 @@
 {{/* The page header (layout.html writes it from these). */}}
 {{define "head-title"}}Trash{{end}}
-{{define "head-line"}}<span>Everything you deleted stays here until you empty it, and can be put back as it was.</span>{{end}}
+{{define "head-line"}}<span>Everything you deleted or ticked off stays here until you empty it, and can be put back as it was.</span>{{end}}
 {{define "head-actions"}}
 {{if .Data}}
 <button class="btn btn-danger" type="button" commandfor="confirm-empty" command="show-modal">{{icon "trash-2"}} Empty trash</button>
@@ -19,7 +19,7 @@
         <span class="meta">{{.Verb}} {{ago .DeletedAt}}</span>
       </span>
       <form class="inline-form" method="post" action="/trash/{{.ID}}/restore"><button class="btn btn-sm btn-primary" type="submit">{{icon "undo-2"}} {{if eq .Kind "bought"}}Undo{{else}}Restore{{end}}</button></form>
-      {{$h := hint "Delete permanently"}}<button class="icon-btn" type="button" commandfor="confirm-{{.ID}}" command="show-modal" aria-label="Delete {{.Label}} permanently" {{$h.Attrs}}>{{icon "trash-2"}}</button>{{template "hint" $h}}
+      {{$h := hint "Delete permanently"}}<button class="icon-btn" type="button" commandfor="confirm-{{.ID}}" command="show-modal" aria-label="Delete {{trashAsk .Kind .Label}} permanently" {{$h.Attrs}}>{{icon "trash-2"}}</button>{{template "hint" $h}}
       {{$also := ""}}{{if eq .Kind "item"}}{{$also = " Deleted stock changes, services, photos and shopping list entries that used it go too."}}{{else if eq .Kind "vehicle"}}{{$also = " Its deleted services and kits go too."}}{{end}}
       {{template "confirm-dialog" (dict "ID" (print "confirm-" .ID) "Title" (print "Delete " (trashAsk .Kind .Label) " permanently?") "Text" (print "It can't be " (or (and (eq .Kind "bought") "undone") "restored") " after that." $also) "Action" (print "/trash/" .ID "/purge") "Button" "Delete permanently")}}
     </li>

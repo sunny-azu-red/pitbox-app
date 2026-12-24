@@ -278,7 +278,7 @@ func TestArchivingAListedItemKeepsItsEntry(t *testing.T) {
 	if len(trash) != 1 || trash[0].Kind != store.TrashShopping {
 		t.Fatalf("trash = %+v", trash)
 	}
-	expect(t, a.get("/trash"), http.StatusOK, `<span class="title">Shopping list: OEM Rear Brake Pads</span>`, `<span class="meta">Deleted `)
+	expect(t, a.get("/trash"), http.StatusOK, `<span class="title">Shopping list: OEM Rear Brake Pads</span>`, `<span class="meta">Removed `)
 	// While the item is archived the entry can't come back.
 	if f := flashOf(t, a.post("/trash/"+itoa(trash[0].ID)+"/restore", nil)); f.Kind != "error" {
 		t.Errorf("restore while archived = %+v", f)

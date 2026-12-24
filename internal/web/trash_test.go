@@ -125,7 +125,7 @@ func TestPermanentDeletesAskInADialog(t *testing.T) {
 	id := itoa(flashOf(t, a.postV(rec.Header().Get("Location")+"/delete", nil)).Undo)
 	page := a.get("/trash")
 	expect(t, page, http.StatusOK,
-		`type="button" commandfor="confirm-`+id+`" command="show-modal" aria-label="Delete Service: Top up`,
+		`type="button" commandfor="confirm-`+id+`" command="show-modal" aria-label="Delete Top up`,
 		`<dialog class="confirm" id="confirm-`+id+`" closedby="any" aria-labelledby="confirm-`+id+`-title"`,
 		`<form class="form-actions" method="post" action="/trash/`+id+`/purge">`,
 		`command="close" autofocus>Cancel</button>`,
@@ -341,26 +341,36 @@ func TestTrashNamesTheThing(t *testing.T) {
 		{deleted(stock.MoveUsed), "Used: OEM Rear Brake Pads (−1 pcs, ", "Deleted ", "the use of OEM Rear Brake Pads"},
 		{deleted(stock.MoveAdjusted), "Adjusted: OEM Rear Brake Pads (&#43;1 pcs, ", "Deleted ", "the adjustment of OEM Rear Brake Pads"},
 		{deleted(stock.MoveBought), "Bought: OEM Rear Brake Pads (&#43;2 pcs, ", "Deleted ", "the purchase of OEM Rear Brake Pads"},
-		{flashOf(t, a.postV(listed("Zip ties")+"/bought", nil)).Undo, "Shopping list: Zip ties (ticked off)<", "Ticked off ", "Zip ties"},
-		{flashOf(t, a.postV(listed("Rags (blue)")+"/delete", nil)).Undo, "Shopping list: Rags (blue)<", "Deleted ", "Rags (blue)"},
+		{flashOf(t, a.postV(listed("Zip ties")+"/bought", nil)).Undo, "Shopping list: Zip ties (ticked off)<", "Ticked off ", "the shopping list entry Zip ties"},
+		{flashOf(t, a.postV(listed("Rags (blue)")+"/delete", nil)).Undo, "Shopping list: Rags (blue)<", "Removed ", "the shopping list entry Rags (blue)"},
 	} {
 		if tt.undo == 0 {
 			t.Fatalf("%s: no Undo", tt.name)
 		}
 		_, row, _ := strings.Cut(a.get("/trash").Body.String(), `<span class="title">`+tt.title)
 		row, _, _ = strings.Cut(row, "</li>")
-		for _, want := range []string{`<span class="meta">` + tt.meta, "Delete " + tt.name} {
+		for _, want := range []string{`<span class="meta">` + tt.meta, "Delete " + tt.name, `aria-label="Delete ` + tt.name} {
 			if !strings.Contains(row, want) {
 				t.Errorf("%s: no %q in its row:\n%s", tt.title, want, row)
 			}
 		}
 		asks := regexp.MustCompile(`Delete ` + regexp.QuoteMeta(tt.name) + `( \(&#43;2 pcs, [^()]+\)| \(&#43;1 pcs, [^()]+\)| \(−1 pcs, [^()]+\))? permanently\?`).FindStringSubmatch(row)
-		if asks == nil || (asks[1] != "") != strings.HasPrefix(tt.name, "the ") {
+		if asks == nil || (asks[1] != "") != strings.HasSuffix(tt.name, "Brake Pads") {
 			t.Errorf("%s: asked %q", tt.name, asks)
 		}
 		if got := flashOf(t, a.post("/trash/"+itoa(tt.undo)+"/purge", nil)); got != (Flash{Kind: "success", Message: "Permanently deleted " + tt.name}) {
 			t.Errorf("purge: %+v, want %q", got, tt.name)
 		}
+	}
+	// So does a purchase ticked off the list: its item is in stock.
+	entry, err := a.store.AddShopping(ctx, stock.ShoppingInput{ItemID: &pads})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bought := flashOf(t, a.postV("/shopping/"+itoa(entry)+"/bought", url.Values{"amount": {"1"}})).Undo
+	expect(t, a.get("/trash"), http.StatusOK, "Everything you deleted or ticked off stays here", "Delete the shopping list entry OEM Rear Brake Pads permanently?")
+	if got := flashOf(t, a.post("/trash/"+itoa(bought)+"/purge", nil)).Message; got != "Permanently deleted the shopping list entry OEM Rear Brake Pads" {
+		t.Errorf("purge: %q", got)
 	}
 	// Undoing a tick says the thing alone.
 	undo := flashOf(t, a.postV(listed("Zip ties")+"/bought", nil)).Undo

@@ -252,7 +252,7 @@ The layout turns them into `<div class="page-head" id="page-head">`, holding the
 
 ### Header buttons
 
-The header holds what you do to or from the page's subject, and nothing that acts on one card or list of it (that goes in the card's foot or the list's heading, small: the vehicle page's and Services' **Add kit**, Shopping's **Copy as text**, the stock's **Copy as text** and **CSV**). A page that is one table may keep its export in the header (Activity's **CSV**), shown only when there is something to export. With nothing to export, one that stands among other buttons in a list's heading (Stock's, the vehicle page's) stays in its place, faded (`disabled`, as an item's − is with nothing in stock); one alone in a card's foot or in the header isn't there.
+The header holds what you do to or from the page's subject, and nothing that acts on one card or list of it (that goes in the card's foot or the list's heading, small: the vehicle page's and Services' **Add kit**, Shopping's **Copy as text**, the stock's **Copy as text** and **CSV**). A page that is one table may keep its export in the header (Activity's **CSV**), in it. With nothing to export, each stays in its place, faded (`disabled`, as an item's − is with nothing in stock), never hidden.
 
 * **At most one main button** (`btn-primary`, tinted): the page's most common action (**Add item**, **Log service**, **Add vehicle**); **Restore** takes its place on an archived record.
 * **In this order, left to right:** Edit, Duplicate, the other actions, the main button, then Archive or Delete (Restore when archived). A button alone (Stock's Add item, Activity's CSV, Trash's Empty trash, a stock change's Delete) needs no order.

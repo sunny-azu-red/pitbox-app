@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -95,7 +96,8 @@ func TestHeadActions(t *testing.T) {
 		if strings.Contains(src, "btn-ghost") || strings.Contains(src, `"chevron-left"`) {
 			t.Errorf("%s: a back button in the header: the nav and the line's chips lead up, the browser's Back goes back", p)
 		}
-		buttons := button.FindAllString(src, -1)
+		// A faded one stands in the place of the one it is instead of.
+		buttons := slices.DeleteFunc(button.FindAllString(src, -1), func(b string) bool { return strings.HasSuffix(b, " disabled>") })
 		if len(buttons) < 2 {
 			continue
 		}

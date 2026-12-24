@@ -317,14 +317,22 @@ func TestMovementEditHeader(t *testing.T) {
 	}
 }
 
-// TestActivityCSVOnlyWithRows: Activity's CSV shows when there is something
-// to export, and not when the filters find nothing.
+// TestActivityCSVOnlyWithRows: Activity's CSV is there when there is
+// something to export, and faded when the filters find nothing.
 func TestActivityCSVOnlyWithRows(t *testing.T) {
 	a := newApp(t)
-	expectNot(t, a.get("/activity"), "/activity/export.csv")
+	off := `<button class="btn" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg> CSV</button>`
+	faded := func(path string) {
+		t.Helper()
+		rec := a.get(path)
+		expect(t, rec, http.StatusOK, off)
+		expectNot(t, rec, "/activity/export.csv")
+	}
+	faded("/activity")
 	a.seed()
 	expect(t, a.get("/activity"), http.StatusOK, `href="/activity/export.csv"`)
-	expectNot(t, a.get("/activity?kind=bought"), "/activity/export.csv")
+	expectNot(t, a.get("/activity"), off)
+	faded("/activity?kind=bought")
 }
 
 // TestMovementEditLayout: the edit form's fields on the form's four

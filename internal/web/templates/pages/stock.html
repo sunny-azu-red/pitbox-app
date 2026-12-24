@@ -89,10 +89,12 @@
     <div class="card">
       {{if $d.Barcode}}{{/* A barcode nothing in stock has (a scan): a new item with it. */}}
         {{template "empty" (dict "Sub" true "Icon" "search" "Title" "Nothing matches" "Text" (print "Nothing in stock has " $d.Barcode ".") "AltHref" (withQuery "/stock" $f.Cleared) "AltAction" "Clear filters" "AltIcon" "x" "Href" (print "/items/new?barcode=" $d.Barcode) "Action" "Add item with this barcode")}}
+      {{else if and (not $f.Narrowed) (eq (len $d.Selected) 1)}}{{/* One vehicle (and General) isn't a search. */}}
+        {{template "empty-vehicle" (index $d.Selected 0)}}
+      {{else if and (not $f.Narrowed) $f.General (not $d.Selected)}}
+        {{template "empty" (dict "Sub" true "Icon" "package" "Title" "No general stock yet" "Text" "Add the parts and fluids that aren't tied to a vehicle." "Href" "/items/new" "Action" "Add item")}}
       {{else if $f.Active}}
         {{template "empty" (dict "Sub" true "Icon" "search" "Title" "Nothing matches" "Text" "Try another search, or clear the filters." "Href" (withQuery "/stock" $f.Cleared) "Action" "Clear filters" "ActionIcon" "x")}}
-      {{else if and $f.Working $d.Selected}}
-        {{with index $d.Selected 0}}{{template "empty" (dict "Sub" true "Icon" "package" "Title" (print "Nothing in stock for " .Name) "Text" "Add the parts and fluids you keep for it." "Href" (print "/items/new?vehicle=" .ID) "Action" "Add item")}}{{end}}
       {{else}}
         {{template "empty" (dict "Sub" true "Icon" "package" "Title" "No items yet" "Text" "Add the parts and fluids you keep in stock." "Href" "/items/new" "Action" "Add item")}}
       {{end}}

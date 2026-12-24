@@ -80,7 +80,7 @@ func TestTheAppsDayIsItsZones(t *testing.T) {
 		expect(t, a.get("/"), http.StatusOK, append(soonBadge, goneBadge...)...)
 	})
 
-	t.Run("deleted today is the local day", func(t *testing.T) {
+	t.Run("removed today is the local day", func(t *testing.T) {
 		for _, name := range []string{"Chain lube", "Brake fluid"} {
 			expect(t, a.post("/shopping", url.Values{"item": {name}}), http.StatusSeeOther)
 		}
@@ -97,8 +97,8 @@ func TestTheAppsDayIsItsZones(t *testing.T) {
 			t.Fatal(err)
 		}
 		rec := a.get("/trash")
-		expect(t, rec, http.StatusOK, "Deleted today", "Deleted yesterday")
-		expectNot(t, rec, "Deleted 1 Nov 2026")
+		expect(t, rec, http.StatusOK, "Removed today", "Removed yesterday")
+		expectNot(t, rec, "Removed 1 Nov 2026")
 	})
 }
 

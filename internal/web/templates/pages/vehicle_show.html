@@ -43,7 +43,7 @@
     {{if $d.Sections}}
       {{range $d.Sections}}{{template "stock-section" (dict "Section" . "Vehicles" $d.VehicleMap "Here" $v.ID "Sub" true)}}{{end}}
     {{else}}
-      <div class="card">{{template "empty" (dict "Sub" true "Icon" "package" "Title" (print "Nothing in stock for " $v.Name) "Text" (or (and (not $v.Archived) "Add the parts and fluids you keep for it.") "") "Href" (or (and (not $v.Archived) (print "/items/new?vehicle=" $v.ID)) "") "Action" "Add item")}}</div>
+      <div class="card">{{template "empty-vehicle" $v}}</div>
     {{end}}
   </div>
 
