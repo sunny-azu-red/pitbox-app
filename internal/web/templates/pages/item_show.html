@@ -122,7 +122,7 @@
 
     {{if $d.Kits}}
     <section class="card">
-      <div class="card-head"><h2>{{icon "list-checks"}} Service kits</h2><span class="meta">{{kitCount $d.Kits false}}</span></div>
+      <div class="card-head"><h2>{{icon "list-checks"}} Service kits</h2><span class="meta">{{kitCount $d.Kits}}</span></div>
       {{/* While a vehicle is worked on, another one's kit is out of view
            (working.go): named, not linked. */}}
       {{range $d.Kits}}{{if and $.WorkingOn (ne $.WorkingOn.ID .Kit.VehicleID)}}<div class="kit-row{{if .Kit.Archived}} muted{{end}}">{{template "kit-line" .}}</div>{{else}}{{template "kit-row" .}}{{end}}{{end}}

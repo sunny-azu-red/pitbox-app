@@ -362,6 +362,9 @@ func TestMovementsOfAVehicle(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if n, err := s.CountMovements(ctx, store.MovementFilter{VehicleID: v, General: general, Limit: 1}); err != nil || n != len(moves) {
+			t.Errorf("CountMovements = %d, %v, want %d", n, err, len(moves))
+		}
 		var out []string
 		for _, m := range moves {
 			out = append(out, m.ItemName+"/"+string(m.Kind))

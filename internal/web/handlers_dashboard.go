@@ -15,6 +15,7 @@ import (
 )
 
 type dashboardPage struct {
+	Tiles        []tile
 	Vehicles     []stock.Vehicle
 	VehicleMap   map[int64]stock.Vehicle
 	ItemCount    int
@@ -168,6 +169,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	p.Upcoming = upcomingShown(p.Upcoming)
+	p.Tiles = s.dashboardTiles(p)
 	if vid != working {
 		p.TitleName = p.VehicleName
 	}

@@ -215,7 +215,7 @@ func TestWorkingOnPages(t *testing.T) {
 	})
 	t.Run("links to another vehicle's list are hidden", func(t *testing.T) {
 		// They would show the worked-on vehicle's list instead. (Another
-		// vehicle's page is out of view meanwhile; its own links to them.)
+		// vehicle's page is out of view meanwhile; its own tiles open them.)
 		expect(t, a.getWorking("/garage/"+w, w), http.StatusOK, `href="/stock?v=`+w+`"`, `href="/services?v=`+w+`"`)
 		expect(t, a.get("/garage/"+itoa(k1290)), http.StatusOK, `href="/stock?v=`+itoa(k1290)+`"`)
 		// The dashboard leaves out its Garage card (and its Stock link).

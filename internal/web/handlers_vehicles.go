@@ -525,8 +525,8 @@ func (s *Server) vehicleOdometer(w http.ResponseWriter, r *http.Request) error {
 
 type vehiclePage struct {
 	Vehicle stock.Vehicle
-	Next    *kitView // the kit whose service is next, for the top card
-	Links   []listLink
+	Next    *kitView           // the kit whose service is next, for the top card
+	Tiles   []tile             // its lists, each on its own page
 	History *stock.History     // its odometer over time, nil without a service
 	Spent   *spendingTable     // by year, nil before anything was
 	Usage   stock.VehicleUsage // with any, it is archived, not deleted
@@ -568,79 +568,6 @@ func (p vehiclePage) ArchiveNote() string {
 		of + ", and you can restore it"
 }
 
-// listLink leads from a vehicle's page to one of its lists, which it counts:
-// "8 services · 11 kits · 1 due soon".
-type listLink struct {
-	Href, Icon, Name string
-	Counts           string
-	Alerts           []listAlert // what of it needs doing
-}
-
-// listAlert is a count in the colour of its state: "1 overdue".
-type listAlert struct {
-	State stock.DueState
-	Text  string
-}
-
-// vehicleLinks are the lists of a vehicle, each on its own page: its page
-// shows none of them. An archived one's have no reminders, and it has
-// nothing to buy. kits are all of its kits, items its active ones and
-// shopping its part of the list.
-func vehicleLinks(v stock.Vehicle, services int, kits []kitView, items []stock.Item, shopping int) []listLink {
-	href := func(path string) string { return path + "?v=" + strconv.FormatInt(v.ID, 10) }
-	yet := " yet"
-	if v.Archived() {
-		yet = ""
-	}
-
-	work := listLink{Href: href("/services"), Icon: "wrench", Name: "Services", Counts: "None" + yet}
-	if services > 0 {
-		work.Counts = plural(services, "service")
-	}
-	if n := kitCount(kits, v.Archived()); n != "" {
-		work.Counts += " · " + n
-	}
-	overdue, soon := 0, 0
-	for _, k := range kits {
-		switch {
-		case !k.Reminds():
-		case k.Due.State == stock.DueOverdue:
-			overdue++
-		case k.Due.State == stock.DueSoon:
-			soon++
-		}
-	}
-	if overdue > 0 {
-		work.Alerts = append(work.Alerts, listAlert{stock.DueOverdue, strconv.Itoa(overdue) + " overdue"})
-	}
-	if soon > 0 {
-		work.Alerts = append(work.Alerts, listAlert{stock.DueSoon, strconv.Itoa(soon) + " due soon"})
-	}
-
-	parts := listLink{Href: href("/stock"), Icon: "package", Name: "Stock", Counts: "No items" + yet}
-	if len(items) > 0 {
-		parts.Counts = plural(len(items), "item")
-	}
-	if v.Archived() {
-		return []listLink{work, parts}
-	}
-	low := 0
-	for _, it := range items {
-		if it.IsLow() {
-			low++
-		}
-	}
-	if low > 0 {
-		parts.Alerts = append(parts.Alerts, listAlert{stock.DueSoon, strconv.Itoa(low) + " low"})
-	}
-
-	buy := listLink{Href: href("/shopping"), Icon: "shopping-cart", Name: "Shopping", Counts: "Nothing to buy"}
-	if shopping > 0 {
-		buy.Counts = strconv.Itoa(shopping) + " to buy"
-	}
-	return []listLink{work, parts, buy}
-}
-
 func (s *Server) vehicleShow(w http.ResponseWriter, r *http.Request) error {
 	id, err := pathID(r, "id")
 	if err != nil {
@@ -668,8 +595,13 @@ func (s *Server) renderVehicle(w http.ResponseWriter, r *http.Request, status in
 	if err != nil {
 		return err
 	}
-	// As its Stock link opens it: with the General items while worked on.
-	items, err := s.store.ListItems(ctx, store.ItemFilter{VehicleIDs: []int64{id}, General: workingOn(r, vehicles) == id})
+	// As the Items and Activity tiles open them: with the General items while worked on.
+	general := workingOn(r, vehicles) == id
+	items, err := s.store.ListItems(ctx, store.ItemFilter{VehicleIDs: []int64{id}, General: general})
+	if err != nil {
+		return err
+	}
+	changes, err := s.store.CountMovements(ctx, store.MovementFilter{VehicleID: id, General: general})
 	if err != nil {
 		return err
 	}
@@ -692,7 +624,7 @@ func (s *Server) renderVehicle(w http.ResponseWriter, r *http.Request, status in
 	}
 	views := s.kitViews(kits, vehicles)
 	p := vehiclePage{
-		Vehicle: v, Next: nextKit(views, id), Links: vehicleLinks(v, usage.Services, views, items, len(toBuy)),
+		Vehicle: v, Next: nextKit(views, id), Tiles: vehicleTiles(v, usage.Services, views, items, len(toBuy), changes),
 		History: stock.VehicleHistory(v, services, s.now()),
 		Spent:   yearSpending(stock.SpendingByYear(spent, id)),
 		Usage:   usage, Refused: refused,
@@ -822,12 +754,11 @@ func scopeKits(kvs []kitView, here int64) []kitView {
 }
 
 // kitCount counts a list's kits in its heading: "6 kits · 1 archived", as
-// the vehicle's card counts the active ones; "" for none. An archived
-// vehicle's (whole) are counted together, there as here.
-func kitCount(kits []kitView, whole bool) string {
+// the vehicle's card counts the active ones; "" for none.
+func kitCount(kits []kitView) string {
 	archived := 0
 	for _, k := range kits {
-		if k.Kit.Archived() && !whole {
+		if k.Kit.Archived() {
 			archived++
 		}
 	}

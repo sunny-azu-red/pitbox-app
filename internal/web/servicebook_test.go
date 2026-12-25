@@ -478,7 +478,7 @@ func TestServiceBookPaging(t *testing.T) {
 	expect(t, a.get(q+"&book_page=3"), http.StatusOK, "Own service", "Nothing on this page", `href="`+q+`"`)
 
 	// The vehicle's page counts both.
-	if got, want := listLinks(t, a.get(vPath))[0], "Services 102 services "+q; got != want {
+	if got, want := tilesOf(t, a.get(vPath))[0], "Services 102 "+q; got != want {
 		t.Errorf("the vehicle's page counts %q, want %q", got, want)
 	}
 }

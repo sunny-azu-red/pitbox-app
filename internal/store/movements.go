@@ -479,6 +479,16 @@ func (s *Store) MovementYears(ctx context.Context, f MovementFilter) ([]int, err
 	return years, nil
 }
 
+// CountMovements counts the stock changes ListMovements lists for f (its
+// Limit and Offset aside).
+func (s *Store) CountMovements(ctx context.Context, f MovementFilter) (int, error) {
+	var args sqlArgs
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM stock_movements m
+		LEFT JOIN service_records sr ON sr.id = m.service_record_id WHERE true`+movementWhere(&args, f), args...).Scan(&n)
+	return n, err
+}
+
 // LastPurchases returns the most recent purchase paid for of each of the
 // given items: one at a price of 0 (a gift, a warranty replacement) says
 // nothing about what the item is worth. Items never paid for are missing

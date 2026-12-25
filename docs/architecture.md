@@ -31,11 +31,28 @@ browser ──HTTP──▶ internal/web ──▶ internal/store ──SQL─�
 ## Templates
 
 - `templates/layout.html` is the page shell: sidebar on desktop, tab bar on phones, whose More opens the same sidebar as a sheet (a popover), and the Working on bar. `web/working.go` holds the working-on rules: which list pages follow the vehicle, and what of other vehicles' is out of view meanwhile.
-- `templates/partials/common.html` defines the shared blocks, such as the stock row (`item-row`), stock sections, kit rows with their circle (`ring`), the History graph of a kit and of a vehicle (`history-card`, `history-graph`), chips, badges (among them the stock badge, `stock-badge`), and the movement table; `icons.html` is the icon sprite. Every piece of a page is written one way: the `empty` state, `filter-chip`, `price-field`, the "?" hint (`tip`), a field's error (`field-err`, with the `invalid` helper on its control), and the trash's `confirm-dialog`.
+- `templates/partials/common.html` defines the shared blocks, such as the stock row (`item-row`), stock sections, the row of figures that open lists (`tiles`), kit rows with their circle (`ring`), the History graph of a kit and of a vehicle (`history-card`, `history-graph`), chips, badges (among them the stock badge, `stock-badge`), and the movement table; `icons.html` is the icon sprite. Every piece of a page is written one way: the `empty` state, `filter-chip`, `price-field`, the "?" hint (`tip`), a field's error (`field-err`, with the `invalid` helper on its control), and the trash's `confirm-dialog`.
 - **Native HTML first** ([internal/web/AGENTS.md](../internal/web/AGENTS.md#the-web-platform)): the More sheet, Appearance panel and hints are popovers (a hint shows on hover with `interestfor`, and hangs from its "?" by anchor positioning); the trash's confirmations are `<dialog>`s opened with invoker commands (`commandfor`); a kit's stock per part is a `<meter>`; the kit form shows Break-in at and by once the kit has a distance, what comes between full services once it has an interval, and Inspection every once Inspections is picked, all with `:has()`. None needs JavaScript (Inspection every's chips follow the interval as it is typed with it).
 - The part rows of the kit and service forms keep their stock badges up to date in `app.js` as the item, amount or unit changes, copying them from a `<template id="stock-badges">` the page renders once, so their markup and wording stay in the Go template.
 - `templates/pages/*.html` define `content` for each page. Each page is parsed together with the layout and partials into its own template set at startup, so a broken template fails fast.
 - Template helper functions live in `render.go` (`money`, `distance` (a value and its vehicle's unit), `perUnit`, `date`, `icon`, `withQuery`, …).
+
+## What each page shows
+
+**Each list has one home**, the page in the menu that can filter it by vehicle: items on Stock, services and kits on Services, the shopping list on Shopping, stock changes on Activity. No other page repeats it, but for the dashboard, whose job is to show what needs you now from several lists at once. Before showing a list on any other page, ask: *can you get to exactly these rows from the menu?*
+
+- **You can:** the page has a tile, a count that opens the list (`tile` in `web/tiles.go`, the `tiles` partial), never the rows, nor "the latest five" of them.
+- **You can't:** the page shows them, since it is their only home. An item's page has its own activity (Activity has no filter to pick an item; `/activity?item=` is only the rest of that card, opened from it) and the kits that use it; a kit's page has its services.
+
+| Page | Answers | Shows |
+|---|---|---|
+| List (Stock, Services, Shopping, Activity) | "show me all of these" | the whole list, filterable by vehicle |
+| Record (an item, a kit, a service, a vehicle) | "tell me about this one" | its state, its facts and its own story; tiles for its lists |
+| Dashboard | "what needs me now?" | tiles, and the rows of several lists that need something or just happened, each card linking to its list |
+
+So a vehicle's page has its state (the reading, the next service, the warranty and what lost it), its History graph, its Spending by year, and a tile for each of its lists: Services, Kits, Items, Low stock, Shopping list and Activity. It once held its kits, its stock and its latest services too, three lists that each had a page that could show the same rows. **Decided: they don't come back,** in full, shortened or as a "recent" card, and neither does another list with a home of its own. A suggestion counts as an action, not a copy: Shopping's Suggestions stay, as each has an amount and a + to add it.
+
+A page is also built from the pieces the others use: something that looks like a tile, a list row or a card's foot is that partial, not a new design for one page.
 
 ## Static files
 

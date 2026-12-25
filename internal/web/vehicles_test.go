@@ -2,11 +2,13 @@ package web
 
 import (
 	"context"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -382,8 +384,7 @@ func TestVehicleNamesWhatItKeeps(t *testing.T) {
 	made := a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Chain"}})
 	expect(t, made, http.StatusSeeOther)
 	kit := made.Header().Get("Location")
-	expect(t, a.get(page), http.StatusOK, "It has 1 kit, so it is archived, not deleted: it leaves the vehicle lists and reminders, keeps its kit, and you can restore it",
-		`<span class="meta">None yet · 1 kit</span>`)
+	expect(t, a.get(page), http.StatusOK, "It has 1 kit, so it is archived, not deleted: it leaves the vehicle lists and reminders, keeps its kit, and you can restore it")
 	if f := flashOf(t, a.postV(page+"/archive", nil)); f.Message != "Archived KTM 390. Its kit stays; restore it any time." {
 		t.Errorf("message = %q", f.Message)
 	}
@@ -391,7 +392,6 @@ func TestVehicleNamesWhatItKeeps(t *testing.T) {
 	expect(t, a.get(kit), http.StatusOK, "Never done")
 	expectNot(t, a.get(kit), "Not done yet")
 	// Nothing more will come, so nothing is "yet".
-	expect(t, a.get(page), http.StatusOK, `<span class="meta">None · 1 kit</span>`)
 	expect(t, a.get("/services?v="+itoa(k390)), http.StatusOK, "<h3>No services logged for KTM 390</h3>")
 	expect(t, a.get(kit), http.StatusOK, "<h3>No services logged with this kit</h3></div>", "<h3>No parts</h3></div>")
 	expect(t, a.get("/activity?v="+itoa(k390)+"&kind=used"), http.StatusOK, "Nothing matches")
@@ -417,8 +417,8 @@ func TestVehicleNamesWhatItKeeps(t *testing.T) {
 	expect(t, made, http.StatusSeeOther)
 	empty := made.Header().Get("Location")
 	rec := a.get(empty)
-	expect(t, rec, http.StatusOK, "You can undo it", `<span class="meta">None yet</span>`, `<span class="meta">No items yet</span>`)
-	expectNot(t, rec, "stay in stock", `<span class="meta">0`)
+	expect(t, rec, http.StatusOK, "You can undo it")
+	expectNot(t, rec, "stay in stock")
 	if f := flashOf(t, a.postV(empty+"/delete", nil)); f.Message != "Deleted Plover" {
 		t.Errorf("message = %q", f.Message)
 	}
@@ -489,39 +489,54 @@ func TestVehicleWithPaidItemsIsArchived(t *testing.T) {
 	}
 }
 
-// listLinks reads the links to a vehicle's lists on its page, each as its
-// name, what it counts and its address.
-func listLinks(t *testing.T, rec *httptest.ResponseRecorder) []string {
+// tilesOf reads the tiles of a page (the "tiles" partial), each as its
+// label, its figure, its state (warn or danger) if any, and its address.
+func tilesOf(t *testing.T, rec *httptest.ResponseRecorder) []string {
 	t.Helper()
-	_, nav, ok := strings.Cut(rec.Body.String(), `<nav class="card list-links"`)
-	nav, _, end := strings.Cut(nav, "</nav>")
-	if !ok || !end {
-		t.Fatalf("no links to the vehicle's lists\n%s", truncate(rec.Body.String()))
-	}
 	var out []string
-	for _, a := range strings.Split(nav, "<a ")[1:] {
-		href, rest, _ := strings.Cut(strings.TrimPrefix(a, `href="`), `"`)
-		_, rest, _ = strings.Cut(rest, ">")
-		text := strings.ReplaceAll(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(strings.ReplaceAll(rest, `</span><span class="meta">`, " "), ""), "\u202f", " ")
-		out = append(out, strings.Join(strings.Fields(text), " ")+" "+href)
+	for _, m := range regexp.MustCompile(`<a class="card tile( \w+)?" href="([^"]*)"><span class="label">[^\n]*?</svg> ([^<]*)</span><span class="value[^>]*>([^<]*)</span></a>`).FindAllStringSubmatch(rec.Body.String(), -1) {
+		out = append(out, m[3]+" "+m[4]+m[1]+" "+html.UnescapeString(m[2]))
+	}
+	if len(out) == 0 {
+		t.Fatalf("no tiles\n%s", truncate(rec.Body.String()))
 	}
 	return out
 }
 
-// A vehicle's page doesn't repeat its lists: it links to them, each with
-// how much is in it and what of it needs doing. An archived one has no
-// reminders and nothing to buy.
+// A vehicle's page doesn't repeat its lists, which each have a page of their
+// own: a tile counts each one's rows and opens it. An archived one needs
+// nothing, so it has no Low stock and no Shopping list.
 func TestVehicleLinksToItsLists(t *testing.T) {
 	a := newApp(t)
 	k390, _ := a.seed()
 	page, id := vehiclePath(k390), itoa(k390)
-	check := func(what string, want ...string) {
+	// Each tile's figure and state, in the order of the tiles, and its
+	// address, whose page lists as many.
+	row := map[string]string{"Services": `<li class="service`, "Kits": `class="kit-row`, "Items": `class="item-row`, "Low stock": `class="item-row`, "Shopping list": `/delete"`, "Activity": "<tr>"}
+	check := func(what string, figures ...string) {
 		t.Helper()
-		if got := listLinks(t, a.get(page)); !slices.Equal(got, want) {
+		tiles := [][2]string{{"Services", "/services?v=" + id}, {"Kits", "/services?v=" + id + "#kits"}, {"Items", "/stock?v=" + id},
+			{"Low stock", "/stock?low=1&v=" + id}, {"Shopping list", "/shopping?v=" + id}, {"Activity", "/activity?v=" + id}}
+		if len(figures) == 4 { // archived: it needs nothing
+			tiles = slices.Delete(tiles, 3, 5)
+		}
+		var want []string
+		for i, tile := range tiles {
+			want = append(want, tile[0]+" "+figures[i]+" "+tile[1])
+			path, _, _ := strings.Cut(tile[1], "#") // a browser doesn't send it
+			listed := strings.Count(a.get(path).Body.String(), row[tile[0]])
+			if tile[0] == "Activity" && listed > 0 {
+				listed-- // the table's heading
+			}
+			if n, _, _ := strings.Cut(figures[i], " "); strconv.Itoa(listed) != n {
+				t.Errorf("%s: %s says %s, its page lists %d", what, tile[0], n, listed)
+			}
+		}
+		if got := tilesOf(t, a.get(page)); !slices.Equal(got, want) {
 			t.Errorf("%s:\n got %q\nwant %q", what, got, want)
 		}
 	}
-	check("new", "Services None yet /services?v="+id, "Stock 4 items /stock?v="+id, "Shopping Nothing to buy /shopping?v="+id)
+	check("new", "0", "0", "4", "0", "0", "4")
 	expectNot(t, a.get(page), "Silkolene", "Service history", "Copy as text")
 	// Without a kit there is no next service, and the way to one is here.
 	expect(t, a.get(page), http.StatusOK, `<a href="/kits/new?vehicle=`+id+`">Add a kit with an interval</a>`)
@@ -539,19 +554,18 @@ func TestVehicleLinksToItsLists(t *testing.T) {
 	expect(t, a.post(page+"/odometer", url.Values{"odometer": {"19500"}}), http.StatusSeeOther)
 	expect(t, a.post("/shopping", url.Values{"item": {"Shop rags"}}), http.StatusSeeOther)
 	expect(t, a.post("/items", url.Values{"name": {"Chain Lube"}, "unit": {"piece"}, "quantity": {"1"}, "min_quantity": {"2"}, "vehicle": {id}}), http.StatusSeeOther)
-	check("in use", "Services 1 service · 3 kits · 1 overdue · 1 due soon /services?v="+id, "Stock 5 items · 1 low /stock?v="+id, "Shopping 1 to buy /shopping?v="+id)
-	expect(t, a.get(page), http.StatusOK, `<span class="overdue">1 overdue</span>`, `<span class="soon">1 due soon</span>`, `<span class="soon">1 low</span>`)
+	check("in use", "1", "3", "5", "1 warn", "1", "5")
 
-	// Each says what the page it opens shows.
 	expect(t, a.get("/stock?v="+id), http.StatusOK, "· 5 items</span>")
-	expect(t, a.get("/services?v="+id), http.StatusOK, `<span class="meta">1 service</span>`)
+	expect(t, a.get("/services?v="+id), http.StatusOK, `<span class="meta">1 service</span>`, `id="kits"`, `<span class="meta">3 kits</span>`)
 
-	// Worked on, its stock comes with what is General: two more, one low.
+	// Worked on, its stock and activity come with what is General: two more, one low.
 	for name, atLeast := range map[string]string{"Brake Cleaner": "3", "Copper Grease": ""} {
 		expect(t, a.post("/items", url.Values{"name": {name}, "unit": {"piece"}, "quantity": {"1"}, "min_quantity": {atLeast}}), http.StatusSeeOther)
 	}
-	if got, want := listLinks(t, a.getWorking(page, id))[1], "Stock 7 items · 2 low /stock?v="+id; got != want {
-		t.Errorf("worked on: %q, want %q", got, want)
+	got := tilesOf(t, a.getWorking(page, id))
+	if want := []string{"Items 7 /stock?v=" + id, "Low stock 2 warn /stock?low=1&v=" + id, "Shopping list 1 /shopping?v=" + id, "Activity 7 /activity?v=" + id}; !slices.Equal(got[2:], want) {
+		t.Errorf("worked on: %q, want %q", got[2:], want)
 	}
 	expect(t, a.getWorking("/stock?general=1&v="+id, id), http.StatusOK, "· 7 items</span>")
 
@@ -563,11 +577,11 @@ func TestVehicleLinksToItsLists(t *testing.T) {
 	if err := a.store.ArchiveKit(t.Context(), valves, k.Version); err != nil {
 		t.Fatal(err)
 	}
-	check("a kit archived", "Services 1 service · 2 kits · 1 archived · 1 due soon /services?v="+id, "Stock 5 items · 1 low /stock?v="+id, "Shopping 1 to buy /shopping?v="+id)
+	check("a kit archived", "1", "2", "5", "1 warn", "1", "5")
 	expect(t, a.postV(page+"/archive", nil), http.StatusSeeOther)
-	check("archived", "Services 1 service · 3 kits /services?v="+id, "Stock 5 items /stock?v="+id)
+	check("archived", "1", "2", "5", "5")
 	expect(t, a.postV(page+"/restore", nil), http.StatusSeeOther)
-	check("restored", "Services 1 service · 2 kits · 1 archived · 1 due soon /services?v="+id, "Stock 5 items · 1 low /stock?v="+id, "Shopping 1 to buy /shopping?v="+id)
+	check("restored", "1", "2", "5", "1 warn", "1", "5")
 }
 
 // A vehicle's page draws its odometer over time, from the first service: a

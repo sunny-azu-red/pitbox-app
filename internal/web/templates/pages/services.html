@@ -32,7 +32,7 @@
       "Prev" (and (gt $d.BookPage 1) (withQuery "/services" ($d.BookPageQuery (add $d.BookPage -1)))) "Next" (and $d.BookMore (withQuery "/services" ($d.BookPageQuery (add $d.BookPage 1)))))}}
     {{end}}
   </div>
-  <section class="card">
+  <section class="card" id="kits">
     <div class="card-head">
       <h2>{{icon "list-checks"}} {{if $d.ShowArchivedKits}}Archived kits{{else}}Service kits{{end}}</h2>
       {{if $d.ShowArchivedKits}}

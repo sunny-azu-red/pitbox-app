@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -652,8 +653,9 @@ func TestArchivedPartOnTheKitForm(t *testing.T) {
 	expect(t, a.get(made.Header().Get("Location")), http.StatusOK, "<title>Chain clean · KTM 390 ·")
 }
 
-// A list of kits counts its archived ones apart, as the vehicle's card
-// leaves them out; an archived vehicle's are counted together there too.
+// A list of kits counts its archived ones apart; the vehicle's card and its
+// page's Kits tile leave them out. An archived vehicle's card counts them
+// all, but its tile still only what Services lists.
 func TestKitCount(t *testing.T) {
 	a := newApp(t)
 	k390, _ := a.seed()
@@ -664,14 +666,14 @@ func TestKitCount(t *testing.T) {
 		expect(t, rec, http.StatusSeeOther)
 		kits = append(kits, rec.Header().Get("Location"))
 	}
-	pages := func(want string) {
+	pages := func(want string, active int) {
 		t.Helper()
 		expect(t, a.get(itemPath(oil)), http.StatusOK, `Service kits</h2><span class="meta">`+want+`</span>`)
-		if got := listLinks(t, a.get(vehiclePath(k390)))[0]; !strings.HasPrefix(got, "Services None yet · "+want) {
-			t.Errorf("the vehicle's page counts %q, want %s", got, want)
+		if got, want := tilesOf(t, a.get(vehiclePath(k390)))[1], fmt.Sprintf("Kits %d /services?v=%d#kits", active, k390); got != want {
+			t.Errorf("the vehicle's page counts %q, want %q", got, want)
 		}
 	}
-	pages("3 kits")
+	pages("3 kits", 3)
 	for i, want := range []string{"2 kits · 1 archived", "1 kit · 2 archived", "3 archived kits"} {
 		id := mustID(t, kits[i])
 		k, err := a.store.GetKit(t.Context(), id)
@@ -681,12 +683,12 @@ func TestKitCount(t *testing.T) {
 		if err := a.store.ArchiveKit(t.Context(), id, k.Version); err != nil {
 			t.Fatal(err)
 		}
-		pages(want)
+		pages(want, 2-i)
 	}
 	if err := a.store.ArchiveVehicle(t.Context(), k390, cur(t, a.store, store.WhatVehicle, k390)); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := listLinks(t, a.get(vehiclePath(k390)))[0], "Services None · 3 kits /services?v="+itoa(k390); got != want {
+	if got, want := tilesOf(t, a.get(vehiclePath(k390)))[1], "Kits 0 /services?v="+itoa(k390)+"#kits"; got != want {
 		t.Errorf("the archived vehicle's page counts %q, want %q", got, want)
 	}
 	expect(t, a.get("/garage?archived=1"), http.StatusOK, "<strong>3</strong> kits")

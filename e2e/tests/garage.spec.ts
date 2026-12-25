@@ -2866,7 +2866,7 @@ test("a missed service the warranty asks for shows in a red card", async ({ page
   await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 390") }) }).click();
   const vehicle = page.url();
   await expect(page.locator("#warranty-lost")).toHaveCount(0);
-  await page.locator(".list-links").getByRole("link", { name: "Services" }).click();
+  await page.locator("a.tile", { hasText: "Services" }).click();
   await page.locator("a.kit-row").filter({ hasText: "Oil Service" }).click();
   await (await headAction(page, "link", "Edit", true)).click();
   await page.getByLabel("Required by the warranty").check();
@@ -2885,7 +2885,7 @@ test("a missed service the warranty asks for shows in a red card", async ({ page
   await expect(card.locator("li")).not.toContainText("at the latest");
   await expect(card.locator("li")).not.toContainText("1 Apr 2025");
   // Right under the top card, over the vehicle's lists.
-  await expect(page.locator(".vehicle-top + #warranty-lost + .list-links")).toHaveCount(1);
+  await expect(page.locator(".vehicle-top + #warranty-lost + .tiles")).toHaveCount(1);
   // The top card's Warranty ends says lost, in red.
   const ends = page.locator(".vehicle-top .hero-facts > div").filter({ hasText: /Warranty ends / });
   await expect(ends.locator(".hero-state.overdue")).toHaveText("Lost");
@@ -2989,29 +2989,34 @@ test("a vehicle's page starts with its reading in a dial", async ({ page }, info
   await expect.poll(reading).toBe(was); // saved: the box alone would say it before that
 });
 
-// A vehicle's page links to its lists instead of repeating them: three side
-// by side behind hairlines, or on a phone a row each, each wholly a link that
-// says how much is in it.
+// A vehicle's page links to its lists instead of repeating them: the
+// dashboard's tiles, six in a row, or on a phone two by two. Kits opens
+// Services at its kits: beside the history they are at the top, so the page
+// keeps its header in view; on a phone they are under it.
 test("a vehicle's page links to its lists", async ({ page }, info) => {
+  const size = () => page.locator("a.tile").evaluateAll((all) => all.map((a) => { const r = a.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }));
+  await page.goto("/");
+  const dashboard = await size();
   await page.goto("/garage");
   await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 390") }) }).click();
   const vehicle = page.url(), id = vehicle.split("/").pop();
-  const links = page.locator(".list-links > a");
-  await expect(links.locator(".title")).toHaveText(["Services", "Stock", "Shopping"]);
-  const boxes = await links.evaluateAll((as) => as.map((a) => { const r = a.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }));
-  if (phone(info)) {
-    expect(new Set(boxes.map((b) => b.x)).size).toBe(1);
-    expect(boxes[1].y).toBe(boxes[0].y + boxes[0].h);
-  } else {
-    expect(new Set(boxes.map((b) => b.y)).size).toBe(1);
-    expect(Math.max(...boxes.map((b) => b.w)) - Math.min(...boxes.map((b) => b.w))).toBeLessThanOrEqual(1);
-  }
-  await expect(page.locator(".kit-row, .item-row, li.service")).toHaveCount(0);
-  for (const [name, path, rows] of [["Services", "services", ""], ["Stock", "stock", ".item-row"], ["Shopping", "shopping", ""]]) {
-    const link = links.filter({ hasText: name }), counted = parseInt((await link.locator(".meta").textContent())!);
-    await link.locator(".go").click();
-    await expect(page).toHaveURL(new RegExp(`/${path}\\?v=${id}$`));
+  const tiles = page.locator("a.tile");
+  await expect(tiles.locator(".label")).toHaveText(["Services", "Kits", "Items", "Low stock", "Shopping list", "Activity"].map((l) => new RegExp(`^\\s*${l}$`)));
+  const boxes = await size();
+  // But for its last two: money is smaller, and on a phone so is their row.
+  expect(boxes.slice(0, 4).map((b) => [b.x, b.w, b.h]), "the dashboard's tiles").toEqual(dashboard.slice(0, 4).map((b) => [b.x, b.w, b.h]));
+  expect(new Set(boxes.map((b) => b.y)).size).toBe(phone(info) ? 3 : 1);
+  await expect(page.locator(".kit-row, .item-row, li.service, .movements")).toHaveCount(0);
+  for (const [name, path, rows] of [["Services", `services\\?v=${id}`, ""], ["Kits", `services\\?v=${id}#kits`, "#kits .kit-row"], ["Items", `stock\\?v=${id}`, ".item-row"],
+    ["Low stock", `stock\\?low=1&v=${id}`, ".item-row"], ["Shopping list", `shopping\\?v=${id}`, ""], ["Activity", `activity\\?v=${id}`, ".main tbody tr"]]) {
+    const tile = tiles.filter({ hasText: name }), counted = parseInt((await tile.locator(".value").textContent())!);
+    await tile.click();
+    await expect(page).toHaveURL(new RegExp(`/${path}$`));
     if (rows) await expect(page.locator(rows)).toHaveCount(counted);
+    if (name === "Kits") {
+      await expect(page.locator("#kits .card-head")).toBeInViewport({ ratio: 1 });
+      if (!phone(info)) await expect(page.locator(".page-head h1")).toBeInViewport({ ratio: 1 });
+    }
     await page.goto(vehicle);
   }
 });

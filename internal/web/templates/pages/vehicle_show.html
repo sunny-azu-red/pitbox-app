@@ -83,13 +83,7 @@
   <div class="card-foot"><p class="hint">Log a missed service with its real date and reading, or correct a wrong one, and it comes off this list.</p></div>
 </section>
 {{end}}
-
-
-{{/* Its lists, each on its own page, with how much is in it. */}}
-<nav class="card list-links" aria-label="{{$v.Name}}'s lists">
-  {{range $d.Links}}<a href="{{.Href}}">{{icon .Icon}}<span class="grow"><span class="title">{{.Name}}</span><span class="meta">{{.Counts}}{{range .Alerts}} · <span class="{{.State}}">{{.Text}}</span>{{end}}</span></span>{{icon "chevron-right" "go"}}</a>
-  {{end}}
-</nav>
+{{template "tiles" $d.Tiles}}
 {{$both := and $d.History $d.Spent}}
 {{if $both}}<div class="split">{{end}}
 {{with $d.History}}

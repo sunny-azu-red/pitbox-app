@@ -648,6 +648,14 @@
 </div>
 {{end}}
 
+{{/* Figures that each open the list they count: []tile. The one way a page
+     points at a list that has a page of its own (docs/architecture.md, What
+     each page shows). */}}
+{{define "tiles"}}<div class="tiles">
+  {{range .}}<a class="card tile{{with .State}} {{.}}{{end}}" href="{{.Href}}"><span class="label">{{icon .Icon}} {{.Label}}</span>{{if .Money}}<span class="value money" style="--n: {{letters .Value}}">{{.Value}}</span>{{else}}<span class="value">{{.Value}}</span>{{end}}</a>
+  {{end}}
+</div>{{end}}
+
 {{/* Pager controls: dict "Prev" string "Next" string */}}
 {{define "pager"}}
 {{- if or .Prev .Next}}

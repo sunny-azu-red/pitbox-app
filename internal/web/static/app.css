@@ -563,16 +563,24 @@
     @container main (width < 680px) { grid-template-columns: minmax(0, 1fr); }
     @container main (width < 780px) { &:has(.schedule) { grid-template-columns: minmax(0, 1fr); } }
   }
+  /* Services' kits, where a vehicle's Kits tile leads: under Service history
+     in one column; beside it, they are at the top already, so the page stays
+     there and keeps its header in view. */
+  #kits {
+    scroll-margin-top: 100vh;
+    @container main (width < 680px) { scroll-margin-top: var(--gap); }
+  }
 
-  /* ---- Dashboard figures ------------------------------------------- */
-  /* Quiet like every card: the icon in the accent, nothing else coloured,
-     so no figure can look like the accent or a status by accident. Low
-     stock and Expiring (.warn, .danger) turn amber and red, the whole
-     tile, only while they count something. */
+  /* ---- Figures that open their list (the "tiles" partial) ---------- */
+  /* On the dashboard and a vehicle's page. Quiet like every card: the icon
+     in the accent, nothing else coloured, so no figure can look like the
+     accent or a status by accident. Low stock and Expiring (.warn, .danger)
+     turn amber and red, the whole tile, only while they count something. */
   .tiles {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--gap); margin-bottom: var(--gap);
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--gap);
     @container main (width < 520px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
+  .card + .tiles, .tiles + :is(.card, .split) { margin-top: var(--gap); }
   .tile {
     box-shadow: none;
     display: flex; flex-direction: column; gap: 6px; padding: 12px 14px;
@@ -2394,31 +2402,6 @@
       & input { width: 72px; }
       & .dial-unit { font-size: .75rem; --lh: 1.35; }
       & .dial-used { bottom: 0; font-size: .75rem; & .icon { width: 18px; height: 18px; } }
-    }
-  }
-
-  /* The vehicle's lists, each on its own page, three across or a row each. */
-  .list-links {
-    display: grid; grid-template-columns: repeat(2, round(100% / 3, 1px)) minmax(0, 1fr);
-    &:not(:has(> :nth-child(3))) { grid-template-columns: round(50%, 1px) minmax(0, 1fr); }
-    & + .split { margin-top: var(--gap); }
-    & > a {
-      display: flex; align-items: center; gap: 14px; padding: 14px var(--inset); transition: background-color .15s;
-      & + a { border-left: 1px solid var(--border); }
-      &:hover { background: color-mix(in oklab, var(--surface-2) 50%, var(--surface)); }
-      &:focus-visible { outline-offset: -2px; }
-      &:hover :is(.title, .go) { color: var(--accent-strong); }
-      & > .icon { flex: none; width: 20px; height: 20px; color: var(--accent); }
-      & > .go { width: 16px; height: 16px; color: var(--muted); }
-    }
-    & .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
-    & .title { font-weight: 600; }
-    & .meta { color: var(--muted); font-size: .75rem; & > span { font-weight: 650; white-space: nowrap; } }
-    & .soon { color: var(--warn); }
-    & .overdue { color: var(--danger); }
-    @container main (width < 700px) {
-      &, &:not(:has(> :nth-child(3))) { grid-template-columns: minmax(0, 1fr); }
-      & > a { padding-block: 12px; & + a { border-left: 0; border-top: 1px solid var(--border); } }
     }
   }
 
