@@ -6,33 +6,29 @@ It is built for one household on a home network: no login, one binary, one Postg
 
 ## Features
 
-- **Stock tagged by vehicle.** An item can fit one vehicle, several (e.g. an O-ring that fits both bikes), or none ("General" stock such as cleaners).
-- **Pieces, ml/L and g/kg, or US units** (fl oz/qt/gal, oz/lb) for an item counted in them. Type `525 ml`, `1.5 L`, `1,5 l`, `400g` or `5 qt`, and in any number box `20k` for 20000 or a sum (`2*17.36+21%`): [typing shortcuts](docs/user-guide.md#typing-shortcuts). Quantities display the way you think about them (`6 pcs`, `525 ml`, `1.5 L`).
-- **Several SKUs per item:** the OEM number, the manufacturer number, one per pack size, each with the brand it's sold under. Search finds items by any of them, with or without dashes, so a USB barcode scanner works too, and on a phone the camera scans a barcode straight to its item (or starts a new item with it).
-- **Stock view grouped like a shopping note:** per vehicle, then shared items, then general stock. Filter by vehicle (fits any / fits all), category, low stock or expiring. **Copy as text** gives you:
+- **Stock by vehicle.** An item fits one vehicle, several (an O-ring for both bikes) or none ("General", such as cleaners). Filter, sort, export as CSV, or copy it as text:
   ```
   KTM 390
   ------------
   1 pcs - OEM Oil Filter
   525 ml - Silkolene 15W50 PRO 4 XP
   ```
-  CSV export is available too, with last prices and stock value, plus a CSV of every stock change.
-- **Quick −/+** on every row, and a full **record** of every stock change (Bought, Used, Adjusted, Service, Starting stock) with prices and shops, filtered by type and year. Mistakes can be edited or deleted, and the stock follows.
-- **Service kits.** For example, "KTM 390 – Oil Service" lists the filter, 1.7 L oil and 2 pcs O-ring. You see at once what is on the shelf and what is missing, and one click puts what's missing on the shopping list; parts already on it are marked.
-- **Service history.** **Log service** takes the parts from stock, records the date, workshop, odometer and labour cost, and updates the vehicle's odometer. Each part row shows what's in stock, and turns red before you save when there isn't enough. A logged service can be edited (parts, labour, odometer…) or deleted; its parts and odometer change follow. A used vehicle's service book can be logged too: the previous owners' services, dated before you bought it, with the parts and labour of their invoices (the parts bought first, on the invoice's day), in a *Previous owners* card of their own with its own labour total. A vehicle's services on one day at one workshop (a dealer's kit services) show as one visit that opens to them.
-- **Reminders:** kits repeat at an interval, a distance in the vehicle's unit (km or mi, chosen per vehicle) and/or a time in months. Between full services a kit can have a halfway service, with its own parts list (e.g. a DIY oil and filter change between full dealer services), or up to 19 inspections at equal steps. A new vehicle gets its break-in service, which no schedule counts from (unless it comes near the end of the first year, when it is the yearly service too). Until a kit's first service, reminders count from the manual's milestones (from 0 km and the vehicle's first registration), as if the first owner had kept to them: a bike bought used at 2 350 km owes its 15 000 km service at 15 000. A vehicle is bought **New** or **Used or demo**; a used one gives its reading at purchase and its first registration. The dashboard shows what is overdue or due soon, and a kit's page how much of its interval is used and its services on a graph, over time or by distance.
-- **Warranty:** a vehicle can say when its warranty ends, by a date and/or a reading. Its page, card and dashboard row say *Under warranty*, *Warranty ends soon* or *Warranty ended*, and while it runs, halfway services never push back the full service's deadline; once it ends, services simply take turns, without editing any kit. A kit ticked *Required by the warranty* whose break-in or full service is done overdue, or not done, makes it *Warranty lost*, and the vehicle page lists what was missed.
-- **Shopping list** with automatic suggestions: items below their minimum, and parts missing for kits. Each entry shows the vehicles it is for, and chips show one vehicle's part. **Bought** on an entry records the purchase (partial buys stay on the list), and something new you bought becomes a stock item in one step.
-- **Work on one vehicle:** pick the bike on the stand, and the dashboard, stock, services, activity and shopping list show what it needs (with General stock), new services and kits are for it, and other vehicles wait until you switch. It is remembered per device, so the desktop can still see every vehicle.
-- **Spending at a glance:** the dashboard shows the stock value and what you spent this year, items and labour, each opening what is behind it. The Garage breaks that down by vehicle, and a vehicle's page by year. A new item can be saved with the price and shop you just bought it at, so it counts from day one.
-- **Undo everything:** every delete (and Bought) has an Undo, and the trash keeps it all until you empty it or permanently delete an entry.
-- **Nothing disappears by accident:** items used in services, kits or purchases, vehicles with services, kits or items you paid for, and kits with logged services are archived instead of deleted, so history and spending stay correct, and they can be restored.
-- **Saved once, never twice:** a double click, a retry on a bad connection ("Still saving… try again") or Back and Save never logs a service or a purchase twice, and a form opened in another tab can't overwrite newer changes.
-- **Suggestions as you type:** the item to buy or a part's item, with what's in stock, and the brands, categories, locations, makes and models, shops (and services' workshops) and service names you've used before, each kept in one spelling (`ktm` is saved as the `KTM` in use).
-- **Photos** of items, taken with the phone's camera or picked from your photos (JPEG, PNG, GIF, WebP or HEIC; shrunk in the browser before upload, then by libvips on the server, and stored in Postgres), best-before dates, storage locations and notes.
-- Works well on a phone in the garage, in current Chrome, with keyboard shortcuts (`/` Search stock, `a` Add item, `l` Log service, `,` Settings, `Ctrl+Enter` saves a form).
-- **Settings for everything you'd want your way:** currency, number and date formats, list sizes, the part number search, the suggestion lists, and when services are due soon, when a warranty ends soon and its grace. Each says what it changes and marks what differs from its default, with ↺ to put it back.
-- **Appearance per device:** light, dark or the system's theme, and the accent colour picked from presets or made with a custom hue and intensity, remembered on each device.
+- **Amounts as you think of them:** pieces, ml/L, g/kg or US units, typed as `1.5 L`, `5 qt`, `20k` or a sum (`2*17.36+21%`).
+- **Several part numbers per item,** found with or without dashes, with a barcode scanner or the phone's camera.
+- **A record of every stock change,** with prices and shops. Mistakes can be corrected, and the stock follows.
+- **Service kits:** the parts a job needs, what is on the shelf and what is missing, by distance, time or both, with a halfway service or inspections between full ones, and a new vehicle's break-in.
+- **Reminders and service history:** what is overdue or due soon; logging a service takes its parts from stock. A used vehicle's service book can be logged too.
+- **Warranty:** when it ends, and whether a missed service lost it.
+- **Shopping list** that suggests what is low and what kits are missing, and turns what you bought into stock.
+- **Work on one vehicle:** pick the bike on the stand and every page is about it, on that device.
+- **Spending** by vehicle and by year, items and labour, and what the stock is worth.
+- **Hard to break:** every delete has an Undo and goes to a trash, what has history is archived instead, a form is never saved twice, and two tabs can't overwrite each other.
+- **Suggestions as you type,** each name kept in one spelling.
+- **Photos,** best-before dates, locations and notes.
+- **Your way:** settings for currency, formats, thresholds and lists; light or dark and the accent colour per device.
+- **On a phone in the garage** as on a desktop, in current Chrome, with keyboard shortcuts.
+
+All of it, in detail: the [user guide](docs/user-guide.md).
 
 ## Quick start
 
@@ -79,10 +75,11 @@ The integration and e2e tests use throwaway schemas (`test_*`, `e2e_*`) in the c
 - [User guide](docs/user-guide.md): how to use the app day to day
 - [Architecture](docs/architecture.md): how the code is organised
 - [Data model](docs/data-model.md): tables and rules
-- [Kit schedules](docs/kit-schedules.md): which service is next, when it is due, and what loses the warranty
+- [Kit schedules](docs/kit-schedules.md): which service is next, when it is due, and what loses the warranty ([the decisions](docs/kit-decisions.md) behind it, [the scans](docs/kit-matrix/README.md) that check it)
 - [Development](docs/development.md): setup, tests, adding features
-- [Deployment](docs/deployment.md): Portainer, Docker, systemd, backups
-- [Conventions](docs/conventions.md): rules for contributors and coding agents (see also [AGENTS.md](AGENTS.md))
+- [Deployment](docs/deployment.md): Portainer, Docker, systemd, backups, copying the data
+- [AGENTS.md](AGENTS.md): the hard rules for contributors and coding agents, and which file owns what
+- [Conventions](docs/conventions.md): how the code is written, and the app's words
 - [Design](docs/design.md): the look (colour and the accent, type, spacing), component rules, link styles, whole-pixel alignment, and the browser features it relies on
 - [Roadmap](docs/roadmap.md): ideas to come back to
 
