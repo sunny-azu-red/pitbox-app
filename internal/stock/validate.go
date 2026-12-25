@@ -604,6 +604,21 @@ func CheckEventDate(d *time.Time, today time.Time) string {
 	return ""
 }
 
+// CheckBestBefore returns a message when d is no plausible best-before date:
+// it can be years ahead, and long past (an old tin), but a year typed as 28
+// is 0028 in Chrome's date box. A nil date is fine.
+func CheckBestBefore(d *time.Time) string {
+	switch {
+	case d == nil:
+		return ""
+	case d.Before(earliestEventDate):
+		return "That is too far in the past"
+	case d.Year() > 2100: // as a vehicle's dates
+		return "That is too far in the future"
+	}
+	return ""
+}
+
 // KitInput is the data needed to create or update a service kit.
 type KitInput struct {
 	Version   int // as the edit form was opened; unused on create

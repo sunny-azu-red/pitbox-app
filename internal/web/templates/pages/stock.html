@@ -101,6 +101,8 @@
         {{template "empty" (dict "Sub" true "Icon" "package" "Title" "No general stock yet" "Text" "Add the parts and fluids that aren't tied to a vehicle." "Href" "/items/new" "Action" "Add item")}}
       {{else if $f.Active}}
         {{template "empty" (dict "Sub" true "Icon" "search" "Title" "Nothing matches" "Text" "Try another search, or clear the filters." "Href" (withQuery "/stock" $f.Cleared) "Action" "Clear filters" "ActionIcon" "x")}}
+      {{else if $d.OnlyArchived}}
+        {{template "empty" (dict "Sub" true "Icon" "package" "Title" "No active items" "Text" "Add the parts and fluids you keep in stock." "AltHref" "/stock?archived=1" "AltAction" "Archived items" "AltIcon" "archive" "Href" "/items/new" "Action" "Add item")}}
       {{else}}
         {{template "empty" (dict "Sub" true "Icon" "package" "Title" "No items yet" "Text" "Add the parts and fluids you keep in stock." "Href" "/items/new" "Action" "Add item")}}
       {{end}}

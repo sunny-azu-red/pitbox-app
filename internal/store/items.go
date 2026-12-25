@@ -111,6 +111,10 @@ func (s *Store) ListItems(ctx context.Context, f ItemFilter) ([]stock.Item, erro
 		if norm := normalizeCode(q); norm != "" {
 			cond += " OR regexp_replace(lower(s.code), '[^a-z0-9]', '', 'g') LIKE " + args.add("%"+norm+"%")
 		}
+		if code := strings.Join(strings.Fields(q), ""); stock.ValidGTIN(code) {
+			// A scanner may type a UPC-A as the EAN-13 it is, with a 0 more.
+			cond += " OR (s.kind = " + args.add(stock.SKUBarcode) + " AND lpad(s.code, 14, '0') = lpad(" + args.add(code) + ", 14, '0'))"
+		}
 		where = append(where, "("+cond+")))")
 	}
 	if c := strings.TrimSpace(f.Category); c != "" {

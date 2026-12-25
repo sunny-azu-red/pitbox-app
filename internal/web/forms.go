@@ -133,6 +133,18 @@ func parseOptMoney(s string) (*float64, error) {
 	return &f, nil
 }
 
+// parseBestBefore parses a best-before date and refuses an implausible one.
+func parseBestBefore(s string) (*time.Time, error) {
+	d, err := parseOptDate(s)
+	if err != nil {
+		return nil, err
+	}
+	if msg := stock.CheckBestBefore(d); msg != "" {
+		return nil, errors.New(msg)
+	}
+	return d, nil
+}
+
 // parseOptDate parses an optional yyyy-mm-dd date.
 func parseOptDate(s string) (*time.Time, error) {
 	s = strings.TrimSpace(s)

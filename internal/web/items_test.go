@@ -1162,7 +1162,7 @@ func TestShownInFollowsUntilPicked(t *testing.T) {
 	rec := a.post("/items", form)
 	expect(t, rec, http.StatusSeeOther)
 	next := a.get(rec.Header().Get("Location"))
-	if s := regexp.MustCompile(`(?s)<select[^>]*name="shown_in".*?</select>`).FindString(next.Body.String()); !strings.Contains(s, `value="floz" data-base="fl_oz" data-kind="ml" data-imperial selected`) {
+	if s := regexp.MustCompile(`(?s)<select[^>]*name="shown_in".*?</select>`).FindString(next.Body.String()); !strings.Contains(s, `value="qt" data-base="fl_oz" data-kind="ml" data-imperial selected`) {
 		t.Errorf("the next item's Shown in = %s", s)
 	}
 }
@@ -1176,4 +1176,88 @@ func TestAdjustNoteLength(t *testing.T) {
 	expect(t, a.post(itemPath(oil)+"/movements", form), http.StatusUnprocessableEntity, "Note is too long")
 	form.Set("note", strings.Repeat("x", 200))
 	expect(t, a.post(itemPath(oil)+"/movements", form), http.StatusSeeOther)
+}
+
+// Save and add another keeps the unit picked: five more typed is five more
+// quarts, not fluid ounces.
+func TestAddAnotherKeepsTheUnit(t *testing.T) {
+	a := newApp(t)
+	for _, c := range []struct{ base, sub, shown string }{
+		{"ml", "l", ""}, {"ml", "qt", "qt"}, {"ml", "ml", ""}, {"g", "lb", "lb"}, {"g", "kg", ""}, {"piece", "pcs", ""},
+	} {
+		rec := a.post("/items", url.Values{"name": {"Oil in " + c.sub}, "unit": {c.base}, "quantity": {"5"}, "quantity_unit": {c.sub}, "shown_in": {c.shown}, "next": {"new"}})
+		expect(t, rec, http.StatusSeeOther)
+		page := a.get(rec.Header().Get("Location")).Body.String()
+		for name, want := range map[string]string{"quantity_unit": c.sub, "min_unit": c.sub, "shown_in": c.shown} {
+			field := regexp.MustCompile(`(?s)<select[^>]*name="` + name + `".*?</select>`).FindString(page)
+			m := regexp.MustCompile(`value="([^"]*)"[^>]*\bselected`).FindStringSubmatch(field)
+			if m == nil && want == "" { // Auto, the first
+				continue
+			}
+			if m == nil || m[1] != want {
+				t.Errorf("after %s, %s starts on %v, want %q", c.sub, name, m, want)
+			}
+		}
+	}
+}
+
+// Chrome's date box turns a year typed as 28 into 0028.
+func TestBestBeforeYear(t *testing.T) {
+	a := newApp(t)
+	a.seed()
+	oil := itemPath(itemID(t, a.store, "Silkolene"))
+	entry, err := a.store.AddShopping(t.Context(), stock.ShoppingInput{ItemID: ptr(itemID(t, a.store, "Silkolene"))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for on, says := range map[string]string{"0028-06-01": "That is too far in the past", "2201-06-01": "That is too far in the future"} {
+		expect(t, a.post(oil+"/movements", url.Values{"kind": {"bought"}, "amount": {"1"}, "expires_on": {on}}), http.StatusUnprocessableEntity, says)
+		expect(t, a.post("/items", url.Values{"name": {"Glue"}, "unit": {"piece"}, "expires_on": {on}}), http.StatusUnprocessableEntity, says)
+		expect(t, a.postV("/shopping/"+itoa(entry)+"/bought", url.Values{"amount": {"1"}, "expires_on": {on}}), http.StatusUnprocessableEntity, says)
+	}
+	// Long past is a date all the same: an old tin.
+	expect(t, a.post(oil+"/movements", url.Values{"kind": {"bought"}, "amount": {"1"}, "expires_on": {"2015-06-01"}}), http.StatusSeeOther)
+}
+
+// Sent back with a mistake, the edit form still offers the archived vehicle
+// the item has, though it was unticked: the store would still take it.
+func TestArchivedTagStaysOnARefusedEdit(t *testing.T) {
+	a := newApp(t)
+	k390, k1290 := a.seed()
+	ring := itemPath(itemID(t, a.store, "O-Ring"))
+	if err := a.store.ArchiveVehicle(t.Context(), k1290, cur(t, a.store, store.WhatVehicle, k1290)); err != nil {
+		t.Fatal(err)
+	}
+	chip := `name="vehicle" value="` + itoa(k1290) + `"`
+	expect(t, a.get(ring+"/edit"), http.StatusOK, chip)
+	rec := a.postV(ring, url.Values{"name": {""}, "unit": {"piece"}, "quantity": {"6"}, "quantity_was": {"6"}, "vehicle": {itoa(k390)}})
+	expect(t, rec, http.StatusUnprocessableEntity, chip)
+	if regexp.MustCompile(chip + `[^>]*checked`).MatchString(rec.Body.String()) {
+		t.Error("it was unticked")
+	}
+}
+
+// A scanner may type a UPC-A with its leading 0, as an EAN-13.
+func TestSearchFindsABarcodeInEitherLength(t *testing.T) {
+	a := newApp(t)
+	expect(t, a.post("/items", url.Values{"name": {"Chain lube"}, "unit": {"piece"}, "quantity": {"1"}, "sku_code": {"036000291452"}, "sku_kind": {"barcode"}, "sku_brand": {""}, "sku_pack": {""}, "sku_pack_unit": {""}}), http.StatusSeeOther)
+	for _, code := range []string{"036000291452", "0036000291452", "0 036000 291452", "00036000291452"} {
+		rec := a.get("/stock?q=" + url.QueryEscape(code))
+		expect(t, rec, http.StatusOK, "Chain lube")
+		expectNot(t, rec, "Nothing matches")
+	}
+	expect(t, a.get("/stock?q=5901234123457"), http.StatusOK, "Add item with this barcode")
+}
+
+// With everything archived there were items: the empty stock leads to them.
+func TestStockWithEverythingArchived(t *testing.T) {
+	a := newApp(t)
+	expect(t, a.get("/stock"), http.StatusOK, "No items yet")
+	lube := a.newItem(stock.ItemInput{Name: "Chain lube", Unit: stock.UnitPiece, Quantity: 1})
+	if _, err := a.store.ArchiveItem(t.Context(), lube, cur(t, a.store, store.WhatItem, lube)); err != nil {
+		t.Fatal(err)
+	}
+	rec := a.get("/stock")
+	expect(t, rec, http.StatusOK, "No active items", `href="/stock?archived=1"`)
+	expectNot(t, rec, "No items yet")
 }

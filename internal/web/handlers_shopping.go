@@ -712,7 +712,7 @@ func (s *Server) shoppingBought(w http.ResponseWriter, r *http.Request) error {
 	} else {
 		in.OccurredOn = s.today()
 	}
-	if d, err := parseOptDate(f.ExpiresOn); err != nil {
+	if d, err := parseBestBefore(f.ExpiresOn); err != nil {
 		f.Errors.Add("expires_on", err.Error())
 	} else {
 		in.ExpiresOn = d

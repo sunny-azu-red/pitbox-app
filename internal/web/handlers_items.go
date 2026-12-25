@@ -50,7 +50,10 @@ type itemForm struct {
 	// Stored is the saved name while editing, for the heading: what is
 	// typed may be blank.
 	Stored string
-	Back   string // a new item's Cancel (formBack)
+	// StoredVehicles are the ones it is tagged with while editing: an
+	// archived one stays on offer though it was unticked.
+	StoredVehicles []int64
+	Back           string // a new item's Cancel (formBack)
 	// Version is the item's version as the edit form was opened, posted
 	// back unchanged; Stale is set when saving was refused for it.
 	Version int
@@ -188,7 +191,7 @@ func parseItemForm(r *http.Request, isNew bool, today time.Time) (itemForm, stoc
 	} else {
 		in.MinQuantity = q
 	}
-	if d, err := parseOptDate(f.ExpiresOn); err != nil {
+	if d, err := parseBestBefore(f.ExpiresOn); err != nil {
 		f.Errors.Add("expires_on", err.Error())
 	} else {
 		in.ExpiresOn = d
@@ -274,7 +277,7 @@ func (s *Server) itemFormPage(r *http.Request, f itemForm, isNew bool) (itemForm
 	// One empty SKU row to type into, as in every repeating list (withEmptyRow).
 	f.SKUs = append(f.SKUs, skuRow{Kind: string(stock.SKUOEM)})
 	return itemFormPage{
-		Form: f, IsNew: isNew, Vehicles: activeVehicles(vehicles, f.VehicleIDs...), OnlyArchived: len(vehicles) > 0, Brands: brands, Categories: cats, Locations: locs,
+		Form: f, IsNew: isNew, Vehicles: activeVehicles(vehicles, append(f.StoredVehicles, f.VehicleIDs...)...), OnlyArchived: len(vehicles) > 0, Brands: brands, Categories: cats, Locations: locs,
 		Suppliers: suppliers, Units: stock.Units, SubUnits: stock.SubUnits, ShownUnits: shownUnits(), SKUKinds: stock.SKUKinds,
 	}, nil
 }
@@ -295,6 +298,9 @@ func (s *Server) itemNew(w http.ResponseWriter, r *http.Request) error {
 	if u := stock.Unit(q.Get("unit")); u.Valid() {
 		f.Unit = string(u)
 		_, f.QuantityUnit = stock.SplitForInput(0, u)
+		if sub := q.Get("quantity_unit"); sub != "" && stock.ValidShown(u, sub) {
+			f.QuantityUnit = sub // Save and add another: the one picked
+		}
 		f.MinUnit = f.QuantityUnit
 		f.ShownIn = stock.DefaultShown(u, f.QuantityUnit)
 	}
@@ -448,7 +454,7 @@ func (s *Server) itemCreate(w http.ResponseWriter, r *http.Request) error {
 				return nil
 			}
 			if r.PostFormValue("next") == "new" {
-				q := url.Values{"unit": {string(in.Unit)}, "category": {in.Category}, "location": {in.Location}}
+				q := url.Values{"unit": {string(in.Unit)}, "quantity_unit": {stock.ShownOf(in.Unit, f.Quantity, f.QuantityUnit)}, "category": {in.Category}, "location": {in.Location}}
 				for _, v := range in.VehicleIDs {
 					q.Add("vehicle", strconv.FormatInt(v, 10))
 				}
@@ -564,7 +570,7 @@ func (s *Server) itemUpdate(w http.ResponseWriter, r *http.Request) error {
 	// Deleted meanwhile, the form still shows what was typed.
 	f.Stored = cmp.Or(strings.TrimSpace(f.Brand+" "+f.Name), "item")
 	if it, err := s.store.GetItem(r.Context(), id); err == nil {
-		f.Stored = it.DisplayName()
+		f.Stored, f.StoredVehicles = it.DisplayName(), it.VehicleIDs
 	}
 	page, err := s.itemFormPage(r, f, false)
 	if err != nil {
@@ -914,7 +920,7 @@ func (s *Server) itemMovement(w http.ResponseWriter, r *http.Request) error {
 		} else {
 			in.TotalPrice = p
 		}
-		if d, err := parseOptDate(f.ExpiresOn); err != nil {
+		if d, err := parseBestBefore(f.ExpiresOn); err != nil {
 			f.Errors.Add("expires_on", err.Error())
 		} else {
 			in.ExpiresOn = d

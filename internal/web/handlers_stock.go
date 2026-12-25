@@ -197,6 +197,8 @@ type stockPage struct {
 	// Barcode is the search when it is a barcode that nothing in stock
 	// has (in no vehicle): the empty state offers a new item with it.
 	Barcode string
+	// OnlyArchived: there are items, all of them archived.
+	OnlyArchived bool
 	// defaulted: the address asked for other vehicles than the one worked
 	// on (with General), which a page with the bar always shows.
 	defaulted bool
@@ -438,21 +440,23 @@ func (s *Server) stockPage(w http.ResponseWriter, r *http.Request) error {
 	}
 	if code := strings.Join(strings.Fields(f.Query), ""); len(p.Items) == 0 && stock.ValidGTIN(code) {
 		// Nothing here has it; is it anywhere (another vehicle, a filter,
-		// archived: a new item with it couldn't be saved, or its UPC-A or
-		// EAN-13 form, which the search doesn't find)?
+		// archived: a new item with it couldn't be saved)?
 		sf := stockFilter{Query: code}.store()
 		sf.Today, sf.Archived = s.now(), store.ArchivedAll
 		all, err := s.store.ListItems(r.Context(), sf)
 		if err != nil {
 			return err
 		}
-		ids, err := s.store.ItemsWithBarcode(r.Context(), code)
+		if len(all) == 0 {
+			p.Barcode = code
+		}
+	}
+	if len(p.Items) == 0 && !f.Active() {
+		archived, err := s.store.ListItems(r.Context(), store.ItemFilter{Archived: store.ArchivedOnly})
 		if err != nil {
 			return err
 		}
-		if len(all) == 0 && len(ids) == 0 {
-			p.Barcode = code
-		}
+		p.OnlyArchived = len(archived) > 0
 	}
 	if len(p.Selected) == 1 && p.Selected[0].ID != f.Working {
 		p.TitleName = p.Selected[0].Name
