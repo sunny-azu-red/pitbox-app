@@ -182,10 +182,6 @@ func TestActivitySortHeaders(t *testing.T) {
 	if b := rec.Body.String(); strings.Contains(b, "DROP") || strings.Contains(b, "sideways") {
 		t.Error("an unknown sort came back in the page")
 	}
-
-	// An item's own Activity keeps the item in its links.
-	expect(t, a.get("/activity?item="+itoa(pads)+"&sort=change"), http.StatusOK,
-		`<th class="num" aria-sort="descending"><a class="sort-link sorted" href="/activity?dir=asc&amp;item=`+itoa(pads)+`&amp;sort=change"`)
 }
 
 func TestItemHistorySort(t *testing.T) {

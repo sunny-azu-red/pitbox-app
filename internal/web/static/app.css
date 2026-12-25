@@ -574,8 +574,9 @@
   /* ---- Figures that open their list (the "tiles" partial) ---------- */
   /* On the dashboard and a vehicle's page. Quiet like every card: the icon
      in the accent, nothing else coloured, so no figure can look like the
-     accent or a status by accident. Low stock and Expiring (.warn, .danger)
-     turn amber and red, the whole tile, only while they count something. */
+     accent or a status by accident. Low stock, Expiring and Kits (.warn,
+     .danger) turn amber or red, the whole tile, only while something in
+     them needs doing. */
   .tiles {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--gap);
     @container main (width < 520px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -588,10 +589,19 @@
     &:hover { background: color-mix(in oklab, var(--accent) 6%, var(--surface)); }
     & .label { display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
     & .label .icon { width: 14px; height: 14px; color: var(--accent); }
-    & .value { margin-top: auto; font-size: 1.75rem; font-weight: 650; letter-spacing: -.02em; --lh: 1; white-space: nowrap; }
+    & .value { margin-top: auto; display: flex; align-items: center; justify-content: space-between; font-size: 1.75rem; font-weight: 650; letter-spacing: -.02em; --lh: 1; white-space: nowrap; }
+    /* Beside the figure, at the tile's end: what of it needs doing, or its
+       currency. Two lines are as tall as the figure, so no tile grows. */
+    & .tile-notes { display: grid; justify-items: end; font-size: .8rem; font-weight: 600; letter-spacing: 0; --lh: 1.1; color: var(--muted); }
+    & .tile-notes .warn { color: var(--warn); }
+    & .tile-notes .danger { color: var(--danger); }
     /* Of the tile, so six digits and a currency fit it in any window; more
-       letters (--n: a million, a long currency) make it smaller. */
-    & .value.money { font-size: min(1.3125rem, 14.5cqw, 100cqw / (var(--n) * .525)); }
+       letters (--n, and --c of the currency, three fifths as large) make it
+       smaller. */
+    & .value.money {
+      font-size: min(1.3125rem, 14.5cqw, 100cqw / ((var(--n) + var(--c) * .6 + 1) * .525));
+      & .tile-notes { font-size: .6em; font-weight: 500; }
+    }
     &.warn { --t: var(--warn); --t-soft: var(--warn-soft); }
     &.danger { --t: var(--danger); --t-soft: var(--danger-soft); }
     &:is(.warn, .danger) {

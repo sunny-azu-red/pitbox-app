@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -180,28 +181,76 @@ func TestEditAnAdjustment(t *testing.T) {
 	}
 }
 
-func TestActivityPagesAndItemHistory(t *testing.T) {
+// An item's activity is on its page, in pages of its own; Activity shows
+// every item's, whatever its address asks.
+func TestItemActivityPages(t *testing.T) {
 	a := newApp(t)
 	a.seed()
-	ctx := context.Background()
+	useSettings(t, func(s *stock.Settings) { s.ItemPageSize, s.ActivityPageSize = 10, 20 })
 	pads := itemID(t, a.store, "Rear Brake")
-	for range 205 {
-		if err := a.store.AddMovement(ctx, stock.MovementInput{ItemID: pads, Kind: stock.MoveUsed, Delta: -1}); err != nil {
-			if err := a.store.AddMovement(ctx, stock.MovementInput{ItemID: pads, Kind: stock.MoveBought, Delta: 1}); err != nil {
-				t.Fatal(err)
-			}
+	for i := range 21 { // with the starting stock, 22
+		on := time.Date(2026, 10, 1+i, 0, 0, 0, 0, time.UTC)
+		if err := a.store.AddMovement(t.Context(), stock.MovementInput{ItemID: pads, Kind: stock.MoveBought, Delta: 1, OccurredOn: &on, Note: fmt.Sprintf("Buy %d.", i)}); err != nil {
+			t.Fatal(err)
 		}
 	}
-	item := "/items/" + itoa(pads)
-	expect(t, a.get(item), http.StatusOK, `href="/activity?item=`+itoa(pads)+`">All activity <svg`)
-	page := a.get("/activity?item=" + itoa(pads))
-	expect(t, page, http.StatusOK, "OEM Rear Brake Pads activity", `href="/activity?item=`+itoa(pads)+`&amp;page=2"`,
-		`href="/activity/export.csv?item=`+itoa(pads)+`"`)
-	expectNot(t, page, "Newer")
-	expect(t, a.get("/activity?item="+itoa(pads)+"&page=2"), http.StatusOK, "Newer")
-	csv := a.get("/activity/export.csv?item=" + itoa(pads))
-	if n := strings.Count(csv.Body.String(), "\n"); n != 207 { // header + 205 + initial stock
-		t.Errorf("csv lines = %d, want 207", n)
+	item := itemPath(pads)
+	link := func(query, to string) string { return `href="` + item + query + `#history">` + to }
+	older := func(query string) string { return link(query, "Older <svg") }
+	newer := func(query string) string { return `href="` + item + query + `#history"><svg` }
+	for _, c := range []struct {
+		query     string
+		has, lack []string
+		rows      int
+	}{
+		{"", []string{"<span>22 changes</span>", older("?page=2")}, []string{"> Newer</a>", "All activity", "Buy 9."}, 10},
+		{"?page=2", []string{"<span>22 changes</span>", "Buy 9.", newer(""), older("?page=3")}, []string{"Buy 20."}, 10},
+		{"?page=3", []string{newer("?page=2")}, []string{"Older <svg", "Buy 9."}, 2},
+		// Past the end, as after deleting the only one on the last page.
+		{"?page=9", []string{newer("?page=2")}, []string{"Older <svg"}, 2},
+		{"?page=2&sort=change", []string{newer("?sort=change"), older("?page=3&amp;sort=change")}, nil, 10},
+	} {
+		rec := a.get(item + c.query)
+		expect(t, rec, http.StatusOK, c.has...)
+		expectNot(t, rec, c.lack...)
+		_, history, _ := strings.Cut(rec.Body.String(), `id="history"`)
+		if n := strings.Count(table(history), "<tr>") - 1; n != c.rows {
+			t.Errorf("%q: %d rows, want %d", c.query, n, c.rows)
+		}
+	}
+	// One page needs no pager.
+	expectNot(t, a.get(itemPath(itemID(t, a.store, "Silkolene"))), `class="pager`)
+	// A refused form shows the newest page again; its pager leads to the
+	// item's own address, not the form's.
+	rec := a.post(item+"/movements", url.Values{"kind": {"used"}, "amount": {"999"}})
+	expect(t, rec, http.StatusUnprocessableEntity, older("?page=2"))
+	expectNot(t, rec, "> Newer</a>")
+	// Two full pages: no third.
+	useSettings(t, func(s *stock.Settings) { s.ItemPageSize, s.ActivityPageSize = 11, 20 })
+	rec = a.get(item + "?page=2")
+	expect(t, rec, http.StatusOK, newer(""))
+	expectNot(t, rec, "Older <svg")
+	// Deleting the only change of the last page, from that page, goes back
+	// to what is the last page now.
+	useSettings(t, func(s *stock.Settings) { s.ItemPageSize, s.ActivityPageSize = 21, 20 })
+	expect(t, a.get(item+"?page=2"), http.StatusOK, newer(""))
+	moves, err := a.store.ListMovements(t.Context(), store.MovementFilter{ItemID: pads, Kind: stock.MoveBought})
+	if err != nil || len(moves) != 21 {
+		t.Fatal(len(moves), err)
+	}
+	last := moves[len(moves)-1]
+	rec = a.post("/movements/"+itoa(last.ID)+"/delete", url.Values{"version": {fmt.Sprint(last.Version)}, "back": {item + "?page=2#history"}})
+	expect(t, rec, http.StatusSeeOther)
+	rec = a.get(strings.TrimSuffix(rec.Header().Get("Location"), "#history"))
+	expect(t, rec, http.StatusOK, "<span>21 changes</span>", "Buy 20.")
+	expectNot(t, rec, `class="pager`)
+	useSettings(t, func(s *stock.Settings) { s.ActivityPageSize = 20 })
+
+	rec = a.get("/activity?item=" + itoa(pads))
+	expect(t, rec, http.StatusOK, "<title>Activity ·", "All vehicles", `href="/activity?page=2"`, `href="/activity/export.csv"`)
+	expectNot(t, rec, "item=")
+	if n := strings.Count(a.get("/activity/export.csv?item="+itoa(pads)).Body.String(), "Silkolene"); n != 1 {
+		t.Errorf("the CSV has %d changes of another item, want 1", n)
 	}
 }
 
@@ -245,15 +294,6 @@ func TestActivityYearFilter(t *testing.T) {
 	for _, q := range []string{"year=", "year=nope"} {
 		expect(t, a.get("/activity?kind=bought&"+q), http.StatusOK, "New Year&#39;s Eve", "New Year&#39;s Day", `<option value="2026">2026</option>`)
 	}
-	// An item's activity offers that item's years: the pads have none in 2025.
-	id := itemID(t, a.store, "Rear Brake")
-	day := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
-	if err := a.store.AddMovement(ctx, stock.MovementInput{ItemID: id, Kind: stock.MoveBought, Delta: 1, OccurredOn: &day}); err != nil {
-		t.Fatal(err)
-	}
-	pads := a.get("/activity?item=" + itoa(id))
-	expect(t, pads, http.StatusOK, `<option value="2026">2026</option>`)
-	expectNot(t, pads, `<option value="2025">`)
 	// A year with nothing yet is still offered; Clear filters drops both.
 	expect(t, a.get("/activity?kind=bought&year=2027"), http.StatusOK, `<option value="2027" selected>2027</option>`, "Nothing matches<",
 		`<a class="btn btn-primary" href="/activity">`)
@@ -276,7 +316,7 @@ func TestArchivedItemsChangesHaveNoPencil(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		for _, page := range []string{itemPath(pads), "/activity?item=" + itoa(pads), "/activity"} {
+		for _, page := range []string{itemPath(pads), "/activity"} {
 			row := `aria-label="Edit the starting stock of `
 			rec := a.get(page)
 			want := map[bool]int{false: 1, true: 0}[archived]
@@ -294,7 +334,7 @@ func TestArchivedItemsChangesHaveNoPencil(t *testing.T) {
 func TestActivityLine(t *testing.T) {
 	a := newApp(t)
 	k390, _ := a.seed()
-	item, v := "item="+itoa(itemID(t, a.store, "Silkolene")), "v="+itoa(k390)
+	v := "v=" + itoa(k390)
 	const tagged, fits = "the items tagged with KTM 390 (shared ones too)", "the items that fit KTM 390 (General too)"
 	const own = ", counting only its own services"
 	for query, want := range map[string]string{
@@ -304,11 +344,6 @@ func TestActivityLine(t *testing.T) {
 		"kind=service":                "What services took",
 		"kind=adjusted&year=2026":     "Every adjustment to your stock in 2026",
 		"kind=starting":               "The stock you started with",
-		item:                          "Every change to this item&#39;s stock",
-		item + "&kind=bought":         "Every purchase of this item",
-		item + "&kind=used":           "Every use outside services of this item",
-		item + "&kind=service":        "What services took of this item",
-		item + "&kind=starting":       "The starting stock of this item",
 		v:                             "Every change to " + tagged + own,
 		v + "&kind=bought&year=2026":  "Every purchase of " + tagged + " in 2026",
 		v + "&kind=service":           "What KTM 390&#39;s services took",

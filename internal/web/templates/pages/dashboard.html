@@ -64,10 +64,10 @@
     {{end}}
 
     <section class="card">
-      <div class="card-head"><h2>{{icon "triangle-alert"}} Low stock</h2>{{if $d.LowItems}}<a class="more" href="{{$d.Link "/stock" "low=1"}}">All low stock {{icon "chevron-right"}}</a>{{end}}</div>
+      <div class="card-head"><h2>{{icon "triangle-alert"}} Low stock</h2>{{if $d.LowItems}}<a class="more" href="{{$d.Link "/stock" "low=1"}}">All {{if gt (len $d.LowItems) (len $d.LowShown)}}{{len $d.LowItems}} low{{else}}low stock{{end}} {{icon "chevron-right"}}</a>{{end}}</div>
       {{if $d.LowItems}}
       <ul class="list">
-        {{range $d.LowItems}}
+        {{range $d.LowShown}}
         <li><span class="grow"><a class="title" href="/items/{{.ID}}">{{.DisplayName}}</a><span class="meta">min {{.Qty (deref .MinQuantity)}}</span></span><span class="end qty {{if .IsOut}}zero{{else}}low{{end}}">{{.Qty .Quantity}}</span></li>
         {{end}}
       </ul>
@@ -76,9 +76,9 @@
 
     {{if $d.Expiring}}
     <section class="card">
-      <div class="card-head"><h2>{{icon "hourglass"}} Expiring</h2><a class="more" href="{{$d.Link "/stock" "exp=1"}}">All expiring {{icon "chevron-right"}}</a></div>
+      <div class="card-head"><h2>{{icon "hourglass"}} Expiring</h2><a class="more" href="{{$d.Link "/stock" "exp=1"}}">All {{if gt (len $d.Expiring) (len $d.ExpiringShown)}}{{len $d.Expiring}} {{end}}expiring {{icon "chevron-right"}}</a></div>
       <ul class="list">
-        {{range $d.Expiring}}
+        {{range $d.ExpiringShown}}
         <li><span class="grow"><a class="title" href="/items/{{.ID}}">{{.DisplayName}}</a><span class="meta">{{.Qty .Quantity}}</span></span><span class="end">{{template "expiry-badge" .}}</span></li>
         {{end}}
       </ul>

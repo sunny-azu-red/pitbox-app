@@ -37,7 +37,7 @@ type Settings struct {
 	// DashboardRecent is how many stock changes the dashboard shows.
 	DashboardRecent int
 
-	ItemHistory      int // stock changes on an item's page
+	ItemPageSize     int // stock changes on one page of an item's
 	ServicesPageSize int // visits on one page of the log
 	ActivityPageSize int // stock changes on one Activity page
 
@@ -144,7 +144,7 @@ func DefaultSettings() Settings {
 		NumberFormat: NumberSpaceDot,
 		DateFormat:   "2 Jan 2006",
 		DaysAgo:      30, MonthsUpTo: 23, DashboardRecent: 8,
-		ItemHistory: 100, ServicesPageSize: 100, ActivityPageSize: 200,
+		ItemPageSize: 25, ServicesPageSize: 25, ActivityPageSize: 50,
 		SKUSearchURL: DefaultSKUSearchURL,
 		ExpiringDays: 60,
 		Categories: []string{"Oil & Fluids", "Filters", "Brakes", "Gaskets & O-Rings", "Chain & Sprockets",
@@ -283,7 +283,7 @@ func (in *SettingsInput) Validate() Errors {
 	between("days_ago", in.DaysAgo, 0, 365)
 	between("months_up_to", in.MonthsUpTo, 11, 240) // from 11: no "0.5 years"; 20 years is a kit's longest
 	between("dashboard_recent", in.DashboardRecent, 1, 50)
-	between("item_history", in.ItemHistory, 10, 1000)
+	between("item_page_size", in.ItemPageSize, 10, 1000)
 	between("services_page_size", in.ServicesPageSize, 10, 1000)
 	between("activity_page_size", in.ActivityPageSize, 10, 1000)
 	if msg := CheckSearchURL(in.SKUSearchURL); msg != "" {

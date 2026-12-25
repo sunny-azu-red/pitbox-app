@@ -3,6 +3,7 @@ package web
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -42,7 +43,7 @@ func TestDashboardSpentThisYear(t *testing.T) {
 	// This year's purchases and labour, not last year's; the tile opens the
 	// Garage's Spending of the year, whose total it is.
 	spent := func(rec *httptest.ResponseRecorder) (href, amount string) {
-		m := regexp.MustCompile(`<a class="card tile" href="([^"]*)"><span class="label">[^\n]*?</svg> Spent in 2026</span><span class="value money" style="--n: \d+">([^<]*)</span>`).FindStringSubmatch(rec.Body.String())
+		m := regexp.MustCompile(`<a class="card tile" href="([^"]*)"><span class="label">[^\n]*?</svg> Spent in 2026</span><span class="value money" style="--n: \d+; --c: 3">([^<]*) <span class="tile-notes"><span>EUR</span> </span></span>`).FindStringSubmatch(rec.Body.String())
 		if m == nil {
 			t.Fatal("no Spent in 2026 tile")
 		}
@@ -53,7 +54,7 @@ func TestDashboardSpentThisYear(t *testing.T) {
 		return spendingCard(a.get(path))
 	}
 	rec := a.get("/")
-	if href, amount := spent(rec); href != "/garage?year=2026#spending" || amount != "53.00 EUR" {
+	if href, amount := spent(rec); href != "/garage?year=2026#spending" || amount != "53.00" {
 		t.Errorf("tile: %s, %s", href, amount)
 	} else if got := opens(href); !strings.HasSuffix(got, "Total 23.00 30.00 53.00") {
 		t.Errorf("it opens: %s", got)
@@ -63,13 +64,13 @@ func TestDashboardSpentThisYear(t *testing.T) {
 		func() *httptest.ResponseRecorder { return a.get("/?v=" + itoa(k390)) },
 		func() *httptest.ResponseRecorder { return a.getWorking("/?v="+itoa(k390), itoa(k390)) },
 	} {
-		if href, amount := spent(get()); href != vehiclePath(k390)+"#spending" || amount != "50.00 EUR" {
+		if href, amount := spent(get()); href != vehiclePath(k390)+"#spending" || amount != "50.00" {
 			t.Errorf("KTM 390's tile: %s, %s", href, amount)
 		} else if got := opens(href); !strings.Contains(got, "2026 20.00 30.00 50.00") {
 			t.Errorf("it opens: %s", got)
 		}
 	}
-	if href, amount := spent(a.get("/?v=" + itoa(k1290))); href != vehiclePath(k1290)+"#spending" || amount != "0.00 EUR" {
+	if href, amount := spent(a.get("/?v=" + itoa(k1290))); href != vehiclePath(k1290)+"#spending" || amount != "0.00" {
 		t.Errorf("KTM 1290's tile: %s, %s", href, amount)
 	}
 
@@ -137,5 +138,42 @@ func TestDashboardExpiringOrder(t *testing.T) {
 	z, m, first := strings.Index(card, "Zzz fluid"), strings.Index(card, "Mmm glue"), strings.Index(card, "Aaa sealant")
 	if !ok || z < 0 || z > m || m > first {
 		t.Errorf("Zzz at %d, Mmm at %d, Aaa at %d", z, m, first)
+	}
+}
+
+// The Low stock and Expiring cards show six, those with none left and those
+// that expire first; the link and the tile count all of them, the tile also
+// how many are out or expired already.
+func TestDashboardCardsShowSix(t *testing.T) {
+	a := newApp(t) // the app's day is 29 Oct 2026
+	card := func(title string) string {
+		body := a.get("/").Body.String()
+		_, rest, _ := strings.Cut(body, "</svg> "+title+"</h2>")
+		rest, _, _ = strings.Cut(rest, "</section>")
+		return rest
+	}
+	add := func(name, qty, atLeast, expires string) {
+		t.Helper()
+		expect(t, a.post("/items", url.Values{"name": {name}, "unit": {"piece"}, "quantity": {qty}, "min_quantity": {atLeast}, "expires_on": {expires}}), http.StatusSeeOther)
+	}
+	for i := range 6 {
+		add(fmt.Sprintf("Bolt %d", i), "1", "2", fmt.Sprintf("2026-11-%02d", 20-i))
+	}
+	if low, exp := card("Low stock"), card("Expiring"); strings.Count(low, "<li>") != 6 || !strings.Contains(low, ">All low stock <") || strings.Count(exp, "<li>") != 6 || !strings.Contains(exp, ">All expiring <") {
+		t.Errorf("six of each: %s\n%s", low, exp)
+	}
+	add("Washer", "0", "1", "")
+	add("Sealant", "3", "", "2026-10-01")
+	low, exp := card("Low stock"), card("Expiring")
+	if strings.Count(low, "<li>") != 6 || !strings.Contains(low, ">All 7 low <") {
+		t.Errorf("seven low: %s", low)
+	}
+	inOrder(t, low, "Washer", "Bolt 0", "Bolt 4")
+	if strings.Count(exp, "<li>") != 6 || !strings.Contains(exp, ">All 7 expiring <") || strings.Contains(exp, "Bolt 0") {
+		t.Errorf("seven expiring: %s", exp)
+	}
+	inOrder(t, exp, "Sealant", "Bolt 5", "Bolt 1")
+	if got, want := tilesOf(t, a.get("/"))[1:3], []string{"Low stock 7 warn (1 out danger) /stock?low=1", "Expiring 7 danger (1 expired danger) /stock?exp=1"}; !slices.Equal(got, want) {
+		t.Errorf("tiles %q, want %q", got, want)
 	}
 }

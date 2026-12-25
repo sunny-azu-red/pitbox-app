@@ -39,10 +39,10 @@ browser ──HTTP──▶ internal/web ──▶ internal/store ──SQL─�
 
 ## What each page shows
 
-**Each list has one home**, the page in the menu that can filter it by vehicle: items on Stock, services and kits on Services, the shopping list on Shopping, stock changes on Activity. No other page repeats it. **The dashboard is the only exception:** it is the front page, there to sum up the others, so it has both a tile (how many) and a card (which ones) for what is low or expiring, and its Garage card. Before showing a list on any other page, ask: *can you get to exactly these rows from the menu?*
+**Each list has one home**, the page in the menu that can filter it by vehicle: items on Stock, services and kits on Services, the shopping list on Shopping, stock changes on Activity. No other page repeats it. **The dashboard is the only exception:** it is the front page, there to sum up the others, so it has both a tile (how many) and a card (which ones) for what is low or expiring (six rows, `cardRows`), and its Garage card. Before showing a list on any other page, ask: *can you get to exactly these rows from the menu?*
 
 - **You can:** the page has a tile, a count that opens the list (`tile` in `web/tiles.go`, the `tiles` partial), never the rows, nor "the latest five" of them.
-- **You can't:** the page shows them, since it is their only home. An item's page has its own activity (Activity has no filter to pick an item; `/activity?item=` is only the rest of that card, opened from it) and the kits that use it; a kit's page has its services.
+- **You can't:** the page shows them, since it is their only home. An item's page has its own activity (Activity has no filter by item, on purpose: the item's page has all of it, a page at a time) and the kits that use it; a kit's page has its services.
 
 | Page | Answers | Shows |
 |---|---|---|

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -490,17 +491,33 @@ func TestVehicleWithPaidItemsIsArchived(t *testing.T) {
 }
 
 // tilesOf reads the tiles of a page (the "tiles" partial), each as its
-// label, its figure, its state (warn or danger) if any, and its address.
+// label, its figure, its state (warn or danger) and its notes, if any, and
+// its address.
 func tilesOf(t *testing.T, rec *httptest.ResponseRecorder) []string {
 	t.Helper()
 	var out []string
-	for _, m := range regexp.MustCompile(`<a class="card tile( \w+)?" href="([^"]*)"><span class="label">[^\n]*?</svg> ([^<]*)</span><span class="value[^>]*>([^<]*)</span></a>`).FindAllStringSubmatch(rec.Body.String(), -1) {
-		out = append(out, m[3]+" "+m[4]+m[1]+" "+html.UnescapeString(m[2]))
+	note := regexp.MustCompile(`<span(?: class="(\w+)")?>([^<]*)</span>`)
+	for _, m := range regexp.MustCompile(`<a class="card tile( \w+)?" href="([^"]*)"><span class="label">[^\n]*?</svg> ([^<]*)</span><span class="value[^>]*>([^<]*?)(?: <span class="tile-notes">(.*?) </span>)?</span></a>`).FindAllStringSubmatch(rec.Body.String(), -1) {
+		var notes []string
+		for _, n := range note.FindAllStringSubmatch(m[5], -1) {
+			notes = append(notes, strings.TrimSpace(n[2]+" "+n[1]))
+		}
+		says := ""
+		if notes != nil {
+			says = " (" + strings.Join(notes, ", ") + ")"
+		}
+		out = append(out, m[3]+" "+m[4]+m[1]+says+" "+html.UnescapeString(m[2]))
 	}
 	if len(out) == 0 {
 		t.Fatalf("no tiles\n%s", truncate(rec.Body.String()))
 	}
 	return out
+}
+
+// moneyTileOf is the markup of a money tile: its label, the amount and,
+// beside it, the currency.
+func moneyTileOf(label, amount string) string {
+	return fmt.Sprintf(`%s</span><span class="value money" style="--n: %d; --c: 3">%s <span class="tile-notes"><span>EUR</span> </span></span>`, label, len(amount), amount)
 }
 
 // A vehicle's page doesn't repeat its lists, which each have a page of their
@@ -554,7 +571,7 @@ func TestVehicleLinksToItsLists(t *testing.T) {
 	expect(t, a.post(page+"/odometer", url.Values{"odometer": {"19500"}}), http.StatusSeeOther)
 	expect(t, a.post("/shopping", url.Values{"item": {"Shop rags"}}), http.StatusSeeOther)
 	expect(t, a.post("/items", url.Values{"name": {"Chain Lube"}, "unit": {"piece"}, "quantity": {"1"}, "min_quantity": {"2"}, "vehicle": {id}}), http.StatusSeeOther)
-	check("in use", "1", "3", "5", "1 warn", "1", "5")
+	check("in use", "1", "3 danger (1 overdue danger, 1 due soon warn)", "5", "1 warn", "1", "5")
 
 	expect(t, a.get("/stock?v="+id), http.StatusOK, "· 5 items</span>")
 	expect(t, a.get("/services?v="+id), http.StatusOK, `<span class="meta">1 service</span>`, `id="kits"`, `<span class="meta">3 kits</span>`)
@@ -577,11 +594,11 @@ func TestVehicleLinksToItsLists(t *testing.T) {
 	if err := a.store.ArchiveKit(t.Context(), valves, k.Version); err != nil {
 		t.Fatal(err)
 	}
-	check("a kit archived", "1", "2", "5", "1 warn", "1", "5")
+	check("a kit archived", "1", "2 warn (1 due soon warn)", "5", "1 warn", "1", "5")
 	expect(t, a.postV(page+"/archive", nil), http.StatusSeeOther)
 	check("archived", "1", "2", "5", "5")
 	expect(t, a.postV(page+"/restore", nil), http.StatusSeeOther)
-	check("restored", "1", "2", "5", "1 warn", "1", "5")
+	check("restored", "1", "2 warn (1 due soon warn)", "5", "1 warn", "1", "5")
 }
 
 // A vehicle's page draws its odometer over time, from the first service: a

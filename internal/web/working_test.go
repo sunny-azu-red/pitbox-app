@@ -211,7 +211,6 @@ func TestWorkingOnPages(t *testing.T) {
 		if rec := a.do(req); rec.Header().Get("HX-Redirect") != "/stock?general=1&v="+w {
 			t.Errorf("htmx filter: HX-Redirect %q", rec.Header().Get("HX-Redirect"))
 		}
-		expect(t, a.getWorking("/activity?item="+itoa(itemID(t, a.store, "Hiflofiltro")), w), http.StatusOK, " activity</h1>")
 	})
 	t.Run("links to another vehicle's list are hidden", func(t *testing.T) {
 		// They would show the worked-on vehicle's list instead. (Another

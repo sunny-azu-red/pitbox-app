@@ -448,6 +448,7 @@ func TestServiceBookStartsEmpty(t *testing.T) {
 // (book_page), each pager keeping the other's page.
 func TestServiceBookPaging(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
+	useSettings(t, func(s *stock.Settings) { s.ServicesPageSize = 100 })
 	rec := a.post("/garage", url.Values{"name": {"Car"}, "kind": {"car"}, "color": {"#e8a33d"}, "odometer": {"112300"},
 		"purchased_on": {"2025-03-01"}, "odometer_at_purchase": {"112150"}, "first_registered_on": {"2012-05-10"}})
 	expect(t, rec, http.StatusSeeOther)

@@ -1,5 +1,5 @@
 {{/* The page header (layout.html writes it from these). */}}
-{{define "head-title"}}{{$d := .Data}}{{with $d.Item}}{{.DisplayName}} activity{{else}}{{with $d.TitleName}}{{.}} activity{{else}}{{if and $d.General (not $d.VehicleName)}}General activity{{else}}Activity{{end}}{{end}}{{end}}{{end}}
+{{define "head-title"}}{{$d := .Data}}{{with $d.TitleName}}{{.}} activity{{else}}{{if and $d.General (not $d.VehicleName)}}General activity{{else}}Activity{{end}}{{end}}{{end}}
 {{define "head-line"}}{{$d := .Data}}<span>{{$d.What}}, {{$d.SortNote}}{{if not $d.Heads.Custom}}.{{end}}</span>{{if $d.Heads.Custom}}<span>·</span>{{$h := about "Show the newest changes first"}}<a class="reset-link" href="{{$d.Heads.ResetHref}}" {{$h.Attrs}}>Reset order {{icon "x"}}</a>{{template "hint" $h}}{{end}}{{end}}
 {{define "head-actions"}}{{$d := .Data}}
 {{/* Faded with nothing to export; a page past the end has the earlier ones. */}}
@@ -9,7 +9,7 @@
 {{define "content"}}{{$d := .Data}}
 {{/* While a vehicle is worked on, the Working on bar is the vehicle
      control (its stock with General). */}}
-{{if and (not $d.Item) $d.Vehicles (not .WorkingOn)}}
+{{if and $d.Vehicles (not .WorkingOn)}}
 <div class="chips mb" role="group" aria-label="Filter by vehicle">
   {{template "filter-chip" (dict "Href" (withQuery "/activity" $d.AllVehiclesChip) "Active" (not (or $d.VehicleID $d.General)) "Label" "All vehicles")}}
   {{range $d.Vehicles}}{{template "filter-chip" (dict "Href" (withQuery "/activity" ($d.VehicleChip .ID)) "Active" (eq .ID $d.VehicleID) "Vehicle" .)}}{{end}}
@@ -31,7 +31,7 @@
   </form>{{end}}
 </div>
 <section class="card">
-  {{if $d.Movements}}{{template "movement-table" (dict "Movements" $d.Movements "ShowItem" (not $d.Item) "Sort" $d.Heads "Working" (and $.WorkingOn $.WorkingOn.ID))}}
+  {{if $d.Movements}}{{template "movement-table" (dict "Movements" $d.Movements "ShowItem" true "Sort" $d.Heads "Working" (and $.WorkingOn $.WorkingOn.ID))}}
   {{else if gt $d.Page 1}}{{template "empty" (dict "Icon" "activity" "Title" "Nothing on this page" "Text" "There are no older stock changes." "Href" (withQuery "/activity" ($d.PageQuery 1)) "Action" "Back to the newest" "ActionIcon" "chevron-left")}}
   {{else if or $d.Kind $d.Year}}{{template "empty" (dict "Icon" "activity" "Title" "Nothing matches" "Text" "Try another type or year, or clear the filters." "Href" (withQuery "/activity" $d.AllQuery) "Action" "Clear filters" "ActionIcon" "x")}}
   {{else}}{{template "empty" (dict "Icon" "activity" "Title" $d.EmptyTitle "Text" $d.EmptyText)}}{{end}}

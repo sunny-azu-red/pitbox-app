@@ -460,12 +460,12 @@ func (s *Store) StockValue(ctx context.Context, vehicleID int64) (float64, error
 }
 
 // MovementYears returns the years from the newest stock change back to
-// the oldest, of the stock changes f keeps (its item, kind and vehicle;
-// its year, sort and paging are ignored), none when there are none: the
+// the oldest, of the stock changes f keeps (its kind and vehicle; its
+// item, year, sort and paging are ignored), none when there are none: the
 // years the Activity page can show with its other filters.
 func (s *Store) MovementYears(ctx context.Context, f MovementFilter) ([]int, error) {
 	var args sqlArgs
-	f = MovementFilter{ItemID: f.ItemID, Kind: f.Kind, VehicleID: f.VehicleID, General: f.General}
+	f = MovementFilter{Kind: f.Kind, VehicleID: f.VehicleID, General: f.General}
 	sql := `SELECT min(m.occurred_on), max(m.occurred_on) FROM stock_movements m
 		LEFT JOIN service_records sr ON sr.id = m.service_record_id WHERE true` + movementWhere(&args, f)
 	var first, last *time.Time

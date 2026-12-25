@@ -67,9 +67,9 @@ type settingSection struct {
 }
 
 var settingSections = []settingSection{
-	{Names: []string{"currency", "number_format", "date_format", "days_ago", "months_up_to", "dashboard_recent"}},
-	{Title: "Lists", Note: "How many rows the longer lists show at once. Fewer loads faster on a phone.",
-		Names: []string{"item_history", "services_page_size", "activity_page_size"}},
+	{Names: []string{"currency", "number_format", "date_format", "days_ago", "months_up_to"}},
+	{Title: "Rows per page", Note: "How many rows a list shows at once, newest first. A row is a stock change, or on Services a visit.",
+		Names: []string{"dashboard_recent", "item_page_size", "services_page_size", "activity_page_size"}},
 	{Title: "Stock", Note: "Part number links, best-before warnings and the categories the item form offers.",
 		Names: []string{"sku_search_url", "sku_search_prefix", "expiring_days", "categories"}},
 	{Title: "Quick + and −", Note: "How much a stock row's + and − add or take, by what the item is counted in. Items in US units have steps of their own.",
@@ -201,7 +201,7 @@ var settingDefs = []settingDef{
 		}),
 	// A label is short enough to stand on one line with its reset link beside
 	// it: the "?" says the rest.
-	// Three in the first row: Dates takes two columns (Forms rules).
+	// Five in the section: Dates and the two after it take two columns (Forms rules).
 	selectSetting("date_format", "Dates",
 		"Every date the pages show. Date boxes follow your browser's own format, and the exports write 2026-01-02.",
 		func(s *stock.Settings) *string { return &s.DateFormat },
@@ -214,22 +214,22 @@ var settingDefs = []settingDef{
 		}).spanning("span-2"),
 	numberSetting("days_ago", "“Days ago” up to", "days",
 		"Dates this many days back or fewer read as “3 days ago”, today and yesterday as words. 0 shows every date in full.",
-		"", func(s *stock.Settings) *int { return &s.DaysAgo }).bare(),
+		"span-2", func(s *stock.Settings) *int { return &s.DaysAgo }).bare(),
 	numberSetting("months_up_to", "“Months” up to", "months",
 		"Times up to this long read in months (“18 months”), longer ones in years (“2.5 years”). Whole years always read as years. Forms take months either way.",
-		"", func(s *stock.Settings) *int { return &s.MonthsUpTo }).bare(),
-	numberSetting("dashboard_recent", "Recent changes on the dashboard", "",
-		"How many of the latest stock changes the dashboard shows, from 1 to 50.",
-		"span-2", func(s *stock.Settings) *int { return &s.DashboardRecent }),
-	// Three in the section: this one takes two columns (Forms rules).
-	numberSetting("item_history", "Changes per item", "",
-		"The changes an item's page shows, newest first, from 10 to 1 000. Older ones are under All activity.",
-		"span-2", func(s *stock.Settings) *int { return &s.ItemHistory }),
-	numberSetting("services_page_size", "Visits per page", "",
-		"Visits on one page of Service history (Services), and of Previous owners under it, the older ones behind Older, from 10 to 1 000. A visit is a vehicle's services on one day at one workshop.",
+		"span-2", func(s *stock.Settings) *int { return &s.MonthsUpTo }).bare(),
+	// Rows per page: the label is the page.
+	numberSetting("dashboard_recent", "Dashboard", "",
+		"The stock changes under Recent activity, from 1 to 50. All activity leads to the rest.",
+		"", func(s *stock.Settings) *int { return &s.DashboardRecent }),
+	numberSetting("item_page_size", "Item page", "",
+		"The stock changes under Activity on an item's own page, from 10 to 1 000.",
+		"", func(s *stock.Settings) *int { return &s.ItemPageSize }),
+	numberSetting("services_page_size", "Services page", "",
+		"The visits under Service history, and under Previous owners, from 10 to 1 000. A visit is a vehicle's services on one day at one workshop.",
 		"", func(s *stock.Settings) *int { return &s.ServicesPageSize }),
-	numberSetting("activity_page_size", "Activity per page", "",
-		"Stock changes on one Activity page, the older ones behind Older, from 10 to 1 000.",
+	numberSetting("activity_page_size", "Activity page", "",
+		"The stock changes on the Activity page, from 10 to 1 000.",
 		"", func(s *stock.Settings) *int { return &s.ActivityPageSize }),
 	textSetting("sku_search_url", "Part number search",
 		"Where a part number links to: {q} is where the number goes, and an item's brand goes in with it. Any http(s) address with one {q}, such as https://www.ebay.com/sch/i.html?_nkw={q}.",

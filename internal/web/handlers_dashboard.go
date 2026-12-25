@@ -46,6 +46,30 @@ type dashboardPage struct {
 // how tall the card is, not a threshold, as what needs doing always shows.
 const upcomingRows = 6
 
+// cardRows is how many items the dashboard's Low stock and Expiring cards
+// show: how tall they are, as upcomingRows. Their tile and link count all.
+const cardRows = 6
+
+// LowShown are the items of the Low stock card: those with none left first.
+func (p dashboardPage) LowShown() []stock.Item {
+	items := slices.Clone(p.LowItems)
+	slices.SortStableFunc(items, func(a, b stock.Item) int {
+		switch {
+		case a.IsOut() == b.IsOut():
+			return 0
+		case a.IsOut():
+			return -1
+		}
+		return 1
+	})
+	return items[:min(len(items), cardRows)]
+}
+
+// ExpiringShown are the items of the Expiring card: the first to expire.
+func (p dashboardPage) ExpiringShown() []stock.Item {
+	return p.Expiring[:min(len(p.Expiring), cardRows)]
+}
+
 // upcomingShown are the kits of Upcoming service: all that are overdue or
 // due soon, then what comes next up to upcomingRows. kits are the most
 // pressing first (kitViews).
@@ -185,16 +209,15 @@ type activityPage struct {
 	Movements []stock.Movement
 	Kind      string
 	Kinds     []stock.MovementKind
-	Year      int         // 0 for every year
-	Years     []int       // newest first, for the year picker
-	Item      *stock.Item // set when showing one item's activity
-	Page      int         // 1 is the newest
-	More      bool        // there are older entries
-	Any       bool        // the filters find something, on whichever page (for the CSV button)
+	Year      int   // 0 for every year
+	Years     []int // newest first, for the year picker
+	Page      int   // 1 is the newest
+	More      bool  // there are older entries
+	Any       bool  // the filters find something, on whichever page (for the CSV button)
 	Sort      sortOrder
-	// VehicleID is the vehicle whose stock changes are shown (0 for all;
-	// ignored with an item), and General adds the items that fit no
-	// vehicle (alone, it shows only theirs), like the stock's filter.
+	// VehicleID is the vehicle whose stock changes are shown (0 for all),
+	// and General adds the items that fit no vehicle (alone, it shows only
+	// theirs), like the stock's filter.
 	// VehicleName is the vehicle's name, Vehicles the active ones for the
 	// chips, Working the vehicle being worked on.
 	VehicleID   int64
@@ -250,11 +273,11 @@ func (p activityPage) KindChip(kind string) string {
 }
 
 // KindQuery is the query string for the given kind ("" for all), keeping
-// the year, the item filter and the sort, and starting at the first page.
+// the year and the sort, and starting at the first page.
 func (p activityPage) KindQuery(kind string) string { return p.filterValues(kind, p.Year).Encode() }
 
-// YearFields are the year picker's hidden fields: the kind, the item filter
-// and the sort, so picking a year keeps them (and starts at the first page).
+// YearFields are the year picker's hidden fields: the kind and the sort,
+// so picking a year keeps them (and starts at the first page).
 func (p activityPage) YearFields() []hiddenField {
 	q := p.filterValues(p.Kind, 0)
 	var fields []hiddenField
@@ -269,12 +292,8 @@ func (p activityPage) YearFields() []hiddenField {
 // hiddenField is an <input type="hidden">.
 type hiddenField struct{ Name, Value string }
 
-// archived reports whether the item or vehicle shown is, so nothing more
-// will come.
+// archived reports whether the vehicle shown is, so nothing more will come.
 func (p activityPage) archived() bool {
-	if p.Item != nil {
-		return p.Item.Archived()
-	}
 	return slices.ContainsFunc(p.Vehicles, func(v stock.Vehicle) bool { return v.ID == p.VehicleID && v.Archived() })
 }
 
@@ -289,24 +308,18 @@ func (p activityPage) EmptyText() string {
 // EmptyTitle says whose activity there is none of; "yet" unless it is
 // archived.
 func (p activityPage) EmptyTitle() string {
-	of := ""
 	switch {
-	case p.Item != nil:
-		of = p.Item.DisplayName()
+	case p.VehicleID != 0 && p.archived():
+		return "No activity for " + p.VehicleName
 	case p.VehicleID != 0:
-		of = p.VehicleName
+		return "No activity for " + p.VehicleName + " yet"
 	case p.General:
 		return "No general activity yet"
-	default:
-		return "No activity yet"
 	}
-	if p.archived() {
-		return "No activity for " + of
-	}
-	return "No activity for " + of + " yet"
+	return "No activity yet"
 }
 
-// AllQuery drops the kind and the year, keeping the item filter and the sort.
+// AllQuery drops the kind and the year, keeping the vehicle and the sort.
 func (p activityPage) AllQuery() string { return p.filterValues("", 0).Encode() }
 
 func (p activityPage) filterValues(kind string, year int) url.Values {
@@ -317,13 +330,9 @@ func (p activityPage) filterValues(kind string, year int) url.Values {
 	if year != 0 {
 		q.Set("year", strconv.Itoa(year))
 	}
-	if p.Item != nil {
-		q.Set("item", strconv.FormatInt(p.Item.ID, 10))
-	} else {
-		setVehicleParam(q, p.VehicleID)
-		if p.General {
-			q.Set("general", "1")
-		}
+	setVehicleParam(q, p.VehicleID)
+	if p.General {
+		q.Set("general", "1")
 	}
 	return q
 }
@@ -334,8 +343,6 @@ func (p activityPage) filterValues(kind string, year int) url.Values {
 func (p activityPage) What() string {
 	of, stk := "", "your stock" // whose: the items, and their stock
 	switch {
-	case p.Item != nil:
-		of, stk = "this item", "this item's stock"
 	case p.VehicleName != "" && p.General:
 		of, stk = "the items that fit "+p.VehicleName+" (General too)", "the stock that fits "+p.VehicleName+" (General too)"
 	case p.VehicleName != "":
@@ -346,7 +353,7 @@ func (p activityPage) What() string {
 	}
 	// A vehicle's list has its own services' parts, whichever vehicle they
 	// are for, and no other service's.
-	own := p.Item == nil && p.VehicleName != ""
+	own := p.VehicleName != ""
 	what, after := "", ""
 	switch kind := stock.MovementKind(p.Kind); {
 	case kind == stock.MoveService && own:
@@ -387,7 +394,7 @@ func (p activityPage) SortNote() string {
 	return words[0] + words[1]
 }
 
-// Heads are the table's column headers, keeping the kind, year and item filters.
+// Heads are the table's column headers, keeping the filters.
 func (p activityPage) Heads() sortHeads {
 	return sortHeads{Order: p.Sort, Path: "/activity", Query: p.filterValues(p.Kind, p.Year)}
 }
@@ -418,19 +425,6 @@ func yearParam(r *http.Request) int {
 	return y
 }
 
-// activityItem reads the ?item= filter; nil for all items.
-func (s *Server) activityItem(r *http.Request) (*stock.Item, error) {
-	id := parseOptID(r.URL.Query().Get("item"))
-	if id == nil {
-		return nil, nil
-	}
-	it, err := s.store.GetItem(r.Context(), *id)
-	if err != nil {
-		return nil, err
-	}
-	return &it, nil
-}
-
 // activityChoice is the Activity page's vehicle filter, read by
 // activityVehicle.
 type activityChoice struct {
@@ -443,11 +437,11 @@ type activityChoice struct {
 }
 
 // activityVehicle reads the ?v= and ?general= filter of the Activity page
-// (forPage) and of its export. For the page, while a vehicle is worked on
-// and no item is asked for, that is always the vehicle with General,
-// whatever the address asks for (defaulted, so the page goes to its own
-// address), like the stock. The export follows its address only.
-func (s *Server) activityVehicle(r *http.Request, item *stock.Item, forPage bool) (activityChoice, error) {
+// (forPage) and of its export. For the page, while a vehicle is worked on,
+// that is always the vehicle with General, whatever the address asks for
+// (defaulted, so the page goes to its own address), like the stock. The
+// export follows its address only.
+func (s *Server) activityVehicle(r *http.Request, forPage bool) (activityChoice, error) {
 	var c activityChoice
 	var err error
 	if c.vehicles, err = s.store.ListVehicles(r.Context()); err != nil {
@@ -455,9 +449,6 @@ func (s *Server) activityVehicle(r *http.Request, item *stock.Item, forPage bool
 	}
 	if forPage {
 		c.working = workingOn(r, c.vehicles)
-	}
-	if item != nil {
-		return c, nil
 	}
 	q := r.URL.Query()
 	id := vehicleParam(q)
@@ -474,16 +465,12 @@ func (s *Server) activityVehicle(r *http.Request, item *stock.Item, forPage bool
 }
 
 func (s *Server) activity(w http.ResponseWriter, r *http.Request) error {
-	item, err := s.activityItem(r)
-	if err != nil {
-		return err
-	}
-	c, err := s.activityVehicle(r, item, true)
+	c, err := s.activityVehicle(r, true)
 	if err != nil {
 		return err
 	}
 	vid := c.id
-	p := activityPage{Kind: string(activityKind(r)), Kinds: activityKinds, Year: yearParam(r), Item: item, Page: parsePage(r),
+	p := activityPage{Kind: string(activityKind(r)), Kinds: activityKinds, Year: yearParam(r), Page: parsePage(r),
 		Sort: activitySorts.parse(r.URL.Query()), VehicleID: vid, General: c.general, VehicleName: c.name, Working: c.working,
 		Vehicles: activeVehicles(c.vehicles, vid)}
 	if c.defaulted {
@@ -491,11 +478,7 @@ func (s *Server) activity(w http.ResponseWriter, r *http.Request) error {
 		http.Redirect(w, r, joinQuery("/activity", p.PageQuery(1)), http.StatusSeeOther)
 		return nil
 	}
-	var itemID int64
-	if item != nil {
-		itemID = item.ID
-	}
-	if p.Years, err = s.store.MovementYears(r.Context(), store.MovementFilter{ItemID: itemID, Kind: stock.MovementKind(p.Kind), VehicleID: vid, General: p.General}); err != nil {
+	if p.Years, err = s.store.MovementYears(r.Context(), store.MovementFilter{Kind: stock.MovementKind(p.Kind), VehicleID: vid, General: p.General}); err != nil {
 		return err
 	}
 	// A year with nothing in it yet (this year's first days) still gets
@@ -507,9 +490,6 @@ func (s *Server) activity(w http.ResponseWriter, r *http.Request) error {
 	activityPageSize := stock.Current().ActivityPageSize
 	f := store.MovementFilter{Kind: stock.MovementKind(p.Kind), Year: p.Year, Limit: activityPageSize + 1, Offset: (p.Page - 1) * activityPageSize,
 		Sort: p.Sort.Key, Desc: p.Sort.Desc, VehicleID: vid, General: p.General}
-	if item != nil {
-		f.ItemID = item.ID
-	}
 	if p.Movements, err = s.store.ListMovements(r.Context(), f); err != nil {
 		return err
 	}
@@ -526,9 +506,7 @@ func (s *Server) activity(w http.ResponseWriter, r *http.Request) error {
 		p.Any = len(first) > 0
 	}
 	title := "Activity"
-	if item != nil {
-		title = item.DisplayName() + " activity"
-	} else if c.name != "" {
+	if c.name != "" {
 		if vid != c.working {
 			p.TitleName = c.name
 			title = c.name + " activity"
@@ -541,21 +519,14 @@ func (s *Server) activity(w http.ResponseWriter, r *http.Request) error {
 }
 
 // activityExportCSV downloads every stock change (of the chosen kind, year
-// and item), in the order the page shows them.
+// and vehicle), in the order the page shows them.
 func (s *Server) activityExportCSV(w http.ResponseWriter, r *http.Request) error {
-	item, err := s.activityItem(r)
-	if err != nil {
-		return err
-	}
-	c, err := s.activityVehicle(r, item, false)
+	c, err := s.activityVehicle(r, false)
 	if err != nil {
 		return err
 	}
 	order := activitySorts.parse(r.URL.Query())
 	f := store.MovementFilter{Kind: activityKind(r), Year: yearParam(r), Sort: order.Key, Desc: order.Desc, VehicleID: c.id, General: c.general}
-	if item != nil {
-		f.ItemID = item.ID
-	}
 	moves, err := s.store.ListMovements(r.Context(), f)
 	if err != nil {
 		return err

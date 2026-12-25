@@ -98,7 +98,7 @@ func TestServiceVisits(t *testing.T) {
 		page2 := a.get("/services?v=" + id + "&page=2").Body.String()
 		order(t, page2, ">Tyres<")
 		absent(t, page2, ">Coolant change<", ">Chain clean and lube<")
-		expect(t, a.get("/settings"), http.StatusOK, "Visits per page")
+		expect(t, a.get("/settings"), http.StatusOK, ">Rows per page<", ">Services page<")
 	})
 }
 

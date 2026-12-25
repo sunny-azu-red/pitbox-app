@@ -184,7 +184,7 @@ func TestSettingsValidate(t *testing.T) {
 		{"no recent changes", func(s *Settings) { s.DashboardRecent = 0 }, "dashboard_recent"},
 		{"a page of 5", func(s *Settings) { s.ActivityPageSize = 5 }, "activity_page_size"},
 		{"a page of 5 000", func(s *Settings) { s.ServicesPageSize = 5000 }, "services_page_size"},
-		{"a history of 1 000", func(s *Settings) { s.ItemHistory = 1000 }, ""},
+		{"an item's page of 1 000", func(s *Settings) { s.ItemPageSize = 1000 }, ""},
 		{"a search without {q}", func(s *Settings) { s.SKUSearchURL = "https://www.google.com/search" }, "sku_search_url"},
 		{"a long prefix", func(s *Settings) { s.SKUSearchPrefix = strings.Repeat("x", 101) }, "sku_search_prefix"},
 		{"expiring 0 days", func(s *Settings) { s.ExpiringDays = 0 }, "expiring_days"},

@@ -744,17 +744,35 @@ type itemPage struct {
 	Suppliers         []string
 	ExpiryState       string
 	Usage             stock.ItemUsage
-	HistoryCapped     bool   // Movements holds only the first Settings.ItemHistory entries
+	Page              int    // of Movements, 1 the newest
+	Changes           int    // how many stock changes there are, on every page
 	Today             string // yyyy-mm-dd, the default date of a stock change
 	History           sortHeads
 }
 
-// AllEntriesQuery is the query string of all of the item's changes on the
-// Activity page, in the same order.
-func (p itemPage) AllEntriesQuery() string {
+// Newer and Older are where the Activity card's pager leads, in the same
+// order; "" for none.
+func (p itemPage) Newer() template.URL {
+	if p.Page == 1 {
+		return ""
+	}
+	return p.pageHref(p.Page - 1)
+}
+
+// Older: see Newer.
+func (p itemPage) Older() template.URL {
+	if p.Page*stock.Current().ItemPageSize >= p.Changes {
+		return ""
+	}
+	return p.pageHref(p.Page + 1)
+}
+
+func (p itemPage) pageHref(n int) template.URL {
 	q := p.History.Order.Values()
-	q.Set("item", strconv.FormatInt(p.Item.ID, 10))
-	return q.Encode()
+	if n > 1 {
+		q.Set("page", strconv.Itoa(n))
+	}
+	return template.URL(joinQuery(itemPath(p.Item.ID), q.Encode()) + "#history") //nolint:gosec // our own path and a url.Values query
 }
 
 func (s *Server) loadItemPage(r *http.Request, id int64, move movementForm) (itemPage, error) {
@@ -768,8 +786,15 @@ func (s *Server) loadItemPage(r *http.Request, id int64, move movementForm) (ite
 		return itemPage{}, err
 	}
 	order := historySorts.parse(r.URL.Query())
-	itemHistory := stock.Current().ItemHistory
-	moves, err := s.store.ListMovements(ctx, store.MovementFilter{ItemID: id, Limit: itemHistory + 1, Sort: order.Key, Desc: order.Desc})
+	f := store.MovementFilter{ItemID: id, Sort: order.Key, Desc: order.Desc, Limit: stock.Current().ItemPageSize}
+	changes, err := s.store.CountMovements(ctx, f)
+	if err != nil {
+		return itemPage{}, err
+	}
+	// Past the end (the last one of a page deleted), the last page.
+	page := min(parsePage(r), max(1, (changes+f.Limit-1)/f.Limit))
+	f.Offset = (page - 1) * f.Limit
+	moves, err := s.store.ListMovements(ctx, f)
 	if err != nil {
 		return itemPage{}, err
 	}
@@ -797,7 +822,7 @@ func (s *Server) loadItemPage(r *http.Request, id int64, move movementForm) (ite
 		Item: it, Vehicles: vehicles, VehicleMap: vehicleMap(vehicles), Movements: moves, Kits: s.kitViews(kits, vehicles),
 		Prices: stock.PricesOf(purchases, it.Unit, it.ShownIn), PricesView: pricesView.usual, Move: move, SubUnits: stock.SubUnitsFor(it.Unit), Suppliers: suppliers,
 		ExpiryState: it.ExpiryState(s.now(), stock.Current().ExpiringDays), Usage: usage,
-		HistoryCapped: len(moves) > itemHistory, Today: s.now().Format("2006-01-02"),
+		Page: page, Changes: changes, Today: s.now().Format("2006-01-02"),
 		History: sortHeads{Order: order, Path: itemPath(id), Anchor: "history"},
 	}
 	// The header names the item's vehicle; with none, the only active one
@@ -806,9 +831,6 @@ func (s *Server) loadItemPage(r *http.Request, id int64, move movementForm) (ite
 		scopeKits(p.Kits, it.VehicleIDs[0])
 	} else if len(it.VehicleIDs) == 0 {
 		scopeKits(p.Kits, soleVehicle(vehicles))
-	}
-	if p.HistoryCapped {
-		p.Movements = moves[:itemHistory]
 	}
 	// With one shop there is nothing to switch to, whatever the device chose.
 	if p.Prices != nil && p.Prices.ByShop() {

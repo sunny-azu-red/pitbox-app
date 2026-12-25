@@ -15,11 +15,11 @@ The hard rules on migrations, temporary tables, dates, archiving and the trash a
 
 ## Settings
 
-**Preferences and thresholds live in the `settings` table, never in code or the environment.** A number, list, label or format a user could want different (a threshold, a "soon", a grace, a page size, a built-in list, a unit or a format) is a setting on the Settings page. The environment holds only what a deployment needs: the database, the listen address and `TZ`. To add one:
+What is a setting, and never a constant or an environment variable, is a [hard rule](../AGENTS.md#hard-rules). To add one:
 
 1. A migration: `ALTER TABLE settings ADD COLUMN … NOT NULL DEFAULT <the value the code had>` with a CHECK of its range, then `SELECT reorder_columns('settings', ARRAY[…])` to put it in its section's place (the columns follow the page).
 2. `stock.Settings`: the field (in the same place), its `DefaultSettings()` value and its `Validate()` rule; the code reads it with `stock.Current()`. `store/settings.go`: `SettingsColumns`, the SELECT, the scan and the UPDATE.
-3. `web/handlers_settings.go`: its `settingDefs` entry in its section of `settingSections` (units and formats, lists, stock, quick + and −, services, warranty; a new area gets a section, in the nav's order): label (its unit in brackets unless it says it already, `bare`, and short enough for one line with its reset link beside it: the "?" says the rest), its "?" (what it changes and anything it doesn't, sentences with full stops) and how it's typed. Under its box goes only its error.
+3. `web/handlers_settings.go`: its `settingDefs` entry in its section of `settingSections` (from the widest reach on: units and formats, rows per page, stock, quick + and −, services, warranty; a new area gets a section, in the nav's order): label (its unit in brackets unless it says it already, `bare`, and short enough for one line with its reset link beside it: the "?" says the rest), its "?" (what it changes and anything it doesn't, sentences with full stops) and how it's typed. Under its box goes only its error.
 4. Tests: a rule it drives gets a stock test with another value (`settings_test.go`), and the web test saves it over HTTP. `TestSettingsRow` and `TestSettingsComplete` fail on a column without its field, out of order, or with a default other than `DefaultSettings()`.
 
 What stays a constant, with a comment saying why: safety and memory limits (photo sizes and memory, body sizes), validation limits that match a column's size, machine formats (exports, form values, ISO dates), and the shape of the schedule model (the last quarter, at most half the interval).
@@ -105,14 +105,14 @@ One name for each thing, everywhere: pages, messages, comments and docs. `TestVo
 | Must be more than 0, after its box's name (*Amount bought must be more than 0*, `stock.ZeroAmount`) | must be greater than zero, Enter more than 0, Enter an amount other than 0 |
 | can't | cannot |
 | Check the highlighted rows (a mistake in an item's SKUs, a kit's or a service's parts) | Check the SKU rows |
-| Visit (a vehicle's services on one day at one workshop, your own work a workshop of its own: a row of Service history that opens to them; *Visits per page*) · 2 services (its count) | Trip, appointment, job |
+| Visit (a vehicle's services on one day at one workshop, your own work a workshop of its own: a row of Service history that opens to them; *Rows per page* sets how many a page has) · 2 services (its count) | Trip, appointment, job |
 | Not done yet (a kit, or a kind of its service, with nothing logged: the lists, its top card and its Schedule alike; *Never done* once it or its vehicle is archived, `kitView.NotDone`) · Missed (a break-in no longer waited for) · Not logged (the Warranty lost card: there is no record of it, which isn't that it wasn't done) | Never, and Never done while it still can be |
 | 2 between fulls (the Schedule's short form, in a narrow column, of the kit form's *2 between full services*) | 2 inspections, ×2 |
 | Its stock changes stay (an archived item) · Its services and kit stay (an archived vehicle: a message and a hint name only what there is, never *0 services*) | Its history stays, stock history |
 | 300 km overdue · overdue by 3 days (a kit's sentence) · done overdue | over, late, too late |
 | Empty trash · Delete permanently · Save odometer | Empty, Update |
 | All vehicles · All types · All categories · All years · Clear filters | All, Everything, clear filters |
-| All services › · All activity › (a card's link names where it goes, and ends in the chevron) · Services, Kits, Items, Low stock, Shopping list, Activity (the tiles: the list's name over its count, 0 when it is empty) | Manage, All, Everything, Full history; a → or ← drawn as text |
+| All services › · All activity › (a card's link names where it goes, and ends in the chevron) · Services, Kits, Items, Low stock, Shopping list, Activity (the tiles: the list's name over its count, 0 when it is empty; beside it what needs doing, *2 overdue*, *1 due soon*, *1 out*, *1 expired*) · All 11 low › · All 8 expiring › (a dashboard card that shows six of more) | Manage, All, Everything, Full history; a → or ← drawn as text |
 | Work performed (the service form field) | What was done |
 | Workshop (who did a service: the service form's field, the service page and its row; its list is a purchase's Shop list, as the dealer sells the parts and does the work; empty for your own work) | Shop, Done at, Location (on a service) |
 | Under warranty · Warranty ends soon · Warranty ended (the warranty badge, `{{template "warranty-badge"}}`; Has a warranty is the vehicle form's box, ticked for one that has ended too, Warranty its section) · Warranty ends on · Warranty ends at (the fields, and the vehicle page's Warranty ends, with "Lost" under it while it is lost) | In warranty, Has warranty, Out of warranty, Warranty expired |

@@ -204,6 +204,7 @@ func TestServicesNoLabourNoFooter(t *testing.T) {
 
 func TestServicesPaging(t *testing.T) {
 	a := newApp(t)
+	useSettings(t, func(s *stock.Settings) { s.ServicesPageSize = 100 })
 	k390, _ := a.seed()
 	for i := range 101 {
 		in := stock.ServiceInput{Odometer: ptr(10000), VehicleID: k390, Title: fmt.Sprintf("Check %d", i), PerformedOn: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, i)}

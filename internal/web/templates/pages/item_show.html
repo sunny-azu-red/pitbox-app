@@ -57,10 +57,10 @@
         <h2>{{icon "activity"}} Activity</h2>
         <span class="meta">
           {{if $d.History.Custom}}{{$h := about "Show the newest changes first"}}<a class="more sort-reset" href="{{$d.History.ResetHref}}" {{$h.Attrs}}>{{icon "x"}} Reset order</a>{{template "hint" $h}}<span>·</span>{{end}}
-          {{if $d.HistoryCapped}}<a class="more" href="{{withQuery "/activity" $d.AllEntriesQuery}}">All activity {{icon "chevron-right"}}</a>{{else}}{{with len $d.Movements}}<span>{{plural . "change"}}</span>{{end}}{{end}}
+          {{with $d.Changes}}<span>{{plural . "change"}}</span>{{end}}
         </span>
       </div>
-      {{if $d.Movements}}{{template "movement-table" (dict "Movements" $d.Movements "ShowItem" false "Sort" $d.History "Working" (and $.WorkingOn $.WorkingOn.ID))}}
+      {{if $d.Movements}}{{template "movement-table" (dict "Movements" $d.Movements "ShowItem" false "Sort" $d.History "Working" (and $.WorkingOn $.WorkingOn.ID))}}{{template "pager" (dict "Prev" $d.Newer "Next" $d.Older)}}
       {{else}}{{template "empty" (dict "Sub" true "Icon" "activity" "Title" (or (and $it.Archived "No activity") "No activity yet") "Text" (or (and (not $it.Archived) "What you buy, use and adjust shows up here.") ""))}}{{end}}
     </section>
   </div>

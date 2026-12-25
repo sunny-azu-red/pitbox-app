@@ -3007,6 +3007,17 @@ test("a vehicle's page links to its lists", async ({ page }, info) => {
   expect(boxes.slice(0, 4).map((b) => [b.x, b.w, b.h]), "the dashboard's tiles").toEqual(dashboard.slice(0, 4).map((b) => [b.x, b.w, b.h]));
   expect(new Set(boxes.map((b) => b.y)).size).toBe(phone(info) ? 3 : 1);
   await expect(page.locator(".kit-row, .item-row, li.service, .movements")).toHaveCount(0);
+  // What needs doing beside a figure makes no tile taller, and stays in it.
+  const tall = await tiles.nth(1).evaluate((t) => {
+    const v = t.querySelector(".value")!, h = t.getBoundingClientRect().height;
+    v.innerHTML = '19 <span class="tile-notes"><span class="danger">12 overdue</span> <span class="warn">10 due soon</span></span>';
+    // The notes' own box, not the value's scroll size: that counts the
+    // room above and below a figure's glyphs too.
+    const box = v.getBoundingClientRect(), notes = v.querySelector(".tile-notes")!.getBoundingClientRect();
+    return [t.getBoundingClientRect().height - h, Math.max(0, v.scrollWidth - v.clientWidth, box.top - notes.top, notes.bottom - box.bottom)];
+  });
+  expect(tall, "the tile's growth, and what sticks out of it").toEqual([0, 0]);
+  await page.goto(vehicle);
   for (const [name, path, rows] of [["Services", `services\\?v=${id}`, ""], ["Kits", `services\\?v=${id}#kits`, "#kits .kit-row"], ["Items", `stock\\?v=${id}`, ".item-row"],
     ["Low stock", `stock\\?low=1&v=${id}`, ".item-row"], ["Shopping list", `shopping\\?v=${id}`, ""], ["Activity", `activity\\?v=${id}`, ".main tbody tr"]]) {
     const tile = tiles.filter({ hasText: name }), counted = parseInt((await tile.locator(".value").textContent())!);
@@ -3253,7 +3264,7 @@ test("every page header has the same spacing", async ({ page }, testInfo) => {
   const movement = await link("/activity", 'a[href^="/movements/"]');
   const purchase = await maybe("/activity?kind=bought", 'a[href^="/movements/"]');
   const archivedVehicle = await maybe("/garage?archived=1", "a.vehicle-card");
-  const paths = ["/", "/stock", "/stock?archived=1", item, item.replace("/items/", "/activity?item="), "/items/new", item + "/edit",
+  const paths = ["/", "/stock", "/stock?archived=1", item, "/items/new", item + "/edit",
     "/garage", "/garage?archived=1", vehicle, "/garage/new", vehicle + "/edit", "/services", "/services?archived=1", service, "/services/new", service + "/edit",
     kit, "/kits/new", kit + "/edit", "/shopping", "/activity", movement, "/trash", "/settings", "/no-such-page", ...[purchase, archivedItem, archivedVehicle].filter((p): p is string => !!p)];
   const problems: string[] = [];
@@ -3375,7 +3386,7 @@ test("every page's spacing follows the scale", async ({ page }, testInfo) => {
   const kit = await link("/services", "a.kit-row");
   const service = await link("/services", 'a.title[href^="/services/"]');
   const movement = await link("/activity", 'a[href^="/movements/"]');
-  const paths = ["/", "/stock", "/stock?low=1", "/stock?archived=1", item, item.replace("/items/", "/activity?item="), "/items/new", item + "/edit",
+  const paths = ["/", "/stock", "/stock?low=1", "/stock?archived=1", item, "/items/new", item + "/edit",
     "/garage", "/garage?archived=1", vehicle, "/garage/new", vehicle + "/edit", "/services", "/services?archived=1", "/services?v=" + vehicle.split("/").pop(),
     service, "/services/new", service + "/edit", kit, "/kits/new", kit + "/edit", "/shopping", "/activity", movement, "/trash", "/settings", "/no-such-page", await priced(page), "list /stock"];
   const working = ["/", "/stock", "/services", "/activity", "/shopping", item];
@@ -4601,10 +4612,16 @@ test("the dashboard's money fits its tile with a long currency and in the millio
   for (const width of phone(testInfo) ? [page.viewportSize()!.width, 320] : [page.viewportSize()!.width, 1000, 900]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/");
-    const over = await page.locator(".tile .money").evaluateAll((all) => all.flatMap((v) => ["299.84 Lei (RON)", "1\u202f234\u202f567.84 HUF", "1\u202f234\u202f567.84 Lei (RON)", "123\u202f456.78 EUR"].map((money) => {
-      v.textContent = money;
-      (v as HTMLElement).style.setProperty("--n", String(money.length));
-      return Math.max(0, v.scrollWidth - v.clientWidth);
+    const over = await page.locator(".tile .money").evaluateAll((all) => all.flatMap((v) => [["299.84", "Lei (RON)"], ["1\u202f234\u202f567.84", "HUF"], ["1\u202f234\u202f567.84", "Lei (RON)"], ["123\u202f456.78", "EUR"]].map(([amount, currency]) => {
+      const notes = v.querySelector(".tile-notes")!, style = (v as HTMLElement).style;
+      v.firstChild!.textContent = amount;
+      notes.firstElementChild!.textContent = currency;
+      style.setProperty("--n", String(amount.length));
+      style.setProperty("--c", String(currency.length));
+      const r = document.createRange();
+      r.selectNode(v.firstChild!);
+      // The amount keeps clear of its currency, and both of the edge.
+      return Math.max(0, v.scrollWidth - v.clientWidth, r.getBoundingClientRect().right + 4 - notes.getBoundingClientRect().left);
     })));
     expect(over, `at ${width}px`).toEqual(over.map(() => 0));
   }
@@ -6311,7 +6328,7 @@ test("a long amount and a long vehicle name keep to their place", async ({ page 
     // Six digits with cents and a currency, in every tile.
     await page.goto("/");
     const tiles = await page.locator(".tiles").evaluate((t) => {
-      t.querySelectorAll(".value.money").forEach((v) => (v.textContent = "888\u202f888.88 EUR"));
+      t.querySelectorAll<HTMLElement>(".value.money").forEach((v) => { v.firstChild!.textContent = "888\u202f888.88"; v.style.setProperty("--n", "10"); });
       const main = document.querySelector(".main")!, right = main.getBoundingClientRect().right - parseFloat(getComputedStyle(main).paddingRight);
       return {
         money: t.querySelectorAll(".value.money").length, wide: document.documentElement.scrollWidth - innerWidth,

@@ -651,8 +651,9 @@
 {{/* Figures that each open the list they count: []tile. The one way a page
      points at a list that has a page of its own (docs/architecture.md, What
      each page shows). */}}
+{{define "tile-figure"}}{{.Value}}{{with .Notes}} <span class="tile-notes">{{range .}}<span{{with .State}} class="{{.}}"{{end}}>{{.Text}}</span> {{end}}</span>{{end}}{{end}}
 {{define "tiles"}}<div class="tiles">
-  {{range .}}<a class="card tile{{with .State}} {{.}}{{end}}" href="{{.Href}}"><span class="label">{{icon .Icon}} {{.Label}}</span>{{if .Money}}<span class="value money" style="--n: {{letters .Value}}">{{.Value}}</span>{{else}}<span class="value">{{.Value}}</span>{{end}}</a>
+  {{range .}}<a class="card tile{{with .State}} {{.}}{{end}}" href="{{.Href}}"><span class="label">{{icon .Icon}} {{.Label}}</span>{{if .Money}}<span class="value money" style="--n: {{letters .Value}}; --c: {{range .Notes}}{{letters .Text}}{{end}}">{{template "tile-figure" .}}</span>{{else}}<span class="value">{{template "tile-figure" .}}</span>{{end}}</a>
   {{end}}
 </div>{{end}}
 

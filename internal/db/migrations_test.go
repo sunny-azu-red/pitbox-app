@@ -821,3 +821,55 @@ func TestQuickNotesMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// 00014 takes a page size that was the old default to the new one and keeps
+// any other, under the item page's new name.
+func TestRowsPerPageMigration(t *testing.T) {
+	pool, provider := migrationDB(t)
+	ctx := context.Background()
+	if _, err := provider.UpTo(ctx, 13); err != nil {
+		t.Fatal(err)
+	}
+	sizes := func(item string) (got [4]int) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT `+item+`, services_page_size, activity_page_size, version FROM settings`).Scan(&got[0], &got[1], &got[2], &got[3]); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	up := func() {
+		t.Helper()
+		if _, err := provider.UpTo(ctx, 14); err != nil {
+			t.Fatal(err)
+		}
+	}
+	down := func() {
+		t.Helper()
+		if _, err := provider.DownTo(ctx, 13); err != nil {
+			t.Fatal(err)
+		}
+	}
+	v := sizes("item_history")[3]
+	up()
+	if got, want := sizes("item_page_size"), [4]int{25, 25, 50, v + 1}; got != want {
+		t.Errorf("the defaults: %v, want %v", got, want)
+	}
+	var old int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_constraint WHERE conrelid = 'settings'::regclass AND conname LIKE '%item_history%'`).Scan(&old); err != nil || old != 0 {
+		t.Errorf("%d constraints keep the old name, %v", old, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE settings SET item_page_size = 9`); err == nil {
+		t.Error("a page of 9 was taken")
+	}
+	down()
+	if got, want := sizes("item_history"), [4]int{100, 100, 200, v + 2}; got != want {
+		t.Errorf("back: %v, want %v", got, want)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE settings SET item_history = 40, services_page_size = 200, activity_page_size = 100`); err != nil {
+		t.Fatal(err)
+	}
+	up()
+	if got, want := sizes("item_page_size"), [4]int{40, 200, 100, v + 3}; got != want {
+		t.Errorf("the user's own: %v, want %v", got, want)
+	}
+}
