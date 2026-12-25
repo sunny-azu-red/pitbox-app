@@ -436,17 +436,16 @@ func breakInStart(bought, start Start, breakIn ServiceRef) Start {
 // BreakInIsFull reports whether a break-in also counts as the kit's first
 // full service: it was done in the last quarter of the first full service's
 // time (FullTakesOver; about 3 months on a 12-month kit, counted from start),
-// due soon, or past it. A light rider reaches Break-in at near the end of the year, so
+// or past it. A light rider reaches Break-in at near the end of the year, so
 // that break-in is the yearly service too; a normal rider's, in the first
 // months, restarts nothing. By time only: a kit without months has none.
+// Never by due soon: that is a setting for reminders, and this moves the
+// next full service and the warranty.
 func BreakInIsFull(breakIn ServiceRef, start Start, months *int) bool {
 	if months == nil {
 		return false
 	}
 	full := dueFrom(nil, start, nil, months, 0, breakIn.PerformedOn)
-	if full.State == DueSoon || full.State == DueOverdue {
-		return true
-	}
 	from, _ := start.base(nil, months)
 	days := int(full.DueDate.Sub(from).Hours() / 24)
 	return *full.DaysLeft <= days/FullTakesOver

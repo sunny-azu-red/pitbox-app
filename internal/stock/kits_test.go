@@ -537,6 +537,21 @@ func TestBreakInWindow(t *testing.T) {
 	if BreakInIsFull(ServiceRef{PerformedOn: d(2026, 3, 1)}, Start{Registered: bought, Purchased: bought}, nil) {
 		t.Error("a kit without months: want never")
 	}
+	// Whatever Due soon is set to: a reminder's setting never moves the next
+	// Full or brings a lost warranty back.
+	for _, days := range []int{0, 30, 150, 365} {
+		useSettings(t, func(s *Settings) { s.DueSoonDays = days })
+		s := ServiceRef{ID: 1, PerformedOn: d(2025, 8, 15), Odometer: 900, Tier: TierBreakIn}
+		k := bookKit(Kit{ID: 1, Name: "Oil Service", IntervalDistance: ptr(10000), IntervalMonths: ptr(12), BreakInAt: ptr(1000),
+			WarrantyRequired: true, VehiclePurchasedOn: bought, VehicleWarrantyEndsOn: ptr(d(2027, 1, 1))}, true, s)
+		if f := k.FullDue(5000, d(2026, 3, 1)); f.State != DueOverdue || f.DueDate == nil || !f.DueDate.Equal(d(2026, 1, 1)) {
+			t.Errorf("Due soon %d days: the Full is %s, due %v, want overdue since 2026-01-01", days, f.State, f.DueDate)
+		}
+		if got := k.Warranty(5000, d(2026, 3, 1)).State; got != WarrantyLost {
+			t.Errorf("Due soon %d days: the warranty is %s, want lost", days, got)
+		}
+	}
+	useSettings(t, func(*Settings) {})
 	kit := func() Kit {
 		k := Kit{IntervalDistance: ptr(10000), IntervalMonths: ptr(12), Halfway: true, BreakInAt: ptr(1000),
 			VehiclePurchasedOn: bought, VehicleDistanceUnit: UnitKm, VehicleWarrantyEndsOn: ptr(d(2029, 12, 31)), WarrantyRequired: true}
