@@ -957,3 +957,44 @@ func waitRelation(t *testing.T, pool *pgxpool.Pool, table string) {
 	}
 	t.Fatalf("no session waits for %s", table)
 }
+
+// Undoing two purchases of one item at once: the first changes what the
+// second goes back to, so it locks that trash row before the entry and the
+// item, as the second does.
+func TestUndoingTwoBoughtsTakeTurns(t *testing.T) {
+	s, pool, ctx := newStorePool(t)
+	glue := mustItem(t, s, stock.ItemInput{Name: "Glue", Unit: stock.UnitPiece})
+	entry, _ := s.AddShopping(ctx, stock.ShoppingInput{ItemID: &glue, Quantity: ptr(10.0)})
+	buy := func(on time.Time) int64 {
+		_, id, err := s.MarkBought(ctx, entry, cur(t, s, store.WhatShopping, entry), &stock.MovementInput{Delta: 2, ExpiresOn: &on})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	day := time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
+	first, second := buy(day), buy(day.AddDate(0, 1, 0))
+
+	// The first undo waits at the item; the second then waits for it.
+	h := hold(t, pool, `SELECT 1 FROM items WHERE id = $1 FOR NO KEY UPDATE`, glue)
+	var c calls
+	var a, b error
+	c.run(func() { _, a = s.RestoreTrash(ctx, first) })
+	xids := waitBlocked(t, pool, 1, []string{h.xid}, "items")
+	c.run(func() { _, b = s.RestoreTrash(ctx, second) })
+	waitBlocked(t, pool, 2, xids, "trash", "shopping_entries", "items")
+	h.release(t)
+	c.wait()
+	noDeadlock(t, "the first", a)
+	noDeadlock(t, "the second", b)
+	if a != nil || b != nil {
+		t.Fatalf("undo: %v, %v", a, b)
+	}
+	if it := mustGet(t, s, glue); it.Quantity != 0 || it.ExpiresOn != nil {
+		t.Errorf("glue = %v, best before %v; want none", it.Quantity, it.ExpiresOn)
+	}
+	if e, err := s.GetShopping(ctx, entry); err != nil || *e.Quantity != 10 {
+		t.Errorf("entry = %+v, %v; want it asking for 10", e, err)
+	}
+	assertLedger(t, s)
+}

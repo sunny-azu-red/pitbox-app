@@ -377,15 +377,15 @@ func takeMovements(ctx context.Context, tx pgx.Tx, moves []snapshotRow, ofServic
 
 // ListTrash returns what can be restored, newest first.
 func (s *Store) ListTrash(ctx context.Context) ([]stock.TrashEntry, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, kind, deleted_at, `+labelSQL+` FROM trash ORDER BY deleted_at DESC, id DESC`)
+	rows, err := s.pool.Query(ctx, `SELECT t.id, t.kind, t.deleted_at, `+labelSQL+` FROM `+labelFrom+` ORDER BY t.deleted_at DESC, t.id DESC`)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (stock.TrashEntry, error) {
 		var e stock.TrashEntry
-		var on *string
-		err := r.Scan(&e.ID, &e.Kind, &e.DeletedAt, &e.Label, &on)
-		e.Label = datedLabel(e.Label, on)
+		var l storedLabel
+		err := r.Scan(append([]any{&e.ID, &e.Kind, &e.DeletedAt}, l.dest()...)...)
+		e.Label = l.text()
 		return e, err
 	})
 }
@@ -434,10 +434,10 @@ var hardLinks = map[string][][2]string{
 // GetTrash returns a trash entry, for messages.
 func (s *Store) GetTrash(ctx context.Context, id int64) (stock.TrashEntry, error) {
 	var e stock.TrashEntry
-	var on *string
-	err := s.pool.QueryRow(ctx, `SELECT id, kind, deleted_at, `+labelSQL+` FROM trash WHERE id = $1`, id).
-		Scan(&e.ID, &e.Kind, &e.DeletedAt, &e.Label, &on)
-	e.Label = datedLabel(e.Label, on)
+	var l storedLabel
+	err := s.pool.QueryRow(ctx, `SELECT t.id, t.kind, t.deleted_at, `+labelSQL+` FROM `+labelFrom+` WHERE t.id = $1`, id).
+		Scan(append([]any{&e.ID, &e.Kind, &e.DeletedAt}, l.dest()...)...)
+	e.Label = l.text()
 	return e, notFound(err)
 }
 
@@ -460,7 +460,7 @@ func (s *Store) PurgeTrash(ctx context.Context, id int64) (others int, err error
 			return err
 		}
 		// What goes along: payloads holding a row that refers to the
-		// purged item or vehicle (trash rows never change, so this holds).
+		// purged item or vehicle (no trash row changes which rows it holds, so this holds).
 		var along []string
 		var args []any
 		for _, parent := range []string{"items", "vehicles"} {
@@ -536,12 +536,12 @@ func (s *Store) RestoreTrash(ctx context.Context, id int64) (Restored, error) {
 	var out Restored
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		var raw string
-		var on *string
-		if err := tx.QueryRow(ctx, `SELECT kind, payload::text, `+labelSQL+` FROM trash WHERE id = $1 FOR UPDATE`, id).
-			Scan(&out.Kind, &raw, &out.Label, &on); err != nil {
+		var l storedLabel
+		if err := tx.QueryRow(ctx, `SELECT t.kind, t.payload::text, `+labelSQL+` FROM `+labelFrom+` WHERE t.id = $1 FOR UPDATE OF t`, id).
+			Scan(append([]any{&out.Kind, &raw}, l.dest()...)...); err != nil {
 			return notFound(err)
 		}
-		out.Label = datedLabel(out.Label, on)
+		out.Label = l.text()
 		var p trashPayload
 		if err := json.Unmarshal([]byte(raw), &p); err != nil {
 			return err
@@ -917,6 +917,14 @@ func undoBought(ctx context.Context, tx pgx.Tx, p trashPayload) (int64, error) {
 		}
 	}
 	entryID, itemID := e.int64("id"), e.int64("item_id")
+	// The later purchases' trash rows, one of which may change below: before
+	// the entry and the item, in id order after this one's, as every undo
+	// locks them, so two can't deadlock.
+	if _, err := tx.Exec(ctx, `SELECT id FROM trash WHERE kind = '`+TrashBought+`'
+			AND payload #>> '{shopping_entries,0,item_id}' = $1::text AND (payload ->> 'movement_id')::bigint > $2
+		ORDER BY id FOR UPDATE`, strconv.FormatInt(itemID, 10), movementID); err != nil {
+		return 0, err
+	}
 	if err := needRows(ctx, tx, "items", []int64{itemID}, "its item"); err != nil {
 		return 0, err
 	}
@@ -968,8 +976,9 @@ func undoBought(ctx context.Context, tx pgx.Tx, p trashPayload) (int64, error) {
 			itemID, expires.Was, expires.Set, movementID); err != nil {
 			return 0, err
 		}
-		// A purchase after it that replaced this date goes back past it, to
-		// the one before: this one's was never there.
+		// The next purchase, if it replaced this date, goes back past it, to
+		// the one before: this one's was never there. Not a later one: the
+		// date it replaced is the next one's too.
 		was, err := json.Marshal(expires.Was)
 		if err != nil {
 			return 0, err
@@ -980,8 +989,9 @@ func undoBought(ctx context.Context, tx pgx.Tx, p trashPayload) (int64, error) {
 		}
 		if _, err := tx.Exec(ctx, `UPDATE trash SET payload = jsonb_set(payload, '{expires,was}', $2::jsonb)
 			WHERE kind = '`+TrashBought+`' AND payload #>> '{shopping_entries,0,item_id}' = $1::text
-				AND payload #> '{expires,was}' = $3::jsonb AND (payload ->> 'movement_id')::bigint > $4`,
-			strconv.FormatInt(itemID, 10), string(was), string(set), movementID); err != nil {
+				AND payload #> '{expires,was}' = $3::jsonb
+				AND (payload ->> 'movement_id')::bigint = (SELECT min(id) FROM stock_movements WHERE item_id = $5 AND kind = 'bought' AND id > $4)`,
+			strconv.FormatInt(itemID, 10), string(was), string(set), movementID, itemID); err != nil {
 			return 0, err
 		}
 	}
@@ -1063,26 +1073,45 @@ func trashLabel(what, name string, details ...string) string {
 
 func day(t time.Time) string { return stock.FormatDate(t) }
 
-// labelSQL reads a trash entry's label and, for a stock change or a service,
-// the day it ends with, for datedLabel.
-const labelSQL = `label, CASE kind WHEN '` + TrashMovement + `' THEN payload #>> '{stock_movements,0,occurred_on}'
-	WHEN '` + TrashService + `' THEN payload #>> '{service_records,0,performed_on}' END`
+// labelSQL reads a storedLabel. Its trash row is t.
+const labelSQL = `t.label, CASE t.kind WHEN '` + TrashMovement + `' THEN t.payload #>> '{stock_movements,0,occurred_on}'
+	WHEN '` + TrashService + `' THEN t.payload #>> '{service_records,0,performed_on}' END,
+	CASE t.kind WHEN '` + TrashMovement + `' THEN (t.payload #>> '{stock_movements,0,delta}')::float8 END,
+	COALESCE(li.unit, ''), COALESCE(li.shown_in, '')`
 
-// datedLabel is a trash entry's label with its day (YYYY-MM-DD, nil for a
-// label without one) in the date format in use now: it was written in the
-// one of when the entry was deleted.
-func datedLabel(label string, iso *string) string {
-	if iso == nil {
-		return label
+// labelFrom is the trash with a stock change's item, for labelSQL.
+const labelFrom = `trash t LEFT JOIN items li ON t.kind = '` + TrashMovement + `' AND li.id = (t.payload #>> '{stock_movements,0,item_id}')::bigint`
+
+// storedLabel is a trash entry's label as it was written, in the formats of
+// when the entry was deleted, with what it takes to write it in today's.
+type storedLabel struct {
+	label string
+	on    *string    // for a stock change or a service, the day it ends with (YYYY-MM-DD)
+	delta *float64   // for a stock change, the amount before it
+	unit  stock.Unit // its item's, empty when that is gone
+	shown string
+}
+
+// dest is where labelSQL is scanned.
+func (l *storedLabel) dest() []any { return []any{&l.label, &l.on, &l.delta, &l.unit, &l.shown} }
+
+// text is the label with its day and its amount in the date and number
+// formats in use now.
+func (l storedLabel) text() string {
+	if l.on == nil {
+		return l.label
 	}
-	on, err := time.Parse(time.DateOnly, *iso)
+	on, err := time.Parse(time.DateOnly, *l.on)
 	if err != nil {
-		return label
+		return l.label
 	}
 	for _, f := range stock.DateFormats {
-		if rest, ok := strings.CutSuffix(label, on.Format(f)+")"); ok {
+		if rest, ok := strings.CutSuffix(l.label, on.Format(f)+")"); ok {
+			if i := strings.LastIndex(rest, "("); i >= 0 && l.delta != nil && l.unit != "" {
+				rest = rest[:i+1] + stock.DeltaIn(*l.delta, l.unit, l.shown) + ", "
+			}
 			return rest + day(on) + ")"
 		}
 	}
-	return label
+	return l.label
 }

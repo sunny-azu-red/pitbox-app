@@ -387,3 +387,23 @@ func TestTrashNamesTheThing(t *testing.T) {
 		}
 	}
 }
+
+// A deleted stock change's amount follows the number format, as its day
+// does the date format, and the item's Shown in.
+func TestTrashAmountFollowsTheFormat(t *testing.T) {
+	useSettings(t, func(s *stock.Settings) { s.NumberFormat = stock.NumberCommaDot })
+	a := newApp(t)
+	expect(t, a.post("/items", url.Values{"name": {"Fork Oil"}, "unit": {"ml"}, "shown_in": {"ml"}, "quantity": {"0"}}), http.StatusSeeOther)
+	item := itemPath(itemID(t, a.store, "Fork Oil"))
+	expect(t, a.post(item+"/movements", url.Values{"kind": {"bought"}, "amount": {"1250"}, "amount_unit": {"ml"}, "occurred_on": {"2026-10-20"}}), http.StatusSeeOther)
+	moves, err := a.store.ListMovements(context.Background(), store.MovementFilter{ItemID: mustID(t, item)})
+	if err != nil || len(moves) != 1 {
+		t.Fatal(moves, err)
+	}
+	expect(t, a.postV("/movements/"+itoa(moves[0].ID)+"/delete", nil), http.StatusSeeOther)
+	expect(t, a.get("/trash"), http.StatusOK, "1,250 ml, 20 Oct 2026)")
+	useSettings(t, func(s *stock.Settings) { s.NumberFormat = stock.NumberDotComma })
+	page := a.get("/trash")
+	expect(t, page, http.StatusOK, "1.250 ml, 20 Oct 2026)")
+	expectNot(t, page, "1,250")
+}

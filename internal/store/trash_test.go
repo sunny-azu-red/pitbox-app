@@ -886,8 +886,8 @@ func TestTrashDatesFollowTheFormat(t *testing.T) {
 		if err != nil || len(entries) != 3 || entries[1].Label != "Item: Oil" || entries[2].Label != want {
 			t.Fatalf("%s: %+v, %v; want %q", f, entries, err, want)
 		}
-		if l := entries[0].Label; !strings.HasSuffix(l, ", "+on.Format(f)+")") {
-			t.Errorf("%s: a stock change's %q", f, l)
+		if l, want := entries[0].Label, "Used: Pads (−1 pcs, "+on.Format(f)+")"; l != want {
+			t.Errorf("%s: a stock change's %q, want %q", f, l, want)
 		}
 		if e, err := s.GetTrash(ctx, svcTrash); err != nil || e.Label != want {
 			t.Errorf("%s: %q, %v; want %q", f, e.Label, err, want)
@@ -1122,5 +1122,32 @@ func TestUndoBoughtPutsTheBestBeforeDateBack(t *testing.T) {
 			}
 			assertLedger(t, s)
 		})
+	}
+}
+
+// Undoing a purchase changes only what the next one goes back to: a later
+// one replaced the next one's date, though it was the same day.
+func TestTrashUndoesOneOfThreeBestBeforeDates(t *testing.T) {
+	s, ctx := newStore(t)
+	kept := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	same, last := kept.AddDate(0, 2, 0), kept.AddDate(1, 0, 0)
+	glue := mustItem(t, s, stock.ItemInput{Name: "Glue", Unit: stock.UnitPiece, Quantity: 1, ExpiresOn: &kept})
+	entry, _ := s.AddShopping(ctx, stock.ShoppingInput{ItemID: &glue, Quantity: ptr(10.0)})
+	var ids []int64
+	for _, on := range []time.Time{same, same, last} {
+		_, id, err := s.MarkBought(ctx, entry, cur(t, s, store.WhatShopping, entry), &stock.MovementInput{Delta: 2, ExpiresOn: &on})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	for _, step := range []struct {
+		undo int
+		want time.Time
+	}{{0, last}, {2, same}, {1, kept}} {
+		mustRestore(t, s, ids[step.undo])
+		if it := mustGet(t, s, glue); it.ExpiresOn == nil || !it.ExpiresOn.Equal(step.want) {
+			t.Errorf("after undoing purchase %d: %v, want %v", step.undo+1, it.ExpiresOn, step.want)
+		}
 	}
 }
