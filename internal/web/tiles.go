@@ -17,7 +17,7 @@ type tile struct {
 }
 
 // tileNote is a few words beside a tile's figure: how many of what it counts
-// need doing ("2 overdue"), or its currency.
+// need doing ("2 over"), or its currency.
 type tileNote struct {
 	Text  string
 	State string // "warn" or "danger", in its colour; "" quiet
@@ -64,7 +64,7 @@ func (s *Server) dashboardTiles(p dashboardPage) []tile {
 	return []tile{
 		countTile(link("/stock", ""), "package", "Items", p.ItemCount, ""),
 		countTile(link("/stock", "low=1"), "triangle-alert", "Low stock", len(p.LowItems), "warn").noting(out, "out", "danger"),
-		countTile(link("/stock", "exp=1"), "hourglass", "Expiring", len(p.Expiring), "danger").noting(expired, "expired", "danger"),
+		countTile(link("/stock", "exp=1"), "hourglass", "Expiring", len(p.Expiring), "danger").noting(expired, "past", "danger"),
 		countTile(link("/shopping", ""), "shopping-cart", "Shopping list", p.ShoppingCount, ""),
 		moneyTile(link("/stock", "instock=1"), "receipt-text", "Stock value", p.StockValue),
 		moneyTile(p.SpentLink(year), "calendar", "Spent in "+strconv.Itoa(year), p.Spent),
@@ -110,7 +110,7 @@ func vehicleTiles(v stock.Vehicle, services int, kits []kitView, items []stock.I
 	}
 	tiles := []tile{
 		countTile("/services"+of, "wrench", "Services", services, ""),
-		countTile("/services"+of+"#kits", "list-checks", "Kits", active, due).noting(overdue, "overdue", "danger").noting(soon, "due soon", "warn"),
+		countTile("/services"+of+"#kits", "list-checks", "Kits", active, due).noting(overdue, "over", "danger").noting(soon, "due", "warn"),
 		countTile("/stock"+of, "package", "Items", len(items), ""),
 	}
 	if !v.Archived() {

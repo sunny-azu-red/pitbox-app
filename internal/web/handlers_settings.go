@@ -218,12 +218,13 @@ var settingDefs = []settingDef{
 	numberSetting("months_up_to", "“Months” up to", "months",
 		"Times up to this long read in months (“18 months”), longer ones in years (“2.5 years”). Whole years always read as years. Forms take months either way.",
 		"span-2", func(s *stock.Settings) *int { return &s.MonthsUpTo }).bare(),
-	// Rows per page: the label is the page.
-	numberSetting("dashboard_recent", "Dashboard", "",
+	// Rows per page: the label is the page, or the one list of it that the
+	// number is about.
+	numberSetting("dashboard_recent", "Activity on the dash", "",
 		"The stock changes under Recent activity, from 1 to 50. All activity leads to the rest.",
 		"", func(s *stock.Settings) *int { return &s.DashboardRecent }),
-	numberSetting("item_page_size", "Item page", "",
-		"The stock changes under Activity on an item's own page, from 10 to 1 000.",
+	numberSetting("item_page_size", "Activity on an item", "",
+		"The stock changes under Activity on the item's own page, from 10 to 1 000.",
 		"", func(s *stock.Settings) *int { return &s.ItemPageSize }),
 	numberSetting("services_page_size", "Services page", "",
 		"The visits under Service history, and under Previous owners, from 10 to 1 000. A visit is a vehicle's services on one day at one workshop.",

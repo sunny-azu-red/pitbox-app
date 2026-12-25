@@ -571,7 +571,7 @@ func TestVehicleLinksToItsLists(t *testing.T) {
 	expect(t, a.post(page+"/odometer", url.Values{"odometer": {"19500"}}), http.StatusSeeOther)
 	expect(t, a.post("/shopping", url.Values{"item": {"Shop rags"}}), http.StatusSeeOther)
 	expect(t, a.post("/items", url.Values{"name": {"Chain Lube"}, "unit": {"piece"}, "quantity": {"1"}, "min_quantity": {"2"}, "vehicle": {id}}), http.StatusSeeOther)
-	check("in use", "1", "3 danger (1 overdue danger, 1 due soon warn)", "5", "1 warn", "1", "5")
+	check("in use", "1", "3 danger (1 over danger, 1 due warn)", "5", "1 warn", "1", "5")
 
 	expect(t, a.get("/stock?v="+id), http.StatusOK, "· 5 items</span>")
 	expect(t, a.get("/services?v="+id), http.StatusOK, `<span class="meta">1 service</span>`, `id="kits"`, `<span class="meta">3 kits</span>`)
@@ -594,11 +594,11 @@ func TestVehicleLinksToItsLists(t *testing.T) {
 	if err := a.store.ArchiveKit(t.Context(), valves, k.Version); err != nil {
 		t.Fatal(err)
 	}
-	check("a kit archived", "1", "2 warn (1 due soon warn)", "5", "1 warn", "1", "5")
+	check("a kit archived", "1", "2 warn (1 due warn)", "5", "1 warn", "1", "5")
 	expect(t, a.postV(page+"/archive", nil), http.StatusSeeOther)
 	check("archived", "1", "2", "5", "5")
 	expect(t, a.postV(page+"/restore", nil), http.StatusSeeOther)
-	check("restored", "1", "2 warn (1 due soon warn)", "5", "1 warn", "1", "5")
+	check("restored", "1", "2 warn (1 due warn)", "5", "1 warn", "1", "5")
 }
 
 // A vehicle's page draws its odometer over time, from the first service: a

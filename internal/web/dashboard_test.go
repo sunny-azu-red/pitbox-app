@@ -81,6 +81,7 @@ func TestDashboardSpentThisYear(t *testing.T) {
 // Recent activity says where a change came from: the shop, or the service
 // that took the part, which has no price of its own.
 func TestDashboardRecentActivity(t *testing.T) {
+	useSettings(t, func(s *stock.Settings) { s.DashboardRecent = 10 })
 	a := newApp(t)
 	k390, _ := a.seed()
 	oil := itemID(t, a.store, "Silkolene")
@@ -173,7 +174,7 @@ func TestDashboardCardsShowSix(t *testing.T) {
 		t.Errorf("seven expiring: %s", exp)
 	}
 	inOrder(t, exp, "Sealant", "Bolt 5", "Bolt 1")
-	if got, want := tilesOf(t, a.get("/"))[1:3], []string{"Low stock 7 warn (1 out danger) /stock?low=1", "Expiring 7 danger (1 expired danger) /stock?exp=1"}; !slices.Equal(got, want) {
+	if got, want := tilesOf(t, a.get("/"))[1:3], []string{"Low stock 7 warn (1 out danger) /stock?low=1", "Expiring 7 danger (1 past danger) /stock?exp=1"}; !slices.Equal(got, want) {
 		t.Errorf("tiles %q, want %q", got, want)
 	}
 }

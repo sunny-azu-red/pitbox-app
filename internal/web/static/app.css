@@ -589,10 +589,11 @@
     &:hover { background: color-mix(in oklab, var(--accent) 6%, var(--surface)); }
     & .label { display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
     & .label .icon { width: 14px; height: 14px; color: var(--accent); }
-    & .value { margin-top: auto; display: flex; align-items: center; justify-content: space-between; font-size: 1.75rem; font-weight: 650; letter-spacing: -.02em; --lh: 1; white-space: nowrap; }
-    /* Beside the figure, at the tile's end: what of it needs doing, or its
-       currency. Two lines are as tall as the figure, so no tile grows. */
-    & .tile-notes { display: grid; justify-items: end; font-size: .8rem; font-weight: 600; letter-spacing: 0; --lh: 1.1; color: var(--muted); }
+    & .value { margin-top: auto; display: flex; align-items: last baseline; justify-content: space-between; font-size: 1.75rem; font-weight: 650; letter-spacing: -.02em; --lh: 1; white-space: nowrap; }
+    /* At the tile's bottom right, the last line on the figure's own: what of
+       it needs doing, or its currency. Two lines are as tall as the figure
+       and stand 1px above it, so without that pixel no tile grows. */
+    & .tile-notes { display: grid; justify-items: end; margin-top: -1px; font-size: .8rem; font-weight: 600; letter-spacing: 0; --lh: 1.1; color: var(--muted); }
     & .tile-notes .warn { color: var(--warn); }
     & .tile-notes .danger { color: var(--danger); }
     /* Of the tile, so six digits and a currency fit it in any window; more

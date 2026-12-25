@@ -822,6 +822,41 @@ func TestQuickNotesMigration(t *testing.T) {
 	}
 }
 
+// 00015 takes the dashboard's eight stock changes to six and keeps any
+// other number.
+func TestDashboardRowsMigration(t *testing.T) {
+	pool, provider := migrationDB(t)
+	ctx := context.Background()
+	for _, c := range []struct{ had, up, down, bumps int }{{8, 6, 8, 2}, {12, 12, 12, 0}, {5, 5, 5, 0}} {
+		if _, err := provider.UpTo(ctx, 14); err != nil {
+			t.Fatal(err)
+		}
+		row := func() (n, version int) {
+			t.Helper()
+			if err := pool.QueryRow(ctx, `SELECT dashboard_recent, version FROM settings`).Scan(&n, &version); err != nil {
+				t.Fatal(err)
+			}
+			return n, version
+		}
+		if _, err := pool.Exec(ctx, `UPDATE settings SET dashboard_recent = $1`, c.had); err != nil {
+			t.Fatal(err)
+		}
+		_, before := row()
+		if _, err := provider.UpTo(ctx, 15); err != nil {
+			t.Fatal(err)
+		}
+		if n, _ := row(); n != c.up {
+			t.Errorf("%d went to %d, want %d", c.had, n, c.up)
+		}
+		if _, err := provider.DownTo(ctx, 14); err != nil {
+			t.Fatal(err)
+		}
+		if n, v := row(); n != c.down || v != before+c.bumps {
+			t.Errorf("%d went back to %d at version %d, want %d at %d", c.had, n, v, c.down, before+c.bumps)
+		}
+	}
+}
+
 // 00014 takes a page size that was the old default to the new one and keeps
 // any other, under the item page's new name.
 func TestRowsPerPageMigration(t *testing.T) {

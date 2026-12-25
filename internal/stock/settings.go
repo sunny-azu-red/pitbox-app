@@ -143,7 +143,7 @@ func DefaultSettings() Settings {
 		Currency:     "EUR",
 		NumberFormat: NumberSpaceDot,
 		DateFormat:   "2 Jan 2006",
-		DaysAgo:      30, MonthsUpTo: 23, DashboardRecent: 8,
+		DaysAgo:      30, MonthsUpTo: 23, DashboardRecent: 6,
 		ItemPageSize: 25, ServicesPageSize: 25, ActivityPageSize: 50,
 		SKUSearchURL: DefaultSKUSearchURL,
 		ExpiringDays: 60,

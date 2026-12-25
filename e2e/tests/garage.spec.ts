@@ -3010,13 +3010,22 @@ test("a vehicle's page links to its lists", async ({ page }, info) => {
   // What needs doing beside a figure makes no tile taller, and stays in it.
   const tall = await tiles.nth(1).evaluate((t) => {
     const v = t.querySelector(".value")!, h = t.getBoundingClientRect().height;
-    v.innerHTML = '19 <span class="tile-notes"><span class="danger">12 overdue</span> <span class="warn">10 due soon</span></span>';
-    // The notes' own box, not the value's scroll size: that counts the
-    // room above and below a figure's glyphs too.
-    const box = v.getBoundingClientRect(), notes = v.querySelector(".tile-notes")!.getBoundingClientRect();
-    return [t.getBoundingClientRect().height - h, Math.max(0, v.scrollWidth - v.clientWidth, box.top - notes.top, notes.bottom - box.bottom)];
+    v.innerHTML = '19 <span class="tile-notes"><span class="danger">12 over</span> <span class="warn">10 due</span></span>';
+    // Where a line of text stands: the bottom of an empty box put in it.
+    const base = (e: Element) => {
+      const probe = document.createElement("span");
+      probe.style.display = "inline-block";
+      e.append(probe);
+      const y = probe.getBoundingClientRect().bottom;
+      probe.remove();
+      return y;
+    };
+    const figure = document.createElement("span");
+    figure.append(v.firstChild!);
+    v.prepend(figure);
+    return [t.getBoundingClientRect().height - h, Math.max(0, v.scrollWidth - v.clientWidth), base(v.querySelector(".tile-notes")!.lastElementChild!) - base(figure)];
   });
-  expect(tall, "the tile's growth, and what sticks out of it").toEqual([0, 0]);
+  expect(tall, "the tile's growth, what sticks out of it, and its last note off the figure's line").toEqual([0, 0, 0]);
   await page.goto(vehicle);
   for (const [name, path, rows] of [["Services", `services\\?v=${id}`, ""], ["Kits", `services\\?v=${id}#kits`, "#kits .kit-row"], ["Items", `stock\\?v=${id}`, ".item-row"],
     ["Low stock", `stock\\?low=1&v=${id}`, ".item-row"], ["Shopping list", `shopping\\?v=${id}`, ""], ["Activity", `activity\\?v=${id}`, ".main tbody tr"]]) {

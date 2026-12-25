@@ -2,11 +2,9 @@
 
 Ideas to come back to, with why they were left for later. Nothing here is decided or promised; an idea moves into the app (and out of this list) when it is built.
 
-## Spending over time
+## Spending by month
 
-**Now:** a vehicle's page has what it cost by year, the Garage every vehicle's, and the dashboard this year's total ([data-model.md](data-model.md#derived-values-not-stored) says what counts).
-
-**Later:** a month-by-month chart, and this year against last.
+Spending is by year everywhere ([data-model.md](data-model.md#derived-values-not-stored) says what counts). Not there yet: a month-by-month chart, and this year against last.
 
 ## Odometer readings from Pitbox Tap
 
