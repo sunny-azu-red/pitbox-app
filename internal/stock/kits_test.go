@@ -1094,3 +1094,22 @@ func TestHalfwayTakenOff(t *testing.T) {
 		t.Errorf("inspection due at %d, want 15000", *due.DueOdometer)
 	}
 }
+
+// Until the vehicle is past the break-in's window the kit waits for it,
+// also past its first full distance: a Full is refused there.
+func TestBreakInNearTheFullDistance(t *testing.T) {
+	bought := date(2025, 1, 1)
+	for _, tt := range []struct {
+		every, at, odo int
+		want           bool
+	}{
+		{1000, 950, 990, true}, {1000, 950, 1020, true}, {1000, 950, 1045, true}, {1000, 950, 1046, false},
+		{1000, 900, 1020, false}, // missed at 990, and past the first Full's distance
+		{10000, 1000, 1100, true}, {10000, 1000, 1101, false},
+	} {
+		k := Kit{IntervalDistance: ptr(tt.every), BreakInAt: ptr(tt.at), VehiclePurchasedOn: bought, VehicleDistanceUnit: UnitKm}
+		if got := k.NextIsBreakIn(tt.odo, date(2025, 2, 1)); got != tt.want {
+			t.Errorf("every %d, break-in at %d, now %d: break-in next %v, want %v", tt.every, tt.at, tt.odo, got, tt.want)
+		}
+	}
+}

@@ -37,10 +37,15 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 		       EXISTS (SELECT 1 FROM service_records sr
 		        WHERE sr.kit_id = k.id AND sr.vehicle_id = k.vehicle_id AND sr.kit_tier = 'halfway'
 		          AND (lf.id IS NULL OR (sr.performed_on, sr.odometer, sr.id) > (lf.performed_on, lf.odometer, lf.id))),
-		       -- The earliest service, in the same order (stock.Kit.start).
-		       -- Here and in ls, an inspection is as a service with no kit:
-		       -- only the inspections' own schedule reads them
+		       -- The earliest service, in the same order, whatever its kind,
+		       -- and the earliest the schedules count from (stock.Kit.start):
+		       -- a halfway one counts for nothing once Halfway is off the
+		       -- kit. Here and in ls, an inspection is as a service with no
+		       -- kit: only the inspections' own schedule reads them
 		       -- (InspectionsSinceFull, below).
+		       (SELECT sr.id FROM service_records sr
+		        WHERE sr.kit_id = k.id AND sr.vehicle_id = k.vehicle_id AND sr.kit_tier <> 'inspection'
+		        ORDER BY sr.performed_on, sr.odometer, sr.id LIMIT 1),
 		       fs.id, fs.performed_on, fs.odometer, fs.kit_tier,
 		       -- The break-in logged (Log service offers one until then;
 		       -- stock.Kit.breakInFull).
@@ -65,6 +70,7 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 			SELECT sr.id, sr.performed_on, sr.odometer, sr.kit_tier
 			FROM service_records sr
 			WHERE sr.kit_id = k.id AND sr.vehicle_id = k.vehicle_id AND sr.kit_tier <> 'inspection'
+			  AND (k.halfway OR sr.kit_tier <> 'halfway')
 			ORDER BY sr.performed_on, sr.odometer, sr.id LIMIT 1
 		) fs ON true
 		LEFT JOIN LATERAL (
@@ -95,7 +101,7 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 	}
 	kits, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (stock.Kit, error) {
 		var k stock.Kit
-		var lsID, lfID, fsID, biID *int64
+		var lsID, lfID, firstID, fsID, biID *int64
 		var lsDate, lfDate, fsDate, biDate *time.Time
 		var lsOdo, lfOdo, fsOdo, biOdo *int
 		var lsTier, fsTier *stock.KitTier
@@ -104,7 +110,7 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 			&k.Name, &k.IntervalDistance, &k.IntervalMonths, &k.Halfway, &k.Inspections, &k.BreakInAt, &k.BreakInMonths, &k.WarrantyRequired, &k.Notes,
 			&lsID, &lsDate, &lsOdo, &lsTier,
 			&lfID, &lfDate, &lfOdo,
-			&k.HalfwaySinceFull, &fsID, &fsDate, &fsOdo, &fsTier, &biID, &biDate, &biOdo, &k.ArchivedAt)
+			&k.HalfwaySinceFull, &firstID, &fsID, &fsDate, &fsOdo, &fsTier, &biID, &biDate, &biOdo, &k.ArchivedAt)
 		if err != nil {
 			return k, err
 		}
@@ -114,8 +120,10 @@ func (s *Store) ListKits(ctx context.Context, f KitFilter) ([]stock.Kit, error) 
 		if lfID != nil {
 			k.LastFullService = &stock.ServiceRef{ID: *lfID, PerformedOn: *lfDate, Odometer: *lfOdo, Tier: stock.TierFull}
 		}
+		if firstID != nil {
+			k.FirstServiceID = *firstID
+		}
 		if fsID != nil {
-			k.FirstServiceID = *fsID
 			k.FirstService = &stock.ServiceRef{ID: *fsID, PerformedOn: *fsDate, Odometer: *fsOdo, Tier: *fsTier}
 		}
 		if biID != nil {
@@ -213,10 +221,12 @@ func loadWarrantyKits(ctx context.Context, q querier, vehicleIDs []int64) (map[i
 		       sr.id, sr.performed_on, sr.odometer, sr.kit_tier
 		FROM service_kits k
 		-- The earliest service of any kind but an inspection, which the
-		-- warranty never reads (stock.WarrantyKit.First).
+		-- warranty never reads, and a halfway one once Halfway is off the
+		-- kit, as in ListKits (stock.WarrantyKit.First).
 		LEFT JOIN LATERAL (
 			SELECT f.id, f.performed_on, f.odometer, f.kit_tier FROM service_records f
 			WHERE f.kit_id = k.id AND f.vehicle_id = k.vehicle_id AND f.kit_tier <> 'inspection'
+			  AND (k.halfway OR f.kit_tier <> 'halfway')
 			ORDER BY f.performed_on, f.odometer, f.id LIMIT 1
 		) fs ON true
 		LEFT JOIN service_records sr ON sr.kit_id = k.id AND sr.vehicle_id = k.vehicle_id AND sr.kit_tier IN ('full', 'break_in')

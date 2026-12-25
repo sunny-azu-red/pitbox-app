@@ -413,3 +413,20 @@ func TestInspectionsOverTwentyYears(t *testing.T) {
 		t.Error("the ninth overdue within half a step of the Full: want the Full")
 	}
 }
+
+// What is next is a day's answer: the same at every hour of it.
+func TestNextIsTheSameAllDay(t *testing.T) {
+	bought := date(2025, 1, 1)
+	k := Kit{IntervalDistance: ptr(12000), IntervalMonths: ptr(12), Inspections: 1, VehicleFirstRegisteredOn: ptr(bought),
+		VehiclePurchasedOn: bought, VehicleOdometerAtPurchase: 45000, VehicleDistanceUnit: UnitKm}
+	for day := date(2025, 4, 1); day.Before(date(2025, 7, 1)); day = day.AddDate(0, 0, 1) {
+		for odo := 46000; odo < 48000; odo += 97 {
+			first := k.NextIsInspection(odo, day)
+			for _, h := range []int{9, 12, 23} {
+				if got := k.NextIsInspection(odo, day.Add(time.Duration(h)*time.Hour)); got != first {
+					t.Fatalf("%s at %d km: inspection next %v at midnight, %v at %d:00", day.Format(time.DateOnly), odo, first, got, h)
+				}
+			}
+		}
+	}
+}

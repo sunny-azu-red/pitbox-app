@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -1045,4 +1046,48 @@ func TestArchiveKitSays(t *testing.T) {
 			t.Errorf("%d services: flash = %q, want %q", len(tc.services), f.Message, tc.want)
 		}
 	}
+}
+
+// A previous owner's halfway service counts for nothing once Halfway is off
+// the kit: not for when the Full is due, nor for the warranty.
+func TestHalfwayTakenOffWithServiceBook(t *testing.T) {
+	a := warrantyApp(t) // 23 Nov 2026
+	rec := a.post("/garage", url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"23000"},
+		"purchased_on": {"2026-01-05"}, "odometer_at_purchase": {"22000"}, "first_registered_on": {"2023-01-05"},
+		"has_warranty": {"1"}, "warranty_ends_on": {"2030-01-05"}})
+	expect(t, rec, http.StatusSeeOther)
+	bike := rec.Header().Get("Location")
+	kit := url.Values{"vehicle_id": {itoa(mustID(t, bike))}, "name": {"Oil Service"}, "interval_distance": {"10000"}, "between": {"halfway"}}
+	rec = a.post("/kits", kit)
+	expect(t, rec, http.StatusSeeOther)
+	path := rec.Header().Get("Location")
+	expect(t, a.post("/services", url.Values{"vehicle_id": kit["vehicle_id"], "kit_id": {itoa(mustID(t, path))}, "kit_tier": {"halfway"},
+		"title": {"Oil Service"}, "performed_on": {"2023-06-01"}, "odometer": {"5000"}}), http.StatusSeeOther)
+	kit["between"], kit["warranty_required"] = []string{"none"}, []string{"1"}
+	kit["version"] = []string{a.versionOf(path)}
+	expect(t, a.post(path, kit), http.StatusSeeOther)
+	page := a.get(path)
+	expect(t, page, http.StatusOK, "30 000")
+	expectNot(t, page, "Overdue")
+	expectNot(t, a.get(bike), "Warranty lost")
+}
+
+// Log service offers what it saves, also where Break-in at is close to the
+// kit's distance.
+func TestBreakInNearTheFullDistanceOverHTTP(t *testing.T) {
+	a := warrantyApp(t)
+	rec := a.post("/garage", url.Values{"name": {"Finch"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"1020"},
+		"purchased_on": {"2026-10-05"}, "bought": {"new"}})
+	expect(t, rec, http.StatusSeeOther)
+	id := itoa(mustID(t, rec.Header().Get("Location")))
+	rec = a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Oil"}, "interval_distance": {"1000"}, "break_in_at": {"950"}})
+	expect(t, rec, http.StatusSeeOther)
+	kit := itoa(mustID(t, rec.Header().Get("Location")))
+	form := a.get("/services/new?kit=" + kit)
+	picked := regexp.MustCompile(`name="kit_tier" value="([a-z_]+)"[^>]* checked`).FindStringSubmatch(form.Body.String())
+	if picked == nil || picked[1] != "break_in" {
+		t.Fatalf("picked %v, want break_in", picked)
+	}
+	expect(t, a.post("/services", url.Values{"vehicle_id": {id}, "kit_id": {kit}, "kit_tier": {picked[1]}, "title": {"Oil"},
+		"performed_on": {"2026-11-23"}, "odometer": {"1020"}}), http.StatusSeeOther)
 }

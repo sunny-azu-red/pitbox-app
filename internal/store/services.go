@@ -393,7 +393,7 @@ func checkKitTier(ctx context.Context, tx pgx.Tx, in stock.ServiceInput, service
 		SELECT halfway, inspections, break_in_at, break_in_months, interval_months, (SELECT odometer FROM service_records WHERE id = $2),
 		       (SELECT performed_on FROM service_records WHERE id = $2),
 		       v.distance_unit, v.first_registered_on, v.purchased_on, v.odometer_at_purchase,
-		       -- The kit's first other service (stock.Kit.FirstService). Here
+		       -- The kit's first other service (stock.Kit.FirstServiceID). Here
 		       -- an inspection is as a service with no kit, as in ListKits.
 		       f.performed_on, f.odometer, f.kit_tier,
 		       EXISTS (SELECT 1 FROM service_records

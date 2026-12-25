@@ -528,11 +528,10 @@ func ptrTo(n int) *int { return &n }
 // NextIsBreakIn reports whether the kit's next service is a new vehicle's
 // break-in: it has a reading for one (BreakInAt), nothing has been logged
 // with it yet, the vehicle was bought below that reading and hasn't gone
-// past its first full distance since (a kit added long after the break-in
-// doesn't ask for one). The break-in takes the full parts (ActiveLines);
-// its first service read by Break-in at + the grace (WarrantyGrace) must
-// be it
-// (store.checkKitTier), and no schedule counts from it unless it is also
+// past its first full distance since (breakInPending: a kit added long after
+// the break-in doesn't ask for one). The break-in takes the full parts
+// (ActiveLines); its first service read by Break-in at + the grace
+// (WarrantyGrace) must be it (store.checkKitTier), and no schedule counts from it unless it is also
 // the first full service (breakInFull).
 //
 // Past Break-in at and its grace (WarrantyGrace) the break-in is missed
@@ -547,13 +546,16 @@ func (k Kit) NextIsBreakIn(currentOdo int, today time.Time) bool {
 // breakInPending reports whether the kit still waits for the vehicle's
 // break-in: it has one, nothing has been logged with it, and the vehicle
 // hasn't gone past its first full distance (from 0: a vehicle with a
-// break-in was bought below its first milestone).
+// break-in was bought below its first milestone), or is still inside the
+// break-in's window, where the store refuses a Full (Break-in at 950 on a
+// kit of 1 000).
 func (k Kit) breakInPending(currentOdo int) bool {
 	if !k.HasBreakIn() || k.LastService != nil || k.Archived() {
 		return false
 	}
 	_, from := k.start().base(k.IntervalDistance, nil)
-	return k.IntervalDistance == nil || currentOdo < from+*k.IntervalDistance
+	return k.IntervalDistance == nil || currentOdo < from+*k.IntervalDistance ||
+		currentOdo <= *k.BreakInAt+WarrantyGrace(*k.BreakInAt)
 }
 
 // BreakInMissed reports whether the break-in is still waited for but the
@@ -780,6 +782,7 @@ func (k Kit) NextIsInspection(currentOdo int, today time.Time) bool {
 	if k.Inspections == 0 || k.Archived() {
 		return false
 	}
+	today = DateOnly(today) // the same answer at any hour of the day
 	if len(k.inspectionsSince(k.fullFrom(currentOdo, today))) >= k.Inspections {
 		return false
 	}

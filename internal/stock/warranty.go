@@ -46,8 +46,8 @@ type WarrantyKit struct {
 	Halfway       bool
 	BreakInAt     *int
 	BreakInMonths *int // Kit.BreakInMonths
-	// First is the kit's earliest service on the vehicle, of any kind, nil
-	// with none: one before the purchase is where its Start moves
+	// First is the kit's earliest service on the vehicle its schedules
+	// read (Kit.FirstService), nil with none: one before the purchase is where its Start moves
 	// (Start.from).
 	First    *ServiceRef
 	Services []ServiceRef
