@@ -56,6 +56,40 @@ func TestWarrantyOfCountsDays(t *testing.T) {
 	}
 }
 
+// What is left of it, or how long ago it ended, by each limit entered; once
+// ended only by those that passed.
+func TestWarrantyLeft(t *testing.T) {
+	day := func(y int, m time.Month, d int) *time.Time {
+		return ptr(time.Date(y, m, d, 0, 0, 0, 0, time.UTC))
+	}
+	today := *day(2026, 12, 25)
+	tests := []struct {
+		name   string
+		endsOn *time.Time
+		endsAt *int
+		want   string
+	}{
+		{"none", nil, nil, ""},
+		{"by date", day(2028, 3, 1), nil, "14 months left"},
+		{"by date, soon", day(2027, 1, 15), nil, "21 days left"},
+		{"by date, tomorrow", day(2026, 12, 26), nil, "1 day left"},
+		{"its last day", day(2026, 12, 25), nil, "Last day today"},
+		{"its last day, far by reading", day(2026, 12, 25), ptr(100000), "Last day today"},
+		{"by reading", nil, ptr(60000), "41\u202f580 km left"},
+		{"at the reading", nil, ptr(18420), "0 km left"},
+		{"by both", day(2028, 3, 1), ptr(60000), "14 months or 41\u202f580 km left"},
+		{"ended by date", day(2026, 12, 3), nil, "22 days ago"},
+		{"ended by date, the reading not reached", day(2026, 12, 3), ptr(100000), "22 days ago"},
+		{"ended by reading, the date to come", day(2028, 3, 1), ptr(18000), "420 km ago"},
+		{"ended by both", day(2023, 12, 25), ptr(2000), "3 years or 16\u202f420 km ago"},
+	}
+	for _, tt := range tests {
+		if got := WarrantyOf(tt.endsOn, tt.endsAt, UnitKm, 18420, today).Left(18420, today); got != tt.want {
+			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
 func TestWarrantyLabels(t *testing.T) {
 	for s, want := range map[WarrantyState]string{
 		WarrantyNone: "", WarrantyActive: "Under warranty", WarrantySoon: "Warranty ends soon", WarrantyEnded: "Warranty ended",

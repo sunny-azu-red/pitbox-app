@@ -281,6 +281,7 @@ func (s *Server) funcs() template.FuncMap {
 		"hintID":        nextHintID,
 		"kitRing":       kitRing,
 		"bigRing":       bigRing,
+		"nextRing":      nextRing,
 		"limitRing":     limitRing,
 		"about":         newAbout,
 		"join":          strings.Join,

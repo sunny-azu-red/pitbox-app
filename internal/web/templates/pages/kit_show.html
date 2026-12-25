@@ -124,7 +124,6 @@
 {{- if or $k.WarrantyRequired $runs}}<p class="schedule-warranty">{{if not (and $runs (eq $w.State "soon"))}}{{icon (or (and $runs "shield-check") "shield")}}{{end}}<span>
   {{- if $k.WarrantyRequired}}Required by the warranty{{if $runs}}, which ends {{template "warranty-end" $w}}{{end}}
   {{- else}}The warranty ends {{template "warranty-end" $w}}{{end}}</span>{{if and $runs (eq $w.State "soon")}} {{template "warranty-badge" $w}}{{end}}</p>{{end}}{{end}}
-{{define "warranty-end"}}{{with .EndsOn}}{{date .}}{{end}}{{if and .EndsOn .EndsAt}} or {{end}}{{with .EndsAt}}at {{distance . $.Unit}}{{end}}{{end}}
 {{define "content"}}{{$d := .Data}}{{$k := $d.View.Kit}}{{$fr := $d.View.FullReadiness}}{{$ir := $d.View.HalfwayReadiness}}
 {{if or $d.Active $d.History}}<div class="stack kit-top">
   {{if $d.Active}}{{template "kit-hero" $d}}{{end}}

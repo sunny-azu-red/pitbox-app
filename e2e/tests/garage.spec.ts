@@ -2761,8 +2761,8 @@ async function misaligned(page: Page) {
 // KTM 390 was bought on 1 Mar 2024 and its oil service first logged long
 // after that year: ticked Required by the warranty, the warranty is lost.
 // The vehicle page says what in a red card under the odometer, naming the
-// limit (was due by 1 Mar 2025), never the grace, and its facts' Warranty ends
-// says lost. It stays lost, so the page-wide tests below measure the card
+// limit (was due by 1 Mar 2025), never the grace, and its top card's Warranty
+// ends says lost. It stays lost, so the page-wide tests below measure the card
 // too.
 test("a missed service the warranty asks for shows in a red card", async ({ page }) => {
   await page.goto("/vehicles");
@@ -2786,14 +2786,48 @@ test("a missed service the warranty asks for shows in a red card", async ({ page
   await expect(card.locator("li")).toContainText("Was due by 1 Mar 2025");
   await expect(card.locator("li")).not.toContainText("at the latest");
   await expect(card.locator("li")).not.toContainText("1 Apr 2025");
-  // Under the odometer, before the facts.
-  const order = await page.locator(".stack:has(> #warranty-lost) > *").evaluateAll((els) => els.map((e) => e.id || e.querySelector("h2")?.textContent?.trim() || "facts"));
-  expect(order).toEqual(["Odometer", "warranty-lost", "facts", "Service history"]);
-  // The facts' Warranty ends says lost, in red; no Warranty lost there.
-  await expect(page.locator('dt:text-is("Warranty lost")')).toHaveCount(0);
-  const ends = page.locator('dt:text-is("Warranty ends") + dd');
-  await expect(ends).toHaveText(/ · lost$/);
-  await expect(ends.locator(".lost")).toHaveText("lost");
+  // Under the odometer, before the history.
+  const order = await page.locator(".stack:has(> #warranty-lost) > *").evaluateAll((els) => els.map((e) => e.id || e.querySelector("h2")?.textContent?.trim()));
+  expect(order).toEqual(["Odometer", "warranty-lost", "Service history"]);
+  // The top card's Warranty ends says lost, in red.
+  const ends = page.locator(".vehicle-top .hero-facts > div").filter({ hasText: /Warranty ends / });
+  await expect(ends.locator(".hero-state.overdue")).toHaveText("Lost");
+});
+
+// The top of a vehicle's page: the reading in a dial of how much of the next
+// service's interval is used, 160px, or 112px beside its text on a phone. The
+// reading stands in its middle, and what is saved in the Odometer card shows
+// in it. (The page-wide tests below measure the card's edges and text.)
+test("a vehicle's page starts with its reading in a dial", async ({ page }, info) => {
+  await page.goto("/vehicles");
+  await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 390") }) }).click();
+  const phone = info.project.name === "mobile";
+  const top = page.locator(".vehicle-top");
+  const got = await top.evaluate((card) => {
+    const box = (sel: string) => card.querySelector(sel)!.getBoundingClientRect();
+    const dial = box(".dial"), figure = box(".dial strong"), facts = box(".hero-facts"), reading = box(".dial-reading");
+    return {
+      size: [dial.width, dial.height],
+      off: [Math.abs(figure.left + figure.right - dial.left - dial.right) <= 1, reading.top + reading.bottom - dial.top - dial.bottom],
+      beside: facts.left >= dial.right && facts.top < dial.bottom && facts.bottom > dial.top,
+      inside: figure.width < dial.width * .82,
+    };
+  });
+  expect(got).toEqual({ size: phone ? [112, 112] : [160, 160], off: [true, 0], beside: true, inside: true });
+  // Its next service is the first of its kits, and opens it.
+  const next = page.locator("a.kit-row").first();
+  await expect(top.locator(".hero-facts a")).toHaveText((await next.locator(".title").textContent())!);
+  await expect(top.locator(".hero-facts a")).toHaveAttribute("href", (await next.getAttribute("href"))!);
+  await expect(top.locator(".dial-used")).toHaveAccessibleName((await next.locator(".ring").getAttribute("aria-label"))!);
+
+  const box = page.locator('input[name="odometer"]'), was = await box.inputValue();
+  await box.fill(String(Number(was) + 7));
+  await box.press("Enter");
+  const reading = async () => (await top.locator(".dial strong").textContent())!.replace(/\D/g, "");
+  await expect.poll(reading).toBe(String(Number(was) + 7));
+  await box.fill(was);
+  await box.press("Enter");
+  await expect.poll(reading).toBe(was); // saved: the box alone would say it before that
 });
 
 // A service dated before the vehicle was bought is from the service book:
@@ -3229,7 +3263,7 @@ test("every page's spacing follows the scale", async ({ page }, testInfo) => {
       // Each part of a card starts and ends --inset inside its border:
       // its own padding, or the table's first and last cells.
       const part = [".card-head", ".section-head", ".card-body", ".card-pad", ".form-section", ".filters", ".list > li", ".kit-row", ".item-row",
-        ".card > .pager", ".card-foot", ".tabs", ".vehicle-card > .body", ".kit-hero", ".schedule-warranty"].join(", ");
+        ".card > .pager", ".card-foot", ".tabs", ".vehicle-card > .body", ".kit-hero", ".vehicle-top > .hero-top", ".schedule-warranty"].join(", ");
       for (const el of document.querySelectorAll(part)) {
         const card = el.closest(".card");
         if (!card || !shown(el) || el.matches(".tile")) continue;
@@ -5879,13 +5913,24 @@ test("a code has the size and weight of the text around it", async ({ page }) =>
   }
   await page.getByRole("button", { name: "Save vehicle" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Code bike");
-  const facts = page.locator(".facts dd");
-  const plain = await type(facts.filter({ hasText: exact("km") }));
+  const facts = page.locator(".hero-foot dd");
+  const plain = await type(facts.filter({ hasText: "1 Mar 2026" }));
+  // A code's font stands higher in its line: on one baseline all the same.
+  const baselines = await page.locator(".hero-foot").evaluate((foot) => [...foot.querySelectorAll(":scope > div")].map((pair) => [...pair.children].map((e) => {
+    const probe = document.createElement("span");
+    probe.style.cssText = "display: inline-block; width: 0; height: 0";
+    e.append(probe);
+    const y = probe.getBoundingClientRect().bottom;
+    probe.remove();
+    return y;
+  })));
+  expect(baselines).toHaveLength(3);
+  for (const [label, value] of baselines) expect(value).toBeCloseTo(label, 1);
   for (const code of ["B 100 ODO", "VBK00000WMWMWM000"]) {
     const dd = facts.filter({ hasText: exact(code) });
     expect(await type(dd), code).toEqual(plain);
     expect(await mono(dd), code).toBe(true);
-    // On one line, also in the narrowest column (138px).
+    // On one line, on a phone too.
     expect(await dd.evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects().length; }), code).toBe(1);
   }
   await (await headAction(page, "button", "Delete")).click();
@@ -6303,6 +6348,7 @@ test("a kit's notes are beside what is next, or under it, and the app has one re
       colour('<span class="kit-missing" data-red>x</span>'), colour('<span class="kit-state missing" data-red>x</span>'),
       colour('<span class="ring overdue"><svg class="icon" data-red></svg></span>'), colour('<div class="kit-limit"><span class="overdue" data-red>x</span></div>'),
       colour('<svg class="graph-lines"><path class="overdue" data-red /></svg>', "stroke"),
+      colour('<section class="vehicle-top"><span class="hero-state overdue" data-red>x</span></section>'), colour('<div class="dial"><b class="dial-used overdue" data-red>x</b></div>'),
     ];
   });
   expect(new Set(reds).size, reds.join(" ")).toBe(1);

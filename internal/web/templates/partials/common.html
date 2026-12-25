@@ -116,6 +116,8 @@
      warranty, Warranty ends soon, Warranty lost (a service it asks for was
      missed) or Warranty ended; nothing without one. */}}
 {{define "warranty-badge"}}{{if eq .State "active"}}<span class="badge badge-ok">{{icon "shield-check"}} {{.State.Label}}</span>{{else if eq .State "soon"}}<span class="badge badge-warn">{{icon "shield-alert"}} {{.State.Label}}</span>{{else if eq .State "lost"}}<span class="badge badge-danger">{{icon "shield-x"}} {{.State.Label}}</span>{{else if eq .State "ended"}}<span class="badge badge-muted">{{icon "shield"}} {{.State.Label}}</span>{{end}}{{end}}
+{{/* When a warranty ends: a day, a reading ("at"), or both ("or"). */}}
+{{define "warranty-end"}}{{with .EndsOn}}{{date .}}{{end}}{{if and .EndsOn .EndsAt}} or {{end}}{{with .EndsAt}}at {{distance . $.Unit}}{{end}}{{end}}
 {{/* A limit of a missed service: a reading, a day, or both ("or"). The
      grace is never shown: the limit is the one to aim at. */}}
 {{define "miss-limit"}}{{with .Odo}}{{distance . $.Unit}}{{end}}{{if and .Odo .Date}} or {{end}}{{with .Date}}{{date .}}{{end}}{{end}}
@@ -149,6 +151,12 @@
 {{/* How much of a kit's interval is used, as a circle (ring, ring.go): green,
      amber once due soon, and all red with an exclamation mark once overdue. */}}
 {{define "ring"}}<span class="ring{{if .Big}} ring-lg{{end}}{{if .Overdue}} overdue{{end}}" role="img" aria-label="{{.Label}}"><svg viewBox="0 0 100 100" aria-hidden="true">{{if .Overdue}}<circle class="ring-over" cx="50" cy="50" r="44.5"/>{{else}}<circle class="ring-track{{if .None}} none{{end}}" cx="50" cy="50" r="44.5"/>{{with .Fill}}<circle class="ring-fill{{if eq $.State "soon"}} soon{{end}}" cx="50" cy="50" r="44.5"{{if .Dash}} pathLength="100" stroke-dasharray="{{.Dash}}" stroke-dashoffset="{{.Offset}}" stroke-linecap="round" transform="rotate(-90 50 50)"{{end}}/>{{end}}{{end}}</svg>{{if .Icon}}{{icon .Icon}}{{else if .Overdue}}{{icon "exclamation"}}{{else}}<b>{{.Text}}</b>{{end}}</span>{{end}}
+
+{{/* The vehicle page's reading in a dial, its arc how much of the next
+     service's interval is used: dict "Ring" ring (nextRing) "Vehicle"
+     stock.Vehicle. All grey without a service planned; all red once one is
+     overdue, with the circle's exclamation mark. */}}
+{{define "dial"}}{{$r := .Ring}}<div class="dial"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="{{if $r.Overdue}}ring-over{{else}}ring-track{{end}}" cx="50" cy="50" r="46" pathLength="100" stroke-dasharray="75 200" transform="rotate(135 50 50)"/>{{with $r.DialFill}}<circle class="ring-fill{{if eq $r.State "soon"}} soon{{end}}" cx="50" cy="50" r="46" pathLength="100" stroke-dasharray="{{.}}" transform="rotate(135 50 50)"/>{{end}}</svg><p class="dial-reading"><span class="sr-only">Odometer </span><strong>{{distNum .Vehicle.Odometer}}</strong> <span>{{.Vehicle.DistanceUnit}}</span></p>{{if not $r.None}}<b class="dial-used {{$r.State}}" role="img" aria-label="{{$r.Label}}">{{if $r.Overdue}}{{icon "exclamation"}}{{else}}{{$r.Text}}{{end}}</b>{{end}}</div>{{end}}
 
 {{/* A kit in a list: its circle, what is next and when, and what is missing
      (kitView). A kit of an archived vehicle shows no reminder, like its own

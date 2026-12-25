@@ -2287,13 +2287,87 @@
     @container (width < 340px) { & .stats { margin-left: 0; } & .go { display: none; } }
   }
 
+  /* ---- Vehicle page ------------------------------------------------ */
+  /* The top of a vehicle's page: its reading in a dial, what is next and
+     the warranty, its notes, and what is only looked up along the foot. */
+  .vehicle-top {
+    margin-bottom: var(--gap);
+    & .hero-top {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 20px 32px; padding: 22px var(--inset);
+      @container main (width < 560px) { padding-block: 20px; }
+    }
+    & .hero-main { flex: 1 1 300px; min-width: 0; display: flex; align-items: center; gap: 28px; @container main (width < 560px) { gap: 16px; } }
+    & .hero-facts {
+      flex: 1; min-width: 0; display: grid; gap: 16px;
+      @container main (width < 560px) { gap: 12px; }
+      & > div { display: grid; }
+      & strong { font-size: 1rem; font-weight: 650; --lh: 1.3; overflow-wrap: anywhere; text-wrap: balance; }
+      & a:hover { color: var(--accent-strong); }
+    }
+    /* How it stands, with a dot in the colour of its state. */
+    & .hero-state {
+      --state: var(--muted); display: flex; align-items: center; gap: 8px; color: var(--muted);
+      &::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; corner-shape: round; background: var(--state); print-color-adjust: exact; }
+      &.ok { --state: var(--ok); }
+      &.soon { --state: var(--warn); }
+      &.overdue { --state: var(--danger); }
+      &:is(.soon, .overdue) { color: var(--state); font-weight: 600; }
+    }
+    /* As a kit's notes: under everything, or with room for both, at the
+       right behind a line. Long ones in two columns, about as tall as the
+       dial. */
+    & .hero-notes {
+      flex: 1 1 100%; margin: 0; padding-top: 18px; border-top: 1px solid var(--border);
+      &.long { columns: 2 220px; column-gap: 24px; }
+    }
+    @media screen {
+      @container main (width >= 1060px) {
+        & .hero-top:has(.hero-notes) { flex-wrap: nowrap; }
+        /* As wide as its text, on a whole pixel, so the line beside it is. */
+        & .hero-main:has(+ .hero-notes) { flex: none; width: calc-size(max-content, round(up, size, 1px)); max-width: 520px; }
+        & .hero-notes { flex: 1 1 340px; min-width: 0; max-width: 752px; align-self: stretch; align-content: center; padding: 0 0 0 32px; border: 0; border-left: 1px solid var(--border); }
+      }
+    }
+    & .hero-foot {
+      /* On one baseline: a code's font stands higher in its line. */
+      place-content: center flex-start; align-items: baseline; gap: 4px 28px; margin: 0;
+      & > div { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+      & dt { flex: none; color: var(--muted); }
+      & dd { font-weight: 600; overflow-wrap: anywhere; }
+      & .mono { --lh: 1.1; } /* its line within its label's, or the row grows by the odd pixel */
+    }
+  }
+  /* The dial (the "dial" partial): 160px, 112px beside its text on a phone.
+     Three quarters of a circle, how much is used in its opening. */
+  .dial {
+    position: relative; flex: none; display: grid; place-content: center; width: 160px; height: 160px;
+    & > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    & circle { fill: none; stroke-width: 7; stroke-linecap: round; }
+    /* Proportional digits: a 1 among even ones leaves a hole at this size. */
+    & .dial-reading { display: grid; justify-items: center; margin: 0; font-variant-numeric: proportional-nums; }
+    & strong { font-size: 1.75rem; font-weight: 650; letter-spacing: -.03em; --lh: 1.1; }
+    & .dial-reading > span { color: var(--muted); font-weight: 600; }
+    & .dial-used {
+      position: absolute; inset: auto 0 2px; display: grid; justify-items: center; font-weight: 650; color: var(--ok);
+      &.soon { color: var(--warn); }
+      &.overdue { color: var(--danger); }
+      & .icon { --icon-line: 2.6; width: 22px; height: 22px; }
+    }
+    @container main (width < 560px) {
+      width: 112px; height: 112px;
+      & circle { stroke-width: 8; }
+      & strong { font-size: 1.19rem; --lh: 1.2; }
+      & .dial-reading > span { font-size: .75rem; --lh: 1.35; }
+      & .dial-used { bottom: 0; font-size: .75rem; & .icon { width: 18px; height: 18px; } }
+    }
+  }
+
   /* Facts: a record's figures in label / value pairs. */
   .facts {
-    /* 138px holds a VIN on one line. */
+    /* Two across in the side column and on a phone. */
     display: grid; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); gap: 12px 16px; margin: 0;
     & dt { color: var(--muted); font-size: .75rem; font-weight: 500; }
     & dd { font-weight: 600; overflow-wrap: anywhere; margin-top: 1px; }
-    & dd .lost { color: var(--danger); }
   }
 
   /* ---- Item page --------------------------------------------------- */
@@ -2507,8 +2581,8 @@
       & textarea.input { max-height: none; } /* paper doesn't scroll */
       & .form-actions { display: none; }
     }
-    /* A kit's long notes go on too, not the whole top card. */
-    .kit-hero:has(.kit-hero-notes) { break-inside: auto; }
+    /* A kit's or a vehicle's long notes go on too, not the whole top card. */
+    .kit-hero:has(.kit-hero-notes), .vehicle-top:has(.hero-notes) { break-inside: auto; }
     .results-head, .card-head { break-after: avoid; }
     .kit-row, .list > li, .item-list > li { break-inside: avoid; }
     .main { padding-bottom: 0; } /* or it alone takes one more sheet */

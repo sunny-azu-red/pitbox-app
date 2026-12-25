@@ -111,7 +111,10 @@ var besideMark = regexp.MustCompile(`<b class="beside">[^<]*</b><span class="bes
 // kitRow is a kit's row in a list, in words.
 func kitRow(t *testing.T, rec *httptest.ResponseRecorder, kitURL string) string {
 	t.Helper()
-	row := part(rec, `href="`+kitURL+`">`, "</a>")
+	row := part(rec, `<a class="kit-row" href="`+kitURL+`">`, "</a>")
+	if row == "" { // archived
+		row = part(rec, `<a class="kit-row muted" href="`+kitURL+`">`, "</a>")
+	}
 	if row == "" {
 		t.Fatalf("no row for %s", kitURL)
 	}
@@ -700,8 +703,8 @@ func TestArchivedVehicleWarranty(t *testing.T) {
 		t.Helper()
 		expect(t, a.postV(bike+"/archive", url.Values{}), http.StatusSeeOther)
 		rec := a.get(bike)
-		expect(t, rec, http.StatusOK, "Curlew", "<dt>Warranty ends</dt>", "not checked while archived")
-		expectNot(t, rec, "Warranty lost", `<span class="lost">`)
+		expect(t, rec, http.StatusOK, "Curlew", "<strong>Warranty ends ", "Not checked while archived</span>")
+		expectNot(t, rec, "Warranty lost", `>Lost</span>`)
 		if t.Failed() {
 			t.Fatal(when)
 		}
@@ -709,7 +712,7 @@ func TestArchivedVehicleWarranty(t *testing.T) {
 	archived("the first time")
 	clock = now.AddDate(2, 0, 0)
 	expect(t, a.postV(bike+"/restore", url.Values{}), http.StatusSeeOther)
-	expect(t, a.get(bike), http.StatusOK, "Warranty lost", `<span class="lost">lost</span>`)
-	expectNot(t, a.get(bike), "not checked")
+	expect(t, a.get(bike), http.StatusOK, "Warranty lost", `<span class="hero-state overdue">Lost</span>`)
+	expectNot(t, a.get(bike), "Not checked")
 	archived("again, two years on")
 }

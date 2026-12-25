@@ -11,7 +11,7 @@ Ideas to come back to, with why they were left for later. Nothing here is decide
 - **Total = items bought + service labour.** Parts taken from stock for a service were paid for when bought (`kind = 'bought'`), so they are never counted twice: a service's parts cost may show on its own page, for the job's cost, but spending summaries add only priced purchases and labour.
 - **The previous owners' services:** their parts were bought (dated on the invoice) and count like any purchase; their labour has its own total, kept apart from the user's (the Previous owners card). Whether it counts in a vehicle's cost belongs to this item's design.
 - **Per vehicle:** items tagged to that vehicle alone count for it; items for several vehicles or none (cleaners, grease, bulk fluid) are *Shared & General stock*. A vehicle's cost = its items + the labour on its services; the garage total = every vehicle's items + shared and General items + all labour. (While working on a vehicle, the dashboard's "Stock value" and "Spent" count the items its stock list shows, its own, shared and General, so each tile adds up to the list it opens; revisit that when this is built.)
-- **Where:** a summary card on the Services page (*Items bought*, linking to `/activity?kind=bought&year=YYYY`; *Service labour*; *Total*), and a Spending breakdown on the vehicle page under the Facts/Odometer column; by year (as the Activity and Services filters) and all-time.
+- **Where:** a summary card on the Services page (*Items bought*, linking to `/activity?kind=bought&year=YYYY`; *Service labour*; *Total*), and a Spending breakdown on the vehicle page under the Odometer card; by year (as the Activity and Services filters) and all-time.
 - **Later:** a month-by-month chart, and this year against last.
 
 ## Odometer readings from Pitbox Tap
@@ -28,16 +28,6 @@ Ideas to come back to, with why they were left for later. Nothing here is decide
 - **Which vehicle.** By VIN. It stays optional, but one entered is 17 letters and digits without I, O or Q, saved upper case without spaces, and no two vehicles (archived ones too) share it, so a VIN finds exactly one vehicle or none. A vehicle needs one to sync: fill it in on each bike.
 - **Units.** Each vehicle's unit is set on its form to the unit the dongle reads (the number the companion shows), whatever the dash displays. Getting it right is the owner's job here. Nothing converts a reading: a wrong unit is a 422.
 - **The same rules as the box.** `SetOdometer` refuses a reading below the purchase reading or the highest logged service (a 422), and an unchanged one changes nothing. It leaves the vehicle's version alone, so an open edit form stays good. The vehicle page could show when the last reading came from the dongle.
-
-## The vehicle page's top card
-
-**Now:** a vehicle's page starts with its facts as a grid of labels and values, two or three across (Make, Model, Year, Plate, VIN, Distance unit, Purchased, First registered, Warranty), and its notes under a line in the same card. Every fact weighs the same, so nothing stands out and it is hard to read; beside a kit's page since its redesign it looks dated.
-
-**Wanted (the owner, 2026-12-23):** a top card for the vehicle as a kit's page has one ([design.md](design.md#kits), `.kit-hero`): what matters first and large, the rest quieter, easy to take in at a glance.
-
-- **It starts with design options, not code**, as the kits did: an artifact with several quite different top cards side by side (Current beside them), drawn with the app's real tokens, light theme, at laptop and phone width, for the owner to pick from and combine, then changed as they comment. Nothing is built before a pick.
-- **To decide in it:** which facts lead (the reading, the warranty and what is due next, or make, model and plate), which are looked up now and then (VIN, distance unit, first registered) and could be small or folded away, whether the Odometer box belongs in the card, and what becomes of long notes, which people fill with specifications (torque, tyre sizes and pressures).
-- **Every state:** new and used, no plate or VIN or notes, warranty running, ending, ended and lost, archived, km and mi, a long model name.
 
 ## Small things
 

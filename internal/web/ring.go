@@ -97,6 +97,25 @@ type ringArc struct {
 	Offset string // stroke-dashoffset
 }
 
+// nextRing is the vehicle page's dial (the "dial" partial): dueRing of the
+// vehicle's next service, without a percentage when none is planned.
+func nextRing(next *kitView) ring {
+	if next == nil {
+		return ring{Used: -1}
+	}
+	return dueRing(next.Due)
+}
+
+// DialFill is the dial's arc, "" for none. The dial is three quarters of a
+// circle, open at the bottom: 75 of its 100 is all of it. Its ends are
+// round like its track's, so they need no allowance (Fill's ringCap).
+func (r ring) DialFill() string {
+	if r.Used <= 0 || r.Overdue() {
+		return ""
+	}
+	return num2(.75*float64(r.Used)) + " 200"
+}
+
 func num2(f float64) string { return strconv.FormatFloat(math.Round(f*100)/100, 'f', -1, 64) }
 
 // Fill is the green or amber arc, nil for none.

@@ -2,6 +2,7 @@ package stock
 
 import (
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -327,6 +328,40 @@ func (k WarrantyKit) misses(bought Start, odo int, today time.Time) []WarrantyMi
 
 // Runs reports whether the warranty is in force (ending soon or not).
 func (w Warranty) Runs() bool { return w.State == WarrantyActive || w.State == WarrantySoon }
+
+// Left says how far off its end is, by the odometer odo on the day today:
+// "14 months or 41 580 km left", "Last day today", and once ended "22 days
+// ago", by the limits that passed (both when both did: which came first
+// isn't known). Empty without a warranty.
+func (w Warranty) Left(odo int, today time.Time) string {
+	var left, ago []string
+	lastDay := false
+	if w.EndsOn != nil {
+		days := int(DateOnly(*w.EndsOn).Sub(DateOnly(today)).Hours() / 24)
+		if days < 0 {
+			ago = append(ago, FormatSpan(-days))
+		} else {
+			lastDay = days == 0
+			left = append(left, FormatSpan(days))
+		}
+	}
+	if w.EndsAt != nil {
+		if n := *w.EndsAt - odo; n < 0 {
+			ago = append(ago, FormatDistance(-n, w.Unit))
+		} else {
+			left = append(left, FormatDistance(n, w.Unit))
+		}
+	}
+	switch {
+	case len(ago) > 0:
+		return strings.Join(ago, " or ") + " ago"
+	case lastDay:
+		return "Last day today"
+	case len(left) > 0:
+		return strings.Join(left, " or ") + " left"
+	}
+	return ""
+}
 
 // Label is the warranty's badge text, "" without one.
 func (s WarrantyState) Label() string {

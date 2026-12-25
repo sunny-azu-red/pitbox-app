@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 	"github.com/sunny-azu-red/pitbox-app/internal/store"
@@ -225,10 +227,8 @@ func (s *Server) vehicleList(w http.ResponseWriter, r *http.Request) error {
 			if !kv.Kit.Archived() || v.Archived() { // an archived vehicle's are all counted
 				cards[i].Kits++
 			}
-			if !kv.Kit.Archived() && kv.Due.State != stock.DueNone && cards[i].Next == nil {
-				cards[i].Next = kv
-			}
 		}
+		cards[i].Next = nextKit(views, v.ID)
 	}
 	title := "Vehicles"
 	if showArchived {
@@ -486,6 +486,7 @@ func (s *Server) vehicleOdometer(w http.ResponseWriter, r *http.Request) error {
 type vehiclePage struct {
 	Vehicle    stock.Vehicle
 	Kits       []kitView
+	Next       *kitView // the kit whose service is next, for the top card
 	Sections   []stock.Section
 	VehicleMap map[int64]stock.Vehicle
 	Visits     []stock.Visit // its own services by visit, newest first (as many visits as the setting shows)
@@ -497,6 +498,22 @@ type vehiclePage struct {
 	ServiceCount, KitCount int
 	Labor                  float64 // labour cost of all its own services
 	BookLabor              float64 // and of all the book's
+}
+
+// heroLines is how many lines of notes stand beside the top card's dial,
+// and heroLine about how many letters fit on one of them where it is the
+// narrowest (1060px of page, a wide text beside the dial).
+const heroLines, heroLine = 8, 70
+
+// LongNotes reports whether the notes take more lines than the dial is
+// tall, so the top card sets them in two columns.
+func (p vehiclePage) LongNotes() bool {
+	n := 0
+	for line := range strings.Lines(p.Vehicle.Notes) {
+		letters := utf8.RuneCountInString(strings.TrimRight(line, "\r\n")) // a browser sends \r\n
+		n += max(1, (letters+heroLine-1)/heroLine)
+	}
+	return n > heroLines
 }
 
 // ArchiveNote says why the vehicle is archived rather than deleted, naming
@@ -575,10 +592,11 @@ func (s *Server) vehicleShow(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	views := scopeKits(s.kitViews(kits, vehicles), id)
 	p := vehiclePage{
 		ServiceCount: serviceCount, KitCount: kitCount, Labor: labor, BookLabor: bookLabor,
 		Book: bookVisits, BookMore: bookMore,
-		Vehicle: v, Kits: scopeKits(s.kitViews(kits, vehicles), id), Sections: stock.GroupByVehicles(items, vehicles),
+		Vehicle: v, Kits: views, Next: nextKit(views, id), Sections: stock.GroupByVehicles(items, vehicles),
 		VehicleMap: vehicleMap(vehicles), Visits: visits, ItemCount: len(items),
 		StockQuery: "v=" + strconv.FormatInt(id, 10),
 	}
@@ -645,6 +663,17 @@ type kitView struct {
 // a vehicle no longer kept).
 func (v kitView) Reminds() bool {
 	return !v.Kit.Archived() && !v.VehicleArchived && v.Due.State != stock.DueNone
+}
+
+// nextKit is the vehicle's kit whose service comes next, the most urgent of
+// those reminded of (views is in kitViews' order), nil without one.
+func nextKit(views []kitView, vehicleID int64) *kitView {
+	for i := range views {
+		if views[i].Kit.VehicleID == vehicleID && views[i].Reminds() {
+			return &views[i]
+		}
+	}
+	return nil
 }
 
 // NotDone says that nothing is logged with the kit, or for a kind of its

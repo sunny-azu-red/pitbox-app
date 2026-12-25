@@ -22,7 +22,45 @@
 <form class="inline-form" method="post" action="/vehicles/{{$v.ID}}/delete" data-more="1"><input type="hidden" name="version" value="{{$v.Version}}">{{$h := about "You can undo it"}}{{with $v.ItemCount}}{{$h = about (print "Its " (pluralOnly . "item") (or (and (eq . 1) " stays") " stay") " in stock; you can undo it")}}{{end}}<button class="btn btn-danger" type="submit" {{$h.Attrs}}>{{icon "trash-2"}} Delete</button>{{template "hint" $h}}</form>
 {{end}}
 {{end}}
+{{/* What matters first: the reading in a dial of how much of the next
+     service's interval is used, that service and the warranty, the notes
+     beside them, and what is only looked up along the foot. Make, model and
+     year are in the header; the reading says the unit. */}}
+{{define "vehicle-top"}}{{$d := .Data}}{{$v := $d.Vehicle}}{{$w := $v.Warranty .Today}}
+<section class="card vehicle-top" aria-label="{{$v.Name}} at a glance">
+  <div class="hero-top">
+    <div class="hero-main">
+      {{template "dial" (dict "Ring" (nextRing $d.Next) "Vehicle" $v)}}
+      {{if or (not $v.Archived) (ne $w.State "none")}}<div class="hero-facts">
+        {{if not $v.Archived}}<div>
+          {{with $d.Next}}<strong><a href="/kits/{{.Kit.ID}}">{{.Kit.Name}}</a></strong><span class="hero-state {{.Due.State}}">{{.Sentence}}</span>
+          {{else}}<strong>No service planned</strong><span class="hero-state">Add a kit with an interval</span>{{end}}
+        </div>{{end}}
+        {{/* While lost it would still run: "Lost", so its date doesn't read
+             as covered (the badge and the Warranty lost card say what). An
+             archived vehicle's services aren't judged. */}}
+        {{if ne $w.State "none"}}<div>
+          <strong>Warranty {{if eq $w.State "ended"}}ended{{else}}ends{{end}} {{template "warranty-end" $w}}</strong>
+          {{if eq $w.State "lost"}}<span class="hero-state overdue">Lost</span>
+          {{else if and $v.Archived $v.WarrantyKits $w.Runs}}<span class="hero-state">Not checked while archived</span>
+          {{else}}<span class="hero-state{{if not $v.Archived}}{{if eq $w.State "active"}} ok{{else if eq $w.State "soon"}} soon{{end}}{{end}}">{{$w.Left $v.Odometer .Today}}</span>{{end}}
+        </div>{{end}}
+      </div>{{end}}
+    </div>
+    {{with $v.Notes}}<p class="notes hero-notes{{if $d.LongNotes}} long{{end}}">{{.}}</p>{{end}}
+  </div>
+  <dl class="card-foot hero-foot">
+    {{with $v.VIN}}<div><dt>VIN</dt><dd class="mono">{{.}}</dd></div>{{end}}
+    {{with $v.Plate}}<div><dt>Plate</dt><dd class="mono">{{.}}</dd></div>{{end}}
+    {{/* Bought new: its purchase is its first registration, at 0. */}}
+    {{if $v.BoughtNew}}<div><dt>Purchased</dt><dd>{{date $v.PurchasedOn}} · new</dd></div>
+    {{else}}<div><dt>Purchased</dt><dd>{{date $v.PurchasedOn}} · {{distance $v.OdometerAtPurchase $v.DistanceUnit}}</dd></div>
+    <div><dt>First registered</dt><dd>{{date $v.FirstRegisteredOn}}</dd></div>{{end}}
+  </dl>
+</section>
+{{end}}
 {{define "content"}}{{$d := .Data}}{{$v := $d.Vehicle}}
+{{template "vehicle-top" .}}
 <div class="split">
   <div class="stack">
     <section class="card">
@@ -88,26 +126,6 @@
       <div class="card-foot"><p class="hint">Log a missed service with its real date and reading, or correct a wrong one, and it comes off this list.</p></div>
     </section>
     {{end}}
-
-    <section class="card card-pad">
-      <dl class="facts">
-        <div><dt>Make</dt><dd>{{or $v.Make "—"}}</dd></div>
-        <div><dt>Model</dt><dd>{{or $v.Model "—"}}</dd></div>
-        <div><dt>Year</dt><dd>{{with $v.Year}}{{.}}{{else}}—{{end}}</dd></div>
-        <div><dt>Plate</dt><dd{{if $v.Plate}} class="mono"{{end}}>{{or $v.Plate "—"}}</dd></div>
-        <div><dt>VIN</dt><dd{{if $v.VIN}} class="mono"{{end}}>{{or $v.VIN "—"}}</dd></div>
-        <div><dt>Distance unit</dt><dd>{{$v.DistanceUnit}}</dd></div>
-        {{/* Bought new: its purchase is its first registration, at 0. */}}
-        {{if $v.BoughtNew}}<div><dt>Purchased</dt><dd>{{date $v.PurchasedOn}} · new</dd></div>
-        {{else}}<div><dt>Purchased</dt><dd>{{date $v.PurchasedOn}} · {{distance $v.OdometerAtPurchase $v.DistanceUnit}}</dd></div>
-        <div><dt>First registered</dt><dd>{{date $v.FirstRegisteredOn}}</dd></div>{{end}}
-        {{/* While lost it would still run: "· lost", so it doesn't read as
-             covered (the badge and the Warranty lost card say what). Nor does
-             an archived vehicle's, whose services aren't judged. */}}
-        {{if or $v.WarrantyEndsOn $v.WarrantyEndsAt}}<div><dt>Warranty {{if eq ($v.Warranty $.Today).State "ended"}}ended{{else}}ends{{end}}</dt><dd>{{with $v.WarrantyEndsOn}}{{date .}}{{end}}{{if and $v.WarrantyEndsOn $v.WarrantyEndsAt}} · {{end}}{{with $v.WarrantyEndsAt}}{{distance . $v.DistanceUnit}}{{end}}{{if eq ($v.Warranty $.Today).State "lost"}} · <span class="lost">lost</span>{{else if and $v.Archived $v.WarrantyKits ($v.Warranty $.Today).Runs}} · <span class="muted">not checked while archived</span>{{end}}</dd></div>{{end}}
-      </dl>
-      {{with $v.Notes}}<hr><p class="notes">{{.}}</p>{{end}}
-    </section>
 
     {{$all := withQuery "/services" (print "v=" $v.ID)}}
     {{template "services-card" (dict "Visits" $d.Visits "Here" $v.ID "More" $all "Labor" $d.Labor

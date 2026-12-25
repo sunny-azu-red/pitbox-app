@@ -78,7 +78,7 @@ Dashboard figures (`.tile`) are quiet like every card: only their icon is in the
 | h2, h3 | 1rem | card and section headings, a small circle's percentage and its limit in a kit's top card |
 | 1.125rem | 18px | a vehicle card's name and odometer |
 | h1 | 1.625rem (1.4375rem on a phone) | the page heading |
-| 1.75rem, money at most 1.3125rem | 28px, 21px | the dashboard's figures; money goes down with its tile under 173px (14.5% of its inside), so six digits with cents and a currency fit one of 140px |
+| 1.75rem, money at most 1.3125rem | 28px, 21px | the reading in a vehicle's dial (1.19rem on a phone); the dashboard's figures; money goes down with its tile under 173px (14.5% of its inside), so six digits with cents and a currency fit one of 140px |
 | `--text-hero` | 2.0625rem (33px, which centres in the circle; 34px is half a pixel off) | the one thing a page is about, the biggest text there is: an item's quantity, a kit's big circle and its sentence |
 
 Weights: 650 for page and section headings (`h1`, `h2`), figures, badges and vehicle chips; 600 for smaller headings (`h3`), names, labels and buttons; 500 for secondary links, nav and text. (Manrope is a variable font, so 650 is a real weight.) Headings balance their lines (`text-wrap: balance`); paragraphs avoid a lone last word (`text-wrap: pretty`).
@@ -170,6 +170,8 @@ One scale: the same space wherever the same kind of space is. The values are tok
 | Form buttons share the width | 520px | the card |
 | Kit page's top card: its circle centred over its text | 560px | main |
 | Kit page's top card: the kit's notes under the rest, not beside it | 1060px | main |
+| Vehicle page's top card: the dial 112px, not 160px | 560px | main |
+| Vehicle page's top card: the notes under the rest, not beside it | 1060px | main |
 | Every table's text is .75rem (a phone under 412px; the page's width decides, not the card's, so no table is small beside others) | 384px | the page |
 | A kit's Schedule: 6px on each side of a cell, then 4px | 440px, 420px | the card |
 | A kit's History graph by distance: 250px high | 520px | the card |
@@ -369,7 +371,7 @@ How much of an item there is, wherever it shows, is one badge: `{{template "stoc
 
 Where a vehicle's warranty stands is one badge, `{{template "warranty-badge" (vehicle.Warranty today)}}` (`stock.WarrantyOf`), never written by hand: `badge-ok` shield-check **Under warranty**, `badge-warn` shield-alert **Warranty ends soon** (its last 30 days or 1 000 km, 600 mi for a vehicle in mi, by default: Settings' Ends soon), `badge-danger` shield-x **Warranty lost** (a kit it asks for missed a service, [kit-schedules.md](kit-schedules.md)), `badge-muted` shield **Warranty ended**, nothing without one. It is a plain label, never a link.
 
-* **The vehicle page**: on the header's line, before the make and model (badges, then text); the kind isn't written there, the tile's icon shows it. An archived vehicle shows its Archived badge instead. The facts say *Warranty ends* (*Warranty ended* once it has) with the date and reading, then "· lost" in `--danger` while it is lost (the date alone would read as covered); no separate *Warranty lost* fact. An archived vehicle's services aren't judged, so its date says "· not checked while archived" (muted) while the warranty would still run and a kit is required by it.
+* **The vehicle page**: on the header's line, before the make and model (badges, then text); the kind isn't written there, the tile's icon shows it. An archived vehicle shows its Archived badge instead. The [top card](#a-vehicles-page) says *Warranty ends* (*Warranty ended* once it has) with the date and reading, and under it what is left (`Warranty.Left`), or **Lost** in `--danger` while it is lost (the date alone would read as covered). An archived vehicle's services aren't judged, so there it says "Not checked while archived" (muted) while the warranty would still run and a kit is required by it.
 * **The Warranty lost card** (`.card-danger`): under the vehicle page's Odometer while the warranty is lost, the whole card red like the dashboard's `.danger` tile (`--danger-soft`, its heading and icon in `--danger`, its rules a red line, its rows lighting in its red). One `.list` row per service missed, the first to lose it first: the kit and kind as the title (linked to the kit), "Was due by" the limits it missed (never the grace: [kit-schedules.md](kit-schedules.md#the-warranty)), then what happened (done at … on …, linked to the service, or "Not logged"). Its `.card-foot` says how a miss comes off the list. It is the one card that is red: something you lose, not a reminder.
 * **The vehicle's card** (`/vehicles`): a stat like its items and kits, the badge's icon and words in the stats' grey (`warranty-text`); **the dashboard's Vehicles card**: the badge's words at the end of the vehicle's grey line ("13 items · 27 102 km · Warranty ended"). Both in all four states.
 * **A kit's Schedule**: a line at its foot, *Required by the warranty* and *the warranty ends* with the date and reading while it runs and the kit has an interval, the badge too when it ends soon.
@@ -421,6 +423,16 @@ What a kit's page and its row in a list answer, in this order: what is next, how
   * **Timeline or Distance** (`.segmented.view-switch`, in the results heading, as Stock's Grouped and List: a heading bar holds no buttons): a straight line with every mark named, over and under it in turns, or the readings as the height, with only Now and the next one named and a legend for the rest. The choice is this device's (the `history_view` cookie, `POST /history-view`), like Appearance, and the same on every kit; so is Stock's (`stock_view`, `POST /stock-view`), which is therefore never in its address: every link to the stock keeps it.
   * **The days are spaced as they are**; a gap grows only where two marks would touch (4px of line stays between any two) or, on the timeline, two names on the same side would. What doesn't fit scrolls sideways inside the card with Now in view, never the page. Printed, all of it is on the paper: `layGraph` lays it out 640px wide, or as wide as its marks need, and it is scaled to the page.
   * **A mark's card** (hover, focus or tap) says only what isn't written beside it: how long and how far after the service before. It has the hints' look ([Hints](#6-layout)), 16px from its mark, clear of the halo round it (its point, when it is right under **Open service**, takes the link's hover shade), and opens sooner (.08s), as one reads along the line from mark to mark. Without room on its own side it covers the mark's name, and says that too. A click opens the service; a tap shows the card first, with **Open service**.
+
+### A vehicle's page
+
+**The top card** (`.vehicle-top`) says what matters first and large, the rest quieter. It repeats nothing the header says (make, model, year), and the reading says the unit. The options and every state, drawn: [artifact](https://claude.ai/artifact/RTPG1M1c9MrWNZr9S1MpP3).
+
+* **The dial** (the "dial" partial, `nextRing`): the reading in three quarters of a circle, 160px, or 112px on a phone, where it stays beside its text. Its arc is the circle of the vehicle's next service ([Kits](#kits)): how much of the interval is used, by the limit its sentence is about, which may be the time, with the percentage in the opening; green, then amber, and all red with the exclamation mark once overdue. All grey, without a percentage, when no service is planned or the vehicle is archived. The reading has proportional digits: at this size a 1 as wide as the others leaves a hole.
+* **Next service and warranty** are text beside it, without icons: a name, and under it how it stands, after an 8px dot in the colour of its state (muted without one). The service is the most urgent of the vehicle's kits (`nextKit`, the first of its Service kits and the one its card names), linked, or "No service planned". Without a warranty there is no line for it.
+* **The notes** are at the right behind a line, as a kit's are, in two columns when they take more lines than the dial is tall (`LongNotes`: many short lines of tyre sizes and torques); with under 1060px of page, and on paper, under the rest.
+* **The foot** has what is only looked up: VIN, plate, purchased and, bought used, first registered, each only when there is one, labels and values on one baseline (a code's font stands higher in its line).
+* **The Odometer card** stays in the side column: the reading is changed there, and by logging a service.
 
 ### An item's page
 

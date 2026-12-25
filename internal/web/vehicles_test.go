@@ -3,10 +3,12 @@ package web
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
+	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 	"github.com/sunny-azu-red/pitbox-app/internal/store"
 )
 
@@ -177,7 +179,7 @@ func TestVehicleVIN(t *testing.T) {
 }
 
 // What is only shown (make, model, year, VIN, plate) is optional: a
-// vehicle saves without, and its page shows a dash for each. What the
+// vehicle saves without, and its page names none of them. What the
 // schedules count from is required.
 func TestVehicleDisplayFieldsAreOptional(t *testing.T) {
 	a := newApp(t)
@@ -193,7 +195,8 @@ func TestVehicleDisplayFieldsAreOptional(t *testing.T) {
 	rec := a.post("/vehicles", url.Values{"name": {"Pedal bike"}, "kind": {"other"}})
 	expect(t, rec, http.StatusSeeOther)
 	page := a.get(rec.Header().Get("Location"))
-	expect(t, page, http.StatusOK, "<dt>Make</dt><dd>—</dd>", "<dt>Model</dt><dd>—</dd>", "<dt>Year</dt><dd>—</dd>")
+	expect(t, page, http.StatusOK, "<dt>Purchased</dt>")
+	expectNot(t, page, "<dt>VIN</dt>", "<dt>Plate</dt>", "<dd>—</dd>", "Warranty")
 }
 
 // A vehicle at 0 km (a pedal bike, or one bought new) shows its reading
@@ -253,7 +256,7 @@ func TestDistanceUnit(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	vPath := rec.Header().Get("Location")
 	vID := itoa(mustID(t, vPath))
-	expect(t, a.get(vPath), http.StatusOK, `aria-label="Odometer in mi"`, "<dt>Distance unit</dt><dd>mi</dd>", `placeholder="e.g. 7800"`)
+	expect(t, a.get(vPath), http.StatusOK, `aria-label="Odometer in mi"`, "<strong>12\u202f000</strong> <span>mi</span>", `placeholder="e.g. 7800"`)
 	// Its edit form's examples are in mi too, with km's for a switch.
 	expect(t, a.get(vPath+"/edit"), http.StatusOK, `placeholder="e.g. 1460" data-example-km="e.g. 2350" data-example-mi="e.g. 1460"`)
 	list := a.get("/vehicles")
@@ -394,5 +397,100 @@ func TestVehicleNamesWhatItKeeps(t *testing.T) {
 	expectNot(t, rec, "stay in stock", `<span class="meta">0`)
 	if f := flashOf(t, a.postV(empty+"/delete", nil)); f.Message != "Deleted Plover" {
 		t.Errorf("message = %q", f.Message)
+	}
+}
+
+// heroWords is what the vehicle page's top card says, a mark's label in
+// brackets.
+func heroWords(rec *httptest.ResponseRecorder) string {
+	return wordsOf(part(rec, `<section class="card vehicle-top"`, "</section>"))
+}
+
+// heroSays checks what the top card says.
+func heroSays(t *testing.T, rec *httptest.ResponseRecorder, want ...string) {
+	t.Helper()
+	says := heroWords(rec)
+	for _, w := range want {
+		if w = wordsOf(w); !strings.Contains(says, w) {
+			t.Errorf("top card lacks %q: %s", w, says)
+		}
+	}
+}
+
+// The top card says the reading, what is next and the warranty, the notes
+// and what is looked up, from no kits to one overdue, archived and restored
+// (warranty_test.go has the warranty's states); and the reading saved in the
+// Odometer card is the one in the dial.
+func TestVehicleTopCard(t *testing.T) {
+	a := warrantyApp(t) // 23 Nov 2026
+	rec := a.post("/vehicles", url.Values{"name": {"Falcon"}, "kind": {"motorcycle"}, "make": {"KTM"}, "model": {"390 Adventure"}, "color": {"#2563eb"},
+		"odometer": {"5000"}, "purchased_on": {"2026-06-01"}, "odometer_at_purchase": {"0"}, "vin": {"VBKTEST0000012345"}, "plate": {"XX 12 ABC"},
+		"notes": {"Rear axle: 98 Nm"}})
+	expect(t, rec, http.StatusSeeOther)
+	path := rec.Header().Get("Location")
+	id := itoa(mustID(t, path))
+
+	// No kits and no warranty: a grey dial, no percentage, no warranty line.
+	page := a.get(path)
+	heroSays(t, page, "Odometer 5 000 km No service planned Add a kit with an interval Rear axle: 98 Nm VIN VBKTEST0000012345 Plate XX 12 ABC Purchased 1 Jun 2026 · new")
+	expect(t, page, http.StatusOK, `<h2><svg class="icon" aria-hidden="true"><use href="#i-gauge"></use></svg> Odometer</h2>`)
+	expectNot(t, page, "dial-used", "ring-fill", "<dt>Make</dt>", "<dt>Distance unit</dt>")
+	// A kit without an interval plans nothing either.
+	expect(t, a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Winter storage"}}), http.StatusSeeOther)
+	heroSays(t, a.get(path), "No service planned")
+
+	// The most urgent kit, linked, with its share in the dial.
+	expect(t, a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Air Filter"}, "interval_distance": {"20000"}}), http.StatusSeeOther)
+	rec = a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Oil Service"}, "interval_distance": {"10000"}})
+	expect(t, rec, http.StatusSeeOther)
+	oil := rec.Header().Get("Location")
+	page = a.get(path)
+	heroSays(t, page, "Odometer 5 000 km [50% of the interval used] 50% Oil Service Due in 5 000 km Rear axle")
+	expect(t, page, http.StatusOK, `<strong><a href="`+oil+`">Oil Service</a></strong><span class="hero-state ok">`,
+		`role="img" aria-label="50% of the interval used">50%</b>`, `stroke-dasharray="37.5 200"`)
+
+	// Saved in the Odometer card, the reading moves the dial; a refused one
+	// changes nothing.
+	expect(t, a.post(path+"/odometer", url.Values{"odometer": {"9.8k"}}), http.StatusSeeOther)
+	page = a.get(path)
+	heroSays(t, page, "Odometer 9 800 km [98% of the interval used] 98% Oil Service Due in 200 km")
+	expect(t, page, http.StatusOK, `class="ring-fill soon"`, `<b class="dial-used soon"`, `class="hero-state soon"`)
+	if f := flashOf(t, a.post(path+"/odometer", url.Values{"odometer": {"lots"}})); f.Kind != "error" {
+		t.Errorf("a refused reading's flash = %+v", f)
+	}
+	heroSays(t, a.get(path), "Odometer 9 800 km")
+	expect(t, a.post(path+"/odometer", url.Values{"odometer": {"10310"}}), http.StatusSeeOther)
+	page = a.get(path)
+	heroSays(t, page, "Odometer 10 310 km [Overdue] Oil Service Overdue by 310 km")
+	expect(t, page, http.StatusOK, `class="ring-over"`, `role="img" aria-label="Overdue"`, `class="hero-state overdue"`)
+
+	// Archived: nothing is due, so the dial is grey; restored, it is back.
+	expect(t, a.postV(path+"/archive", nil), http.StatusSeeOther)
+	page = a.get(path)
+	heroSays(t, page, "Odometer 10 310 km Rear axle: 98 Nm VIN")
+	expectNot(t, page, "dial-used", "No service planned", `class="ring-over"`, "hero-facts")
+	expect(t, a.postV(path+"/restore", nil), http.StatusSeeOther)
+	heroSays(t, a.get(path), "Oil Service Overdue by 310 km")
+}
+
+// Notes that take more lines than the dial is tall are set in two columns,
+// counting a long line as the lines it wraps to.
+func TestLongNotes(t *testing.T) {
+	for _, tt := range []struct {
+		notes string
+		want  bool
+	}{
+		{"", false},
+		{"Rear axle: 98 Nm", false},
+		{strings.Repeat("Rear axle: 98 Nm\n", 8), false},
+		{strings.Repeat("Rear axle: 98 Nm\n", 9), true},
+		{strings.Repeat("Rear axle: 98 Nm\r\n", 8), false},
+		{strings.Repeat(strings.Repeat("ș", 70)+"\r\n", 8), false}, // the line's end isn't a letter
+		{strings.Repeat("ș", 560), false},
+		{strings.Repeat("ș", 561), true},
+	} {
+		if got := (vehiclePage{Vehicle: stock.Vehicle{Notes: tt.notes}}).LongNotes(); got != tt.want {
+			t.Errorf("LongNotes of %d bytes = %v, want %v", len(tt.notes), got, tt.want)
+		}
 	}
 }

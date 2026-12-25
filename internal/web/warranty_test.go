@@ -82,7 +82,7 @@ func TestVehicleWarrantyBoughtUsed(t *testing.T) {
 		"has_warranty": {"1"}, "warranty_ends_on": {"2023-11-18"}, "warranty_ends_at": {"2000"}})
 	expect(t, rec, http.StatusSeeOther)
 	path := rec.Header().Get("Location")
-	expect(t, a.get(path), http.StatusOK, "Warranty ended</span>", "<dt>Warranty ended</dt><dd>18 Nov 2023 · 2\u202f000 km</dd>")
+	expect(t, a.get(path), http.StatusOK, "Warranty ended</span>", "<strong>Warranty ended 18 Nov 2023 or at 2\u202f000 km</strong>", "3 years or 25\u202f102 km ago</span>")
 	// Its edit form has the box ticked, the ended warranty in it.
 	expect(t, a.get(path+"/edit"), http.StatusOK, `id="has_warranty" name="has_warranty" value="1" checked> Has a warranty`,
 		`name="warranty_ends_on" value="2023-11-18"`)
@@ -179,7 +179,7 @@ func TestVehicleWarrantyStaleForm(t *testing.T) {
 }
 
 // Each state shows where it was designed to: the vehicle page's line (the
-// badge) and facts, the vehicle's card and the dashboard's row (its words,
+// badge) and top card, the vehicle's card and the dashboard's row (its words,
 // without the badge's colour) and the kit page (while it runs).
 func TestVehicleWarrantyShows(t *testing.T) {
 	tests := []struct {
@@ -190,21 +190,21 @@ func TestVehicleWarrantyShows(t *testing.T) {
 		not          []string // on none of the four
 	}{
 		{name: "runs", endsOn: "2028-03-01", bar: "· Under warranty",
-			page: []string{`<span class="badge badge-ok"><svg class="icon" aria-hidden="true"><use href="#i-shield-check"></use></svg> Under warranty</span>`, "Warranty ends", "1 Mar 2028 · 100\u202f000 km"},
+			page: []string{`<span class="badge badge-ok"><svg class="icon" aria-hidden="true"><use href="#i-shield-check"></use></svg> Under warranty</span>`, "<strong>Warranty ends 1 Mar 2028 or at 100\u202f000 km</strong>", `<span class="hero-state ok">15 months or 88` + "\u202f000 km left</span>"},
 			card: []string{`<use href="#i-shield-check"></use></svg> Under warranty</span>`},
 			dash: []string{"· Under warranty</span>"},
 			kit:  []string{"The warranty ends 1 Mar 2028 or at 100\u202f000 km</span></p>"},
 			not:  []string{"Warranty ends soon"}},
 		{name: "ends soon", endsOn: "2026-12-15", bar: "· Warranty ends soon",
-			page: []string{`<span class="badge badge-warn"><svg class="icon" aria-hidden="true"><use href="#i-shield-alert"></use></svg> Warranty ends soon</span>`},
+			page: []string{`<span class="badge badge-warn"><svg class="icon" aria-hidden="true"><use href="#i-shield-alert"></use></svg> Warranty ends soon</span>`, `<span class="hero-state soon">22 days or 88` + "\u202f000 km left</span>"},
 			card: []string{`<use href="#i-shield-alert"></use></svg> Warranty ends soon</span>`},
 			dash: []string{"· Warranty ends soon</span>"},
 			kit:  []string{"The warranty ends 15 Dec 2026 or at 100\u202f000 km</span> <span class=\"badge badge-warn\">"}},
 		{name: "ended", endsOn: "2026-11-01", bar: "· Warranty ended",
-			page: []string{`<span class="badge badge-muted"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg> Warranty ended</span>`, "<dt>Warranty ended</dt><dd>1 Nov 2026 · 100\u202f000 km</dd>"},
+			page: []string{`<span class="badge badge-muted"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg> Warranty ended</span>`, "<strong>Warranty ended 1 Nov 2026 or at 100\u202f000 km</strong>", `<span class="hero-state">22 days ago</span>`},
 			card: []string{`<use href="#i-shield"></use></svg> Warranty ended</span>`},
 			dash: []string{"· Warranty ended</span>"},
-			not:  []string{"Under warranty</span>", "Warranty ends soon", "The warranty ends", "<dt>Warranty ends</dt><dd>1 Nov"}},
+			not:  []string{"Under warranty</span>", "Warranty ends soon", "The warranty ends", "Warranty ends 1 Nov"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -265,7 +265,7 @@ func TestVehicleWarrantyArchived(t *testing.T) {
 		"performed_on": {"2026-11-01"}, "odometer": {"12000"}}), http.StatusSeeOther)
 	expect(t, a.postV(path+"/archive", nil), http.StatusSeeOther)
 	page := a.get(path)
-	expect(t, page, http.StatusOK, "Archived", "<dt>Warranty ends</dt>") // the facts still say it
+	expect(t, page, http.StatusOK, "Archived", "<strong>Warranty ends 1 Mar 2028</strong>", `<span class="hero-state">15 months left</span>`) // the top card still says it, without a state
 	expectNot(t, page, "Under warranty</span>")
 	expectNot(t, a.get("/vehicles?archived=1"), "Under warranty")
 	expectNot(t, a.get(kit), "The warranty ends")
@@ -541,17 +541,17 @@ func TestWarrantyLostAndBackfilled(t *testing.T) {
 	expect(t, a.get(kit+"/edit"), http.StatusOK, `id="warranty_required" name="warranty_required" value="1" checked`)
 	expect(t, a.get(kit), http.StatusOK, "Required by the warranty</span></p>")
 	// The limit, never the grace: no "latest", no day or reading it was
-	// lost by. The facts' Warranty ends says lost; no Warranty lost there.
+	// lost by. The top card's Warranty ends says lost.
 	expect(t, a.get(path), http.StatusOK, `<span class="badge badge-danger">`, "Warranty lost",
-		`<dt>Warranty ends</dt><dd>31 Dec 2029 · <span class="lost">lost</span></dd>`, "Oil Service · break-in</a>",
+		`<strong>Warranty ends 31 Dec 2029</strong>`, `<span class="hero-state overdue">Lost</span>`, "Oil Service · break-in</a>",
 		`<span class="meta">Was due by 1 000 km</span>`, `<span class="meta">Not logged</span>`)
-	expectNot(t, a.get(path), "1 100 km", "at the latest", "<dt>Warranty lost</dt>", "lost past", "lost by")
+	expectNot(t, a.get(path), "1 100 km", "at the latest", "lost past", "lost by")
 	expect(t, a.get("/vehicles"), http.StatusOK, "Warranty lost")
-	// Ended, lost or not, it says ended: no "lost" after the date.
+	// Ended, lost or not, it says ended: no "Lost" under the date.
 	vehicle.Set("warranty_ends_on", "2026-11-01")
 	expect(t, a.postV(path, vehicle), http.StatusSeeOther)
-	expect(t, a.get(path), http.StatusOK, "<dt>Warranty ended</dt><dd>1 Nov 2026</dd>")
-	expectNot(t, a.get(path), `class="lost"`)
+	expect(t, a.get(path), http.StatusOK, "<strong>Warranty ended 1 Nov 2026</strong>")
+	expectNot(t, a.get(path), `>Lost</span>`)
 	vehicle.Set("warranty_ends_on", "2029-12-31")
 	expect(t, a.postV(path, vehicle), http.StatusSeeOther)
 	// Lost: services take turns, so nothing logged means the full one, two
@@ -576,7 +576,7 @@ func TestWarrantyLostAndBackfilled(t *testing.T) {
 	// Its reading corrected to 10 900, inside the grace: back under warranty.
 	expect(t, a.postV(overdue, url.Values{"vehicle_id": {id}, "kit_id": {kitID}, "kit_tier": {"full"}, "title": {"Oil Service"},
 		"performed_on": {"2026-10-01"}, "odometer": {"10900"}}), http.StatusSeeOther)
-	expect(t, a.get(path), http.StatusOK, `<span class="badge badge-ok">`, "Under warranty", "<dt>Warranty ends</dt><dd>31 Dec 2029</dd>")
+	expect(t, a.get(path), http.StatusOK, `<span class="badge badge-ok">`, "Under warranty", "<strong>Warranty ends 31 Dec 2029</strong>")
 	expectNot(t, a.get(path), "Warranty lost")
 	kitNext(t, a.get(kit), "Halfway", "15 900 km")
 }
@@ -847,7 +847,7 @@ func TestServiceBeforeItsBreakIn(t *testing.T) {
 // missed, in a red card under the odometer, the first to lose it first: the
 // kit (linked), what was due, and what happened (the overdue service linked).
 // Never the grace: not the latest it could be done, nor when it was lost.
-// The facts' Warranty ends says lost. Backfilling a miss takes it off.
+// The top card's Warranty ends says lost. Backfilling a miss takes it off.
 func TestWarrantyLostCard(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
 	rec := a.post("/vehicles", url.Values{"name": {"Falcon"}, "kind": {"motorcycle"}, "color": {"#d65151"}, "odometer": {"20000"},
@@ -913,8 +913,7 @@ func TestWarrantyLostCard(t *testing.T) {
 			t.Errorf("card shows the grace (%q):\n%s", grace, got)
 		}
 	}
-	expect(t, a.get(path), http.StatusOK, `<dt>Warranty ends</dt><dd>31 Dec 2029 · <span class="lost">lost</span></dd>`)
-	expectNot(t, a.get(path), "<dt>Warranty lost</dt>")
+	expect(t, a.get(path), http.StatusOK, `<strong>Warranty ends 31 Dec 2029</strong>`, `<span class="hero-state overdue">Lost</span>`)
 
 	// The oil change backfilled on time: off the list.
 	logged(oil, "2026-01-20", "10500")
@@ -929,7 +928,7 @@ func TestWarrantyLostCard(t *testing.T) {
 	}
 	page := a.get(path)
 	expect(t, page, http.StatusOK, "Under warranty")
-	expectNot(t, page, `id="warranty-lost"`, "<dt>Warranty lost</dt>")
+	expectNot(t, page, `id="warranty-lost"`, `>Lost</span>`)
 }
 
 // A kit with a time only (Coolant every 48 months) can have an
