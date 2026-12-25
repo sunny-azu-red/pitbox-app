@@ -117,7 +117,7 @@ func TestFormsCarryFormKeys(t *testing.T) {
 		}
 	}
 	check("/items/new", "/items", 1)
-	check("/vehicles/new", "/vehicles", 1)
+	check("/garage/new", "/garage", 1)
 	check("/kits/new", "/kits", 1)
 	check("/services/new", "/services", 1)
 	check("/shopping", "/shopping", 1)
@@ -344,7 +344,7 @@ func TestRepeatAfterTheSaveChangesNothing(t *testing.T) {
 			},
 		},
 		{
-			name: "vehicle", page: "/vehicles/new", action: "/vehicles",
+			name: "vehicle", page: "/garage/new", action: "/garage",
 			fields: func(a *testApp) url.Values {
 				return url.Values{"name": {"Golf"}, "kind": {"car"}, "color": {"#2563eb"}}
 			},
@@ -525,13 +525,13 @@ func TestRepeatAfterAFailedSaveSaves(t *testing.T) {
 	t.Run("a field to fix", func(t *testing.T) {
 		a := newApp(t)
 		a.seed()
-		key := formKey(t, a, "/vehicles/new", "/vehicles")
-		rec := a.post("/vehicles", with(url.Values{"name": {"KTM 390"}, "kind": {"motorcycle"}}, key, ""))
+		key := formKey(t, a, "/garage/new", "/garage")
+		rec := a.post("/garage", with(url.Values{"name": {"KTM 390"}, "kind": {"motorcycle"}}, key, ""))
 		expect(t, rec, http.StatusUnprocessableEntity, "A vehicle with this name already exists", key)
-		rec = a.post("/vehicles", with(url.Values{"name": {"KTM 690"}, "kind": {"motorcycle"}}, key, ""))
+		rec = a.post("/garage", with(url.Values{"name": {"KTM 690"}, "kind": {"motorcycle"}}, key, ""))
 		expect(t, rec, http.StatusSeeOther)
 		a.vehicle(t, "KTM 690")
-		rec = a.post("/vehicles", with(url.Values{"name": {""}, "kind": {"motorcycle"}}, newFormKey(), ""))
+		rec = a.post("/garage", with(url.Values{"name": {""}, "kind": {"motorcycle"}}, newFormKey(), ""))
 		expect(t, rec, http.StatusUnprocessableEntity, "Name is required")
 	})
 }
@@ -584,7 +584,7 @@ func TestFormsWithoutAKeyAreNotSaved(t *testing.T) {
 		t.Errorf("oil = %v, want 1525", got)
 	}
 
-	rec = a.post("/vehicles", url.Values{"form_key": {"not a key"}, "name": {"Golf"}, "kind": {"car"}})
+	rec = a.post("/garage", url.Values{"form_key": {"not a key"}, "name": {"Golf"}, "kind": {"car"}})
 	expect(t, rec, http.StatusUnprocessableEntity, noFormKey, `value="Golf"`)
 	if vs, _ := a.store.ListVehicles(context.Background()); len(vs) != 2 {
 		t.Errorf("vehicles = %d, want 2", len(vs))
@@ -678,7 +678,7 @@ func TestOldFormKeysArePruned(t *testing.T) {
 		($2, now() - interval '23 hours')`, old, recent); err != nil {
 		t.Fatal(err)
 	}
-	expect(t, a.post("/vehicles", url.Values{"name": {"Golf"}, "kind": {"car"}}), http.StatusSeeOther)
+	expect(t, a.post("/garage", url.Values{"name": {"Golf"}, "kind": {"car"}}), http.StatusSeeOther)
 	var keys []string
 	rows, err := a.pool.Query(ctx, `SELECT key FROM form_submissions`)
 	if err != nil {

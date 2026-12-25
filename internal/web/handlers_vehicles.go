@@ -153,7 +153,11 @@ func parseVehicleForm(r *http.Request, now time.Time, isNew bool) (vehicleForm, 
 	return f, in
 }
 
-func vehiclePath(id int64) string { return fmt.Sprintf("/vehicles/%d", id) }
+// garagePath is the Garage, the page with every vehicle; a vehicle's own
+// pages are under it.
+const garagePath = "/garage"
+
+func vehiclePath(id int64) string { return fmt.Sprintf(garagePath+"/%d", id) }
 
 func (s *Server) renderVehicleForm(w http.ResponseWriter, r *http.Request, status int, f vehicleForm, isNew bool) error {
 	ctx := r.Context()
@@ -169,27 +173,27 @@ func (s *Server) renderVehicleForm(w http.ResponseWriter, r *http.Request, statu
 	if !isNew {
 		title = "Edit " + f.Stored
 	}
-	s.render(w, r, status, "vehicle_form", View{Title: title, Nav: "vehicles", Data: vehicleFormPage{
+	s.render(w, r, status, "vehicle_form", View{Title: title, Nav: "garage", Data: vehicleFormPage{
 		Form: f, IsNew: isNew, Kinds: stock.VehicleKinds, Units: stock.DistanceUnits, Palette: palette,
 		Makes: makes, Models: models,
 	}})
 	return nil
 }
 
-// vehicleCard is one vehicle on the vehicles page.
+// vehicleCard is one vehicle on the Garage page.
 type vehicleCard struct {
 	Vehicle stock.Vehicle
 	Kits    int
 	Next    *kitView
 }
 
-type vehiclesPage struct {
+type garagePage struct {
 	Cards        []vehicleCard
 	Archived     int  // how many vehicles are archived
 	ShowArchived bool // listing the archived ones
 }
 
-func (s *Server) vehicleList(w http.ResponseWriter, r *http.Request) error {
+func (s *Server) garage(w http.ResponseWriter, r *http.Request) error {
 	if done, err := s.elsewhere(w, r, 0, vehiclePath); done || err != nil {
 		return err
 	}
@@ -230,12 +234,12 @@ func (s *Server) vehicleList(w http.ResponseWriter, r *http.Request) error {
 		}
 		cards[i].Next = nextKit(views, v.ID)
 	}
-	title := "Vehicles"
+	title := "Garage"
 	if showArchived {
 		title = "Archived vehicles"
 	}
-	s.render(w, r, http.StatusOK, "vehicles", View{Title: title, Nav: "vehicles",
-		Data: vehiclesPage{Cards: cards, Archived: archived, ShowArchived: showArchived}})
+	s.render(w, r, http.StatusOK, "garage", View{Title: title, Nav: "garage",
+		Data: garagePage{Cards: cards, Archived: archived, ShowArchived: showArchived}})
 	return nil
 }
 
@@ -257,7 +261,7 @@ func (s *Server) vehicleCreate(w http.ResponseWriter, r *http.Request) error {
 	if err := parseForm(w, r); err != nil {
 		return err
 	}
-	if done, err := s.savedBefore(w, r, parseFormKey(r), store.WhatVehicle, vehiclePath, "/vehicles"); done || err != nil {
+	if done, err := s.savedBefore(w, r, parseFormKey(r), store.WhatVehicle, vehiclePath, garagePath); done || err != nil {
 		return err
 	}
 	f, in := parseVehicleForm(r, s.now(), true)
@@ -267,7 +271,7 @@ func (s *Server) vehicleCreate(w http.ResponseWriter, r *http.Request) error {
 			s.redirect(w, r, vehiclePath(id), "Added "+in.Name)
 			return nil
 		}
-		if s.savedAlready(w, r, err, vehiclePath, "/vehicles") {
+		if s.savedAlready(w, r, err, vehiclePath, garagePath) {
 			return nil
 		}
 		if !formConflict(f.Errors, err) {
@@ -301,7 +305,7 @@ func (s *Server) vehicleUpdate(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	// Saved already comes first: the first save moved the version on.
-	if done, err := s.savedBefore(w, r, parseFormKey(r), store.WhatVehicle, vehiclePath, "/vehicles"); done || err != nil {
+	if done, err := s.savedBefore(w, r, parseFormKey(r), store.WhatVehicle, vehiclePath, garagePath); done || err != nil {
 		return err
 	}
 	f, in := parseVehicleForm(r, s.now(), false)
@@ -312,7 +316,7 @@ func (s *Server) vehicleUpdate(w http.ResponseWriter, r *http.Request) error {
 			s.redirect(w, r, vehiclePath(id), "Saved "+in.Name)
 			return nil
 		}
-		if s.savedAlready(w, r, err, vehiclePath, "/vehicles") {
+		if s.savedAlready(w, r, err, vehiclePath, garagePath) {
 			return nil
 		}
 		if f.Stale = staleForm(err, vehiclePath(id)+"/edit"); f.Stale == nil && !formConflict(f.Errors, err) {
@@ -337,14 +341,14 @@ func (s *Server) vehicleDelete(w http.ResponseWriter, r *http.Request) error {
 	}
 	page := vehiclePath(id)
 	v, err := s.store.GetVehicle(r.Context(), id)
-	if s.staleDelete(w, r, s.gone(r, err, store.WhatVehicle, id), page, "/vehicles") {
+	if s.staleDelete(w, r, s.gone(r, err, store.WhatVehicle, id), page, garagePath) {
 		return nil
 	} else if err != nil {
 		return err
 	}
 	var conflict *store.ConflictError
 	trashID, err := s.store.DeleteVehicle(r.Context(), id, parseVersion(r))
-	if s.staleDelete(w, r, err, page, "/vehicles") {
+	if s.staleDelete(w, r, err, page, garagePath) {
 		return nil
 	} else if errors.As(err, &conflict) {
 		s.setFlash(w, "error", conflict.Message)
@@ -357,7 +361,7 @@ func (s *Server) vehicleDelete(w http.ResponseWriter, r *http.Request) error {
 	if v.ItemCount > 0 {
 		msg += ". Its " + pluralOnly(v.ItemCount, "item") + " " + pluralWord(v.ItemCount, "stays", "stay") + " in stock."
 	}
-	s.redirectUndo(w, r, "/vehicles", msg, trashID)
+	s.redirectUndo(w, r, garagePath, msg, trashID)
 	return nil
 }
 
@@ -372,7 +376,7 @@ func (s *Server) vehicleArchive(w http.ResponseWriter, r *http.Request) error {
 	}
 	page := vehiclePath(id)
 	v, err := s.store.GetVehicle(r.Context(), id)
-	if s.staleButton(w, r, s.gone(r, err, store.WhatVehicle, id), page, "/vehicles") {
+	if s.staleButton(w, r, s.gone(r, err, store.WhatVehicle, id), page, garagePath) {
 		return nil
 	} else if err != nil {
 		return err
@@ -382,7 +386,7 @@ func (s *Server) vehicleArchive(w http.ResponseWriter, r *http.Request) error {
 		return v.Name, v.Archived(), err
 	}
 	err = s.store.ArchiveVehicle(r.Context(), id, parseVersion(r))
-	if s.staleArchive(w, r, err, true, now, page, "/vehicles") {
+	if s.staleArchive(w, r, err, true, now, page, garagePath) {
 		return nil
 	} else if err != nil {
 		return err
@@ -424,7 +428,7 @@ func (s *Server) vehicleRestore(w http.ResponseWriter, r *http.Request) error {
 	}
 	page := vehiclePath(id)
 	v, err := s.store.GetVehicle(r.Context(), id)
-	if s.staleButton(w, r, s.gone(r, err, store.WhatVehicle, id), page, "/vehicles") {
+	if s.staleButton(w, r, s.gone(r, err, store.WhatVehicle, id), page, garagePath) {
 		return nil
 	} else if err != nil {
 		return err
@@ -434,7 +438,7 @@ func (s *Server) vehicleRestore(w http.ResponseWriter, r *http.Request) error {
 		return v.Name, v.Archived(), err
 	}
 	err = s.store.RestoreVehicle(r.Context(), id, parseVersion(r))
-	if s.staleArchive(w, r, err, false, now, page, "/vehicles") {
+	if s.staleArchive(w, r, err, false, now, page, garagePath) {
 		return nil
 	} else if err != nil {
 		return err
@@ -465,7 +469,7 @@ func (s *Server) vehicleOdometer(w http.ResponseWriter, r *http.Request) error {
 	back := s.back(r, vehiclePath(id))
 	// The vehicle's unit and name, for the messages.
 	v, err := s.store.GetVehicle(r.Context(), id)
-	if s.staleButton(w, r, s.gone(r, err, store.WhatVehicle, id), back, "/vehicles") {
+	if s.staleButton(w, r, s.gone(r, err, store.WhatVehicle, id), back, garagePath) {
 		return nil
 	} else if err != nil {
 		return err
@@ -495,7 +499,7 @@ func (s *Server) vehicleOdometer(w http.ResponseWriter, r *http.Request) error {
 	var conflict *store.ConflictError
 	if err := s.gone(r, s.store.SetOdometer(r.Context(), id, *odo), store.WhatVehicle, id); errors.As(err, &conflict) {
 		return refuse(conflict.Message)
-	} else if s.staleButton(w, r, err, back, "/vehicles") {
+	} else if s.staleButton(w, r, err, back, garagePath) {
 		return nil
 	} else if err != nil {
 		return err
@@ -628,7 +632,7 @@ func (s *Server) renderVehicle(w http.ResponseWriter, r *http.Request, status in
 		VehicleMap: vehicleMap(vehicles), Visits: visits, ItemCount: len(items),
 		StockQuery: "v=" + strconv.FormatInt(id, 10), Refused: refused,
 	}
-	s.render(w, r, status, "vehicle_show", View{Title: v.Name, Nav: "vehicles", Path: vehiclePath(id), Flash: flash, Data: p})
+	s.render(w, r, status, "vehicle_show", View{Title: v.Name, Nav: "garage", Path: vehiclePath(id), Flash: flash, Data: p})
 	return nil
 }
 

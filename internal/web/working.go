@@ -18,7 +18,7 @@ import (
 // for it, so the address always says what the page shows, and the bar and
 // the page never disagree. Shopping is the vehicle's part of the list
 // (stock.ShoppingEntry.For), and the counts with it. What belongs to another vehicle (its page, kits
-// and services, their edit forms) and the vehicles list and Add vehicle
+// and services, their edit forms) and the Garage and Add vehicle
 // wait until you stop or switch (elsewhere). New services and kits are for
 // it (otherWork). Exports follow their address only. See docs/design.md,
 // "Working on a vehicle".
@@ -160,7 +160,7 @@ func (s *Server) working(r *http.Request) (int64, error) {
 
 // elsewhere keeps what belongs to another vehicle out of view while one is
 // worked on: a GET of its page, kit or service (vehicleID, its vehicle) gets
-// a 303 to(working), and so do the vehicles list and Add vehicle (vehicleID
+// a 303 to(working), and so do the Garage and Add vehicle (vehicleID
 // 0: they are about every vehicle). It reports whether it redirected. Saves
 // from a page opened before aren't refused: they change a record that is
 // there already, which isn't new work (otherWork).
@@ -177,11 +177,11 @@ func (s *Server) elsewhere(w http.ResponseWriter, r *http.Request, vehicleID int
 // the vehicle worked on's.
 func toServices(int64) string { return "/services" }
 
-// onVehiclePages reports whether path is the vehicles list, Add vehicle or
+// inGarage reports whether path is the Garage, Add vehicle or
 // one of a vehicle's pages.
-func onVehiclePages(path string) bool {
+func inGarage(path string) bool {
 	u, err := url.Parse(path)
-	return err == nil && (u.Path == "/vehicles" || strings.HasPrefix(u.Path, "/vehicles/"))
+	return err == nil && (u.Path == garagePath || strings.HasPrefix(u.Path, garagePath+"/"))
 }
 
 // otherWork is the form error for new work (a service, a kit) for another
@@ -231,10 +231,10 @@ func (s *Server) setWorkingOn(w http.ResponseWriter, r *http.Request) error {
 		// The form opened again keeps where its Cancel goes.
 		to = withBack(to, postedBack(r, ""))
 	}
-	if onVehiclePages(to) {
+	if inGarage(to) {
 		// From a vehicle's page: the one now worked on, or, on stopping, the
 		// list (the page was the old one's, and the others were out of view).
-		to = "/vehicles"
+		to = garagePath
 		if id := parseOptID(r.PostFormValue("vehicle")); id != nil {
 			vehicles, err := s.store.ListVehicles(r.Context())
 			if err != nil {

@@ -210,7 +210,7 @@ func TestSettingsFormErrors(t *testing.T) {
 func TestGraceSettingOverHTTP(t *testing.T) {
 	keepSettings(t)
 	a := warrantyApp(t) // 23 Nov 2026
-	rec := a.post("/vehicles", url.Values{"name": {"Falcon"}, "kind": {"motorcycle"}, "color": {"#d65151"}, "odometer": {"3000"},
+	rec := a.post("/garage", url.Values{"name": {"Falcon"}, "kind": {"motorcycle"}, "color": {"#d65151"}, "odometer": {"3000"},
 		"purchased_on": {"2026-01-01"}, "odometer_at_purchase": {"0"}, "has_warranty": {"1"}, "warranty_ends_on": {"2029-12-31"}})
 	expect(t, rec, http.StatusSeeOther)
 	path := rec.Header().Get("Location")
@@ -351,7 +351,7 @@ func TestMonthsUpTo(t *testing.T) {
 		saveSettings(t, a, func(s *stock.Settings) { s.MonthsUpTo = tt.upTo })
 		kitSays(t, a.get(oil), "| Full 3 years 20 000 km", "| Halfway (next) "+tt.half+" 10 000 km", tt.half+" to go")
 		kitSays(t, a.get(belt), "| Full 3 years", "| Inspection (next) 1 between fulls "+tt.half)
-		if row := kitRow(t, a.get("/vehicles/"+k390), fluid); !strings.Contains(row, "Due in "+tt.half) {
+		if row := kitRow(t, a.get("/garage/"+k390), fluid); !strings.Contains(row, "Due in "+tt.half) {
 			t.Errorf("up to %d: the vehicle's row %q, want in %s", tt.upTo, row, tt.half)
 		}
 		expect(t, a.get(belt+"/edit"), http.StatusOK, `data-months-up-to="`+itoa(int64(tt.upTo))+`"`, `<span class="step-time">`+tt.half+`</span>`,

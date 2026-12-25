@@ -11,11 +11,11 @@
   <h2>Welcome to Pitbox 👋</h2>
   <p class="muted">Your <strong>P</strong>arts &amp; <strong>I</strong>nventory <strong>T</strong>racker: the parts and fluids you keep on the shelf for your vehicles, and what to buy before the next service.</p>
   <ol>
-    <li><a href="/vehicles/new">Add your vehicles</a>: motorcycles, cars, anything.</li>
+    <li><a href="/garage/new">Add your vehicles</a>: motorcycles, cars, anything.</li>
     <li><a href="/items/new">Add the items you have in stock</a> and tag them with the vehicles they fit. Items can fit several vehicles.</li>
     <li><a href="/kits/new">Add a kit</a> (e.g. "Oil Service") to a vehicle to see at a glance if you have every part, and get reminded when it is due.</li>
   </ol>
-  <p class="mt"><a class="btn btn-primary" href="/vehicles/new">{{icon "plus"}} Add vehicle</a></p>
+  <p class="mt"><a class="btn btn-primary" href="/garage/new">{{icon "plus"}} Add vehicle</a></p>
 </div>
 {{end}}
 
@@ -52,21 +52,21 @@
          the nav's Vehicle and the Work on list lead to the others. */}}
     {{if not .WorkingOn}}
     <section class="card">
-      <div class="card-head"><h2>{{icon "warehouse"}} Vehicles</h2><a class="more" href="/vehicles">All vehicles {{icon "chevron-right"}}</a></div>
+      <div class="card-head"><h2>{{icon "warehouse"}} Garage</h2><a class="more" href="/garage">All vehicles {{icon "chevron-right"}}</a></div>
       {{if $d.Vehicles}}
       <ul class="list">
         {{range $d.Vehicles}}
         <li>
           <span class="grow">
-            <a class="title vehicle-title" href="/vehicles/{{.ID}}" style="{{chipStyle .Color}}">{{icon .Kind.Icon}} <span>{{.Name}}</span></a>
+            <a class="title vehicle-title" href="/garage/{{.ID}}" style="{{chipStyle .Color}}">{{icon .Kind.Icon}} <span>{{.Name}}</span></a>
             <span class="meta">{{plural .ItemCount "item"}} · {{distance .Odometer .DistanceUnit}}{{with (.Warranty $.Today).State.Label}} · {{.}}{{end}}</span>
           </span>
           <a class="btn btn-sm btn-ghost btn-more" href="/stock?v={{.ID}}">Stock {{icon "chevron-right"}}</a>
         </li>
         {{end}}
       </ul>
-      {{else if $d.NoVehicles}}{{template "empty" (dict "Sub" true "Icon" "warehouse" "Title" "No vehicles yet" "Text" "Add one to start tagging items with it." "Href" "/vehicles/new" "Action" "Add vehicle")}}
-      {{else}}{{template "empty" (dict "Sub" true "Icon" "warehouse" "Title" "No active vehicles" "Text" "All of yours are archived." "AltHref" "/vehicles?archived=1" "AltAction" "Archived vehicles" "AltIcon" "archive")}}{{end}}
+      {{else if $d.NoVehicles}}{{template "empty" (dict "Sub" true "Icon" "warehouse" "Title" "No vehicles yet" "Text" "Add one to start tagging items with it." "Href" "/garage/new" "Action" "Add vehicle")}}
+      {{else}}{{template "empty" (dict "Sub" true "Icon" "warehouse" "Title" "No active vehicles" "Text" "All of yours are archived." "AltHref" "/garage?archived=1" "AltAction" "Archived vehicles" "AltIcon" "archive")}}{{end}}
     </section>
     {{end}}
 

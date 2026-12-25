@@ -40,8 +40,8 @@
       {{template "nav-link" (dict "Href" "/shopping" "Icon" "shopping-cart" "Label" "Shopping" "Active" (eq .Nav "shopping") "Count" .ShoppingCount "Tab" true)}}
       {{/* While a vehicle is worked on, its page: the list stays one link
            away, on that page (working.go). */}}
-      {{with .WorkingOn}}<a class="nav-vehicle" href="/vehicles/{{.ID}}" {{if eq $.Nav "vehicles"}}aria-current="page" {{end}}style="{{chipStyle .Color}}">{{icon .Kind.Icon}}Vehicle</a>
-      {{else}}{{template "nav-link" (dict "Href" "/vehicles" "Icon" "warehouse" "Label" "Vehicles" "Active" (eq .Nav "vehicles"))}}{{end}}
+      {{with .WorkingOn}}<a class="nav-vehicle" href="/garage/{{.ID}}" {{if eq $.Nav "garage"}}aria-current="page" {{end}}style="{{chipStyle .Color}}">{{icon .Kind.Icon}}Vehicle</a>
+      {{else}}{{template "nav-link" (dict "Href" "/garage" "Icon" "warehouse" "Label" "Garage" "Active" (eq .Nav "garage"))}}{{end}}
       {{template "nav-link" (dict "Href" "/activity" "Icon" "activity" "Label" "Activity" "Active" (eq .Nav "activity"))}}
       {{if .TrashCount}}{{template "nav-link" (dict "Href" "/trash" "Icon" "trash-2" "Label" "Trash" "Active" (eq .Nav "trash") "Count" .TrashCount "Muted" true)}}{{end}}
     </nav>
@@ -92,7 +92,7 @@
   <a href="/shopping" {{if eq .Nav "shopping"}}aria-current="page"{{end}}>{{icon "shopping-cart"}}Shop{{if .ShoppingCount}}<span class="count">{{.ShoppingCount}}</span>{{end}}</a>
   {{/* Current on the pages it leads to. From Appearance, in the More
        sheet's place, it goes back to More (app.js). */}}
-  <button type="button" popovertarget="more"{{if or (eq .Nav "vehicles") (eq .Nav "activity") (eq .Nav "trash") (eq .Nav "settings")}} class="current" aria-current="page"{{end}}>{{icon "menu"}}More</button>
+  <button type="button" popovertarget="more"{{if or (eq .Nav "garage") (eq .Nav "activity") (eq .Nav "trash") (eq .Nav "settings")}} class="current" aria-current="page"{{end}}>{{icon "menu"}}More</button>
 </nav>
 {{/* One polite live region for every toast. */}}
 <div id="toasts" class="toasts" role="status"></div>
@@ -177,7 +177,7 @@
      vehicle chips are hidden meanwhile. */}}
 {{define "working-on"}}{{with .WorkingOn}}<section class="working-on" aria-label="Working on" style="{{chipStyle .Color}}">
   {{/* After the name, muted, the warranty badge's words: the dashboard
-       drops its Vehicles card meanwhile, which says them. */}}
+       drops its Garage card meanwhile, which says them. */}}
   <span class="working-name">{{icon .Kind.Icon}}<span>Working on <strong>{{.Name}}</strong>{{with (.Warranty $.Today).State.Label}} <span class="working-meta">· {{.}}</span>{{end}}</span></span>
   <span class="working-actions">
     <form class="inline-form" method="post" action="/working-on">{{with $.FormBack}}<input type="hidden" name="back" value="{{.}}">{{end}}{{$h := hint "All vehicles"}}<button class="close-btn" type="submit" name="vehicle" value="" {{$h.Attrs}}>{{icon "x"}}<span class="working-btn-label">All vehicles</span></button>{{template "hint" $h}}</form>
@@ -189,6 +189,6 @@
      (working.go brings you back to this page). Only where the sidebar's
      Work on list is: 2 or more active vehicles (NavVehicles holds only
      those, so an archived vehicle's page has none). */}}
-{{define "work-on-offer"}}{{if gt (len .NavVehicles) 1}}{{range .NavVehicles}}{{if eq $.Path (print "/vehicles/" .ID)}}<form class="work-on-offer" method="post" action="/working-on">{{$h := about (print "The dashboard, Stock, Services, Activity and Shopping show only " .Name)}}<button class="working-on working-off" type="submit" name="vehicle" value="{{.ID}}" style="{{chipStyle .Color}}" {{$h.Attrs}}><span class="working-name">{{icon .Kind.Icon}}<span>Work on {{.Name}}</span></span></button>{{template "hint" $h}}</form>{{end}}{{end}}{{end}}{{end}}
+{{define "work-on-offer"}}{{if gt (len .NavVehicles) 1}}{{range .NavVehicles}}{{if eq $.Path (print "/garage/" .ID)}}<form class="work-on-offer" method="post" action="/working-on">{{$h := about (print "The dashboard, Stock, Services, Activity and Shopping show only " .Name)}}<button class="working-on working-off" type="submit" name="vehicle" value="{{.ID}}" style="{{chipStyle .Color}}" {{$h.Attrs}}><span class="working-name">{{icon .Kind.Icon}}<span>Work on {{.Name}}</span></span></button>{{template "hint" $h}}</form>{{end}}{{end}}{{end}}{{end}}
 
 {{define "flash"}}{{with .}}<div class="flash flash-{{.Kind}}" role="{{if eq .Kind "error"}}alert{{else}}status{{end}}"{{with .For}} data-for-parts="{{.}}"{{end}}>{{if eq .Kind "error"}}{{icon "triangle-alert"}}{{else if eq .Kind "info"}}{{icon "info"}}{{else}}{{icon "circle-check"}}{{end}}<span>{{.Message}}</span>{{with .Undo}}<form class="inline-form flash-undo" method="post" action="/trash/{{.}}/restore"><button class="btn btn-sm" type="submit">{{icon "undo-2"}} Undo</button></form>{{end}}</div>{{end}}{{end}}

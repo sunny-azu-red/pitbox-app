@@ -17,7 +17,7 @@ import (
 func TestServiceVisits(t *testing.T) {
 	a := newApp(t) // 29 Oct 2026
 	k390, _ := a.seed()
-	rec := a.post("/vehicles", url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"15300"},
+	rec := a.post("/garage", url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"15300"},
 		"purchased_on": {"2024-07-09"}, "odometer_at_purchase": {"2350"}, "first_registered_on": {"2021-11-18"}})
 	expect(t, rec, http.StatusSeeOther)
 	vPath := rec.Header().Get("Location")

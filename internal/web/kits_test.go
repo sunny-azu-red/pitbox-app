@@ -128,7 +128,7 @@ func kitRow(t *testing.T, rec *httptest.ResponseRecorder, kitURL string) string 
 func TestKitPageSaysWhatIsNext(t *testing.T) {
 	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
 	a := newAppAt(t, func() time.Time { return now })
-	rec := a.post("/vehicles", url.Values{"name": {"Kestrel"}, "kind": {"motorcycle"}, "color": {"#3a8f8a"}, "odometer": {"700"}, "purchased_on": {"2025-05-20"}, "odometer_at_purchase": {"0"}})
+	rec := a.post("/garage", url.Values{"name": {"Kestrel"}, "kind": {"motorcycle"}, "color": {"#3a8f8a"}, "odometer": {"700"}, "purchased_on": {"2025-05-20"}, "odometer_at_purchase": {"0"}})
 	expect(t, rec, http.StatusSeeOther)
 	bike := rec.Header().Get("Location")
 	rec = a.post("/items", url.Values{"name": {"Oil Filter"}, "unit": {"piece"}, "quantity": {"1"}})
@@ -197,7 +197,7 @@ func TestKitPageSaysWhatIsNext(t *testing.T) {
 			t.Errorf("%s: row %q, want %q", list, got, want)
 		}
 	}
-	expect(t, a.get("/vehicles"), http.StatusOK, `Overdue</span><span class="what">Oil Service</span> <span class="which">(Halfway)</span><span class="when">· by 1`)
+	expect(t, a.get("/garage"), http.StatusOK, `Overdue</span><span class="what">Oil Service</span> <span class="which">(Halfway)</span><span class="when">· by 1`)
 
 	// The database's clock isn't the test's.
 	archivedNow := func(table string) {
@@ -237,7 +237,7 @@ func TestKitPageSaysWhatIsNext(t *testing.T) {
 // with a time only.
 func TestKitPageLimits(t *testing.T) {
 	a := newAppAt(t, func() time.Time { return time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC) })
-	rec := a.post("/vehicles", url.Values{"name": {"Wren"}, "kind": {"motorcycle"}, "color": {"#5c8f3a"}, "distance_unit": {"mi"}, "odometer": {"17900"}, "purchased_on": {"2025-05-20"}, "odometer_at_purchase": {"0"}})
+	rec := a.post("/garage", url.Values{"name": {"Wren"}, "kind": {"motorcycle"}, "color": {"#5c8f3a"}, "distance_unit": {"mi"}, "odometer": {"17900"}, "purchased_on": {"2025-05-20"}, "odometer_at_purchase": {"0"}})
 	expect(t, rec, http.StatusSeeOther)
 	bike := itoa(mustID(t, rec.Header().Get("Location")))
 	kitWith := func(name string, form url.Values) string {
@@ -292,7 +292,7 @@ func TestKitPageLimits(t *testing.T) {
 // archived one.
 func TestKitOrderIsByState(t *testing.T) {
 	a := newAppAt(t, func() time.Time { return time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC) })
-	rec := a.post("/vehicles", url.Values{"name": {"Plover"}, "kind": {"motorcycle"}, "color": {"#5c8f3a"}, "odometer": {"45000"}, "purchased_on": {"2025-05-20"}, "odometer_at_purchase": {"43000"}})
+	rec := a.post("/garage", url.Values{"name": {"Plover"}, "kind": {"motorcycle"}, "color": {"#5c8f3a"}, "odometer": {"45000"}, "purchased_on": {"2025-05-20"}, "odometer_at_purchase": {"43000"}})
 	expect(t, rec, http.StatusSeeOther)
 	bike := rec.Header().Get("Location")
 	kitWith := func(name, every string) string {
@@ -323,9 +323,9 @@ func TestKitOrderIsByState(t *testing.T) {
 	order("/services", late, soon, onTrack)
 	order(bike, late, soon, onTrack)
 	order("/", late, soon)
-	expect(t, a.get("/vehicles"), http.StatusOK, `Overdue</span><span class="what">Valve Check</span>`)
+	expect(t, a.get("/garage"), http.StatusOK, `Overdue</span><span class="what">Valve Check</span>`)
 	expect(t, a.postV(late+"/archive", nil), http.StatusSeeOther)
-	expect(t, a.get("/vehicles"), http.StatusOK, `Due soon</span><span class="what">Chain Kit</span>`)
+	expect(t, a.get("/garage"), http.StatusOK, `Due soon</span><span class="what">Chain Kit</span>`)
 	order(bike+"?archived=1", soon, onTrack, late)
 
 	// On an item's page an archived vehicle's kit, however late, comes after
@@ -340,7 +340,7 @@ func TestKitOrderIsByState(t *testing.T) {
 		return rec.Header().Get("Location")
 	}
 	kept := uses("Kept Kit", bike, "53000")
-	rec = a.post("/vehicles", url.Values{"name": {"Dunlin"}, "kind": {"motorcycle"}, "color": {"#8f3a6d"}, "odometer": {"5700"}, "purchased_on": {"2025-05-20"}, "odometer_at_purchase": {"0"}})
+	rec = a.post("/garage", url.Values{"name": {"Dunlin"}, "kind": {"motorcycle"}, "color": {"#8f3a6d"}, "odometer": {"5700"}, "purchased_on": {"2025-05-20"}, "odometer_at_purchase": {"0"}})
 	expect(t, rec, http.StatusSeeOther)
 	old := rec.Header().Get("Location")
 	gone := uses("Gone Kit", old, "3000")
@@ -355,7 +355,7 @@ func TestKitOrderIsByState(t *testing.T) {
 // its page nor its row counts an archived part, nor an archived kit's parts.
 func TestKitPageMarksAndColours(t *testing.T) {
 	a := newAppAt(t, func() time.Time { return time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC) })
-	rec := a.post("/vehicles", url.Values{"name": {"Siskin"}, "kind": {"motorcycle"}, "color": {"#5c8f3a"}, "odometer": {"7000"}, "purchased_on": {"2025-05-20"}, "odometer_at_purchase": {"0"}})
+	rec := a.post("/garage", url.Values{"name": {"Siskin"}, "kind": {"motorcycle"}, "color": {"#5c8f3a"}, "odometer": {"7000"}, "purchased_on": {"2025-05-20"}, "odometer_at_purchase": {"0"}})
 	expect(t, rec, http.StatusSeeOther)
 	bike := itoa(mustID(t, rec.Header().Get("Location")))
 	item := func(name string) string {
@@ -399,7 +399,7 @@ func TestKitPageMarksAndColours(t *testing.T) {
 		}
 	}
 	notesIn(`<section class="card kit-hero">`)
-	for _, archived := range []string{oil, "/vehicles/" + bike} {
+	for _, archived := range []string{oil, "/garage/" + bike} {
 		expect(t, a.postV(archived+"/archive", nil), http.StatusSeeOther)
 		notesIn(`<table class="schedule">`)
 		expect(t, a.postV(archived+"/restore", nil), http.StatusSeeOther)
@@ -444,7 +444,7 @@ func TestKitPageMarksAndColours(t *testing.T) {
 // latest service when it is of a kind the kit no longer has.
 func TestKitScheduleKeepsWhatWasDone(t *testing.T) {
 	a := newAppAt(t, func() time.Time { return time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC) })
-	rec := a.post("/vehicles", url.Values{"name": {"Plover"}, "kind": {"motorcycle"}, "color": {"#8f3a6d"}, "odometer": {"9000"}, "purchased_on": {"2025-05-20"}, "odometer_at_purchase": {"0"}})
+	rec := a.post("/garage", url.Values{"name": {"Plover"}, "kind": {"motorcycle"}, "color": {"#8f3a6d"}, "odometer": {"9000"}, "purchased_on": {"2025-05-20"}, "odometer_at_purchase": {"0"}})
 	expect(t, rec, http.StatusSeeOther)
 	bike := itoa(mustID(t, rec.Header().Get("Location")))
 	log := func(kit, tier, on, odo string) {
@@ -490,7 +490,7 @@ func TestKitScheduleKeepsWhatWasDone(t *testing.T) {
 // is due soon (400 km, 80%), though the time is further along (90%).
 func TestKitDueSoonLeads(t *testing.T) {
 	a := newAppAt(t, func() time.Time { return time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC) })
-	rec := a.post("/vehicles", url.Values{"name": {"Dipper"}, "kind": {"motorcycle"}, "color": {"#3a6d8f"}, "odometer": {"9600"}, "purchased_on": {"2025-05-20"}, "odometer_at_purchase": {"0"}})
+	rec := a.post("/garage", url.Values{"name": {"Dipper"}, "kind": {"motorcycle"}, "color": {"#3a6d8f"}, "odometer": {"9600"}, "purchased_on": {"2025-05-20"}, "odometer_at_purchase": {"0"}})
 	expect(t, rec, http.StatusSeeOther)
 	bike := rec.Header().Get("Location")
 	rec = a.post("/kits", url.Values{"vehicle_id": {itoa(mustID(t, bike))}, "name": {"Chain Kit"}, "interval_distance": {"2000"}, "interval_months": {"12"}})
@@ -512,7 +512,7 @@ func TestKitDueSoonLeads(t *testing.T) {
 			t.Errorf("%s: row %q, want %q", list, got, want)
 		}
 	}
-	expect(t, a.get("/vehicles"), http.StatusOK, `Due soon</span><span class="what">Chain Kit</span><span class="when">· in 400`)
+	expect(t, a.get("/garage"), http.StatusOK, `Due soon</span><span class="what">Chain Kit</span><span class="when">· in 400`)
 
 	// Activity (stock changes, an item's too) and History (a kit's services)
 	// are told apart by their icons.
@@ -531,7 +531,7 @@ func TestKitDueSoonLeads(t *testing.T) {
 // owner's; and a kit its running warranty asks for says when that ends.
 func TestKitHistoryOfAUsedVehicle(t *testing.T) {
 	a := newAppAt(t, func() time.Time { return time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC) })
-	rec := a.post("/vehicles", url.Values{"name": {"Curlew"}, "kind": {"motorcycle"}, "color": {"#3a5f8f"}, "bought": {"used"}, "odometer": {"21000"},
+	rec := a.post("/garage", url.Values{"name": {"Curlew"}, "kind": {"motorcycle"}, "color": {"#3a5f8f"}, "bought": {"used"}, "odometer": {"21000"},
 		"purchased_on": {"2026-03-10"}, "odometer_at_purchase": {"18000"}, "first_registered_on": {"2024-06-01"}, "has_warranty": {"1"}, "warranty_ends_on": {"2028-06-01"}})
 	expect(t, rec, http.StatusSeeOther)
 	bike := itoa(mustID(t, rec.Header().Get("Location")))
@@ -683,7 +683,7 @@ func TestKitCount(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(t, a.get(vehiclePath(k390)), http.StatusOK, meta("3 kits"))
-	expect(t, a.get("/vehicles?archived=1"), http.StatusOK, "<strong>3</strong> kits")
+	expect(t, a.get("/garage?archived=1"), http.StatusOK, "<strong>3</strong> kits")
 }
 
 // An archived vehicle's services aren't judged for its warranty: archived
@@ -693,7 +693,7 @@ func TestArchivedVehicleWarranty(t *testing.T) {
 	now := time.Now()
 	clock := now
 	a := newAppAt(t, func() time.Time { return clock })
-	rec := a.post("/vehicles", url.Values{"name": {"Curlew"}, "kind": {"motorcycle"}, "color": {"#8f3a6d"}, "odometer": {"400"}, "odometer_at_purchase": {"0"},
+	rec := a.post("/garage", url.Values{"name": {"Curlew"}, "kind": {"motorcycle"}, "color": {"#8f3a6d"}, "odometer": {"400"}, "odometer_at_purchase": {"0"},
 		"purchased_on": {now.AddDate(0, -1, 0).Format("2006-01-02")}, "has_warranty": {"1"}, "warranty_ends_on": {now.AddDate(4, 0, 0).Format("2006-01-02")}})
 	expect(t, rec, http.StatusSeeOther)
 	bike := rec.Header().Get("Location")

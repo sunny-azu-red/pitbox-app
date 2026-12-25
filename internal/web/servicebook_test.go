@@ -23,7 +23,7 @@ import (
 // labour, while the services page for every vehicle leaves them out.
 func TestServiceBookOverHTTP(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
-	rec := a.post("/vehicles", url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
+	rec := a.post("/garage", url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
 		"purchased_on": {"2024-07-09"}, "odometer_at_purchase": {"2350"}, "first_registered_on": {"2021-11-18"}})
 	expect(t, rec, http.StatusSeeOther)
 	vPath := rec.Header().Get("Location")
@@ -155,7 +155,7 @@ func TestServiceBookOverHTTP(t *testing.T) {
 // warranty, and logging the Full missing in between gives it back.
 func TestServiceBookWarranty(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
-	rec := a.post("/vehicles", url.Values{"name": {"Duke"}, "kind": {"motorcycle"}, "color": {"#d65151"}, "odometer": {"30500"},
+	rec := a.post("/garage", url.Values{"name": {"Duke"}, "kind": {"motorcycle"}, "color": {"#d65151"}, "odometer": {"30500"},
 		"purchased_on": {"2025-06-01"}, "odometer_at_purchase": {"25000"}, "first_registered_on": {"2023-01-15"},
 		"has_warranty": {"1"}, "warranty_ends_on": {"2027-01-14"}})
 	expect(t, rec, http.StatusSeeOther)
@@ -186,7 +186,7 @@ func TestServiceBookWarranty(t *testing.T) {
 // judged by the numbers as they are now.
 func TestBreakInEditKeepsItsKind(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
-	rec := a.post("/vehicles", url.Values{"name": {"Duke"}, "kind": {"motorcycle"}, "color": {"#d65151"}, "odometer": {"3000"},
+	rec := a.post("/garage", url.Values{"name": {"Duke"}, "kind": {"motorcycle"}, "color": {"#d65151"}, "odometer": {"3000"},
 		"purchased_on": {"2026-01-10"}, "odometer_at_purchase": {"500"}, "first_registered_on": {"2025-12-01"},
 		"has_warranty": {"1"}, "warranty_ends_on": {"2028-01-09"}})
 	expect(t, rec, http.StatusSeeOther)
@@ -239,7 +239,7 @@ func TestBreakInEditKeepsItsKind(t *testing.T) {
 // back.
 func TestBreakInWindowLeftByDelete(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
-	rec := a.post("/vehicles", url.Values{"name": {"Duke"}, "kind": {"motorcycle"}, "color": {"#d65151"}, "odometer": {"3000"},
+	rec := a.post("/garage", url.Values{"name": {"Duke"}, "kind": {"motorcycle"}, "color": {"#d65151"}, "odometer": {"3000"},
 		"purchased_on": {"2026-01-10"}, "odometer_at_purchase": {"500"}, "first_registered_on": {"2025-12-01"},
 		"has_warranty": {"1"}, "warranty_ends_on": {"2028-01-09"}})
 	expect(t, rec, http.StatusSeeOther)
@@ -277,7 +277,7 @@ func TestBreakInWindowLeftByDelete(t *testing.T) {
 // on a vehicle bought past Break-in at, are refused.
 func TestServiceBookMovedByItsDay(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
-	rec := a.post("/vehicles", url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
+	rec := a.post("/garage", url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
 		"purchased_on": {"2024-07-09"}, "odometer_at_purchase": {"2350"}, "first_registered_on": {"2021-11-18"},
 		"has_warranty": {"1"}, "warranty_ends_on": {"2032-11-11"}})
 	expect(t, rec, http.StatusSeeOther)
@@ -309,7 +309,7 @@ func TestServiceBookMovedByItsDay(t *testing.T) {
 	// A Full of the user's own, on the purchase day at its reading, moved a
 	// day back into the book: the first inside the window on a vehicle
 	// bought at 1 050, refused as a new one there is.
-	rec = a.post("/vehicles", url.Values{"name": {"Demo"}, "kind": {"motorcycle"}, "color": {"#3d8be8"}, "odometer": {"1200"},
+	rec = a.post("/garage", url.Values{"name": {"Demo"}, "kind": {"motorcycle"}, "color": {"#3d8be8"}, "odometer": {"1200"},
 		"purchased_on": {"2024-07-09"}, "odometer_at_purchase": {"1050"}, "first_registered_on": {"2024-01-15"}})
 	expect(t, rec, http.StatusSeeOther)
 	demo := itoa(mustID(t, rec.Header().Get("Location")))
@@ -334,7 +334,7 @@ func TestServiceBookMovedByItsDay(t *testing.T) {
 // that first: the kit's refusals depend on its side of the purchase.
 func TestServiceBookFloorFirst(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
-	rec := a.post("/vehicles", url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
+	rec := a.post("/garage", url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
 		"purchased_on": {"2024-07-09"}, "odometer_at_purchase": {"2350"}, "first_registered_on": {"2021-11-18"}})
 	expect(t, rec, http.StatusSeeOther)
 	id := itoa(mustID(t, rec.Header().Get("Location")))
@@ -352,7 +352,7 @@ func TestServiceBookFloorFirst(t *testing.T) {
 // the Previous owners card's.
 func TestServiceBookEditKeepsLabour(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
-	rec := a.post("/vehicles", url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
+	rec := a.post("/garage", url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
 		"purchased_on": {"2024-07-09"}, "odometer_at_purchase": {"2350"}, "first_registered_on": {"2021-11-18"}})
 	expect(t, rec, http.StatusSeeOther)
 	vPath := rec.Header().Get("Location")
@@ -381,7 +381,7 @@ func TestServiceBookEditKeepsLabour(t *testing.T) {
 // tier too, and a shortage offers no Add to shopping list.
 func TestServiceBookStartsEmpty(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
-	rec := a.post("/vehicles", url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
+	rec := a.post("/garage", url.Values{"name": {"Lark"}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"2600"},
 		"purchased_on": {"2024-07-09"}, "odometer_at_purchase": {"2350"}, "first_registered_on": {"2021-11-18"}})
 	expect(t, rec, http.StatusSeeOther)
 	id := itoa(mustID(t, rec.Header().Get("Location")))
@@ -449,7 +449,7 @@ func TestServiceBookStartsEmpty(t *testing.T) {
 // the newest of the book and links to all of it when there are more.
 func TestServiceBookPaging(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
-	rec := a.post("/vehicles", url.Values{"name": {"Car"}, "kind": {"car"}, "color": {"#e8a33d"}, "odometer": {"112300"},
+	rec := a.post("/garage", url.Values{"name": {"Car"}, "kind": {"car"}, "color": {"#e8a33d"}, "odometer": {"112300"},
 		"purchased_on": {"2025-03-01"}, "odometer_at_purchase": {"112150"}, "first_registered_on": {"2012-05-10"}})
 	expect(t, rec, http.StatusSeeOther)
 	vPath := rec.Header().Get("Location")
@@ -491,7 +491,7 @@ func TestServiceBookPaging(t *testing.T) {
 // card, not that it has none.
 func TestServiceBookOnlyArchived(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
-	rec := a.post("/vehicles", url.Values{"name": {"Car"}, "kind": {"car"}, "color": {"#e8a33d"}, "odometer": {"112300"},
+	rec := a.post("/garage", url.Values{"name": {"Car"}, "kind": {"car"}, "color": {"#e8a33d"}, "odometer": {"112300"},
 		"purchased_on": {"2025-03-01"}, "odometer_at_purchase": {"112150"}, "first_registered_on": {"2012-05-10"}})
 	expect(t, rec, http.StatusSeeOther)
 	vPath := rec.Header().Get("Location")

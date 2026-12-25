@@ -71,7 +71,7 @@ func trashKinds() []struct {
 		}},
 		{store.TrashVehicle, func(t *testing.T, a *testApp) trashRecord {
 			r := fromRecord(rs[1])(t, a)
-			list := listed(a, "/vehicles", "KTM 1290")
+			list := listed(a, "/garage", "KTM 1290")
 			page := r.shown
 			r.shown = func() bool { return page() && list() }
 			return r
@@ -209,10 +209,10 @@ func TestInUseIsArchivedNotDeleted(t *testing.T) {
 			return item, "/stock", "15W50 PRO 4 XP"
 		}},
 		{"vehicle with a service", func(t *testing.T, a *testApp) (string, string, string) {
-			vehicle := "/vehicles/" + itoa(a.vehicle(t, "KTM 1290"))
+			vehicle := "/garage/" + itoa(a.vehicle(t, "KTM 1290"))
 			expect(t, a.post("/services", url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(a.vehicle(t, "KTM 1290"))}, "title": {"Chain clean"},
 				"performed_on": {"2026-10-29"}}), http.StatusSeeOther)
-			return vehicle, "/vehicles", "KTM 1290"
+			return vehicle, "/garage", "KTM 1290"
 		}},
 		{"kit with a service", func(t *testing.T, a *testApp) (string, string, string) {
 			v := itoa(a.vehicle(t, "KTM 390"))

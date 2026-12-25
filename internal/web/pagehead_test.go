@@ -133,8 +133,8 @@ func TestHeadMore(t *testing.T) {
 		path string
 		more bool
 	}{
-		{"/", true}, {"/stock", false}, {"/services", true}, {"/vehicles", false}, {"/activity", false},
-		{"/shopping", false}, {"/trash", false}, {"/vehicles/" + itoa(k390), true}, {item, true}, {kit, true},
+		{"/", true}, {"/stock", false}, {"/services", true}, {"/garage", false}, {"/activity", false},
+		{"/shopping", false}, {"/trash", false}, {"/garage/" + itoa(k390), true}, {item, true}, {kit, true},
 	} {
 		rec := a.get(c.path)
 		expect(t, rec, http.StatusOK)

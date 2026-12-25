@@ -644,7 +644,7 @@ func TestEditHeadingsKeepTheSavedName(t *testing.T) {
 	svc := rec.Header().Get("Location")
 	for _, tt := range []struct{ path, want, heading string }{
 		{"/items/" + itoa(pads), "Edit OEM Rear Brake Pads", ""},
-		{"/vehicles/" + itoa(k390), "Edit KTM 390", ""},
+		{"/garage/" + itoa(k390), "Edit KTM 390", ""},
 		{kit, "Edit Brakes", ""},
 		// The heading names the action; the vehicle is a chip on its line.
 		{svc, "Edit service · KTM 390", "Edit service"},
@@ -686,7 +686,7 @@ func TestArchivedLeadsTheLine(t *testing.T) {
 	if err := a.store.ArchiveVehicle(ctx, k390, cur(t, a.store, store.WhatVehicle, k390)); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"/items/" + itoa(oil), "/kits/" + itoa(kit), "/vehicles/" + itoa(k390)} {
+	for _, path := range []string{"/items/" + itoa(oil), "/kits/" + itoa(kit), "/garage/" + itoa(k390)} {
 		rec := a.get(path)
 		expect(t, rec, http.StatusOK)
 		head := pageHead(t, rec)
@@ -751,7 +751,7 @@ func TestRefusedFormsKeepNewFields(t *testing.T) {
 	}), http.StatusUnprocessableEntity, `name="sku_brand" value="Motorex"`, "Spring sale")
 
 	// A purchase odometer above the odometer: refused.
-	expect(t, a.post("/vehicles", url.Values{
+	expect(t, a.post("/garage", url.Values{
 		"name": {"Duke"}, "kind": {"motorcycle"}, "odometer": {"100"}, "purchased_on": {"2026-06-01"}, "odometer_at_purchase": {"500"},
 	}), http.StatusUnprocessableEntity, `name="purchased_on" value="2026-06-01"`, `name="odometer_at_purchase" value="500"`)
 

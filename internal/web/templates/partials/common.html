@@ -7,7 +7,7 @@
      (All vehicles, All types, a type; "Dot" for General). The active one is the page shown. */}}
 {{define "filter-chip"}}<a class="chip chip-toggle{{if .Active}} active{{end}}" href="{{.Href}}"{{if .Active}} aria-current="page"{{end}}{{with .Vehicle}} style="{{chipStyle .Color}}"{{end}}>{{if or .Vehicle .Dot}}<span class="dot"></span>{{end}}{{with .Vehicle}}{{.Name}}{{else}}{{.Label}}{{end}}</a>{{end}}
 
-{{define "chip-link"}}<a class="chip" href="/vehicles/{{.ID}}" style="{{chipStyle .Color}}"><span class="dot"></span>{{.Name}}</a>{{end}}
+{{define "chip-link"}}<a class="chip" href="/garage/{{.ID}}" style="{{chipStyle .Color}}"><span class="dot"></span>{{.Name}}</a>{{end}}
 {{/* dict "IDs" []int64 "Vehicles" map[int64]Vehicle, and "Link" true on a stock row: each chip then shows that vehicle's stock */}}
 {{define "vehicle-chips"}}{{$vs := .Vehicles}}{{$link := .Link}}<span class="chips">{{range .IDs}}{{with index $vs .}}{{if $link}}{{$h := about (print "Show " .Name " stock")}}<a class="chip" href="/stock?v={{.ID}}" style="{{chipStyle .Color}}" {{$h.Attrs}}><span class="dot"></span>{{.Name}}</a>{{template "hint" $h}}{{else}}{{template "chip" .}}{{end}}{{end}}{{else}}{{if $link}}{{$h := about "Show General stock"}}<a class="chip" href="/stock?general=1" {{$h.Attrs}}><span class="dot"></span>General</a>{{template "hint" $h}}{{else}}<span class="chip"><span class="dot"></span>General</span>{{end}}{{end}}</span>{{end}}
 
@@ -98,8 +98,8 @@
 
 {{/* A form that needs a vehicle, with none to pick: dict "OnlyArchived" (there
      are archived ones) "Text" (without any). */}}
-{{define "empty-no-vehicles"}}{{if .OnlyArchived}}{{template "empty" (dict "Icon" "warehouse" "Title" "No active vehicles" "Text" "All of yours are archived. Restore one, or add another." "Href" "/vehicles/new" "Action" "Add vehicle" "AltHref" "/vehicles?archived=1" "AltAction" "Archived vehicles" "AltIcon" "archive")}}
-{{- else}}{{template "empty" (dict "Icon" "warehouse" "Title" "Add a vehicle first" "Text" .Text "Href" "/vehicles/new" "Action" "Add vehicle")}}{{end}}{{end}}
+{{define "empty-no-vehicles"}}{{if .OnlyArchived}}{{template "empty" (dict "Icon" "warehouse" "Title" "No active vehicles" "Text" "All of yours are archived. Restore one, or add another." "Href" "/garage/new" "Action" "Add vehicle" "AltHref" "/garage?archived=1" "AltAction" "Archived vehicles" "AltIcon" "archive")}}
+{{- else}}{{template "empty" (dict "Icon" "warehouse" "Title" "Add a vehicle first" "Text" .Text "Href" "/garage/new" "Action" "Add vehicle")}}{{end}}{{end}}
 
 {{/* A list of kits with none, on every page that has one: dict "Archived"
      (an archived vehicle's), "OnlyArchived" (there are archived ones),
@@ -123,7 +123,7 @@
 {{define "miss-limit"}}{{with .Odo}}{{distance . $.Unit}}{{end}}{{if and .Odo .Date}} or {{end}}{{with .Date}}{{date .}}{{end}}{{end}}
 
 {{/* The warranty badge's icon and words without its colour, where a
-     vehicle is one line of a list (the /vehicles cards' stats). */}}
+     vehicle is one line of a list (the /garage cards' stats). */}}
 {{define "warranty-text"}}{{if eq .State "active"}}<span>{{icon "shield-check"}} {{.State.Label}}</span>{{else if eq .State "soon"}}<span>{{icon "shield-alert"}} {{.State.Label}}</span>{{else if eq .State "lost"}}<span>{{icon "shield-x"}} {{.State.Label}}</span>{{else if eq .State "ended"}}<span>{{icon "shield"}} {{.State.Label}}</span>{{end}}{{end}}
 
 {{define "archived-badge"}}<span class="badge badge-muted"{{with .}} data-hint="Archived {{date .}}" aria-description="Archived {{date .}}"{{end}}>{{icon "archive"}} <span class="badge-word">Archived</span></span>{{end}}
@@ -164,7 +164,7 @@
   {{if $v.Archived}}{{template "dial-says" .}}{{else}}
   <button class="dial-open" type="button" aria-description="Change the reading"{{if .Refused}} hidden{{end}}>{{template "dial-says" .}}</button>
   {{/* No room for an error under the box: the message at the top says it. */}}
-  <form class="dial-form" method="post" action="/vehicles/{{$v.ID}}/odometer" autocomplete="off"{{if not .Refused}} hidden{{end}}>
+  <form class="dial-form" method="post" action="/garage/{{$v.ID}}/odometer" autocomplete="off"{{if not .Refused}} hidden{{end}}>
     <span class="dial-reading{{if .Refused}} has-error{{end}}"><input name="odometer" value="{{if .Refused}}{{.Refused}}{{else}}{{$v.Odometer}}{{end}}" inputmode="numeric" data-distance="{{$v.DistanceUnit}}" data-last="{{$v.Odometer}}" aria-label="Odometer in {{$v.DistanceUnit}}"{{if .Refused}} aria-invalid="true"{{end}}><span class="dial-unit" aria-hidden="true">{{$v.DistanceUnit}}</span></span>
     {{$h := hint "Save odometer"}}<button class="dial-save" type="submit" {{$h.Attrs}} aria-label="Save odometer">{{icon "check"}}</button>{{template "hint" $h}}
   </form>{{end}}

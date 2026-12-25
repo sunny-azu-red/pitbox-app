@@ -165,7 +165,7 @@ func ptr[T any](v T) *T { return &v }
 // about (stock.VehicleInput.ValidateNew): bought new on 1 Jan 2020. The
 // edit form ignores the odometer.
 var (
-	vehicleFormPath = regexp.MustCompile(`^/vehicles(/\d+)?$`)
+	vehicleFormPath = regexp.MustCompile(`^/garage(/\d+)?$`)
 	vehicleDefaults = url.Values{"kind": {"motorcycle"}, "distance_unit": {"km"}, "odometer": {"0"}, "purchased_on": {"2020-01-01"}, "odometer_at_purchase": {"0"}}
 )
 
@@ -348,7 +348,7 @@ func itemID(t *testing.T, s *store.Store, query string) int64 {
 
 func TestEmptyPagesRender(t *testing.T) {
 	a := newApp(t)
-	for _, p := range []string{"/", "/stock", "/vehicles", "/vehicles/new", "/items/new",
+	for _, p := range []string{"/", "/stock", "/garage", "/garage/new", "/items/new",
 		"/services", "/services/new", "/kits/new", "/shopping", "/activity"} {
 		t.Run(p, func(t *testing.T) { expect(t, a.get(p), http.StatusOK, "</html>") })
 	}
@@ -378,9 +378,9 @@ func TestPagesRenderWithData(t *testing.T) {
 	// Copy as text is a link to the text, so it works without JS too.
 	expect(t, a.get("/stock"), http.StatusOK, "Rear Brake Pads", "Shared", `href="/stock/export.txt" data-copy-url="/stock/export.txt"`)
 	expect(t, a.getList("/stock?sort=quantity"), http.StatusOK, "Hiflofiltro")
-	expect(t, a.get("/vehicles"), http.StatusOK, "KTM 1290")
-	expect(t, a.get("/vehicles/"+itoa(k390)), http.StatusOK, "Service kits", "Silkolene")
-	expect(t, a.get("/vehicles/"+itoa(k390)+"/edit"), http.StatusOK, `value="KTM 390"`)
+	expect(t, a.get("/garage"), http.StatusOK, "KTM 1290")
+	expect(t, a.get("/garage/"+itoa(k390)), http.StatusOK, "Service kits", "Silkolene")
+	expect(t, a.get("/garage/"+itoa(k390)+"/edit"), http.StatusOK, `value="KTM 390"`)
 	expect(t, a.get("/items/"+itoa(oil)), http.StatusOK, "525 ml", "Starting stock")
 	expect(t, a.get("/items/"+itoa(oil)+"/edit"), http.StatusOK, `value="525"`)
 	// The part rows' list: each item with its vehicles and section (app.js
@@ -432,7 +432,7 @@ func TestErrorsAndInfrastructure(t *testing.T) {
 	expectNot(t, rec, "<style")
 
 	// Cross-site form posts are rejected.
-	rec = a.post("/vehicles", url.Values{"name": {"Evil"}}, "Sec-Fetch-Site", "cross-site", "Origin", "https://evil.example")
+	rec = a.post("/garage", url.Values{"name": {"Evil"}}, "Sec-Fetch-Site", "cross-site", "Origin", "https://evil.example")
 	if rec.Code != http.StatusForbidden {
 		t.Errorf("cross-site POST status = %d, want 403", rec.Code)
 	}
@@ -605,8 +605,8 @@ func TestHostileInput(t *testing.T) {
 		{"huge amount", item + "/movements", url.Values{"kind": {"bought"}, "amount": {"99999999999"}}, 422},
 		{"forged kind", item + "/movements", url.Values{"kind": {"starting"}, "amount": {"1"}}, 422},
 		{"huge item quantity", "/items", url.Values{"name": {"X"}, "unit": {"piece"}, "quantity": {"1"}, "min_quantity": {"9999999999"}}, 422},
-		{"huge odometer", "/vehicles", url.Values{"name": {"Big"}, "odometer": {"9999999999"}}, 422},
-		{"huge odometer update", "/vehicles/" + itoa(k390) + "/odometer", url.Values{"odometer": {"9999999999"}}, 422},
+		{"huge odometer", "/garage", url.Values{"name": {"Big"}, "odometer": {"9999999999"}}, 422},
+		{"huge odometer update", "/garage/" + itoa(k390) + "/odometer", url.Values{"odometer": {"9999999999"}}, 422},
 		{"huge interval", "/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"K"}, "interval_distance": {"99999999999"}}, 422},
 		{"huge labour", "/services", url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(k390)}, "title": {"S"}, "performed_on": {"2026-10-01"}, "labor_cost": {"1e15"}}, 422},
 		{"NaN suggestion", "/shopping/suggestions", url.Values{"item_id": {itoa(pads)}, "qty": {"NaN"}}, 303},
@@ -698,7 +698,7 @@ func TestParseOptMoney(t *testing.T) {
 
 func TestOversizedFormIs413(t *testing.T) {
 	a := newApp(t)
-	rec := a.post("/vehicles", url.Values{"name": {"Big"}, "notes": {strings.Repeat("x", maxFormBytes)}})
+	rec := a.post("/garage", url.Values{"name": {"Big"}, "notes": {strings.Repeat("x", maxFormBytes)}})
 	expect(t, rec, http.StatusRequestEntityTooLarge, "too large")
 }
 
@@ -999,7 +999,7 @@ func TestUnchangedOdometerAndEmptyTrash(t *testing.T) {
 			t.Errorf("%s: flash = %+v, want %s %q", path, f, kind, msg)
 		}
 	}
-	odo := "/vehicles/" + itoa(k390) + "/odometer"
+	odo := "/garage/" + itoa(k390) + "/odometer"
 	flash(odo, url.Values{"odometer": {"10k"}}, "info", "KTM 390's odometer already reads 10\u202f000 km")
 	flash(odo, url.Values{"odometer": {"10001"}}, "success", "Set KTM 390's odometer to 10\u202f001 km")
 	flash("/trash/empty", nil, "info", "The trash was already empty")

@@ -90,7 +90,7 @@ func TestChipAndBadgeLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	vehicleLink := `<a class="chip" href="/vehicles/` + itoa(k390) + `"`
+	vehicleLink := `<a class="chip" href="/garage/` + itoa(k390) + `"`
 	kitLink := `<a class="badge badge-muted" href="/kits/` + itoa(kit) + `"`
 
 	t.Run("stock rows filter", func(t *testing.T) {
@@ -138,9 +138,9 @@ func TestChipAndBadgeLinks(t *testing.T) {
 	// browser's Back to where you were.
 	for _, c := range []struct{ path, up string }{
 		{"/items/" + itoa(filter), ""},
-		{"/services/" + itoa(svc), `href="/vehicles/` + itoa(k390) + `"`},
-		{"/kits/" + itoa(kit), `href="/vehicles/` + itoa(k390) + `"`},
-		{"/vehicles/" + itoa(k390), ""},
+		{"/services/" + itoa(svc), `href="/garage/` + itoa(k390) + `"`},
+		{"/kits/" + itoa(kit), `href="/garage/` + itoa(k390) + `"`},
+		{"/garage/" + itoa(k390), ""},
 	} {
 		t.Run("no way back on "+c.path, func(t *testing.T) {
 			rec := a.get(c.path)
@@ -176,7 +176,7 @@ func TestChipAndBadgeLinks(t *testing.T) {
 
 	// Archived, they have none either.
 	t.Run("no way back when archived", func(t *testing.T) {
-		item, vehicle := "/items/"+itoa(filter), "/vehicles/"+itoa(k390)
+		item, vehicle := "/items/"+itoa(filter), "/garage/"+itoa(k390)
 		expect(t, a.post(item+"/archive", url.Values{"version": {a.versionOf(item + "/archive")}}), http.StatusSeeOther)
 		expect(t, a.post(vehicle+"/archive", url.Values{"version": {a.versionOf(vehicle + "/archive")}}), http.StatusSeeOther)
 		for _, path := range []string{item, vehicle} {

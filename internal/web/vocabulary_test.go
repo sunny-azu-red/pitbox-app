@@ -91,6 +91,8 @@ func TestVocabulary(t *testing.T) {
 		{re: `Nothing matches th(e|is)`, use: `"Nothing matches", and what to try under it`},
 		{re: `No (service kits|part numbers) yet`, use: `"No kits yet", "No SKUs yet"`},
 		{re: `"Restore "\s*\+[^+]+\+\s*" to |Restore this (item|vehicle|kit) to change`, use: `"X is archived; restore it first."`},
+		{re: `/vehicles\b`, use: `"/garage": the Garage is the place, and its vehicles' pages are under it`},
+		{re: `nav's Vehicles|Vehicles (page|list|card|panel)\b`, use: `"Garage" (the page, the menu's entry, the dashboard's card)`},
 		{re: `Short for %s: `, use: `stock.ShortNote: "Short for the Air Filter kit" (its vehicle is a chip, never text)`},
 	}
 	// A link's text starts with a capital, also mid-sentence.

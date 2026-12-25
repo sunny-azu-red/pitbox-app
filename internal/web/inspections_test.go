@@ -77,7 +77,7 @@ func TestInspectionsWebFlow(t *testing.T) {
 	// Parts card has them).
 	expect(t, a.post(itemPath(oil)+"/movements", url.Values{"kind": {"used"}, "amount": {"500"}, "amount_unit": {"ml"}}), http.StatusSeeOther)
 	expect(t, a.get(kitURL), http.StatusOK, "1 missing")
-	if row := kitRow(t, a.get("/vehicles/"+itoa(k390)), kitURL); !strings.Contains(row, "Inspection in 1 year") || strings.Contains(row, "missing") {
+	if row := kitRow(t, a.get("/garage/"+itoa(k390)), kitURL); !strings.Contains(row, "Inspection in 1 year") || strings.Contains(row, "missing") {
 		t.Errorf("the kit's row while an inspection is next: %s", row)
 	}
 

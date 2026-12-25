@@ -113,7 +113,7 @@ func TestVehicleChips(t *testing.T) {
 // With one vehicle, a new kit or service is for it.
 func TestSoleVehicleIsPicked(t *testing.T) {
 	a := newApp(t)
-	rec := a.post("/vehicles", url.Values{"name": {"Only bike"}, "kind": {"motorcycle"}})
+	rec := a.post("/garage", url.Values{"name": {"Only bike"}, "kind": {"motorcycle"}})
 	expect(t, rec, http.StatusSeeOther)
 	only := mustID(t, rec.Header().Get("Location"))
 	for _, path := range []string{"/kits/new", "/services/new"} {

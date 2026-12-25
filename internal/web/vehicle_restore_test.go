@@ -19,7 +19,7 @@ func TestVehicleUndoMakesItemFormsStale(t *testing.T) {
 			k390, _ := a.seed()
 			oil := itemID(t, a.store, "Silkolene")
 			action := itemPath(oil)
-			vehicle := "/vehicles/" + itoa(k390)
+			vehicle := "/garage/" + itoa(k390)
 			fields := url.Values{"name": {"15W50 PRO 4 XP"}, "brand": {"Silkolene"}, "unit": {"ml"}, "quantity": {"525"},
 				"quantity_unit": {"ml"}, "quantity_was": {"525"}, "notes": {"Typed meanwhile"}}
 

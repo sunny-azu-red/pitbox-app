@@ -73,7 +73,7 @@ func TestUndoAndRecentlyDeleted(t *testing.T) {
 
 func TestPurgeSaysWhatWentAlong(t *testing.T) {
 	a := newApp(t)
-	rec := a.post("/vehicles", url.Values{"name": {"Old bike"}, "kind": {"motorcycle"}})
+	rec := a.post("/garage", url.Values{"name": {"Old bike"}, "kind": {"motorcycle"}})
 	expect(t, rec, http.StatusSeeOther)
 	v := rec.Header().Get("Location")
 	rec = a.post("/kits", url.Values{"vehicle_id": {itoa(mustID(t, v))}, "name": {"Chain"}})
@@ -181,9 +181,9 @@ func TestUndoTakesTheSpellingInUse(t *testing.T) {
 		bike := func(name, make, model string) url.Values {
 			return url.Values{"name": {name}, "kind": {"motorcycle"}, "color": {"#e8a33d"}, "odometer": {"100"}, "make": {make}, "model": {model}}
 		}
-		old := created(t, a.post("/vehicles", bike("Spare", "husqvarna", "svartpilen 401")))
+		old := created(t, a.post("/garage", bike("Spare", "husqvarna", "svartpilen 401")))
 		undoOf := a.postV(old+"/delete", nil)
-		created(t, a.post("/vehicles", bike("Daily", "Husqvarna", "Svartpilen 401")))
+		created(t, a.post("/garage", bike("Daily", "Husqvarna", "Svartpilen 401")))
 		undo(t, a, undoOf)
 		v, err := a.store.GetVehicle(ctx, mustID(t, old))
 		if err != nil {

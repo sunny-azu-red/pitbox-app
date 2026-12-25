@@ -1,14 +1,14 @@
 {{/* The page header (layout.html writes it from these). */}}
-{{define "head-title"}}{{if .Data.ShowArchived}}Archived vehicles{{else}}Vehicles{{end}}{{end}}
-{{define "head-line"}}{{if not .Data.ShowArchived}}<span>Items are tagged with the vehicles they fit.</span>{{else if .Data.Cards}}<span>Open one to restore it.</span>{{end}}{{end}}
-{{define "head-actions"}}<a class="btn btn-primary" href="/vehicles/new">{{icon "plus"}} Add vehicle</a>{{end}}
+{{define "head-title"}}{{if .Data.ShowArchived}}Archived vehicles{{else}}Garage{{end}}{{end}}
+{{define "head-line"}}{{if .Data.Cards}}<span>{{if .Data.ShowArchived}}Open one to restore it.{{else}}Your vehicles and the next service each one needs.{{end}}</span>{{end}}{{end}}
+{{define "head-actions"}}<a class="btn btn-primary" href="/garage/new">{{icon "plus"}} Add vehicle</a>{{end}}
 {{define "content"}}{{$d := .Data}}
 {{if $d.Cards}}
 <div class="grid grid-3">
   {{range $d.Cards}}{{$v := .Vehicle}}
   {{/* Quiet at rest; under the cursor it lights up in the vehicle's colour
        (app.js puts the glow where the pointer is; design.md#8-cards-heading-bars-and-footers). */}}
-  <a class="card vehicle-card" href="/vehicles/{{$v.ID}}" style="{{chipStyle $v.Color}}">
+  <a class="card vehicle-card" href="/garage/{{$v.ID}}" style="{{chipStyle $v.Color}}">
     <span class="body">
       <span class="top">
         <span class="avatar">{{icon $v.Kind.Icon}}</span>
@@ -31,8 +31,8 @@
 {{else if $d.ShowArchived}}
 <div class="card">{{template "empty" (dict "Icon" "archive" "Title" "No archived vehicles" "Text" "A vehicle you archive shows up here, ready to restore.")}}</div>
 {{else}}
-<div class="card">{{template "empty" (dict "Icon" "warehouse" "Title" (or (and $d.Archived "No active vehicles") "No vehicles yet") "Text" "Add your motorcycles and cars, then tag stock items with the vehicles they fit." "Href" "/vehicles/new" "Action" "Add vehicle")}}</div>
+<div class="card">{{template "empty" (dict "Icon" "warehouse" "Title" (or (and $d.Archived "No active vehicles") "No vehicles yet") "Text" "Add your motorcycles and cars, then tag stock items with the vehicles they fit." "Href" "/garage/new" "Action" "Add vehicle")}}</div>
 {{end}}
-{{if $d.ShowArchived}}<p class="mt flex"><a class="btn btn-ghost" href="/vehicles">{{icon "chevron-left"}} Active vehicles</a></p>
-{{else if $d.Archived}}<p class="mt flex"><a class="btn btn-ghost" href="/vehicles?archived=1">{{plural $d.Archived "archived vehicle"}} {{icon "chevron-right"}}</a></p>{{end}}
+{{if $d.ShowArchived}}<p class="mt flex"><a class="btn btn-ghost" href="/garage">{{icon "chevron-left"}} Active vehicles</a></p>
+{{else if $d.Archived}}<p class="mt flex"><a class="btn btn-ghost" href="/garage?archived=1">{{plural $d.Archived "archived vehicle"}} {{icon "chevron-right"}}</a></p>{{end}}
 {{end}}

@@ -32,8 +32,8 @@ func TestMalformedFormsAre400(t *testing.T) {
 	a := newApp(t)
 	k390, _ := a.seed()
 	for _, tt := range []struct{ path, contentType, body string }{
-		{"/vehicles", "application/x-www-form-urlencoded", "name=%zz"},
-		{"/vehicles/" + itoa(k390), "application/x-www-form-urlencoded", "name=a&notes=%"},
+		{"/garage", "application/x-www-form-urlencoded", "name=%zz"},
+		{"/garage/" + itoa(k390), "application/x-www-form-urlencoded", "name=a&notes=%"},
 		{"/items", "application/x-www-form-urlencoded", "name=%G0"},
 		{"/shopping", ";;;", "item=Oil"},
 	} {
@@ -77,17 +77,17 @@ func TestHealthWithTheDatabaseDown(t *testing.T) {
 
 func TestHtmxGetsHXRedirect(t *testing.T) {
 	a := newApp(t)
-	rec := a.post("/vehicles", url.Values{"name": {"VW Golf"}}, "HX-Request", "true")
+	rec := a.post("/garage", url.Values{"name": {"VW Golf"}}, "HX-Request", "true")
 	expect(t, rec, http.StatusNoContent)
 	to := rec.Header().Get("HX-Redirect")
-	if !strings.HasPrefix(to, "/vehicles/") || rec.Header().Get("Location") != "" {
+	if !strings.HasPrefix(to, "/garage/") || rec.Header().Get("Location") != "" {
 		t.Errorf("HX-Redirect = %q, Location = %q; want only HX-Redirect to the vehicle", to, rec.Header().Get("Location"))
 	}
 	if f := flashOf(t, rec); f.Kind != "success" || f.Message == "" {
 		t.Errorf("flash = %+v, want a success message for the page it goes to", f)
 	}
 	// Without htmx, the same answer is a 303.
-	rec = a.post("/vehicles", url.Values{"name": {"VW Polo"}})
+	rec = a.post("/garage", url.Values{"name": {"VW Polo"}})
 	expect(t, rec, http.StatusSeeOther)
 	if rec.Header().Get("HX-Redirect") != "" {
 		t.Error("a plain form got an HX-Redirect")

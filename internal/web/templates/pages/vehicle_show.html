@@ -6,20 +6,20 @@
 {{with $v.Subtitle}}<span>{{.}}</span>{{end}}
 {{end}}
 {{define "head-actions"}}{{$d := .Data}}{{$v := $d.Vehicle}}
-{{/* No way back of its own: the nav's Vehicles leads to the list and
+{{/* No way back of its own: the nav's Garage leads to the list and
      the browser's Back to where you were (design.md#header-buttons).
      data-more: what goes into ⋯, lowest first, when the buttons don't fit. */}}
-<a class="btn" href="/vehicles/{{$v.ID}}/edit" data-more="3">{{icon "pencil"}} Edit</a>
+<a class="btn" href="/garage/{{$v.ID}}/edit" data-more="3">{{icon "pencil"}} Edit</a>
 {{if not $v.Archived}}
 <a class="btn" href="/services/new?vehicle={{$v.ID}}" data-more="4">{{icon "wrench"}} Log service</a>
 <a class="btn btn-primary" href="/items/new?vehicle={{$v.ID}}">{{icon "plus"}} Add item</a>
 {{end}}
 {{if $v.Archived}}
-<form class="inline-form" method="post" action="/vehicles/{{$v.ID}}/restore"><input type="hidden" name="version" value="{{$v.Version}}">{{$h := about "To update its odometer, log services, or add items and kits"}}<button class="btn btn-primary" type="submit" {{$h.Attrs}}>{{icon "archive-restore"}} Restore</button>{{template "hint" $h}}</form>
+<form class="inline-form" method="post" action="/garage/{{$v.ID}}/restore"><input type="hidden" name="version" value="{{$v.Version}}">{{$h := about "To update its odometer, log services, or add items and kits"}}<button class="btn btn-primary" type="submit" {{$h.Attrs}}>{{icon "archive-restore"}} Restore</button>{{template "hint" $h}}</form>
 {{else if or $d.ServiceCount $d.KitCount}}
-<form class="inline-form" method="post" action="/vehicles/{{$v.ID}}/archive" data-more="1"><input type="hidden" name="version" value="{{$v.Version}}">{{$h := about (print $d.ArchiveNote)}}<button class="btn" type="submit" {{$h.Attrs}}>{{icon "archive"}} Archive</button>{{template "hint" $h}}</form>
+<form class="inline-form" method="post" action="/garage/{{$v.ID}}/archive" data-more="1"><input type="hidden" name="version" value="{{$v.Version}}">{{$h := about (print $d.ArchiveNote)}}<button class="btn" type="submit" {{$h.Attrs}}>{{icon "archive"}} Archive</button>{{template "hint" $h}}</form>
 {{else}}
-<form class="inline-form" method="post" action="/vehicles/{{$v.ID}}/delete" data-more="1"><input type="hidden" name="version" value="{{$v.Version}}">{{$h := about "You can undo it"}}{{with $v.ItemCount}}{{$h = about (print "Its " (pluralOnly . "item") (or (and (eq . 1) " stays") " stay") " in stock; you can undo it")}}{{end}}<button class="btn btn-danger" type="submit" {{$h.Attrs}}>{{icon "trash-2"}} Delete</button>{{template "hint" $h}}</form>
+<form class="inline-form" method="post" action="/garage/{{$v.ID}}/delete" data-more="1"><input type="hidden" name="version" value="{{$v.Version}}">{{$h := about "You can undo it"}}{{with $v.ItemCount}}{{$h = about (print "Its " (pluralOnly . "item") (or (and (eq . 1) " stays") " stay") " in stock; you can undo it")}}{{end}}<button class="btn btn-danger" type="submit" {{$h.Attrs}}>{{icon "trash-2"}} Delete</button>{{template "hint" $h}}</form>
 {{end}}
 {{end}}
 {{/* What matters first: the reading in a dial of how much of the next

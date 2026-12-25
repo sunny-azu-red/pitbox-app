@@ -114,7 +114,7 @@ const listGroups = (page: Page) => page.getByRole("listbox").locator(".combo-gro
 // never done is overdue by its months and on track by its distance,
 // whatever the day the tests run.
 async function addVehicle(page: Page, name: string, odometer: string, warrantyEndsOn?: string) {
-  await page.goto("/vehicles/new");
+  await page.goto("/garage/new");
   await field(page, "Name").fill(name);
   await page.locator("label", { hasText: exact("Motorcycle") }).click();
   const [make, ...model] = name.split(" ");
@@ -238,7 +238,7 @@ test("set up vehicles and the example inventory", async ({ page }) => {
 // A vehicle's distance unit (km to start) labels its distances, and the
 // form's labels follow it as it is switched, before anything is saved.
 test("a vehicle's distance unit relabels its form as it changes", async ({ page }, testInfo) => {
-  await page.goto("/vehicles/new");
+  await page.goto("/garage/new");
   await expect(page.locator('input[name="distance_unit"][value="km"]')).toBeChecked();
   await page.locator("label", { hasText: exact("Used or demo") }).click();
   await page.getByLabel("Has a warranty").check();
@@ -373,7 +373,7 @@ test("an item's units keep to one system", async ({ page }) => {
 // was at 0 and registered when bought (no fields for them), Used or demo
 // asks for both.
 test("a vehicle's Bought shows the purchase reading and registration only when used", async ({ page }) => {
-  await page.goto("/vehicles/new");
+  await page.goto("/garage/new");
   const at = page.getByRole("textbox", { name: "Odometer at purchase (km)", exact: true });
   const reg = field(page, "First registered on");
   await expect(page.locator('input[name="bought"]:checked')).toHaveCount(0);
@@ -500,7 +500,7 @@ test("fix a wrong price in the history", async ({ page }) => {
 });
 
 test("plan an oil service, shop for what is missing and log it", async ({ page }, testInfo) => {
-  await page.goto("/vehicles");
+  await page.goto("/garage");
   await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 390") }) }).click();
   await page.getByRole("link", { name: "Add kit" }).click();
 
@@ -1207,7 +1207,7 @@ test("a form's hints hang from their question mark, over the field's box and ins
   await page.emulateMedia({ reducedMotion: "reduce" });
   // Each project's window, then a 320px one (too narrow for a 340px hint
   // between the 4px steps: it narrows to fit between them).
-  const pages = ["/settings", "/items/new", "/vehicles/new", "/services/new", "/shopping"];
+  const pages = ["/settings", "/items/new", "/garage/new", "/services/new", "/shopping"];
   for (const path of [...pages, "narrow /settings"]) {
     if (path.startsWith("narrow ")) await page.setViewportSize({ width: 320, height: 754 });
     await page.goto(path.replace("narrow ", ""));
@@ -1352,8 +1352,8 @@ test("a hint near the screen's bottom opens above its question mark, between the
 test("the ⋯ menu near the screen's bottom opens above it, between the bars", async ({ page, baseURL }, testInfo) => {
   test.skip(!phone(testInfo), "only a phone's header puts its buttons in ⋯ on a vehicle's page");
   await workingCookie(page, baseURL!, "KTM 390");
-  await page.goto("/vehicles");
-  await expect(page).toHaveURL(/\/vehicles\/\d+$/);
+  await page.goto("/garage");
+  await expect(page).toHaveURL(/\/garage\/\d+$/);
   const head = page.locator(".page-head");
   const more = head.locator(".more-btn"), menu = head.locator(".head-more");
   await expect(more).toBeVisible();
@@ -1383,7 +1383,7 @@ test("the ⋯ menu near the screen's bottom opens above it, between the bars", a
 });
 
 test("a form sent back names its errors at the fields", async ({ page }) => {
-  await page.goto("/vehicles/new");
+  await page.goto("/garage/new");
   const name = field(page, "Name");
   await expect(name).toHaveAttribute("required", "");
   await expect(name).toHaveAttribute("aria-invalid", "false");
@@ -1714,7 +1714,7 @@ async function stockAs(page: Page, view: "Grouped" | "List") {
 async function workingCookie(page: Page, baseURL: string, name: string) {
   // The list is out of view while another vehicle is worked on.
   await page.context().clearCookies({ name: "working_on" });
-  await page.goto("/vehicles");
+  await page.goto("/garage");
   const href = (await page.locator("a.vehicle-card").filter({ hasText: name }).first().getAttribute("href")) as string;
   await page.context().addCookies([{ name: "working_on", value: href.split("/").pop() as string, url: baseURL }]);
 }
@@ -1873,7 +1873,7 @@ test("the nav's Vehicle opens the vehicle worked on, and a phone's More holds th
     await expect(sheet).toBeHidden();
   }
   await (await sidebar(page)).getByRole("link", { name: "Vehicle", exact: true }).click();
-  await expect(page).toHaveURL(/\/vehicles\/\d+$/);
+  await expect(page).toHaveURL(/\/garage\/\d+$/);
   await expect(page.locator("main h1")).toHaveText("KTM 390");
   if (mobile) {
     await expect(sheet).toBeHidden();
@@ -1891,9 +1891,9 @@ test("the nav's Vehicle opens the vehicle worked on, and a phone's More holds th
   await expect(page.locator(".working-on a.working-name")).toHaveCount(0);
   // The list and the other vehicles are out of view meanwhile: no way to
   // them from its page, and an old link opens the vehicle worked on.
-  await expect(page.locator(".page-head").getByRole("link", { name: "Vehicles", exact: true })).toHaveCount(0);
-  await page.goto("/vehicles");
-  await expect(page).toHaveURL(/\/vehicles\/\d+$/);
+  await expect(page.locator(".page-head").getByRole("link", { name: "Garage", exact: true })).toHaveCount(0);
+  await page.goto("/garage");
+  await expect(page).toHaveURL(/\/garage\/\d+$/);
   await expect(page.locator("main h1")).toHaveText("KTM 390");
   // Nor elsewhere: the nav's Vehicle opens it.
   await page.goto("/shopping");
@@ -1902,15 +1902,15 @@ test("the nav's Vehicle opens the vehicle worked on, and a phone's More holds th
   await expect(page.locator("main h1")).toHaveText("KTM 390");
   // Switching on its page opens the one now worked on.
   await (await sidebar(page)).locator(".work-on").getByRole("button", { name: "KTM 1290" }).click();
-  await expect(page).toHaveURL(/\/vehicles\/\d+$/);
+  await expect(page).toHaveURL(/\/garage\/\d+$/);
   await expect(page.locator("main h1")).toHaveText("KTM 1290");
-  // The dashboard leaves out its Vehicles panel meanwhile.
+  // The dashboard leaves out its Garage card meanwhile.
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Vehicles", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Garage", exact: true })).toHaveCount(0);
   // Stopping on a vehicle's page lists them all.
-  await page.goto("/vehicles");
+  await page.goto("/garage");
   await page.locator(".working-on").getByRole("button", { name: "All vehicles" }).click();
-  await expect(page).toHaveURL(/\/vehicles$/);
+  await expect(page).toHaveURL(/\/garage$/);
   await expect(page.locator(".working-on")).toHaveCount(0);
   await expect(page.locator("a.vehicle-card").filter({ hasText: "KTM 390" })).toBeVisible();
 });
@@ -2313,11 +2313,11 @@ test("an item's prices grow into a graph, then a row for each shop", async ({ pa
 });
 
 test("no page scrolls sideways", async ({ page }) => {
-  const paths = ["/", "/stock", "/stock?sort=expiry&dir=desc", "/activity?sort=price", "/vehicles", "/services", "/shopping", "/activity", "/trash", "/items/new", "/kits/new", "/services/new", "/settings"];
+  const paths = ["/", "/stock", "/stock?sort=expiry&dir=desc", "/activity?sort=price", "/garage", "/services", "/shopping", "/activity", "/trash", "/items/new", "/kits/new", "/services/new", "/settings"];
   // Also every detail page linked from the stock list and vehicles.
   await page.goto("/stock");
   paths.push(await page.locator(".item-row a.item-name").first().getAttribute("href") as string);
-  await page.goto("/vehicles");
+  await page.goto("/garage");
   paths.push(await page.locator("a.vehicle-card").first().getAttribute("href") as string);
   await page.goto("/activity");
   paths.push(await page.locator('a[href^="/movements/"]').first().getAttribute("href") as string);
@@ -2476,7 +2476,7 @@ test("a row removed by its key leaves the focus on the next", async ({ page }) =
 // A refused form's red: a choice with nothing picked has it too, and the
 // form starts at the pack size when that is what is wrong.
 test("a refused choice and a refused pack size are marked", async ({ page }) => {
-  await page.goto("/vehicles/new");
+  await page.goto("/garage/new");
   await page.getByRole("button", { name: "Save vehicle" }).click();
   const red = await page.locator(".has-error input").first().evaluate(() => {
     const probe = document.body.appendChild(document.createElement("i"));
@@ -2765,7 +2765,7 @@ async function misaligned(page: Page) {
 // ends says lost. It stays lost, so the page-wide tests below measure the card
 // too.
 test("a missed service the warranty asks for shows in a red card", async ({ page }) => {
-  await page.goto("/vehicles");
+  await page.goto("/garage");
   await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 390") }) }).click();
   const vehicle = page.url();
   await expect(page.locator("#warranty-lost")).toHaveCount(0);
@@ -2800,7 +2800,7 @@ test("a missed service the warranty asks for shows in a red card", async ({ page
 // its box, in place, and the pencil that says so shows only under the
 // pointer. (The page-wide tests below measure the card's edges and text.)
 test("a vehicle's page starts with its reading in a dial", async ({ page }, info) => {
-  await page.goto("/vehicles");
+  await page.goto("/garage");
   await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 390") }) }).click();
   const phone = info.project.name === "mobile";
   const top = page.locator(".vehicle-top");
@@ -2898,7 +2898,7 @@ test("a vehicle's page starts with its reading in a dial", async ({ page }, info
 // bought here, so the book has room (the later tests measure its pages with
 // it).
 test("a service from before the purchase is logged from the service book", async ({ page }) => {
-  await page.goto("/vehicles");
+  await page.goto("/garage");
   await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 1290") }) }).click();
   const vehicle = page.url();
   await (await headAction(page, "link", "Edit", true)).click();
@@ -3029,7 +3029,7 @@ test("every box sits on whole pixels and its text lines up", async ({ page }) =>
     return (await page.locator(selector).first().getAttribute("href", { timeout: 5_000 })) as string;
   };
   const item = await link("/stock?q=Silkolene", ".item-row a.item-name");
-  const vehicle = await link("/vehicles", "a.vehicle-card");
+  const vehicle = await link("/garage", "a.vehicle-card");
   const kit = await link("/services", "a.kit-row");
   const service = await link("/services", 'a.title[href^="/services/"]');
   const movement = await link("/activity", 'a[href^="/movements/"]');
@@ -3044,7 +3044,7 @@ test("every box sits on whole pixels and its text lines up", async ({ page }) =>
   }
   const bought = await link("/shopping", 'a[href$="/bought"]');
   const paths = ["/", "/stock", "/stock?low=1", "/stock?archived=1", "/stock?sort=expiry&dir=desc", item, "/items/new", item + "/edit",
-    "/vehicles", "/vehicles?archived=1", vehicle, "/vehicles/new", vehicle + "/edit", "/services", "/services?archived=1", service, "/services/new", service + "/edit",
+    "/garage", "/garage?archived=1", vehicle, "/garage/new", vehicle + "/edit", "/services", "/services?archived=1", service, "/services/new", service + "/edit",
     "/services?v=" + vehicle.split("/").pop(), kit, kit + "?sort=missing", "/kits/new", kit + "/edit", "/shopping", "/shopping?v=" + vehicle.split("/").pop(), bought, "/activity", "/activity?sort=price",
     "/activity?kind=bought&year=2026", movement, "/trash", "/settings", "/no-such-page", await priced(page)];
   await stockAs(page, "List");
@@ -3117,14 +3117,14 @@ test("every page header has the same spacing", async ({ page }, testInfo) => {
   const item = await link("/stock?q=Silkolene", ".item-row a.item-name");
   // Archived records only when earlier tests left some (the Go tests cover Archived leading the line).
   const archivedItem = await maybe("/stock?archived=1", ".item-row a.item-name");
-  const vehicle = await link("/vehicles", "a.vehicle-card");
+  const vehicle = await link("/garage", "a.vehicle-card");
   const kit = await link("/services", "a.kit-row");
   const service = await link("/services", 'a.title[href^="/services/"]');
   const movement = await link("/activity", 'a[href^="/movements/"]');
   const purchase = await maybe("/activity?kind=bought", 'a[href^="/movements/"]');
-  const archivedVehicle = await maybe("/vehicles?archived=1", "a.vehicle-card");
+  const archivedVehicle = await maybe("/garage?archived=1", "a.vehicle-card");
   const paths = ["/", "/stock", "/stock?archived=1", item, item.replace("/items/", "/activity?item="), "/items/new", item + "/edit",
-    "/vehicles", "/vehicles?archived=1", vehicle, "/vehicles/new", vehicle + "/edit", "/services", "/services?archived=1", service, "/services/new", service + "/edit",
+    "/garage", "/garage?archived=1", vehicle, "/garage/new", vehicle + "/edit", "/services", "/services?archived=1", service, "/services/new", service + "/edit",
     kit, "/kits/new", kit + "/edit", "/shopping", "/activity", movement, "/trash", "/settings", "/no-such-page", ...[purchase, archivedItem, archivedVehicle].filter((p): p is string => !!p)];
   const problems: string[] = [];
   // And the pages that show the Working on bar: the header starts below it.
@@ -3241,12 +3241,12 @@ test("every page's spacing follows the scale", async ({ page }, testInfo) => {
     return (await page.locator(selector).first().getAttribute("href", { timeout: 5_000 })) as string;
   };
   const item = await link("/stock?q=Silkolene", ".item-row a.item-name");
-  const vehicle = await link("/vehicles", "a.vehicle-card");
+  const vehicle = await link("/garage", "a.vehicle-card");
   const kit = await link("/services", "a.kit-row");
   const service = await link("/services", 'a.title[href^="/services/"]');
   const movement = await link("/activity", 'a[href^="/movements/"]');
   const paths = ["/", "/stock", "/stock?low=1", "/stock?archived=1", item, item.replace("/items/", "/activity?item="), "/items/new", item + "/edit",
-    "/vehicles", "/vehicles?archived=1", vehicle, "/vehicles/new", vehicle + "/edit", "/services", "/services?archived=1", "/services?v=" + vehicle.split("/").pop(),
+    "/garage", "/garage?archived=1", vehicle, "/garage/new", vehicle + "/edit", "/services", "/services?archived=1", "/services?v=" + vehicle.split("/").pop(),
     service, "/services/new", service + "/edit", kit, "/kits/new", kit + "/edit", "/shopping", "/activity", movement, "/trash", "/settings", "/no-such-page", await priced(page), "list /stock"];
   const working = ["/", "/stock", "/services", "/activity", "/shopping", item];
   const problems: string[] = [];
@@ -3422,16 +3422,16 @@ test("a form's gaps are 10px or 17px as you see them", async ({ page }, testInfo
     return (await page.locator(selector).first().getAttribute("href", { timeout: 5_000 })) as string;
   };
   const item = await link("/stock?q=Silkolene", ".item-row a.item-name");
-  const vehicle = await link("/vehicles", "a.vehicle-card");
+  const vehicle = await link("/garage", "a.vehicle-card");
   const kit = await link("/services", "a.kit-row");
   const service = await link("/services", 'a.title[href^="/services/"]');
   const movement = await link("/activity", 'a[href^="/movements/"]');
   const submit = (name: string) => async () => { await page.getByRole("button", { name, exact: true }).first().click(); };
   const pages: [string, string, (() => Promise<void>)?][] = [
     ["/items/new", "Add item"], ["/items/new", "Add item with errors", submit("Save item")], [item + "/edit", "Edit item"],
-    ["/vehicles/new", "Add vehicle"], ["/vehicles/new", "Add vehicle with errors", submit("Save vehicle")],
-    ["/vehicles/new", "Add vehicle under warranty", async () => { await page.locator("#has_warranty").check(); }],
-    ["/vehicles/new", "Add vehicle under warranty with errors", async () => { await page.locator("#has_warranty").check(); await submit("Save vehicle")(); }], [vehicle + "/edit", "Edit vehicle"], [vehicle, "a vehicle's page"],
+    ["/garage/new", "Add vehicle"], ["/garage/new", "Add vehicle with errors", submit("Save vehicle")],
+    ["/garage/new", "Add vehicle under warranty", async () => { await page.locator("#has_warranty").check(); }],
+    ["/garage/new", "Add vehicle under warranty with errors", async () => { await page.locator("#has_warranty").check(); await submit("Save vehicle")(); }], [vehicle + "/edit", "Edit vehicle"], [vehicle, "a vehicle's page"],
     ["/kits/new", "Add kit", async () => { await showBetween(page); }],
     ["/kits/new", "Add kit with inspections", async () => { await showBetween(page); await between(page, "Inspections"); }], ["/kits/new", "Add kit with errors", submit("Save kit")], [kit + "/edit", "Edit kit"],
     ["/services/new", "Log service", async () => { await pickVehicle(page, "KTM 390"); }], [service + "/edit", "Edit service"],
@@ -3924,17 +3924,17 @@ test("every form follows the Forms rules", async ({ page }, testInfo) => {
     return (await page.locator(selector).first().getAttribute("href", { timeout: 5_000 })) as string;
   };
   const item = await link("/stock?q=Silkolene", ".item-row a.item-name");
-  const vehicle = await link("/vehicles", "a.vehicle-card");
+  const vehicle = await link("/garage", "a.vehicle-card");
   const kit = await link("/services", "a.kit-row");
   const service = await link("/services", 'a.title[href^="/services/"]');
   const fromKit = await link(kit, '.page-head a[href^="/services/new?kit="]');
   // Log service for a day before KTM 1290 was bought (the service book).
-  const v1290 = await link("/vehicles", 'a.vehicle-card:has(.name:text-is("KTM 1290"))');
+  const v1290 = await link("/garage", 'a.vehicle-card:has(.name:text-is("KTM 1290"))');
   const fromBook = `/services/new?vehicle=${v1290.split("/").pop()}&performed_on=2023-03-10`;
   await page.goto("/activity");
   const movements = [...new Set(await page.locator('a[href^="/movements/"]').evaluateAll((as) => as.map((a) => a.getAttribute("href") as string)))].slice(0, 8);
   // [path, the item page's tab to open first]
-  const pages: [string, string?][] = [["/items/new"], [item + "/edit"], ["/vehicles/new"], [vehicle + "/edit"], ["/kits/new"], [kit + "/edit"],
+  const pages: [string, string?][] = [["/items/new"], [item + "/edit"], ["/garage/new"], [vehicle + "/edit"], ["/kits/new"], [kit + "/edit"],
     ["/services/new"], [service + "/edit"], [fromKit], [fromBook], ["/shopping"], [item], [item, "Used"], [item, "Adjust"], ["/settings"], ...movements.map((m): [string] => [m])];
   const problems: string[] = [];
   for (const width of widths(testInfo)) {
@@ -3997,7 +3997,7 @@ test("every form follows the Forms rules", async ({ page }, testInfo) => {
 });
 
 test("a vehicle's page offers Work on in the bar's place", async ({ page }) => {
-  await page.goto("/vehicles");
+  await page.goto("/garage");
   await page.locator("a.vehicle-card").filter({ hasText: "KTM 390" }).first().click();
   const offer = page.locator(".working-off");
   await expect(offer).toHaveText(/^\s*Work on KTM 390\s*$/);
@@ -4005,19 +4005,19 @@ test("a vehicle's page offers Work on in the bar's place", async ({ page }) => {
   const before = await offer.boundingBox();
   await offer.click();
   // Working on it, on its page: the bar is where the offer was, as tall.
-  await expect(page).toHaveURL(/\/vehicles\/\d+$/);
+  await expect(page).toHaveURL(/\/garage\/\d+$/);
   const bar = page.locator(".working-on");
   await expect(bar).toContainText("Working on KTM 390");
   await expect(page.locator(".working-off")).toHaveCount(0);
   const after = await bar.boundingBox();
   expect([after?.y, after?.height]).toEqual([before?.y, before?.height]);
   await bar.getByRole("button", { name: "All vehicles" }).click();
-  await expect(page).toHaveURL(/\/vehicles$/);
+  await expect(page).toHaveURL(/\/garage$/);
   await expect(page.locator(".working-on")).toHaveCount(0);
 });
 
 test("header buttons go into ⋯ only when they don't fit", async ({ page }, testInfo) => {
-  await page.goto("/vehicles");
+  await page.goto("/garage");
   await page.locator("a.vehicle-card").filter({ hasText: "KTM 1290" }).first().click();
   const head = page.locator(".page-head");
   const more = head.locator(".more-btn");
@@ -4064,7 +4064,7 @@ test("header buttons go into ⋯ only when they don't fit", async ({ page }, tes
   }
   // What is in ⋯ works from there.
   await (await headAction(page, "link", "Edit", true)).click();
-  await expect(page).toHaveURL(/\/vehicles\/\d+\/edit$/);
+  await expect(page).toHaveURL(/\/garage\/\d+\/edit$/);
 });
 
 test("duplicate a kit for another vehicle", async ({ page }, testInfo) => {
@@ -4377,7 +4377,7 @@ test("Stock's heading wraps as one text on a phone, and ⋯ shows its hint after
   const under = await dot();
   expect(under.same || under.shown, "the · of a link on its own line is cut off").toBe(false);
 
-  await page.goto("/vehicles");
+  await page.goto("/garage");
   await page.goto((await page.locator("a.vehicle-card").first().getAttribute("href"))!);
   const more = page.locator(".page-head .actions > .more-btn");
   await expect(more).toBeVisible();
@@ -4420,22 +4420,22 @@ test("Stock's buttons stand evenly and shrink when pressed, hint or not", async 
 
 // Its name in the heading and in the empty list ran past a phone's screen.
 test("a vehicle's long unbroken name wraps on its page and on Stock", async ({ page }) => {
-  await page.goto("/vehicles/new");
+  await page.goto("/garage/new");
   await field(page, "Name").fill("M" + "o".repeat(74) + "ped");
   await page.getByRole("textbox", { name: "Odometer (km)", exact: true }).fill("100");
   await field(page, "Purchased on").fill("2024-03-01");
   await page.locator("label", { hasText: exact("New") }).click();
   await page.getByRole("button", { name: "Save vehicle" }).click();
-  await expect(page).toHaveURL(/\/vehicles\/\d+$/);
+  await expect(page).toHaveURL(/\/garage\/\d+$/);
   const own = page.url();
-  for (const path of [own, "/stock?v=" + own.match(/vehicles\/(\d+)/)![1]]) {
+  for (const path of [own, "/stock?v=" + own.match(/garage\/(\d+)/)![1]]) {
     await page.goto(path);
     await expect(page.locator(".empty h3", { hasText: "Nothing in stock for" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), path).toBeLessThanOrEqual(0);
   }
   await page.goto(own); // the tests after this one start without it
   await page.locator('.page-head form[action$="/delete"]').evaluate((f: HTMLFormElement) => f.requestSubmit());
-  await expect(page).toHaveURL(/\/vehicles$/);
+  await expect(page).toHaveURL(/\/garage$/);
 });
 
 // The line under Stock's title says what the filters leave: a longer one
@@ -4687,7 +4687,7 @@ test("a visit's services are one row that opens to them", async ({ page }) => {
     await page.getByRole("button", { name: "Save service" }).click();
     await expect(page.locator(".flash-success")).toBeVisible();
   }
-  await page.goto("/vehicles");
+  await page.goto("/garage");
   await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 1290") }) }).click();
   const k1290 = page.url().split("/").pop();
   for (const where of [page.url(), `/services?v=${k1290}`, "/services"]) {
@@ -4748,7 +4748,7 @@ test("a list's rows fit their card, light under the pointer and open from anywhe
     await page.getByRole("button", { name: "Save service" }).click();
     await expect(page.locator(".flash-success")).toBeVisible();
   }
-  await page.goto("/vehicles");
+  await page.goto("/garage");
   await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 1290") }) }).click();
   const vehicle = page.url();
   const history = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "Service history" }) });
@@ -4838,7 +4838,7 @@ test("a list's rows fit their card, light under the pointer and open from anywhe
   // the vehicle (its title in the vehicle's colour, as its icon), and its
   // Stock stays its own link.
   await page.goto("/");
-  const row = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "Vehicles" }) }).locator(".list > li").filter({ hasText: "KTM 1290" });
+  const row = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "Garage", exact: true }) }).locator(".list > li").filter({ hasText: "KTM 1290" });
   const name = row.locator("a.title");
   const restName = await color(name);
   await row.hover(spot);
@@ -5175,7 +5175,7 @@ test("20k becomes 20000 in every number box, and only there", async ({ page }) =
 
   // Enter straight after typing sends what the box reads. The odometer goes
   // up by the next whole thousand, then back.
-  await page.goto("/vehicles");
+  await page.goto("/garage");
   await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 390") }) }).click();
   const odometer = page.locator('input[name="odometer"]');
   const was = await odometer.inputValue();
@@ -5254,7 +5254,7 @@ test("a trip typed as +350 adds to the last reading", async ({ page }) => {
     await expect(odometer).toHaveValue(String(want));
   }
   // The vehicle's page, there and back.
-  await page.goto("/vehicles");
+  await page.goto("/garage");
   await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 390") }) }).click();
   const box = page.locator('input[name="odometer"]');
   await page.locator(".dial-open").click();
@@ -5352,7 +5352,7 @@ test("an option's hint shows only while its label is cut", async ({ page }) => {
 // and by distance; now in view; the choice kept; and a tap on a phone shows
 // a service's card, which opens it, where a click opens it at once.
 test("a kit's history graph keeps its marks apart and its choice", async ({ page }, testInfo) => {
-  await page.goto("/vehicles/new");
+  await page.goto("/garage/new");
   await field(page, "Name").fill("Graph bike");
   await page.locator("#odometer").fill("30000");
   await page.locator("label", { hasText: exact("New") }).click();
@@ -5570,7 +5570,7 @@ test("a long name or link never runs out of its row, and a tile shows its focus"
       expect(wide, `${url} at ${width}px`).toBe(0);
     }
     // A vehicle's card cuts the kit's name, never how far off it is.
-    await page.goto("/vehicles");
+    await page.goto("/garage");
     const cut = await page.locator(".card-foot:has(> .what):has(> .when)").evaluateAll((feet, long) => feet.map((foot) => {
       foot.querySelector(".what")!.textContent = long;
       const when = foot.querySelector(".when")!, words = document.createRange();
@@ -5959,7 +5959,7 @@ test("a kit's page prints whole", async ({ page, context, baseURL }) => {
 });
 
 test("a code has the size and weight of the text around it", async ({ page }) => {
-  await page.goto("/vehicles/new");
+  await page.goto("/garage/new");
   await field(page, "Name").fill("Code bike");
   await page.locator("#odometer").fill("100");
   await page.locator("label", { hasText: exact("New") }).click();
@@ -6271,7 +6271,7 @@ test("one green, one amber and one blue, wherever a state shows", async ({ page 
 });
 
 test("a legend's ? stands beside its words, a refused setting is red, and a phone's Settings has no empty row", async ({ page }, testInfo) => {
-  for (const url of ["/vehicles/new", "/settings"]) {
+  for (const url of ["/garage/new", "/settings"]) {
     await page.goto(url);
     const off = await page.locator("main legend:has(.tip)").evaluateAll((all) => all.filter((l) => l.getClientRects().length).map((l) => {
       const words = document.createRange(), tip = l.querySelector(".tip")!.getBoundingClientRect();
@@ -6298,13 +6298,13 @@ test("a printout has no buttons, filters or forms", async ({ page }) => {
   await page.goto("/services");
   const kit = (await page.locator("a.kit-row").first().getAttribute("href"))!;
   const service = (await page.locator('.list a.title[href^="/services/"]').first().getAttribute("href"))!;
-  await page.goto("/vehicles");
+  await page.goto("/garage");
   const vehicle = (await page.locator("a.vehicle-card").first().getAttribute("href"))!;
   await page.goto("/stock");
   const item = (await page.locator('a[href^="/items/"]:not([href="/items/new"])').first().getAttribute("href"))!;
   const prices = await priced(page);
   await page.emulateMedia({ media: "print" });
-  for (const url of ["/", "/stock", "/shopping", "/activity", "/services", "/vehicles", "/trash", kit, service, vehicle, item, prices]) {
+  for (const url of ["/", "/stock", "/shopping", "/activity", "/services", "/garage", "/trash", kit, service, vehicle, item, prices]) {
     await page.goto(url);
     const got = await page.evaluate(() => {
       // A graph's marks and a vehicle's dial are buttons that show what they
@@ -6344,7 +6344,7 @@ test("a printout has no buttons, filters or forms", async ({ page }) => {
 
 test("a vehicle's card is 400px or wider, but for one a row", async ({ page }, testInfo) => {
   const size = page.viewportSize()!;
-  await page.goto("/vehicles");
+  await page.goto("/garage");
   for (const width of phone(testInfo) ? [size.width, 360] : [size.width, 1360, 1180, 1090, 1024, 820]) {
     await page.setViewportSize({ width, height: size.height });
     const rows = await page.locator(".vehicle-card").evaluateAll((all) => {
@@ -6365,7 +6365,7 @@ test("a vehicle's card is 400px or wider, but for one a row", async ({ page }, t
 
 test("a kit's notes are beside what is next, or under it, and the app has one red", async ({ page }, testInfo) => {
   const long = "Drain it warm, then let it drip for ten minutes.\n\nDrain plug 20 Nm, a new seal each time. " + "Fill in two goes and check the glass between them. ".repeat(14) + "https://example.com/" + "manual".repeat(20);
-  await page.goto("/vehicles");
+  await page.goto("/garage");
   const vehicle = (await page.locator("a.vehicle-card").first().getAttribute("href"))!.match(/\d+/)![0];
   await page.goto(`/kits/new?vehicle=${vehicle}`);
   await page.getByLabel("Name", { exact: true }).fill("Notes kit");
@@ -6423,7 +6423,7 @@ test("a kit's notes are beside what is next, or under it, and the app has one re
 });
 
 test("Log service says which of the kit's archived parts it leaves out, for the schedule picked", async ({ page }) => {
-  await page.goto("/vehicles");
+  await page.goto("/garage");
   const vehicle = (await page.locator("a.vehicle-card").filter({ hasText: "KTM 1290" }).first().getAttribute("href"))!.match(/\d+/)![0];
   for (const name of ["Cable tie", "Hose clip"]) await addItem(page, { name, qty: "4", vehicles: ["KTM 1290"] });
   await page.goto(`/kits/new?vehicle=${vehicle}`);
@@ -6840,7 +6840,7 @@ test("Back shows what was saved since", async ({ page }, testInfo) => {
 // the kit's own one.
 test("a kit copied for a vehicle in the other unit says to check its distances", async ({ page }, testInfo) => {
   const miles = `Miles ${testInfo.project.name}`;
-  await page.goto("/vehicles/new");
+  await page.goto("/garage/new");
   await field(page, "Name").fill(miles);
   await page.locator("label", { hasText: exact("mi") }).click();
   await page.getByRole("textbox", { name: "Odometer (mi)", exact: true }).fill("100");
@@ -6868,7 +6868,7 @@ test("a kit copied for a vehicle in the other unit says to check its distances",
 test("a black or white vehicle can be seen in either theme", async ({ page }) => {
   for (const scheme of ["dark", "light"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
-    await page.goto("/vehicles");
+    await page.goto("/garage");
     const seen = await page.locator("a.vehicle-card").first().evaluate((card: HTMLElement) => {
       const canvas = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!;
       const rgb = (color: string) => {

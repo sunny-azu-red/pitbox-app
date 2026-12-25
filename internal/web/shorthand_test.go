@@ -54,7 +54,7 @@ func TestThousandsInForms(t *testing.T) {
 			t.Errorf("odometer %d, %v; want %d", v.Odometer, err, want)
 		}
 	}
-	expect(t, a.post("/vehicles/"+vID+"/odometer", url.Values{"odometer": {"12.5k"}}), http.StatusSeeOther)
+	expect(t, a.post("/garage/"+vID+"/odometer", url.Values{"odometer": {"12.5k"}}), http.StatusSeeOther)
 	odometer(12500)
 	pads := itemID(t, a.store, "Rear Brake Pads")
 	rec = a.post("/services", url.Values{"vehicle_id": {vID}, "title": {"Chain clean"}, "performed_on": {"2026-10-20"},

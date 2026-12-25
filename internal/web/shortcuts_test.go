@@ -78,7 +78,7 @@ func TestDistancesAndMonthsInForms(t *testing.T) {
 	expect(t, a.post("/kits", kit), http.StatusUnprocessableEntity, `value="1.3y"`, "is not a whole number of months")
 
 	// A vehicle in mi, as its own form says.
-	rec = a.post("/vehicles", url.Values{"name": {"Chopper"}, "kind": {"motorcycle"}, "distance_unit": {"mi"}, "bought": {"used"},
+	rec = a.post("/garage", url.Values{"name": {"Chopper"}, "kind": {"motorcycle"}, "distance_unit": {"mi"}, "bought": {"used"},
 		"odometer": {"7.8k mi"}, "odometer_at_purchase": {"1000 mi"}, "purchased_on": {"2024-05-01"}, "first_registered_on": {"2020-05-01"}})
 	expect(t, rec, http.StatusSeeOther)
 	chopper := mustID(t, rec.Header().Get("Location"))
@@ -108,7 +108,7 @@ func TestTripsAreThePages(t *testing.T) {
 	for _, trip := range []string{"+350", "-50"} {
 		rec := a.post("/services", url.Values{"vehicle_id": {vID}, "title": {"Chain clean"}, "performed_on": {"2026-10-20"}, "odometer": {trip}})
 		expect(t, rec, http.StatusUnprocessableEntity, "Type the whole reading instead of")
-		expect(t, a.post("/vehicles/"+vID+"/odometer", url.Values{"odometer": {trip}}), http.StatusUnprocessableEntity, "Enter the odometer reading in km")
+		expect(t, a.post("/garage/"+vID+"/odometer", url.Values{"odometer": {trip}}), http.StatusUnprocessableEntity, "Enter the odometer reading in km")
 	}
 	if v, err := a.store.GetVehicle(context.Background(), k390); err != nil || v.Odometer != 10000 {
 		t.Errorf("odometer %d, %v; want it unchanged", v.Odometer, err)
@@ -116,9 +116,9 @@ func TestTripsAreThePages(t *testing.T) {
 	// What the page counts from: the vehicle picked, worked on or open, and
 	// for an edited service its own reading.
 	expect(t, a.get("/services/new"), http.StatusOK, `data-last="10000" data-unit="km"`)
-	expect(t, a.get("/vehicles/"+vID), http.StatusOK, `data-distance="km" data-last="10000"`)
+	expect(t, a.get("/garage/"+vID), http.StatusOK, `data-distance="km" data-last="10000"`)
 	rec := a.post("/services", url.Values{"vehicle_id": {vID}, "title": {"Chain clean"}, "performed_on": {"2026-10-20"}, "odometer": {"12000"}})
 	expect(t, rec, http.StatusSeeOther)
-	expect(t, a.post("/vehicles/"+vID+"/odometer", url.Values{"odometer": {"13000"}}), http.StatusSeeOther)
+	expect(t, a.post("/garage/"+vID+"/odometer", url.Values{"odometer": {"13000"}}), http.StatusSeeOther)
 	expect(t, a.get(rec.Header().Get("Location")+"/edit"), http.StatusOK, `data-distance data-last="12000"`)
 }

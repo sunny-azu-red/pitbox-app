@@ -72,7 +72,7 @@ func TestVehicleScopeSaysTheVehicleOnce(t *testing.T) {
 	s390, s1290 := plainChip("KTM 390"), plainChip("KTM 1290")
 
 	t.Run("vehicle page", func(t *testing.T) {
-		rec := a.get("/vehicles/" + itoa(k390))
+		rec := a.get("/garage/" + itoa(k390))
 		expect(t, rec, http.StatusOK, "Brake service", "Chain clean", "Only this vehicle", "Shared with", s1290)
 		expectNot(t, rec, s390, "Only <span")
 	})

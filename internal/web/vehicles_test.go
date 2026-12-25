@@ -14,23 +14,39 @@ import (
 
 func TestVehicleFlow(t *testing.T) {
 	a := newApp(t)
-	expect(t, a.post("/vehicles", url.Values{"name": {""}, "color": {"nope"}}), http.StatusUnprocessableEntity, "Name is required")
-	rec := a.post("/vehicles", url.Values{"name": {"Golf"}, "kind": {"car"}, "color": {"#2563eb"}, "year": {"2015"}, "odometer": {"150 000"}})
+	expect(t, a.post("/garage", url.Values{"name": {""}, "color": {"nope"}}), http.StatusUnprocessableEntity, "Name is required")
+	rec := a.post("/garage", url.Values{"name": {"Golf"}, "kind": {"car"}, "color": {"#2563eb"}, "year": {"2015"}, "odometer": {"150 000"}})
 	expect(t, rec, http.StatusSeeOther)
 	path := rec.Header().Get("Location")
 	expect(t, a.get(path), http.StatusOK, "Golf", "2015", `value="150000"`)
-	expect(t, a.post("/vehicles", url.Values{"name": {"golf"}}), http.StatusUnprocessableEntity, "already exists")
+	expect(t, a.post("/garage", url.Values{"name": {"golf"}}), http.StatusUnprocessableEntity, "already exists")
 	expect(t, a.post(path+"/odometer", url.Values{"odometer": {"151000"}}), http.StatusSeeOther)
 	expect(t, a.postV(path, url.Values{"name": {"VW Golf"}, "kind": {"car"}, "color": {"#2563eb"}}), http.StatusSeeOther)
-	expect(t, a.get("/vehicles"), http.StatusOK, "VW Golf")
+	expect(t, a.get("/garage"), http.StatusOK, "VW Golf")
 	expect(t, a.postV(path+"/delete", nil), http.StatusSeeOther)
 	expect(t, a.get(path), http.StatusNotFound)
+}
+
+// The Garage is the place the vehicles are in: the menu, the page and the
+// dashboard's card say so; what is in it is still called vehicles.
+func TestGarage(t *testing.T) {
+	a := newApp(t)
+	empty := a.get("/garage")
+	expect(t, empty, http.StatusOK, "<h1>Garage</h1>", "No vehicles yet")
+	expectNot(t, empty, "the next service each one needs")
+	k390, _ := a.seed()
+	link := `<a class="card vehicle-card" href="/garage/` + itoa(k390) + `"`
+	expect(t, a.get("/garage"), http.StatusOK, "<title>Garage ·", "<h1>Garage</h1>",
+		"<span>Your vehicles and the next service each one needs.</span>", link,
+		`<a href="/garage" aria-current="page">`, `#i-warehouse"></use></svg>Garage</a>`, `href="/garage/new"`)
+	expect(t, a.get("/garage?archived=1"), http.StatusOK, "<title>Archived vehicles ·", "<h1>Archived vehicles</h1>", `aria-current="page"`)
+	expect(t, a.get("/"), http.StatusOK, `#i-warehouse"></use></svg> Garage</h2><a class="more" href="/garage">All vehicles <svg`)
 }
 
 func TestArchiveVehicleFlow(t *testing.T) {
 	a := newApp(t)
 	k390, _ := a.seed()
-	path := "/vehicles/" + itoa(k390)
+	path := "/garage/" + itoa(k390)
 	expect(t, a.get(path), http.StatusOK, `action="`+path+`/delete"`)
 	expect(t, a.post("/services", url.Values{"vehicle_id": {itoa(k390)}, "title": {"Chain"}, "performed_on": {"2026-10-29"},
 		"odometer": {"12000"}}), http.StatusSeeOther)
@@ -43,9 +59,9 @@ func TestArchiveVehicleFlow(t *testing.T) {
 	expect(t, page, http.StatusOK, "Archived", `action="`+path+`/restore"`, "To update its odometer, log services, or add items and kits")
 	// Nothing new for it: no service, kit or item buttons, and its reading only a picture.
 	expectNot(t, page, `href="/services/new?vehicle=`, `href="/kits/new?vehicle=`, `href="/items/new?vehicle=`, `action="`+path+`/odometer"`, "dial-open")
-	expectNot(t, a.get("/vehicles"), `href="`+path+`"`)
-	expect(t, a.get("/vehicles"), http.StatusOK, "1 archived vehicle")
-	expect(t, a.get("/vehicles?archived=1"), http.StatusOK, `href="`+path+`"`, "Active vehicles", `<span class="badge badge-muted" data-hint="Archived `, `<svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> <span class="badge-word">Archived</span></span>`)
+	expectNot(t, a.get("/garage"), `href="`+path+`"`)
+	expect(t, a.get("/garage"), http.StatusOK, "1 archived vehicle")
+	expect(t, a.get("/garage?archived=1"), http.StatusOK, `href="`+path+`"`, "Active vehicles", `<span class="badge badge-muted" data-hint="Archived `, `<svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> <span class="badge-word">Archived</span></span>`)
 	// Pickers leave it out; items tagged with it keep the tag when saved.
 	form := a.get("/services/new")
 	expect(t, form, http.StatusOK, `<span class="dot"></span>KTM 1290</label>`)
@@ -67,7 +83,7 @@ func TestArchiveVehicleFlow(t *testing.T) {
 	}
 	stays()
 	expect(t, a.postV(path+"/restore", nil), http.StatusSeeOther)
-	expect(t, a.get("/vehicles"), http.StatusOK, `href="`+path+`"`)
+	expect(t, a.get("/garage"), http.StatusOK, `href="`+path+`"`)
 	// The odometer can't go below the service's reading.
 	expect(t, a.post(path+"/odometer", url.Values{"odometer": {"11000"}}), http.StatusUnprocessableEntity,
 		`class="flash flash-error"`, "12\u202f000 km", `name="odometer" value="11000"`)
@@ -103,7 +119,7 @@ func TestOnlyArchivedVehicles(t *testing.T) {
 	home := a.get("/")
 	expect(t, home, http.StatusOK, "<h3>No active vehicles</h3><p>All of yours are archived.</p>", "No active kits")
 	expectNot(t, home, "Welcome to Pitbox", "to start tagging items", "No kits yet")
-	expect(t, a.get("/vehicles"), http.StatusOK, "No active vehicles", "2 archived vehicles")
+	expect(t, a.get("/garage"), http.StatusOK, "No active vehicles", "2 archived vehicles")
 	expect(t, a.get("/items/new"), http.StatusOK, "No active vehicles.")
 	services := a.get("/services")
 	expect(t, services, http.StatusOK, "<h3>No active kits</h3>")
@@ -116,7 +132,7 @@ func TestOnlyArchivedVehicles(t *testing.T) {
 	// The forms themselves say why, and lead to the archived ones.
 	for _, page := range []string{"/services/new", "/kits/new"} {
 		form := a.get(page)
-		expect(t, form, http.StatusOK, "No active vehicles", `href="/vehicles?archived=1"`)
+		expect(t, form, http.StatusOK, "No active vehicles", `href="/garage?archived=1"`)
 		expectNot(t, form, "Add a vehicle first", "The parts below")
 	}
 }
@@ -128,7 +144,7 @@ func TestOnlyArchivedVehicles(t *testing.T) {
 func TestVehicleEditFormHasNoOdometer(t *testing.T) {
 	a := newApp(t)
 	k390, _ := a.seed()
-	path := "/vehicles/" + itoa(k390)
+	path := "/garage/" + itoa(k390)
 	edit := a.get(path + "/edit")
 	expect(t, edit, http.StatusOK, "<h2>Purchase</h2>", `name="purchased_on"`, `name="odometer_at_purchase"`)
 	expectNot(t, edit, `name="odometer"`, `odometer_was`)
@@ -151,7 +167,7 @@ func TestVehicleEditFormHasNoOdometer(t *testing.T) {
 	// Archived vehicles still show their kits.
 	expect(t, a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Oil service"}}), http.StatusSeeOther)
 	expect(t, a.postV(path+"/archive", nil), http.StatusSeeOther)
-	expect(t, a.get("/vehicles?archived=1"), http.StatusOK, "<strong>1</strong> kit")
+	expect(t, a.get("/garage?archived=1"), http.StatusOK, "<strong>1</strong> kit")
 }
 
 // Add vehicle opens with Motorcycle picked. A type is still required:
@@ -159,25 +175,25 @@ func TestVehicleEditFormHasNoOdometer(t *testing.T) {
 // says so under Type, keeping what was typed.
 func TestVehicleTypeIsChosen(t *testing.T) {
 	a := newApp(t)
-	form := a.get("/vehicles/new")
+	form := a.get("/garage/new")
 	expect(t, form, http.StatusOK, `name="kind" value="motorcycle" checked`, `placeholder="e.g. Happiness"`)
 	expectNot(t, form, `name="kind" value="car" checked`, `name="kind" value="other" checked`)
-	rec := a.post("/vehicles", url.Values{"name": {"Kestrel"}, "kind": {""}})
+	rec := a.post("/garage", url.Values{"name": {"Kestrel"}, "kind": {""}})
 	expect(t, rec, http.StatusUnprocessableEntity, `value="Kestrel"`, `id="kind-err"`, "Choose Motorcycle, Car or Other")
-	expect(t, a.post("/vehicles", url.Values{"name": {"Kestrel"}, "kind": {"car"}}), http.StatusSeeOther)
+	expect(t, a.post("/garage", url.Values{"name": {"Kestrel"}, "kind": {"car"}}), http.StatusSeeOther)
 }
 
 // A VIN entered is a real one and no other vehicle's: the form comes back
 // with the error under VIN, keeping what was typed.
 func TestVehicleVIN(t *testing.T) {
 	a := newApp(t)
-	expect(t, a.post("/vehicles", url.Values{"name": {"Falcon"}, "vin": {"smpt est0123 456789"}}), http.StatusSeeOther)
-	expect(t, a.post("/vehicles", url.Values{"name": {"Lark"}, "vin": {"SMP1"}}), http.StatusUnprocessableEntity,
+	expect(t, a.post("/garage", url.Values{"name": {"Falcon"}, "vin": {"smpt est0123 456789"}}), http.StatusSeeOther)
+	expect(t, a.post("/garage", url.Values{"name": {"Lark"}, "vin": {"SMP1"}}), http.StatusUnprocessableEntity,
 		`id="vin-err"`, "A VIN is 17 letters and digits, without I, O or Q", `value="SMP1"`)
-	expect(t, a.post("/vehicles", url.Values{"name": {"Lark"}, "vin": {"SMPTEST0123456789"}}), http.StatusUnprocessableEntity,
+	expect(t, a.post("/garage", url.Values{"name": {"Lark"}, "vin": {"SMPTEST0123456789"}}), http.StatusUnprocessableEntity,
 		`id="vin-err"`, "Falcon has this VIN already", `value="SMPTEST0123456789"`)
-	expect(t, a.post("/vehicles", url.Values{"name": {"Lark"}, "vin": {""}}), http.StatusSeeOther)
-	expect(t, a.get("/vehicles"), http.StatusOK, "Falcon", "Lark")
+	expect(t, a.post("/garage", url.Values{"name": {"Lark"}, "vin": {""}}), http.StatusSeeOther)
+	expect(t, a.get("/garage"), http.StatusOK, "Falcon", "Lark")
 }
 
 // What is only shown (make, model, year, VIN, plate) is optional: a
@@ -185,16 +201,16 @@ func TestVehicleVIN(t *testing.T) {
 // schedules count from is required.
 func TestVehicleDisplayFieldsAreOptional(t *testing.T) {
 	a := newApp(t)
-	form := a.get("/vehicles/new")
+	form := a.get("/garage/new")
 	expect(t, form, http.StatusOK, `<label for="make">Make</label>`, `<label for="vin">VIN</label>`,
 		`<label for="odometer">Odometer<span class="label-unit"></span></label><span class="req"`, `<label for="purchased_on">Purchased on</label><span class="req"`)
-	expect(t, a.post("/vehicles", url.Values{"name": {"Pedal bike"}, "kind": {"other"}, "odometer": {""}, "purchased_on": {""}, "bought": {""}}),
+	expect(t, a.post("/garage", url.Values{"name": {"Pedal bike"}, "kind": {"other"}, "odometer": {""}, "purchased_on": {""}, "bought": {""}}),
 		http.StatusUnprocessableEntity, "Odometer is required", "Purchased on is required", "Choose New or Used or demo")
 	// Bought used, what it was at and when it was first registered too.
-	expect(t, a.post("/vehicles", url.Values{"name": {"Pedal bike"}, "kind": {"other"}, "bought": {"used"},
+	expect(t, a.post("/garage", url.Values{"name": {"Pedal bike"}, "kind": {"other"}, "bought": {"used"},
 		"odometer_at_purchase": {""}, "first_registered_on": {""}}),
 		http.StatusUnprocessableEntity, "Odometer at purchase is required", "First registered on is required")
-	rec := a.post("/vehicles", url.Values{"name": {"Pedal bike"}, "kind": {"other"}})
+	rec := a.post("/garage", url.Values{"name": {"Pedal bike"}, "kind": {"other"}})
 	expect(t, rec, http.StatusSeeOther)
 	page := a.get(rec.Header().Get("Location"))
 	expect(t, page, http.StatusOK, "<dt>Purchased</dt>")
@@ -205,10 +221,10 @@ func TestVehicleDisplayFieldsAreOptional(t *testing.T) {
 // as 0 km wherever a reading shows, never as nothing.
 func TestZeroKilometres(t *testing.T) {
 	a := newApp(t)
-	rec := a.post("/vehicles", url.Values{"name": {"Pedal bike"}, "kind": {"other"}, "odometer": {"0"}})
+	rec := a.post("/garage", url.Values{"name": {"Pedal bike"}, "kind": {"other"}, "odometer": {"0"}})
 	expect(t, rec, http.StatusSeeOther)
 	id := itoa(mustID(t, rec.Header().Get("Location")))
-	expect(t, a.get("/vehicles"), http.StatusOK, "<strong>0</strong><span>km</span>")
+	expect(t, a.get("/garage"), http.StatusOK, "<strong>0</strong><span>km</span>")
 	expect(t, a.get("/"), http.StatusOK, "0 items · 0 km")
 	expect(t, a.get("/services/new?vehicle="+id), http.StatusOK, `placeholder="Last reading 0 km"`, `data-odometer="0 km"`)
 	rec = a.post("/services", url.Values{"vehicle_id": {id}, "title": {"Chain clean"}, "performed_on": {"2026-10-29"}, "odometer": {"0"}})
@@ -220,11 +236,11 @@ func TestZeroKilometres(t *testing.T) {
 func TestVehicleMakeModelSuggestions(t *testing.T) {
 	a := newApp(t)
 	// Fresh app has empty makes and models datalists.
-	newForm := a.get("/vehicles/new")
+	newForm := a.get("/garage/new")
 	expect(t, newForm, http.StatusOK, `<datalist id="makes"></datalist>`, `<datalist id="models"></datalist>`)
 
 	// Creating a vehicle adds its make and model to suggestions.
-	rec := a.post("/vehicles", url.Values{
+	rec := a.post("/garage", url.Values{
 		"name":  {"Lark"},
 		"kind":  {"motorcycle"},
 		"make":  {"KTM"},
@@ -233,7 +249,7 @@ func TestVehicleMakeModelSuggestions(t *testing.T) {
 	})
 	expect(t, rec, http.StatusSeeOther)
 
-	after := a.get("/vehicles/new")
+	after := a.get("/garage/new")
 	expect(t, after, http.StatusOK,
 		`<datalist id="makes"><option value="KTM"></datalist>`,
 		`<datalist id="models"><option value="390 Adventure"></datalist>`,
@@ -245,14 +261,14 @@ func TestVehicleMakeModelSuggestions(t *testing.T) {
 // the vehicle (CSS). Changing it converts nothing.
 func TestDistanceUnit(t *testing.T) {
 	a := newApp(t)
-	form := a.get("/vehicles/new")
+	form := a.get("/garage/new")
 	expect(t, form, http.StatusOK, `name="distance_unit" value="km" checked`, `name="distance_unit" value="mi">`,
 		`<label for="odometer">Odometer<span class="label-unit"></span></label>`,
 		`Odometer at purchase<span class="label-unit"></span>`, "<h2>Odometer</h2>")
-	expect(t, a.post("/vehicles", url.Values{"name": {"NoUnit"}, "distance_unit": {""}}), http.StatusUnprocessableEntity,
+	expect(t, a.post("/garage", url.Values{"name": {"NoUnit"}, "distance_unit": {""}}), http.StatusUnprocessableEntity,
 		`id="distance_unit-err"`, "Choose km or mi")
-	expect(t, a.post("/vehicles", url.Values{"name": {"Lark"}, "odometer": {"8000"}}), http.StatusSeeOther)
-	rec := a.post("/vehicles", url.Values{
+	expect(t, a.post("/garage", url.Values{"name": {"Lark"}, "odometer": {"8000"}}), http.StatusSeeOther)
+	rec := a.post("/garage", url.Values{
 		"name": {"Falcon"}, "kind": {"motorcycle"}, "color": {"#2563eb"}, "odometer": {"12000"}, "distance_unit": {"mi"},
 	})
 	expect(t, rec, http.StatusSeeOther)
@@ -261,7 +277,7 @@ func TestDistanceUnit(t *testing.T) {
 	expect(t, a.get(vPath), http.StatusOK, `aria-label="Odometer in mi"`, "<strong>12\u202f000</strong> <span class=\"dial-unit\">mi<svg", `data-distance="mi" data-last="12000"`)
 	// Its edit form's examples are in mi too, with km's for a switch.
 	expect(t, a.get(vPath+"/edit"), http.StatusOK, `placeholder="e.g. 1460" data-example-km="e.g. 2350" data-example-mi="e.g. 1460"`)
-	list := a.get("/vehicles")
+	list := a.get("/garage")
 	// A card shows the figure, then its unit under it: each vehicle its own.
 	expect(t, list, http.StatusOK, "12\u202f000</strong><span>mi</span>", "8\u202f000</strong><span>km</span>")
 	// The kit and service forms carry the vehicle's unit for their labels.
@@ -281,13 +297,13 @@ func TestDistanceUnit(t *testing.T) {
 	// Changed to km, the numbers stay as they were.
 	expect(t, a.postV(vPath, url.Values{"name": {"Falcon"}, "kind": {"motorcycle"}, "color": {"#2563eb"}, "distance_unit": {"km"}}), http.StatusSeeOther)
 	expect(t, a.get(vPath), http.StatusOK, `aria-label="Odometer in km"`, `value="12500"`)
-	expect(t, a.get("/vehicles"), http.StatusOK, "12\u202f500</strong><span>km</span>")
+	expect(t, a.get("/garage"), http.StatusOK, "12\u202f500</strong><span>km</span>")
 }
 
 func TestVehiclePurchaseBaselineFlow(t *testing.T) {
 	a := newApp(t)
 	// Create vehicle with purchase baseline
-	rec := a.post("/vehicles", url.Values{
+	rec := a.post("/garage", url.Values{
 		"name":                 {"Falcon"},
 		"kind":                 {"motorcycle"},
 		"color":                {"#2563eb"},
@@ -333,7 +349,7 @@ func TestVehiclePurchaseBaselineFlow(t *testing.T) {
 // warranty (Ends soon by the mi distance, 600), and the store's messages.
 func TestDistanceUnitEverywhere(t *testing.T) {
 	a := newApp(t)
-	rec := a.post("/vehicles", url.Values{"name": {"Falcon"}, "distance_unit": {"mi"}, "odometer": {"12000"},
+	rec := a.post("/garage", url.Values{"name": {"Falcon"}, "distance_unit": {"mi"}, "odometer": {"12000"},
 		"has_warranty": {"1"}, "warranty_ends_on": {"2029-12-31"}, "warranty_ends_at": {"12800"}})
 	expect(t, rec, http.StatusSeeOther)
 	vPath := rec.Header().Get("Location")
@@ -366,7 +382,7 @@ func TestVehicleNamesWhatItKeeps(t *testing.T) {
 	if f := flashOf(t, a.postV(page+"/archive", nil)); f.Message != "Archived KTM 390. Its kit stays; restore it any time." {
 		t.Errorf("message = %q", f.Message)
 	}
-	expect(t, a.get("/vehicles?archived=1"), http.StatusOK, "<title>Archived vehicles ·", "<h1>Archived vehicles</h1>", "<span>Open one to restore it.</span>")
+	expect(t, a.get("/garage?archived=1"), http.StatusOK, "<title>Archived vehicles ·", "<h1>Archived vehicles</h1>", "<span>Open one to restore it.</span>")
 	expect(t, a.get(kit), http.StatusOK, "Never done")
 	expectNot(t, a.get(kit), "Not done yet")
 	// Nothing more will come, so nothing is "yet".
@@ -375,7 +391,7 @@ func TestVehicleNamesWhatItKeeps(t *testing.T) {
 	expect(t, a.get("/activity?v="+itoa(k390)+"&kind=used"), http.StatusOK, "Nothing matches")
 
 	expect(t, a.postV(page+"/restore", nil), http.StatusSeeOther)
-	expectNot(t, a.get("/vehicles?archived=1"), "Open one to restore it")
+	expectNot(t, a.get("/garage?archived=1"), "Open one to restore it")
 	expect(t, a.post("/services", url.Values{"vehicle_id": {itoa(k390)}, "title": {"Chain clean"}, "performed_on": {"2026-10-20"}, "odometer": {"10000"}}), http.StatusSeeOther)
 	expect(t, a.get(page), http.StatusOK, "It has 1 service and 1 kit, so", "keeps its service and kit,")
 	if f := flashOf(t, a.postV(page+"/archive", nil)); f.Message != "Archived KTM 390. Its service and kit stay; restore it any time." {
@@ -383,7 +399,7 @@ func TestVehicleNamesWhatItKeeps(t *testing.T) {
 	}
 
 	// Its last records deleted in another tab leave nothing to name.
-	made = a.post("/vehicles", url.Values{"name": {"Heron"}})
+	made = a.post("/garage", url.Values{"name": {"Heron"}})
 	expect(t, made, http.StatusSeeOther)
 	heron := made.Header().Get("Location")
 	if f := flashOf(t, a.post(heron+"/archive", url.Values{"version": {"1"}})); f.Message != "Archived Heron. Restore it any time." {
@@ -391,7 +407,7 @@ func TestVehicleNamesWhatItKeeps(t *testing.T) {
 	}
 
 	// One without items, kits or services.
-	made = a.post("/vehicles", url.Values{"name": {"Plover"}})
+	made = a.post("/garage", url.Values{"name": {"Plover"}})
 	expect(t, made, http.StatusSeeOther)
 	empty := made.Header().Get("Location")
 	rec := a.get(empty)
@@ -431,7 +447,7 @@ func heroSays(t *testing.T, rec *httptest.ResponseRecorder, want ...string) {
 // the dial, which keeps what was typed when it is refused.
 func TestVehicleTopCard(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
-	rec := a.post("/vehicles", url.Values{"name": {"Falcon"}, "kind": {"motorcycle"}, "make": {"KTM"}, "model": {"390 Adventure"}, "color": {"#2563eb"},
+	rec := a.post("/garage", url.Values{"name": {"Falcon"}, "kind": {"motorcycle"}, "make": {"KTM"}, "model": {"390 Adventure"}, "color": {"#2563eb"},
 		"odometer": {"5000"}, "purchased_on": {"2026-06-01"}, "odometer_at_purchase": {"0"}, "vin": {"VBKTEST0000012345"}, "plate": {"XX 12 ABC"},
 		"notes": {"Rear axle: 98 Nm"}})
 	expect(t, rec, http.StatusSeeOther)

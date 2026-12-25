@@ -76,17 +76,17 @@ func TestWorkingOnSwitch(t *testing.T) {
 		"/?v=all":                                        "/",
 		"/items/1":                                       "/items/1", // a record stays as it is
 		// A vehicle's page: the one now worked on (the other is out of view).
-		"/vehicles/" + itoa(k390):           "/vehicles/" + itoa(k1290),
-		"/vehicles/" + itoa(k390) + "/edit": "/vehicles/" + itoa(k1290),
-		"/vehicles?archived=1":              "/vehicles/" + itoa(k1290),
+		"/garage/" + itoa(k390):           "/garage/" + itoa(k1290),
+		"/garage/" + itoa(k390) + "/edit": "/garage/" + itoa(k1290),
+		"/garage?archived=1":              "/garage/" + itoa(k1290),
 	} {
 		expectRedirect(t, post(itoa(k1290), ref), want)
 	}
 	// Stopping on a vehicle's page lists them all.
-	expectRedirect(t, post("", "/vehicles/"+itoa(k390)), "/vehicles")
-	expectRedirect(t, post("", "/vehicles/"+itoa(k390)+"/edit"), "/vehicles")
+	expectRedirect(t, post("", "/garage/"+itoa(k390)), "/garage")
+	expectRedirect(t, post("", "/garage/"+itoa(k390)+"/edit"), "/garage")
 	// A vehicle that isn't there (or archived) can't be worked on: the list.
-	expectRedirect(t, post("99999", "/vehicles/"+itoa(k390)), "/vehicles")
+	expectRedirect(t, post("99999", "/garage/"+itoa(k390)), "/garage")
 	// An empty vehicle stops.
 	rec = post("", "/stock?general=1&v="+itoa(k390))
 	expectRedirect(t, rec, "/stock")
@@ -216,9 +216,9 @@ func TestWorkingOnPages(t *testing.T) {
 	t.Run("links to another vehicle's list are hidden", func(t *testing.T) {
 		// They would show the worked-on vehicle's list instead. (Another
 		// vehicle's page is out of view meanwhile; its own links to them.)
-		expect(t, a.getWorking("/vehicles/"+w, w), http.StatusOK, "Stock list <svg", `href="/services?v=`+w+`"`)
-		expect(t, a.get("/vehicles/"+itoa(k1290)), http.StatusOK, "Stock list <svg")
-		// The dashboard leaves out its Vehicles panel (and its Stock link).
+		expect(t, a.getWorking("/garage/"+w, w), http.StatusOK, "Stock list <svg", `href="/services?v=`+w+`"`)
+		expect(t, a.get("/garage/"+itoa(k1290)), http.StatusOK, "Stock list <svg")
+		// The dashboard leaves out its Garage card (and its Stock link).
 		dash := a.getWorking("/?v="+w, w)
 		expect(t, dash, http.StatusOK)
 		expectNot(t, dash, `All vehicles <svg`, `">Stock <svg`)
@@ -236,13 +236,13 @@ func TestWorkingOnPages(t *testing.T) {
 		expectNot(t, rec, `">Show KTM 1290 stock</span>`)
 	})
 	t.Run("records and global pages are not filtered", func(t *testing.T) {
-		for _, path := range []string{"/trash", "/items/" + itoa(itemID(t, a.store, "Hiflofiltro")), "/vehicles/" + w} {
+		for _, path := range []string{"/trash", "/items/" + itoa(itemID(t, a.store, "Hiflofiltro")), "/garage/" + w} {
 			expect(t, a.getWorking(path, w), http.StatusOK, workingBar)
 		}
 	})
 	t.Run("another vehicle is out of view", func(t *testing.T) {
 		// What belongs to another vehicle (its page, kits and services, their
-		// edit forms), the vehicles list and Add vehicle wait until you
+		// edit forms), the Garage and Add vehicle wait until you
 		// switch or stop: an old link or bookmark opens the vehicle worked on.
 		kin := stock.KitInput{VehicleID: k1290, Name: "Far kit", Lines: []stock.KitLineInput{{ItemID: ring, Quantity: 1, Unit: stock.UnitPiece}}}
 		kin.Normalize()
@@ -255,13 +255,13 @@ func TestWorkingOnPages(t *testing.T) {
 			t.Fatalf("the KTM 1290's services: %v, %v", services, err)
 		}
 		farService := itoa(services[0].ID)
-		k, own := itoa(k1290), "/vehicles/"+w
+		k, own := itoa(k1290), "/garage/"+w
 		for path, want := range map[string]string{
-			"/vehicles":                            own,
-			"/vehicles?archived=1":                 own,
-			"/vehicles/new":                        own,
-			"/vehicles/" + k:                       own,
-			"/vehicles/" + k + "/edit":             own,
+			"/garage":                              own,
+			"/garage?archived=1":                   own,
+			"/garage/new":                          own,
+			"/garage/" + k:                         own,
+			"/garage/" + k + "/edit":               own,
 			"/kits/" + itoa(farKit):                own,
 			"/kits/" + itoa(farKit) + "/edit":      own,
 			"/kits/" + itoa(farKit) + "?sort=name": own,
@@ -297,10 +297,10 @@ func TestWorkingOnPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		f := vehicleFormFrom(v)
-		rec = a.postWorking("/vehicles/"+k, url.Values{"name": {f.Name}, "notes": {"Saved from before"}, "kind": {f.Kind}, "color": {f.Color},
+		rec = a.postWorking("/garage/"+k, url.Values{"name": {f.Name}, "notes": {"Saved from before"}, "kind": {f.Kind}, "color": {f.Color},
 			"purchased_on": {f.PurchasedOn}, "odometer_at_purchase": {f.OdometerAtPurchase}, "version": {itoa(int64(f.Version))}}, w)
-		expectRedirect(t, rec, "/vehicles/"+k)
-		expectRedirect(t, a.getWorking("/vehicles/"+k, w), own)
+		expectRedirect(t, rec, "/garage/"+k)
+		expectRedirect(t, a.getWorking("/garage/"+k, w), own)
 		if v, err := a.store.GetVehicle(ctx, k1290); err != nil || v.Notes != "Saved from before" {
 			t.Errorf("the save from before: %q, %v", v.Notes, err)
 		}
@@ -403,7 +403,7 @@ func TestWorkingOnPages(t *testing.T) {
 		}
 		k := itoa(k1290)
 		// Its pages are out of view (above); the vehicle worked on's offer it.
-		expect(t, a.getWorking("/vehicles/"+w, w), http.StatusOK, `href="/services/new?vehicle=`+w+`"`, `href="/kits/new?vehicle=`+w+`"`)
+		expect(t, a.getWorking("/garage/"+w, w), http.StatusOK, `href="/services/new?vehicle=`+w+`"`, `href="/kits/new?vehicle=`+w+`"`)
 		expect(t, a.get("/kits/"+itoa(kit)), http.StatusOK, `href="/services/new?kit=`+itoa(kit)+`"`)
 		// Old links open the worked-on vehicle's form.
 		for path, want := range map[string]string{
@@ -485,34 +485,34 @@ func TestWorkingOnPages(t *testing.T) {
 	})
 }
 
-// While a vehicle is worked on, the nav's Vehicles is that vehicle's page
+// While a vehicle is worked on, the nav's Garage is that vehicle's page
 // (Vehicle, its kind icon); the bar's name is plain text, no link; the list
 // is out of view until you stop.
 func TestWorkingOnNav(t *testing.T) {
 	a := newApp(t)
 	k390, _ := a.seed()
 	w := itoa(k390)
-	nav := `<a class="nav-vehicle" href="/vehicles/` + w + `"`
-	barLink := `<a class="working-name" href="/vehicles/` + w + `">`
+	nav := `<a class="nav-vehicle" href="/garage/` + w + `"`
+	barLink := `<a class="working-name" href="/garage/` + w + `">`
 	for _, path := range []string{"/shopping?v=" + w, "/trash", "/stock?general=1&v=" + w} {
 		rec := a.getWorking(path, w)
 		expect(t, rec, http.StatusOK, nav, `"></use></svg>Vehicle</a>`, `<span class="working-name">`)
-		expectNot(t, rec, `<a href="/vehicles" `, barLink)
+		expectNot(t, rec, `<a href="/garage" `, barLink)
 	}
 	// The list opens the vehicle's page.
-	expectRedirect(t, a.getWorking("/vehicles", w), "/vehicles/"+w)
-	own := a.getWorking("/vehicles/"+w, w)
+	expectRedirect(t, a.getWorking("/garage", w), "/garage/"+w)
+	own := a.getWorking("/garage/"+w, w)
 	expect(t, own, http.StatusOK, `<span class="working-name">`, nav+` aria-current="page"`)
-	expectNot(t, own, barLink, `<a class="btn btn-ghost" href="/vehicles">`)
+	expectNot(t, own, barLink, `<a class="btn btn-ghost" href="/garage">`)
 	// Without one: the list, under its own name.
 	rec := a.get("/shopping")
-	expect(t, rec, http.StatusOK, `<a href="/vehicles" >`, `#i-warehouse"></use></svg>Vehicles</a>`)
+	expect(t, rec, http.StatusOK, `<a href="/garage" >`, `#i-warehouse"></use></svg>Garage</a>`)
 	expectNot(t, rec, `class="nav-vehicle"`)
 	// The phone's More opens the sidebar, which leaves out what the
-	// tabbar has; Activity and Trash moved off the vehicles list into it.
+	// tabbar has; Activity and Trash moved off the Garage into it.
 	rec = a.getWorking("/activity?general=1&v="+w, w)
 	expect(t, rec, http.StatusOK, `<div class="sidebar" id="more" popover`, `popovertarget="more" class="current"`, `href="/stock" class="tab-dup"`)
-	expectNot(t, a.get("/vehicles"), `href="/activity"><svg`, `Trash (`)
+	expectNot(t, a.get("/garage"), `href="/activity"><svg`, `Trash (`)
 	// One place to choose the vehicle, the sidebar's Work on list (in More
 	// on a phone): the bar only stops, and Appearance, in the sheet, has
 	// its way back to More.
@@ -795,7 +795,7 @@ func TestShoppingSoleVehicle(t *testing.T) {
 func TestWorkingOnOffer(t *testing.T) {
 	a := newApp(t)
 	k390, k1290 := a.seed()
-	own := "/vehicles/" + itoa(k390)
+	own := "/garage/" + itoa(k390)
 	offer := `<button class="working-on working-off" type="submit" name="vehicle" value="` + itoa(k390) + `"`
 	rec := a.get(own)
 	expect(t, rec, http.StatusOK, offer, "Work on KTM 390")
@@ -810,14 +810,14 @@ func TestWorkingOnOffer(t *testing.T) {
 	expect(t, rec, http.StatusOK, workingBar, "Working on <strong>KTM 390</strong>")
 	expectNot(t, rec, "working-off")
 	// Only on the vehicle's own page.
-	for _, path := range []string{own + "/edit", "/stock", "/vehicles", "/"} {
+	for _, path := range []string{own + "/edit", "/stock", "/garage", "/"} {
 		expectNot(t, a.get(path), "working-off")
 	}
 	// Not for an archived vehicle, which can't be worked on.
 	if err := a.store.ArchiveVehicle(context.Background(), k1290, cur(t, a.store, store.WhatVehicle, k1290)); err != nil {
 		t.Fatal(err)
 	}
-	expectNot(t, a.get("/vehicles/"+itoa(k1290)), "working-off")
+	expectNot(t, a.get("/garage/"+itoa(k1290)), "working-off")
 	// With one active vehicle left there is nothing to choose.
 	expectNot(t, a.get(own), "working-off")
 }

@@ -108,9 +108,9 @@ func TestDeletingAServicePutsTheOdometerBack(t *testing.T) {
 	k390, _ := a.seed()
 	rec := a.post("/services", url.Values{"vehicle_id": {itoa(k390)}, "title": {"Chain clean"}, "performed_on": {"2026-10-29"}, "odometer": {"120000"}})
 	expect(t, rec, http.StatusSeeOther)
-	expect(t, a.get("/vehicles/"+itoa(k390)), http.StatusOK, `name="odometer" value="120000"`)
+	expect(t, a.get("/garage/"+itoa(k390)), http.StatusOK, `name="odometer" value="120000"`)
 	expect(t, a.postV(rec.Header().Get("Location")+"/delete", nil), http.StatusSeeOther)
-	expect(t, a.get("/vehicles/"+itoa(k390)), http.StatusOK, `name="odometer" value="10000"`)
+	expect(t, a.get("/garage/"+itoa(k390)), http.StatusOK, `name="odometer" value="10000"`)
 }
 
 func TestEditService(t *testing.T) {
@@ -187,7 +187,7 @@ func TestServicesShowLabour(t *testing.T) {
 	services := a.get("/services")
 	expect(t, services, http.StatusOK, "350.00 EUR labour", total)
 	expectNot(t, services, "labour in total")
-	vehicle := a.get("/vehicles/" + itoa(k390))
+	vehicle := a.get("/garage/" + itoa(k390))
 	expect(t, vehicle, http.StatusOK, "350.00 EUR labour",
 		`<div class="card-foot"><span class="total"><span>Labour in total</span><strong>350.00 EUR</strong></span></div>`)
 	expectNot(t, vehicle, "EUR labour</span><span>·")
@@ -200,7 +200,7 @@ func TestServicesNoLabourNoFooter(t *testing.T) {
 	// Its kits card keeps a footer for Add kit, with no total.
 	expectNot(t, a.get("/services"), `<span class="total">`, "Labour in total")
 	// The vehicle page's Service kits keeps its footer for Add kit.
-	expectNot(t, a.get("/vehicles/"+itoa(k390)), `<span class="total">`, "Labour in total")
+	expectNot(t, a.get("/garage/"+itoa(k390)), `<span class="total">`, "Labour in total")
 }
 
 func TestServicesPaging(t *testing.T) {
@@ -242,15 +242,15 @@ func TestArchiveKitFlow(t *testing.T) {
 	page = a.get(kit)
 	expect(t, page, http.StatusOK, "Archived", `action="`+kit+`/restore"`)
 	expectNot(t, page, `href="/services/new?kit=`)
-	expect(t, a.get("/vehicles/"+itoa(k390)), http.StatusOK, "Oil service", "badge badge-muted", `class="kit-row muted"`)
+	expect(t, a.get("/garage/"+itoa(k390)), http.StatusOK, "Oil service", "badge badge-muted", `class="kit-row muted"`)
 	expect(t, a.get("/services"), http.StatusOK, "1 archived kit <svg")
 	expect(t, a.get("/services?archived=1"), http.StatusOK, "Oil service", `#i-chevron-left"></use></svg> Active kits`)
 	// Archiving the vehicle hides its kits from the all-vehicles services page,
 	// but keeps them visible when filtered to that vehicle.
-	expect(t, a.postV("/vehicles/"+itoa(k390)+"/archive", nil), http.StatusSeeOther)
+	expect(t, a.postV("/garage/"+itoa(k390)+"/archive", nil), http.StatusSeeOther)
 	expectNot(t, a.get("/services"), "archived kit <svg")
 	expect(t, a.get("/services?v="+itoa(k390)), http.StatusOK, "1 archived kit <svg")
-	expect(t, a.postV("/vehicles/"+itoa(k390)+"/restore", nil), http.StatusSeeOther)
+	expect(t, a.postV("/garage/"+itoa(k390)+"/restore", nil), http.StatusSeeOther)
 	expect(t, a.get("/services"), http.StatusOK, "1 archived kit <svg")
 	expect(t, a.postV(kit+"/restore", nil), http.StatusSeeOther)
 	expectNot(t, a.get("/services"), "archived kit <svg")
@@ -269,7 +269,7 @@ func TestServicePartsGoWithTheirService(t *testing.T) {
 		t.Fatal(err)
 	}
 	had := a.quantity(t, oil)
-	rec := a.post("/vehicles", url.Values{"name": {"Spare bike"}, "kind": {"motorcycle"}})
+	rec := a.post("/garage", url.Values{"name": {"Spare bike"}, "kind": {"motorcycle"}})
 	expect(t, rec, http.StatusSeeOther)
 	v := rec.Header().Get("Location")
 	rec = a.post("/services", url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(mustID(t, v))}, "title": {"Top up"}, "performed_on": {"2026-10-29"},
@@ -851,7 +851,7 @@ func TestKitMissingStates(t *testing.T) {
 		t.Fatal(err)
 	}
 	page = a.get(otherURL)
-	expect(t, page, http.StatusOK, "1 part · 1 missing", `<a class="chip" href="/vehicles/`+itoa(k1290)+`"`, "Restore KTM 1290 to log this service.")
+	expect(t, page, http.StatusOK, "1 part · 1 missing", `<a class="chip" href="/garage/`+itoa(k1290)+`"`, "Restore KTM 1290 to log this service.")
 	// From a page opened before: refused, as for an archived kit.
 	if f := flashOf(t, a.post(otherURL+"/shortfall", url.Values{"halfway": {"0"}})); f.Kind != "error" || f.Message != "KTM 1290 is archived; restore it first." {
 		t.Errorf("an archived vehicle's kit: flash = %+v", f)
@@ -1187,8 +1187,8 @@ func TestKitAndVehicleFormEdges(t *testing.T) {
 		t.Errorf("Add to shopping list on an archived kit listed %+v (%v)", list, err)
 	}
 
-	expect(t, a.post("/vehicles", url.Values{"name": {"Old Car"}, "kind": {"car"}, "purchased_on": {"1987-05-01"}}), http.StatusSeeOther)
-	expect(t, a.post("/vehicles", url.Values{"name": {"New Car"}, "kind": {"car"}, "purchased_on": {"2026-12-01"}}),
+	expect(t, a.post("/garage", url.Values{"name": {"Old Car"}, "kind": {"car"}, "purchased_on": {"1987-05-01"}}), http.StatusSeeOther)
+	expect(t, a.post("/garage", url.Values{"name": {"New Car"}, "kind": {"car"}, "purchased_on": {"2026-12-01"}}),
 		http.StatusUnprocessableEntity, "That is in the future")
 }
 
@@ -1304,7 +1304,7 @@ func TestKitDuplicate(t *testing.T) {
 	if id := mustID(t, rec.Header().Get("Location")); id == src {
 		t.Fatalf("saved over the kit it was duplicated from")
 	}
-	expect(t, a.get("/vehicles/"+itoa(k1290)), http.StatusOK, "Oil service")
+	expect(t, a.get("/garage/"+itoa(k1290)), http.StatusOK, "Oil service")
 	expect(t, a.get(kitPath(src)), http.StatusOK, "Rear Brake Pads")
 	// A vehicle asked for is chosen, and the copy keeps the parts that fit it.
 	form = a.get(dup + "&vehicle=" + itoa(k1290))
@@ -1337,7 +1337,7 @@ func TestKitDuplicate(t *testing.T) {
 	// While a vehicle is worked on, the copy is for it, and another
 	// vehicle's kit is out of view, as its page is.
 	expect(t, a.getWorking(dup, itoa(k390)), http.StatusOK, `name="vehicle_id" value="`+itoa(k390)+`"`)
-	expectRedirect(t, a.getWorking(dup, itoa(k1290)), "/vehicles/"+itoa(k1290))
+	expectRedirect(t, a.getWorking(dup, itoa(k1290)), "/garage/"+itoa(k1290))
 }
 
 // TestServicesAddKitInCard: the Service kits card has its own Add kit, in its
@@ -1444,7 +1444,7 @@ func TestOnlyArchivedKits(t *testing.T) {
 	rec := a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Chain"}})
 	expect(t, rec, http.StatusSeeOther)
 	kit := rec.Header().Get("Location")
-	expect(t, a.get("/vehicles"), http.StatusOK, card("1")+"kit<")
+	expect(t, a.get("/garage"), http.StatusOK, card("1")+"kit<")
 	id, err := strconv.ParseInt(strings.TrimPrefix(kit, "/kits/"), 10, 64)
 	if err != nil {
 		t.Fatal(err)
@@ -1464,10 +1464,10 @@ func TestOnlyArchivedKits(t *testing.T) {
 	rec = a.get("/")
 	expect(t, rec, http.StatusOK, "No active kits<")
 	expectNot(t, rec, "No kits yet")
-	expectNot(t, a.get("/vehicles"), card("1")+"kit<")
+	expectNot(t, a.get("/garage"), card("1")+"kit<")
 	// An archived vehicle's are all counted.
 	expect(t, a.postV(vehiclePath(k390)+"/archive", nil), http.StatusSeeOther)
-	expect(t, a.get("/vehicles?archived=1"), http.StatusOK, card("1")+"kit<")
+	expect(t, a.get("/garage?archived=1"), http.StatusOK, card("1")+"kit<")
 	expect(t, a.get("/services?v="+itoa(k390)), http.StatusOK, "<span>Service kits, and everything you have done.</span>")
 	// An archived kit's Log service, from an old address, goes to its page.
 	rec = a.get("/services/new?kit=" + strings.TrimPrefix(kit, "/kits/"))
@@ -1482,7 +1482,7 @@ func TestOnlyArchivedKits(t *testing.T) {
 func TestKitCopyNoteNamesTheUnit(t *testing.T) {
 	a := newApp(t)
 	k390, k1290 := a.seed()
-	rec := a.post("/vehicles", url.Values{"name": {"Miles"}, "distance_unit": {"mi"}})
+	rec := a.post("/garage", url.Values{"name": {"Miles"}, "distance_unit": {"mi"}})
 	expect(t, rec, http.StatusSeeOther)
 	miles := mustID(t, rec.Header().Get("Location"))
 	kit := func(form url.Values) string {

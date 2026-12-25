@@ -54,7 +54,7 @@ func TestMessagesNameWhatTheyActedOn(t *testing.T) {
 	flash(a.post("/trash/"+itoa(flashOf(t, rec).Undo)+"/restore", nil), "Restored Chain lube to the shopping list")
 
 	// The odometer, and the trash.
-	flash(a.post("/vehicles/"+itoa(k390)+"/odometer", url.Values{"odometer": {"12500"}}), "Set KTM 390's odometer to 12 500 km")
+	flash(a.post("/garage/"+itoa(k390)+"/odometer", url.Values{"odometer": {"12500"}}), "Set KTM 390's odometer to 12 500 km")
 	flash(a.postV("/shopping/"+itoa(lube.ID)+"/delete", nil), "Removed Chain lube from the shopping list")
 	flash(a.post("/trash/empty", nil), "Emptied the trash")
 }

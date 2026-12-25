@@ -92,7 +92,7 @@ func records() []record {
 		{
 			name: "vehicle",
 			make: func(t *testing.T, a *testApp) (string, string) {
-				p := "/vehicles/" + itoa(a.vehicle(t, "KTM 1290"))
+				p := "/garage/" + itoa(a.vehicle(t, "KTM 1290"))
 				return p, p
 			},
 			fields: func(a *testApp, note string) url.Values {
@@ -296,7 +296,7 @@ func TestStaleButtonsAreRefused(t *testing.T) {
 		case strings.HasPrefix(action, "/items/"):
 			it, _ := a.store.GetItem(ctx, mustID(a.t, action))
 			return it.Archived()
-		case strings.HasPrefix(action, "/vehicles/"):
+		case strings.HasPrefix(action, "/garage/"):
 			v, _ := a.store.GetVehicle(ctx, mustID(a.t, action))
 			return v.Archived()
 		}
@@ -311,7 +311,7 @@ func TestStaleButtonsAreRefused(t *testing.T) {
 		case strings.HasPrefix(action, "/items/"):
 			form.Set("part_item", itoa(mustID(t, action)))
 			form.Set("part_qty", "1")
-		case strings.HasPrefix(action, "/vehicles/"):
+		case strings.HasPrefix(action, "/garage/"):
 			form.Set("vehicle_id", itoa(mustID(t, action)))
 		default:
 			form.Set("kit_id", itoa(mustID(t, action)))
