@@ -4465,6 +4465,48 @@ test("a vehicle's long unbroken name wraps on its page and on Stock", async ({ p
   await page.goto(own); // the tests after this one start without it
   await page.locator('.page-head form[action$="/delete"]').evaluate((f: HTMLFormElement) => f.requestSubmit());
   await expect(page).toHaveURL(/\/garage$/);
+  // Its message keeps Undo on the screen.
+  await expect(page.locator(".flash")).toContainText("Deleted Mooo");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  const undo = (await page.getByRole("button", { name: "Undo" }).boundingBox())!;
+  expect(undo.x + undo.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+// One word as long as a name may be (a German part, a link pasted in) ran
+// under a stock row's buttons, off a service's parts and the page's line.
+test("a name of one long word wraps in every place that says it", async ({ page }, testInfo) => {
+  const word = "Getriebe" + "ausgangswellen".repeat(4) + "ring";
+  if (phone(testInfo)) await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/services");
+  const service = (await page.locator('.list a.title[href^="/services/"]').filter({ hasText: "Oil" }).first().getAttribute("href"))!;
+  await stockAs(page, "List");
+  const past = (names: string, within: string) => page.locator(names).evaluateAll((all, [word, within]) => all.map((name) => {
+    name.textContent = word;
+    const text = document.createRange();
+    text.selectNodeContents(name);
+    return Math.max(0, Math.round(text.getBoundingClientRect().right - name.closest(within)!.getBoundingClientRect().right), document.documentElement.scrollWidth - innerWidth);
+  }), [word, within]);
+  for (const [url, names, within] of [["/stock", ".item-name > span", ".item-main"], [service, "table.table td a", "td"], ["/activity", ".page-head .sub > span", ".page-head"]]) {
+    await page.goto(url);
+    const got = await past(names, within);
+    expect(got.length, url).toBeGreaterThan(0);
+    expect(Math.max(...got), url).toBe(0);
+  }
+  await page.goto(service);
+  expect(await page.locator("table.table").evaluate((t) => t.getBoundingClientRect().right - t.closest(".card")!.getBoundingClientRect().right)).toBeLessThanOrEqual(0);
+});
+
+test("the dashboard's money fits its tile with a long currency and in the millions", async ({ page }, testInfo) => {
+  for (const width of phone(testInfo) ? [page.viewportSize()!.width, 320] : [page.viewportSize()!.width, 1000, 900]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    const over = await page.locator(".tile .money").evaluateAll((all) => all.flatMap((v) => ["299.84 Lei (RON)", "1\u202f234\u202f567.84 HUF", "1\u202f234\u202f567.84 Lei (RON)", "123\u202f456.78 EUR"].map((money) => {
+      v.textContent = money;
+      (v as HTMLElement).style.setProperty("--n", String(money.length));
+      return Math.max(0, v.scrollWidth - v.clientWidth);
+    })));
+    expect(over, `at ${width}px`).toEqual(over.map(() => 0));
+  }
 });
 
 // The line under Stock's title says what the filters leave: a longer one

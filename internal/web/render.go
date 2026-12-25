@@ -208,6 +208,7 @@ func (s *Server) funcs() template.FuncMap {
 			return km
 		},
 		"money":      s.formatMoney,
+		"letters":    utf8.RuneCountInString,
 		"figure":     stock.FormatDecimal, // an amount of money whose currency stands beside it
 		"date":       formatDate,
 		"dayEnds":    dayEnds,

@@ -302,7 +302,7 @@ func TestNewItemBoughtJustNow(t *testing.T) {
 	page := a.get(rec.Header().Get("Location"))
 	expect(t, page, http.StatusOK, "<dt>Last price</dt><dd>67.00 <span class=\"nowrap\">EUR / L</span></dd>", "moto24", "promo pack")
 	// The app clock, which the purchase is dated by: not the real one.
-	expect(t, a.get("/"), http.StatusOK, `Stock value</span><span class="value money">67.00 EUR</span>`, `Spent in 2026</span><span class="value money">67.00 EUR</span>`)
+	expect(t, a.get("/"), http.StatusOK, `Stock value</span><span class="value money" style="--n: 9">67.00 EUR</span>`, `Spent in 2026</span><span class="value money" style="--n: 9">67.00 EUR</span>`)
 
 	// A price needs an amount, and a purchase can't be in the future.
 	bad := url.Values{"name": {"Coolant"}, "unit": {"ml"}, "total_price": {"20"}}
@@ -1010,7 +1010,7 @@ func TestAFreePurchaseIsNotThePrice(t *testing.T) {
 	expect(t, a.post(page+"/movements", url.Values{"kind": {"bought"}, "amount": {"1"}, "total_price": {"0"}, "occurred_on": {"2026-10-20"}}), http.StatusSeeOther)
 	rec := a.get(page)
 	expect(t, rec, http.StatusOK, "3 pcs", "worth about 30.00", "<dt>Last price</dt><dd>10.00 <span class=\"nowrap\">EUR / piece</span></dd>", `<td class="num">0.00`)
-	expect(t, a.get("/"), http.StatusOK, `Stock value</span><span class="value money">30.00`)
+	expect(t, a.get("/"), http.StatusOK, `Stock value</span><span class="value money" style="--n: 9">30.00`)
 	expect(t, a.get("/stock/export.csv"), http.StatusOK, ",10.00,piece,30.00,2026-10-01,Moto24")
 	// Only ever free: no price, and nothing it is worth.
 	made = a.post("/items", url.Values{"name": {"Sticker"}, "unit": {"piece"}, "quantity": {"2"}, "total_price": {"0"}, "bought_on": {"2026-10-01"}})
@@ -1018,7 +1018,7 @@ func TestAFreePurchaseIsNotThePrice(t *testing.T) {
 	rec = a.get(made.Header().Get("Location"))
 	expect(t, rec, http.StatusOK, "2 pcs")
 	expectNot(t, rec, "worth about", "Prices <span", "Last price")
-	expect(t, a.get("/"), http.StatusOK, `Stock value</span><span class="value money">30.00`)
+	expect(t, a.get("/"), http.StatusOK, `Stock value</span><span class="value money" style="--n: 9">30.00`)
 }
 
 // An archived item keeps only what it has: one with a kit and no stock

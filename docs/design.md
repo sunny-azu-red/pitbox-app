@@ -78,7 +78,7 @@ Dashboard figures (`.tile`) are quiet like every card: only their icon is in the
 | h2, h3 | 1rem | card and section headings, a small circle's percentage and its limit in a kit's top card |
 | 1.125rem | 18px | a vehicle card's name and odometer |
 | h1 | 1.625rem (1.4375rem on a phone) | the page heading |
-| 1.75rem, money at most 1.3125rem | 28px, 21px | the reading in a vehicle's dial (1.19rem on a phone); the dashboard's figures; money goes down with its tile under 173px (14.5% of its inside), so six digits with cents and a currency fit one of 140px |
+| 1.75rem, money at most 1.3125rem | 28px, 21px | the reading in a vehicle's dial (1.19rem on a phone); the dashboard's figures; money goes down with its tile under 173px (14.5% of its inside), so six digits with cents and a currency fit one of 140px, and further with more letters (a million, a currency like *Lei (RON)*) |
 | `--text-hero` | 2.0625rem (33px, which centres in the circle; 34px is half a pixel off) | the one thing a page is about, the biggest text there is: an item's quantity, a kit's big circle and its sentence |
 
 Weights: 650 for page and section headings (`h1`, `h2`), figures, badges and vehicle chips; 600 for smaller headings (`h3`), names, labels and buttons; 500 for secondary links, nav and text. (Manrope is a variable font, so 650 is a real weight.) Headings balance their lines (`text-wrap: balance`); paragraphs avoid a lone last word (`text-wrap: pretty`).

@@ -42,7 +42,7 @@ func TestDashboardSpentThisYear(t *testing.T) {
 	// This year's purchases and labour, not last year's; the tile opens the
 	// Garage's Spending of the year, whose total it is.
 	spent := func(rec *httptest.ResponseRecorder) (href, amount string) {
-		m := regexp.MustCompile(`<a class="card tile" href="([^"]*)"><span class="label">[^\n]*?</svg> Spent in 2026</span><span class="value money">([^<]*)</span>`).FindStringSubmatch(rec.Body.String())
+		m := regexp.MustCompile(`<a class="card tile" href="([^"]*)"><span class="label">[^\n]*?</svg> Spent in 2026</span><span class="value money" style="--n: \d+">([^<]*)</span>`).FindStringSubmatch(rec.Body.String())
 		if m == nil {
 			t.Fatal("no Spent in 2026 tile")
 		}
