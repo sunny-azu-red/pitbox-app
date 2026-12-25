@@ -35,12 +35,13 @@ Check each finding yourself before acting on it: a reviewer can be wrong. Then:
 
 ## 3. The markdown files
 
-Search all of them for the old behaviour, name, number or look: README.md, the AGENTS.md files (root, `internal/web`, `internal/store`) and `docs/`. The code is right and the docs follow it.
+Search all of them for the old behaviour, name, number or look: README.md, the AGENTS.md files (root, `internal/web`, `internal/store`) and `docs/`. The code is right and the docs follow it. Each rule has one home (AGENTS.md, Where each rule lives): change it there, and look for a copy to turn into a link.
 
 - `docs/user-guide.md`: what the owner does differently now.
 - `docs/design.md`: how it looks. `docs/conventions.md`: how it is written, and its words.
-- `docs/data-model.md`, `docs/architecture.md`: tables, columns, routes, flows.
-- `docs/kit-schedules.md`: any change to what is next, due or loses the warranty. That also needs the scans (docs/development.md, Kit schedule scans).
+- `docs/data-model.md`, `docs/architecture.md`: tables, columns, routes, flows, what `app.js` does.
+- `docs/development.md`, `docs/deployment.md`: setup, tests and CI; running, updating and backing up.
+- `docs/kit-schedules.md`: any change to what is next, due or loses the warranty. That also needs the scans (docs/kit-matrix/README.md, Kit schedule scans), and the decision, dated, in `docs/kit-decisions.md`.
 - `docs/roadmap.md`: take out what is built.
 - A preference or decision the owner gave during the work goes in the AGENTS.md or doc it belongs to, not in memory.
 

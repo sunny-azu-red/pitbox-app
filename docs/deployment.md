@@ -8,7 +8,7 @@ The app is a single static binary. Templates, CSS, JavaScript and migrations are
 
 ## Updates and versions
 
-Push to `master`. CI tests the commit (unit, integration and browser tests, the lock tests five times, lint, govulncheck, the Docker image, and that no committed migration changed) and only if all of that passes builds the image `ghcr.io/sunny-azu-red/pitbox`, scans it for known vulnerabilities, and only then tags it `latest` and `sha-<commit>`. Then re-pull in Portainer (see [Portainer](#portainer)). A red run publishes nothing, so `latest` stays on the last good commit.
+Push to `master`. CI tests the commit ([every step](development.md#ci)) and only if all of that passes builds the image `ghcr.io/sunny-azu-red/pitbox`, scans it for known vulnerabilities, and only then tags it `latest` and `sha-<commit>`. Then re-pull in Portainer (see [Portainer](#portainer)). A red run publishes nothing, so `latest` stays on the last good commit.
 
 To stay on a version, set `PITBOX_TAG=sha-<commit>`. Going back to an older one is only safe if no migration came in between; otherwise restore a [backup](#backups).
 
@@ -152,6 +152,14 @@ pg_dump -h <db-host> -U <db-user> -Fc --no-owner pitbox_app > pitbox_app-$(date 
 You can also download the current stock as CSV from the Stock page.
 
 **A backup from before v0.1.0** holds goose versions 0–19 (or fewer): `sync_schema.sh --from-backup` refuses it (it has migrations `public` doesn't), so restore it with `pg_restore` as above and follow [v0.1.0](#upgrades).
+
+## Copying dev and public
+
+The operator scripts in `scripts/db-server/` copy one schema over the other on the Postgres host, which automates making `dev` ([by hand](development.md#setup)). They belong to the database server and coding agents never run them ([AGENTS.md](../AGENTS.md#hard-rules)); what they do, for reference:
+
+- `sync_pitbox_app_public_to_dev.sh` and `sync_pitbox_app_dev_to_public.sh` call `sync_schema.sh SOURCE TARGET` (keep the files together; run them in tmux); `sync_schema.sh --from-backup FILE TARGET` puts back a backup it made. Its header lists how it keeps the data safe. In short: no code from the database runs as the superuser (whatever restores data logs in as `stock`, so root's `~/.pgpass` needs both users); the source is copied into a staging database, and the checks and the summary you confirm describe that copy; before asking it refuses, changing nothing, on anything it can't vouch for (for `public` also while `stock` is connected, so stop the Portainer stack first, and when the applied migrations differ: a backup may be older, never newer; you confirm with `OVERWRITE public`); the target is backed up (`pg_dump -Fc` into `~/backups/pitbox-app/sync`, next to the nightly dumps, read back completely) and then replaced in one transaction that commits only if the result matches the copy exactly; any error, a long lock wait, Ctrl-C, a hang-up or a kill rolls it back, and only after a commit does it print the command that puts the backup back. A backup from before v0.1.0 is restored with `pg_restore` instead ([Backups](#backups)).
+- `scripts/test-db-server.sh` tests all of this against a throwaway Postgres 18 in Docker (needs `docker`, `psql`, `pg_dump`, `setpriv`, Go): copies, both wrappers, restoring backups, every refusal and rollback (each against a target that differs from the source, so a wrong commit would show), interrupts and kills mid-transaction, writes racing the sync, and attempts to run code as the superuser. A change to the scripts is checked with it, never on the server.
+- A sync copies the `settings` row with everything else: dev → public carries dev's currency, formats and thresholds into the real data. A running app keeps the settings it read at start, so restart it after a sync.
 
 ## HTTPS
 
