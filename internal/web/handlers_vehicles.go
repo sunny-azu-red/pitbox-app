@@ -191,6 +191,7 @@ type garagePage struct {
 	Cards        []vehicleCard
 	Archived     int  // how many vehicles are archived
 	ShowArchived bool // listing the archived ones
+	Spent        *garageSpending
 }
 
 func (s *Server) garage(w http.ResponseWriter, r *http.Request) error {
@@ -235,11 +236,18 @@ func (s *Server) garage(w http.ResponseWriter, r *http.Request) error {
 		cards[i].Next = nextKit(views, v.ID)
 	}
 	title := "Garage"
+	var spending *garageSpending
 	if showArchived {
 		title = "Archived vehicles"
+	} else {
+		spent, err := s.store.Spent(ctx, s.now())
+		if err != nil {
+			return err
+		}
+		spending = vehicleSpending(spent, yearParam(r), all)
 	}
 	s.render(w, r, http.StatusOK, "garage", View{Title: title, Nav: "garage",
-		Data: garagePage{Cards: cards, Archived: archived, ShowArchived: showArchived}})
+		Data: garagePage{Cards: cards, Archived: archived, ShowArchived: showArchived, Spent: spending}})
 	return nil
 }
 

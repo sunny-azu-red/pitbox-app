@@ -393,8 +393,8 @@ func activityKind(r *http.Request) stock.MovementKind {
 	return kind
 }
 
-// activityYear reads the ?year= filter, ignoring anything but a year.
-func activityYear(r *http.Request) int {
+// yearParam reads the ?year= filter, ignoring anything but a year.
+func yearParam(r *http.Request) int {
 	y, err := strconv.Atoi(r.URL.Query().Get("year"))
 	if err != nil || y < 1 || y > 9999 {
 		return 0
@@ -467,7 +467,7 @@ func (s *Server) activity(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	vid := c.id
-	p := activityPage{Kind: string(activityKind(r)), Kinds: activityKinds, Year: activityYear(r), Item: item, Page: parsePage(r),
+	p := activityPage{Kind: string(activityKind(r)), Kinds: activityKinds, Year: yearParam(r), Item: item, Page: parsePage(r),
 		Sort: activitySorts.parse(r.URL.Query()), VehicleID: vid, General: c.general, VehicleName: c.name, Working: c.working,
 		Vehicles: activeVehicles(c.vehicles, vid)}
 	if c.defaulted {
@@ -536,7 +536,7 @@ func (s *Server) activityExportCSV(w http.ResponseWriter, r *http.Request) error
 		return err
 	}
 	order := activitySorts.parse(r.URL.Query())
-	f := store.MovementFilter{Kind: activityKind(r), Year: activityYear(r), Sort: order.Key, Desc: order.Desc, VehicleID: c.id, General: c.general}
+	f := store.MovementFilter{Kind: activityKind(r), Year: yearParam(r), Sort: order.Key, Desc: order.Desc, VehicleID: c.id, General: c.general}
 	if item != nil {
 		f.ItemID = item.ID
 	}

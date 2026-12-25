@@ -35,4 +35,21 @@
 {{end}}
 {{if $d.ShowArchived}}<p class="mt flex"><a class="btn btn-ghost" href="/garage">{{icon "chevron-left"}} Active vehicles</a></p>
 {{else if $d.Archived}}<p class="mt flex"><a class="btn btn-ghost" href="/garage?archived=1">{{plural $d.Archived "archived vehicle"}} {{icon "chevron-right"}}</a></p>{{end}}
+{{with $d.Spent}}
+<section id="spending" aria-labelledby="spending-h">
+  <div class="results-head">
+    <h2 id="spending-h">{{icon "receipt-text"}} <span>Spending <span class="muted small">· {{$.Currency}}</span></span></h2>
+    <form class="sort-by" method="get" action="/garage#spending">
+      <label class="sort-label" for="year">Year</label>
+      <select class="input" id="year" name="year" data-submit-on-change>
+        <option value="">All years</option>
+        {{$year := .Year}}{{range .Years}}<option value="{{.}}"{{if eq . $year}} selected{{end}}>{{.}}</option>{{end}}
+      </select>
+    </form>
+  </div>
+  <div class="card">
+    {{if .Table.Rows}}{{template "spending-table" .Table}}{{else}}{{template "empty" (dict "Sub" true "Icon" "receipt-text" "Title" (print "Nothing spent in " .Year))}}{{template "spending-book" .Table.Book}}{{end}}
+  </div>
+</section>
+{{end}}
 {{end}}

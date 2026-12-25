@@ -4926,6 +4926,28 @@ test("a vehicle's history is a dot for each day it was serviced", async ({ page 
   expect([...(await offGrid(page)), ...(await misaligned(page))]).toEqual([]);
 });
 
+test("the Garage's spending goes by the year picked, at the same place", async ({ page }) => {
+  await page.goto("/garage");
+  const card = page.locator("#spending"), year = card.getByLabel("Year"), total = card.locator("tfoot td").last();
+  await expect(year).toHaveValue("");
+  const all = await total.innerText();
+  const thisYear = String(new Date().getFullYear());
+  await year.selectOption(thisYear);
+  await expect(page).toHaveURL(new RegExp(`/garage\\?year=${thisYear}#spending$`));
+  await expect(year).toHaveValue(thisYear);
+  await expect(card).toBeInViewport();
+  await expect(total).toHaveText(/\d\.\d\d$/);
+  expect([...(await offGrid(page)), ...(await misaligned(page))]).toEqual([]);
+  // Back: every year again, the picker too.
+  await page.goBack();
+  await expect(year).toHaveValue("");
+  await expect(total).toHaveText(all);
+  // A vehicle's name opens its page, which says the same total.
+  const first = card.locator("tbody tr").first(), sum = await first.locator("td").last().innerText();
+  await first.getByRole("link").click();
+  await expect(page.locator("#spending tfoot td").last()).toHaveText(sum);
+});
+
 test("htmx's answers: a toast, never an error page, the focus kept and Back", async ({ page }) => {
   await stockAs(page, "List");
   const oil = () => row(page, "15W50 PRO 4 XP");
@@ -6230,7 +6252,7 @@ test("a table's columns stand 20px apart, a wide card's spare width shared betwe
   await page.goto("/garage");
   const bike = (await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 390") }) }).getAttribute("href"))!;
   let checked = 0;
-  for (const url of [kit, service, item, withCode, "/activity", bike]) {
+  for (const url of [kit, service, item, withCode, "/activity", bike, "/garage"]) {
     await page.goto(url);
     const got = await page.locator(".card table.table").evaluateAll((all) => all.map((t) => {
       const table = t as HTMLTableElement, heads = [...table.tHead!.rows[0].cells];
@@ -6256,7 +6278,7 @@ test("a table's columns stand 20px apart, a wide card's spare width shared betwe
       if (!t.name.includes("kit-lines")) expect(t.widest, `${url}: ${t.name}: one column took it`).toBeLessThanOrEqual(110);
     }
   }
-  expect(checked).toBeGreaterThanOrEqual(6);
+  expect(checked).toBeGreaterThanOrEqual(7);
   // A vehicle's Spending stands beside its History, or under it on a phone,
   // and never needs to scroll.
   await page.goto(bike);

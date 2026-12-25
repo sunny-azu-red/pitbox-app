@@ -603,8 +603,9 @@
   <tfoot><tr><td>Total</td>{{template "spending-amounts" .SpendRow}}</tr></tfoot>
 </table>
 </div>
-{{with .Book}}<div class="card-foot"><span class="total"><span>Previous owners, not counted</span><span>{{figure .}}</span></span></div>{{end}}
+{{template "spending-book" .Book}}
 {{end}}
+{{define "spending-book"}}{{if .}}<div class="card-foot"><span class="total"><span>Previous owners, not counted</span><span>{{figure .}}</span></span></div>{{end}}{{end}}
 {{define "spending-amounts"}}<td class="num">{{with .Items}}{{figure .}}{{else}}—{{end}}</td><td class="num">{{with .Labour}}{{figure .}}{{else}}—{{end}}</td><td class="num">{{figure .Total}}</td>{{end}}
 
 {{/* A card footer's labour total, all of the services and not just those listed: float64 */}}

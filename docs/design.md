@@ -452,6 +452,7 @@ A list has one home: Services, Stock and Shopping, each of which can show one ve
 * **The total** is a row like the others with no background: a muted line, only the grand total bold, as "Labour in total" is in a card's foot.
 * **What previous owners paid** is a line of its own under the table, *Previous owners, not counted*, only when there is any.
 * What counts is in [data-model.md](data-model.md#derived-values-not-stored).
+* **In the Garage** the same table has a row for each vehicle something was spent on, linked, in the cards' order, then the archived ones (*Heron, archived*) and *Shared & General*. It stands under the vehicle cards and the link to the archived ones, with its heading over the card, as it has a control: the **Year** picker, All years to start with. A year with nothing in it says *Nothing spent in 2026*. The archived vehicles' list doesn't have it.
 
 ### An item's page
 
