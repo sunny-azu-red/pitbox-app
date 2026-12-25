@@ -254,10 +254,7 @@ func TestNewItemWithPriceIsAPurchase(t *testing.T) {
 
 	// Both priced items count in the stock value; only the recent purchase
 	// counts as spending.
-	value, err := s.StockValue(ctx, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	value := stockValue(t, s, store.ItemFilter{})
 	if spent := spentThisYear(t, s, time.Now()); math.Abs(value-77) > 0.001 || spent != 67 {
 		t.Errorf("value %v, spent %v; want 77 and 67", value, spent)
 	}

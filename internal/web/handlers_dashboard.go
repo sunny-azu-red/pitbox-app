@@ -140,10 +140,6 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	value, err := s.store.StockValue(ctx, vid)
-	if err != nil {
-		return err
-	}
 	spent, err := s.store.Spent(ctx, s.now())
 	if err != nil {
 		return err
@@ -155,7 +151,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 
 	p := dashboardPage{
 		Vehicles: activeVehicles(vehicles), NoVehicles: len(vehicles) == 0, VehicleMap: vehicleMap(vehicles),
-		Recent: recent, StockValue: value, Spent: stock.SpentIn(spent, s.today().Year(), vid), VehicleID: vid, Working: working,
+		Recent: recent, Spent: stock.SpentIn(spent, s.today().Year(), vid), VehicleID: vid, Working: working,
 	}
 	// The vehicle's part of the shopping list, as its tile opens it.
 	part, _ := stock.ShoppingFor(shopping, vid)
@@ -165,6 +161,9 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 		p.VehicleName, p.Archived = v.Name, v.Archived()
 		items = slices.DeleteFunc(items, func(it stock.Item) bool { return !it.Fits(vid) })
 		kits = slices.DeleteFunc(kits, func(k stock.Kit) bool { return k.VehicleID != vid })
+	}
+	if p.StockValue, err = s.store.StockValue(ctx, itemIDs(items)); err != nil {
+		return err
 	}
 	p.ItemCount, p.KitCount = len(items), len(kits)
 	if p.KitCount == 0 {

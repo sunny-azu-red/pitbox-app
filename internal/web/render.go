@@ -499,12 +499,17 @@ func searchTitle(searchURL, prefix string) string {
 	return title
 }
 
-// toast attaches a toast message to an htmx response.
-func toast(w http.ResponseWriter, kind, msg string) {
+// toast attaches a toast message to an htmx response, and the events that
+// tell other parts of the page to ask for theirs again.
+func toast(w http.ResponseWriter, kind, msg string, events ...string) {
 	if kind == "error" {
 		msg = refusal(msg)
 	}
-	b, _ := json.Marshal(map[string]any{"toast": map[string]string{"kind": kind, "message": msg}})
+	trigger := map[string]any{"toast": map[string]string{"kind": kind, "message": msg}}
+	for _, e := range events {
+		trigger[e] = struct{}{}
+	}
+	b, _ := json.Marshal(trigger)
 	w.Header().Set("HX-Trigger", asciiJSON(b))
 }
 

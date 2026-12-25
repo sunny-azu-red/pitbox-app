@@ -379,9 +379,12 @@
 </li>
 {{end}}
 
-{{/* A group of item rows: dict "Section" Section "Vehicles" map, "Sub"
-     true under the page's own heading for the stock, and "Here" the one
-     vehicle the stock is filtered to. Each heading says which vehicles the items fit: Only
+{{/* What the items listed are worth, after their count in Stock's heading:
+     dot is the amount, and 0 (nothing in stock was paid for) says nothing. */}}
+{{define "stock-worth"}}{{with .}} · worth <span class="nowrap">{{money .}}</span>{{end}}{{end}}
+
+{{/* A group of item rows: dict "Section" Section "Vehicles" map, and
+     "Here" the one vehicle the stock is filtered to. Each heading says which vehicles the items fit: Only
      one, Shared by several, General for none. The page names Here once at
      the top, so its headings leave out its chip ("Only this vehicle",
      "Shared with" the others). */}}
@@ -389,13 +392,13 @@
 {{/* A section for one vehicle is tinted with its colour. */}}
 {{$id := hintID}}<section class="card section{{if $sec.Shared}} section-shared{{end}}" aria-labelledby="{{$id}}"{{if not (or $sec.General $sec.Shared)}}{{with index $sec.Vehicles 0}} style="{{chipStyle .Color}}"{{end}}{{end}}>
   <div class="section-head">
-    {{if $.Sub}}<h3 id="{{$id}}">{{else}}<h2 id="{{$id}}">{{end}}
+    <h3 id="{{$id}}">
       {{if $sec.General}}{{icon "toolbox"}} General <span class="muted small">(not tied to a vehicle)</span>
       {{else if and $sec.Shared $here}}{{icon "tag"}} Shared with {{range $sec.Vehicles}}{{if ne .ID $here}}{{template "chip" .}}{{end}}{{end}}
       {{else if $sec.Shared}}{{icon "tag"}} Shared {{range $sec.Vehicles}}{{template "chip" .}}{{end}}
       {{else if $here}}{{icon "warehouse"}} Only this vehicle
       {{else}}{{icon "warehouse"}} Only {{with index $sec.Vehicles 0}}{{template "chip" .}}{{end}}{{end}}
-    {{if $.Sub}}</h3>{{else}}</h2>{{end}}
+    </h3>
     <span class="n">{{plural (len $sec.Items) "item"}}</span>
   </div>
   <ul class="item-list">

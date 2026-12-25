@@ -12,7 +12,7 @@ import (
 )
 
 // The Settings page (stock.Settings): one form, its sections from the
-// widest reach to the narrowest (units and formats, lists, then stock,
+// widest reach to the narrowest (units and formats, rows per page, then stock,
 // services and the warranty, in the nav's order), every field with its
 // "?" and, when it differs from its default, a tinted box and a ↺ showing
 // the default. settingDefs is the one list of the fields:
@@ -48,7 +48,7 @@ type settingDef struct {
 	get func(stock.Settings) string
 	set func(*stock.Settings, string) string
 	// shown is the default as people read it, for the ↺ ("EUR", "10%") and
-	// its title ("Reset to the 14 built-in categories"); short is the ↺'s
+	// its title ("Reset to the 15 built-in categories"); short is the ↺'s
 	// own text when shown is long.
 	shown func(stock.Settings) (short, long string)
 	// options, for a select: the values and what each reads.

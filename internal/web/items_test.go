@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -495,6 +496,113 @@ func TestAmountErrorsSayWhy(t *testing.T) {
 		http.StatusUnprocessableEntity, "Enter an amount, e.g. 2")
 }
 
+// worthPlace is what follows the count in Stock's heading: the place of what
+// the items are worth, there also when it says nothing.
+const worthPlace = `<span id="stock-worth" `
+
+// Stock's heading says what the items listed are worth: the amount of the
+// dashboard's Stock value tile, which opens it, and of any filter's; a quick
+// -/+ makes it ask for the new one.
+func TestStockSaysWhatItIsWorth(t *testing.T) {
+	a := newApp(t)
+	k390, k1290 := a.seed()
+	oil, pads := itemID(t, a.store, "Silkolene"), itemID(t, a.store, "Rear Brake")
+	worth := func(rec *httptest.ResponseRecorder) string {
+		t.Helper()
+		expect(t, rec, http.StatusOK)
+		m := regexp.MustCompile(`<span id="stock-worth" [^>]*>(?: · worth <span class="nowrap">([^<]*)</span>)?</span>`).FindStringSubmatch(rec.Body.String())
+		if m == nil {
+			t.Fatal("no place for what the stock is worth")
+		}
+		return m[1]
+	}
+	if got := worth(a.get("/stock")); got != "" {
+		t.Errorf("nothing was paid for, worth %q", got)
+	}
+	// All of an item is worth its last price: the oil 20 a litre, a pad 10.
+	expect(t, a.post(itemPath(oil)+"/movements", url.Values{"kind": {"bought"}, "amount": {"1"}, "amount_unit": {"l"}, "total_price": {"20"}}), http.StatusSeeOther)
+	expect(t, a.post(itemPath(pads)+"/movements", url.Values{"kind": {"bought"}, "amount": {"1"}, "total_price": {"10"}}), http.StatusSeeOther)
+	value := func(ids ...int64) string {
+		var sum float64
+		for _, id := range ids {
+			it, err := a.store.GetItem(t.Context(), id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sum += it.Quantity * map[int64]float64{oil: .02, pads: 10}[id]
+		}
+		return stock.FormatDecimal(sum) + " EUR"
+	}
+	tile := func(rec *httptest.ResponseRecorder) string {
+		t.Helper()
+		m := regexp.MustCompile(`href="(/stock\?[^"]*instock=1[^"]*)">.*?<span class="value money"[^>]*>([^ <]*) <span class="tile-notes"><span>EUR`).FindStringSubmatch(rec.Body.String())
+		if m == nil {
+			t.Fatal("no Stock value tile")
+		}
+		if got := worth(a.get(html.UnescapeString(m[1]))); got != m[2]+" EUR" && (got != "" || m[2] != "0.00") {
+			t.Errorf("the tile says %s, the stock it opens %q", m[2], got)
+		}
+		return m[2] + " EUR"
+	}
+	if got, want := tile(a.get("/")), value(oil, pads); got != want {
+		t.Errorf("Stock value %s, want %s", got, want)
+	}
+	for _, v := range []int64{k390, k1290} {
+		tile(a.get("/?v=" + itoa(v)))
+	}
+	for query, want := range map[string]string{
+		"?q=silkolene": value(oil), "?q=brake": value(pads), "?q=silkolene&general=1&v=" + itoa(k390): value(oil), "?q=no+such+thing": "",
+	} {
+		if got := worth(a.get("/stock" + query)); got != want {
+			t.Errorf("%s is worth %q, want %q", query, got, want)
+		}
+	}
+
+	page := a.get("/stock").Body.String()
+	ask := regexp.MustCompile(`hx-get="(/stock/worth\?listed=[\d,]+)" hx-trigger="stock-changed from:document`).FindStringSubmatch(page)
+	if ask == nil {
+		t.Fatal("the heading doesn't ask again what the stock is worth")
+	}
+	asked := func(address string) string {
+		t.Helper()
+		rec := a.get(address)
+		expect(t, rec, http.StatusOK)
+		expectNot(t, rec, "<html")
+		return strings.TrimSuffix(strings.TrimPrefix(rec.Body.String(), ` · worth <span class="nowrap">`), "</span>")
+	}
+	quick := func(id int64, dir string) {
+		t.Helper()
+		rec := a.post(itemPath(id)+"/adjust", url.Values{"dir": {dir}}, "HX-Request", "true")
+		expect(t, rec, http.StatusOK)
+		if trigger := rec.Header().Get("HX-Trigger"); !strings.Contains(trigger, `"stock-changed":{}`) || !strings.Contains(trigger, `"toast":`) {
+			t.Errorf("HX-Trigger = %s", trigger)
+		}
+	}
+	before := value(oil, pads)
+	quick(pads, "up")
+	if got, want := asked(ask[1]), value(oil, pads); got != want || got == before {
+		t.Errorf("after a + the stock is worth %s, want %s (it was %s)", got, want, before)
+	}
+	quick(pads, "down")
+	if got, want := asked("/stock/worth?listed="+itoa(pads)), value(pads); got != want {
+		t.Errorf("after a - on a page of one item it is worth %s, want %s", got, want)
+	}
+	for _, listed := range []string{"", "?listed=", "?listed=x,-1,,99999"} {
+		if got := asked("/stock/worth" + listed); got != "" {
+			t.Errorf("%q is worth %q", listed, got)
+		}
+	}
+
+	// Archived stock isn't valued, as the tile doesn't.
+	expect(t, a.postV(itemPath(oil)+"/archive", nil), http.StatusSeeOther)
+	if got := worth(a.get("/stock?archived=1")); got != "" {
+		t.Errorf("archived items are worth %q", got)
+	}
+	if got, want := worth(a.get("/stock")), value(pads); got != want {
+		t.Errorf("without the archived item: %s, want %s", got, want)
+	}
+}
+
 func TestStockFilterLinks(t *testing.T) {
 	a := newApp(t)
 	k390, _ := a.seed()
@@ -957,8 +1065,8 @@ func TestArchivedItemWarnsOfNothing(t *testing.T) {
 	}
 	// The archived ones are a list of their own, not a search in the stock:
 	// counted as one, and its files say what they are.
-	expect(t, a.getList(pages[1]), http.StatusOK, `All archived items <span class="muted small">· 1 item</span>`)
-	expect(t, a.get("/stock?archived=1&q=grease"), http.StatusOK, `All archived items <span class="muted small">· 1 item matches</span>`)
+	expect(t, a.getList(pages[1]), http.StatusOK, `All archived items <span class="muted small">· 1 item`+worthPlace)
+	expect(t, a.get("/stock?archived=1&q=grease"), http.StatusOK, `All archived items <span class="muted small">· 1 item matches`+worthPlace)
 	text := a.get("/stock/export.txt?archived=1").Body.String()
 	if !strings.HasPrefix(text, "Archived items\n\nGeneral\n") {
 		t.Errorf("export.txt = %q", text)
@@ -992,7 +1100,7 @@ func TestNoArchivedItems(t *testing.T) {
 		"&" + one + "&match=all": "No archived items for KTM 390", // the second vehicle was unticked
 	} {
 		rec := a.get("/stock?archived=1" + query)
-		expect(t, rec, http.StatusOK, "<h3>"+want+"</h3>", "Clear filters", "· 0 items</span>")
+		expect(t, rec, http.StatusOK, "<h3>"+want+"</h3>", "Clear filters", "· 0 items"+worthPlace)
 		expectNot(t, rec, "Nothing matches")
 	}
 	for _, query := range []string{"&q=chain", "&low=1", "&instock=1", "&match=all&" + one + two} {

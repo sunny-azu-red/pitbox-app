@@ -1082,8 +1082,8 @@ func TestShortForSeveralKitsIsSaidOnce(t *testing.T) {
 func TestStockPageWords(t *testing.T) {
 	a := newApp(t)
 	k390, k1290 := a.seed()
-	expect(t, a.get("/stock?q=pads"), http.StatusOK, `</svg> <span>All stock <span class="muted small">· 1 item matches</span></span></h2>`, "<span>Only what matches your filters.</span>")
-	expect(t, a.get("/stock?q=filter"), http.StatusOK, "· 2 items match</span></span></h2>")
+	expect(t, a.get("/stock?q=pads"), http.StatusOK, `</svg> <span>All stock <span class="muted small">· 1 item matches`+worthPlace, "<span>Only what matches your filters.</span>")
+	expect(t, a.get("/stock?q=filter"), http.StatusOK, "· 2 items match"+worthPlace)
 	expect(t, a.get("/stock"), http.StatusOK, "<span>Everything on the shelf, grouped by vehicle.</span>")
 	for query, line := range map[string]string{
 		"?v=" + itoa(k390):                                 "Everything that fits it.",
@@ -1097,7 +1097,7 @@ func TestStockPageWords(t *testing.T) {
 		expect(t, a.get("/stock"+query), http.StatusOK, "<span>"+line+"</span>")
 	}
 	expect(t, a.getWorking("/stock?v="+itoa(k390)+"&general=1", itoa(k390)), http.StatusOK, "<span>What fits the vehicle you work on, and General.</span>")
-	expect(t, a.getList("/stock"), http.StatusOK, "<span>Everything on the shelf.</span>", "· 6 items</span></span></h2>")
+	expect(t, a.getList("/stock"), http.StatusOK, "<span>Everything on the shelf.</span>", "· 6 items"+worthPlace)
 
 	pads := itemID(t, a.store, "Rear Brake")
 	page := itemPath(pads)
@@ -1260,7 +1260,7 @@ func TestStockHeading(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	heading := regexp.MustCompile(`(?s)<h2><svg.*?</svg> <span>([^<]*) <span class="muted small">([^<]*)</span></span></h2>`)
+	heading := regexp.MustCompile(`(?s)<h2><svg.*?</svg> <span>([^<]*) <span class="muted small">([^<]*)` + worthPlace)
 	for query, want := range map[string]string{
 		"":                                       "All stock · 6 items",
 		"?general=1":                             "General stock · 0 items",

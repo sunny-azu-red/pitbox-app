@@ -183,6 +183,20 @@ func ids(items []stock.Item) []string {
 	return out
 }
 
+// stockValue is what the stock f finds is worth.
+func stockValue(t *testing.T, s *store.Store, f store.ItemFilter) float64 {
+	t.Helper()
+	var ids []int64
+	for _, it := range mustList(t, s, f) {
+		ids = append(ids, it.ID)
+	}
+	value, err := s.StockValue(context.Background(), ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return value
+}
+
 func mustList(t *testing.T, s *store.Store, f store.ItemFilter) []stock.Item {
 	t.Helper()
 	items, err := s.ListItems(context.Background(), f)

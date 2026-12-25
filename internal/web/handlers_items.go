@@ -1141,7 +1141,7 @@ func (s *Server) adjustDone(w http.ResponseWriter, r *http.Request, it stock.Ite
 	if err != nil {
 		return err
 	}
-	toast(w, kind, msg)
+	toast(w, kind, msg, "stock-changed")
 	row := rowData{Item: it, Vehicles: vehicleMap(vehicles), Flash: kind == "success",
 		HideChips: r.PostFormValue("hide_chips") == "1", Working: workingOn(r, vehicles)}
 	if here := parseOptID(r.PostFormValue("here")); here != nil {

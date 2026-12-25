@@ -138,7 +138,7 @@ func TestArchiveInsteadOfDelete(t *testing.T) {
 	if _, err := s.AddShopping(ctx, stock.ShoppingInput{ItemID: &filter}); err != nil {
 		t.Fatal(err)
 	}
-	before, _ := s.StockValue(ctx, 0)
+	before := stockValue(t, s, store.ItemFilter{Archived: store.ArchivedAll})
 	paid, _ := s.Spent(ctx, time.Now())
 
 	u, err := s.ItemUsage(ctx, filter)
@@ -174,7 +174,7 @@ func TestArchiveInsteadOfDelete(t *testing.T) {
 	if kit, _ := s.GetKit(ctx, kitID); len(kit.Lines) != 1 || !kit.Lines[0].Archived {
 		t.Errorf("kit lines = %+v", kit.Lines)
 	}
-	after, _ := s.StockValue(ctx, 0)
+	after := stockValue(t, s, store.ItemFilter{Archived: store.ArchivedAll})
 	if after != 0 || before != 40 {
 		t.Errorf("stock value before %v, after %v: archived stock isn't valued", before, after)
 	}

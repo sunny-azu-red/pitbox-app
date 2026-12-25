@@ -66,8 +66,8 @@ func ToList(lines []KitLine, listed map[int64]float64) int {
 	return n
 }
 
-// ActiveLines returns the lines of the service due next: the halfway service
-// one's, or the full ones (a break-in's too).
+// ActiveLines returns the lines of the service due next: the halfway service's
+// or the full one's (a break-in's too).
 func (k Kit) ActiveLines(currentOdo int, today time.Time) []KitLine {
 	if k.NextIsInspection(currentOdo, today) {
 		return nil // an inspection takes no parts

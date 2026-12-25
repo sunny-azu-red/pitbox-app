@@ -75,6 +75,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /static/", s.static())
 
 	mux.HandleFunc("GET /stock", h(s.stockPage))
+	mux.HandleFunc("GET /stock/worth", h(s.stockWorth))
 	mux.HandleFunc("GET /stock/export.txt", h(s.stockExportText))
 	mux.HandleFunc("GET /stock/export.csv", h(s.stockExportCSV))
 

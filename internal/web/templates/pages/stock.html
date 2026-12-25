@@ -8,10 +8,13 @@
 {{define "content"}}{{$d := .Data}}{{$f := $d.Filter}}
 {{/* A <search> landmark: the stock's search and filters. */}}
 {{/* hx-sync: a change while an answer is on its way takes its place. htmx
-     would drop it, and the ticks and the list disagree. */}}
+     would drop it, and the ticks and the list disagree. The search box's own
+     change isn't one, as its input has sent it by then: it came as a click on a row's +
+     left the box, and its list took the place of the row before the + was
+     answered. */}}
 <search>
 <form id="filters" class="card filters" method="get" action="/stock"
-      hx-get="/stock" hx-trigger="change, input from:#q delay:300ms, submit" hx-target="#results" hx-select="#results"
+      hx-get="/stock" hx-trigger="change target::not(#q), input from:#q delay:300ms, submit" hx-target="#results" hx-select="#results"
       hx-select-oob="#page-head,#filter-all,#match-toggle,#sort-dir"
       hx-swap="outerHTML" hx-push-url="true" hx-indicator="#results" hx-sync="this:replace">
   <div class="filters-row">
@@ -71,7 +74,8 @@
 <div id="results" class="loading-dim" data-view="{{$f.View}}">
   <div class="results-head">
     <div class="results-title">
-      <h2>{{icon "package"}} <span>{{$d.Heading}} <span class="muted small">· {{plural (len $d.Items) "item"}}{{if $f.Searched}} match{{if eq (len $d.Items) 1}}es{{end}}{{end}}{{with $d.Others}} · {{.}} more in other vehicles{{end}}</span></span></h2>
+      <h2>{{icon "package"}} <span>{{$d.Heading}} <span class="muted small">· {{plural (len $d.Items) "item"}}{{if $f.Searched}} match{{if eq (len $d.Items) 1}}es{{end}}{{end}}{{/* Asked for again after a quick -/+, of the same items: a request of its own, the
+     last one winning, or the slower answer of two rows would leave an old amount. */}}<span id="stock-worth" hx-get="/stock/worth?listed={{$d.Listed}}" hx-trigger="stock-changed from:document delay:100ms" hx-sync="this:replace">{{template "stock-worth" $d.Worth}}</span>{{with $d.Others}} · {{.}} more in other vehicles{{end}}</span></span></h2>
       {{if $f.Active}}<a class="reset-link" href="{{withQuery "/stock" $f.Cleared}}">Clear filters {{icon "x"}}</a>{{end}}
     </div>
     <div class="flex">
@@ -114,7 +118,7 @@
       </ul>
     </section>
   {{else}}
-    {{range $d.Sections}}{{template "stock-section" (dict "Section" . "Vehicles" $d.VehicleMap "Here" $d.Here "Sub" true)}}{{end}}
+    {{range $d.Sections}}{{template "stock-section" (dict "Section" . "Vehicles" $d.VehicleMap "Here" $d.Here)}}{{end}}
   {{end}}
 </div>
 {{end}}

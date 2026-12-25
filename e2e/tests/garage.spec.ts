@@ -4490,7 +4490,10 @@ test("a setting's label stands on one line with its reset link", async ({ page }
 });
 
 test("Stock's heading wraps as one text on a phone, and ⋯ shows its hint after a press beside it", async ({ page }) => {
+  // Without what the stock is worth, which fills a phone's line.
+  const unpriced = () => page.locator("#stock-worth").evaluate((e) => e.replaceChildren());
   await page.goto("/stock?q=e");
+  await unpriced();
   // Clear filters stands on the heading's baseline.
   const [count, clear] = await page.evaluate(() => [".results-title h2 .muted", ".results-title .reset-link"].map((sel) => {
     const text = document.createRange(), foot = document.createElement("span");
@@ -4511,6 +4514,9 @@ test("Stock's heading wraps as one text on a phone, and ⋯ shows its hint after
     const kept = getComputedStyle(title).clipPath === "inset(-4px -4px -5px)" ? 4 : Infinity;
     return { text: own.content, same: l.top < count.bottom, from: from - count.right, width: l.left - from, shown: (from + l.left) / 2 + 2 > title.getBoundingClientRect().left - kept };
   });
+  const priced = await dot();
+  expect(priced.same === priced.shown, "the · shows only beside the count, what it is worth said too").toBe(true);
+  await unpriced();
   const beside = await dot();
   expect(beside.text).toContain("·");
   expect(beside.same && beside.shown).toBe(true);
@@ -5126,7 +5132,7 @@ test("the Garage's spending goes by the year picked, at the same place", async (
   await expect(page.locator("#spending tfoot td").last()).toHaveText(sum);
 });
 
-test("htmx's answers: a toast, never an error page, the focus kept and Back", async ({ page }) => {
+test("htmx's answers: a toast, never an error page, the focus kept and Back", async ({ page }, testInfo) => {
   await stockAs(page, "List");
   const oil = () => row(page, "15W50 PRO 4 XP");
   const qty = await oil().locator(".qty").innerText();
@@ -5209,13 +5215,74 @@ test("htmx's answers: a toast, never an error page, the focus kept and Back", as
   await page.keyboard.press("Tab");
   await expect(add).toBeFocused();
   await expect(page.locator(".float:popover-open")).toHaveText(/^Add 100 ml/);
+  // What the heading says the stock is worth follows, too.
+  const worth = page.locator(".results-head #stock-worth"), was = (await worth.textContent())!;
+  expect(was).toMatch(/^ · worth [\d\u202f]+\.\d\d EUR$/);
   await page.keyboard.press("Enter");
   await expect(oil().locator(".qty")).not.toHaveText(qty);
+  await expect(worth).not.toHaveText(was);
+  await expect(worth).toHaveText(/ · worth .+ EUR$/);
   await expect(add).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Enter");
   await expect(oil().locator(".qty")).toHaveText(qty);
+  await expect(worth).toHaveText(was);
   await expect(use).toBeFocused();
+  // Asked twice, the last isn't kept waiting for a slow first answer, which
+  // never takes its place.
+  let asked = 0;
+  await page.route("**/stock/worth?*", async (r) => {
+    if (asked++ > 0) return r.continue();
+    const old = await r.fetch();
+    await new Promise((f) => setTimeout(f, 2000));
+    await r.fulfill({ response: old }).catch(() => {}); // given up by then
+  });
+  await add.click();
+  await expect(oil().locator(".qty")).not.toHaveText(qty);
+  await expect.poll(() => asked).toBe(1);
+  await use.click();
+  await expect(oil().locator(".qty")).toHaveText(qty);
+  await expect.poll(() => asked, { timeout: 1200 }).toBe(2);
+  await page.waitForTimeout(2000); // the first answer would be here by now
+  await expect(worth).toHaveText(was);
+  await page.unroute("**/stock/worth?*");
+  // It can't be asked: the + was saved, so nothing says to try again. And
+  // its answer leaves alone the hint the pointer has moved on to.
+  await page.route("**/stock/worth?*", (r) => r.fulfill({ status: 500, contentType: "text/html", body: "Broken" }));
+  let answered = page.waitForResponse(/\/stock\/worth/);
+  await add.click();
+  await answered;
+  await page.waitForTimeout(200);
+  await expect(toast).toContainText("Adjusted Silkolene 15W50 PRO 4 XP");
+  await expect(worth).toHaveText(was);
+  await page.unroute("**/stock/worth?*");
+  await page.route("**/stock/worth?*", async (r) => {
+    await new Promise((f) => setTimeout(f, 150));
+    await r.continue();
+  });
+  answered = page.waitForResponse(/\/stock\/worth/);
+  const hinted = page.locator(".results-head h2 .icon"); // no badge here has one
+  await hinted.evaluate((e) => e.setAttribute("data-hint", "Best before"));
+  await use.click();
+  await expect(oil().locator(".qty")).toHaveText(qty);
+  if (!phone(testInfo)) await hinted.hover();
+  await answered;
+  if (!phone(testInfo)) await expect(page.locator("#page-hint:popover-open")).toHaveText("Best before");
+  await expect(worth).toHaveText(was);
+  await page.unroute("**/stock/worth?*");
+  // A + once a search is in: leaving the box mustn't send the
+  // search again, whose list took the row away before the + was answered.
+  await page.locator("#q").fill("15W50");
+  await expect(page.locator("#results .item-row")).toHaveCount(1);
+  await expect(page).toHaveURL(/q=15W50/);
+  await add.click();
+  await expect(oil().locator(".qty")).not.toHaveText(qty);
+  await use.click();
+  await expect(oil().locator(".qty")).toHaveText(qty);
+  await page.goBack(); // once: the search is one step
+  await expect(page).toHaveURL(/\/stock$/);
+  await expect(page.locator("#results .item-row")).toHaveCount(all);
+  await use.focus();
   // Moved on before the answer, the focus stays where it went.
   await page.route("**/items/*/adjust", async (r) => {
     await new Promise((f) => setTimeout(f, 300));

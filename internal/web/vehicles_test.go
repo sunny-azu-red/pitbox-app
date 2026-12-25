@@ -573,7 +573,7 @@ func TestVehicleLinksToItsLists(t *testing.T) {
 	expect(t, a.post("/items", url.Values{"name": {"Chain Lube"}, "unit": {"piece"}, "quantity": {"1"}, "min_quantity": {"2"}, "vehicle": {id}}), http.StatusSeeOther)
 	check("in use", "1", "3 danger (1 over danger, 1 due warn)", "5", "1 warn", "1", "5")
 
-	expect(t, a.get("/stock?v="+id), http.StatusOK, "· 5 items</span>")
+	expect(t, a.get("/stock?v="+id), http.StatusOK, "· 5 items"+worthPlace)
 	expect(t, a.get("/services?v="+id), http.StatusOK, `<span class="meta">1 service</span>`, `id="kits"`, `<span class="meta">3 kits</span>`)
 
 	// Worked on, its stock and activity come with what is General: two more, one low.
@@ -584,7 +584,7 @@ func TestVehicleLinksToItsLists(t *testing.T) {
 	if want := []string{"Items 7 /stock?v=" + id, "Low stock 2 warn /stock?low=1&v=" + id, "Shopping list 1 /shopping?v=" + id, "Activity 7 /activity?v=" + id}; !slices.Equal(got[2:], want) {
 		t.Errorf("worked on: %q, want %q", got[2:], want)
 	}
-	expect(t, a.getWorking("/stock?general=1&v="+id, id), http.StatusOK, "· 7 items</span>")
+	expect(t, a.getWorking("/stock?general=1&v="+id, id), http.StatusOK, "· 7 items"+worthPlace)
 
 	valves := mustID(t, late)
 	k, err := a.store.GetKit(t.Context(), valves)

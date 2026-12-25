@@ -11,11 +11,9 @@ import (
 )
 
 // Settings are the app's preferences and the thresholds of its rules, set
-// on the Settings page and kept in the settings table's one row. Every
-// default is the value the app had before it had settings
-// (DefaultSettings), so nothing changes until a setting is. The fields
-// follow the page and the table: units and formats, lists, stock,
-// services, warranty.
+// on the Settings page and kept in the settings table's one row. The
+// defaults are DefaultSettings. The fields follow the page and the table:
+// units and formats, rows per page, stock, services, warranty.
 type Settings struct {
 	Version int
 
@@ -38,7 +36,7 @@ type Settings struct {
 	DashboardRecent int
 
 	ItemPageSize     int // stock changes on one page of an item's
-	ServicesPageSize int // visits on one page of the log
+	ServicesPageSize int // visits on one Services page
 	ActivityPageSize int // stock changes on one Activity page
 
 	// SKUSearchURL is the search link of a part number: the number goes in

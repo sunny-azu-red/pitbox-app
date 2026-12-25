@@ -42,10 +42,7 @@ func TestMovements(t *testing.T) {
 	if p := lastPaid(t, s, id); p == nil || p.Total/p.Amount != 0.015 {
 		t.Errorf("last purchase = %+v", p)
 	}
-	value, err := s.StockValue(ctx, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	value := stockValue(t, s, store.ItemFilter{})
 	if spent := spentThisYear(t, s, time.Now()); value != 49.5 || spent != 60 {
 		t.Errorf("value %v, spent %v; want 49.5 and 60", value, spent)
 	}
@@ -224,7 +221,7 @@ func TestUpdateAndDeleteMovements(t *testing.T) {
 	if p := lastPaid(t, s, oil); p == nil || p.Total != 67 || p.Amount != 1000 {
 		t.Errorf("last purchase = %+v, want 1000 for 67", p)
 	}
-	value, _ := s.StockValue(ctx, 0)
+	value := stockValue(t, s, store.ItemFilter{})
 	if spent := spentThisYear(t, s, time.Now()); math.Abs(value-100.5) > 0.001 || spent != 67 {
 		t.Errorf("value %v, spent %v; want 100.5 and 67", value, spent)
 	}
@@ -388,13 +385,17 @@ func TestMovementsOfAVehicle(t *testing.T) {
 	if years, _ := s.MovementYears(ctx, store.MovementFilter{VehicleID: b}); !slices.Equal(years, []int{2030, 2029, 2028}) {
 		t.Errorf("B's years = %v", years)
 	}
-	for v, want := range map[int64]float64{
-		0: 10 + 20 + 30 + 80, // the shared part: 3 of 4 left at 10 each
-		a: 10 + 30 + 80,
-		b: 20 + 30 + 80,
+	for _, c := range []struct {
+		f    store.ItemFilter
+		want float64
+	}{
+		{store.ItemFilter{}, 10 + 20 + 30 + 80}, // the shared part: 3 of 4 left at 10 each
+		{store.ItemFilter{VehicleIDs: []int64{a}, General: true}, 10 + 30 + 80},
+		{store.ItemFilter{VehicleIDs: []int64{b}, General: true}, 20 + 30 + 80},
+		{store.ItemFilter{Query: "nothing has this"}, 0},
 	} {
-		if got, err := s.StockValue(ctx, v); err != nil || math.Abs(got-want) > 0.001 {
-			t.Errorf("stock value of vehicle %d = %v, %v; want %v", v, got, err, want)
+		if got := stockValue(t, s, c.f); math.Abs(got-c.want) > 0.001 {
+			t.Errorf("stock value of %+v = %v; want %v", c.f, got, c.want)
 		}
 	}
 }

@@ -194,6 +194,10 @@ type stockPage struct {
 	// Others is how many more items the search and filters find in other
 	// vehicles, while the stock follows the vehicle being worked on.
 	Others int
+	// Worth is what the items listed are worth, as the dashboard's Stock
+	// value counts it: 0, and not said, for archived ones and those never
+	// paid for.
+	Worth float64
 	// Barcode is the search when it is a barcode that nothing in stock
 	// has (in no vehicle): the empty state offers a new item with it.
 	Barcode string
@@ -426,6 +430,9 @@ func (s *Server) stockPage(w http.ResponseWriter, r *http.Request) error {
 	if p.Categories, err = s.store.Categories(r.Context()); err != nil {
 		return err
 	}
+	if p.Worth, err = s.store.StockValue(r.Context(), itemIDs(p.Items)); err != nil {
+		return err
+	}
 	f := p.Filter
 	if f.followsWorking() && f.Narrowed() {
 		// A search while working on a vehicle says what it found elsewhere,
@@ -465,6 +472,36 @@ func (s *Server) stockPage(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// Listed is the ids of the items listed, "1,2,3": the heading asks with them
+// what they are worth after a quick -/+ (stockWorth).
+func (p stockPage) Listed() string {
+	ids := make([]string, len(p.Items))
+	for i, it := range p.Items {
+		ids[i] = strconv.FormatInt(it.ID, 10)
+	}
+	return strings.Join(ids, ",")
+}
+
+// stockWorth is what the heading says the items on the page (listed) are
+// worth now: those, though a quick -/+ may have taken one out of the filter.
+func (s *Server) stockWorth(w http.ResponseWriter, r *http.Request) error {
+	worth, err := s.store.StockValue(r.Context(), parseIDs(strings.Split(r.URL.Query().Get("listed"), ",")))
+	if err != nil {
+		return err
+	}
+	s.renderPartial(w, r, "stock-worth", worth)
+	return nil
+}
+
+// itemIDs is the ids of items.
+func itemIDs(items []stock.Item) []int64 {
+	ids := make([]int64, len(items))
+	for i, it := range items {
+		ids[i] = it.ID
+	}
+	return ids
+}
+
 func (s *Server) stockExportText(w http.ResponseWriter, r *http.Request) error {
 	p, err := s.loadStock(r, false)
 	if err != nil {
@@ -485,11 +522,7 @@ func (s *Server) stockExportCSV(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	ids := make([]int64, len(p.Items))
-	for i, it := range p.Items {
-		ids[i] = it.ID
-	}
-	last, err := s.store.LastPurchases(r.Context(), ids)
+	last, err := s.store.LastPurchases(r.Context(), itemIDs(p.Items))
 	if err != nil {
 		return err
 	}

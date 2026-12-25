@@ -444,18 +444,17 @@ func (s *Store) DeleteMovement(ctx context.Context, id int64, version int) (dele
 	return m.Movement, trashID, err
 }
 
-// StockValue is the value of current stock at the last price paid for each
-// item (archived items and items never paid for are not counted), of what
-// fits the vehicle: items that fit it or no vehicle (General), the stock the
-// dashboard's tiles open while working on it (0 for every item).
-func (s *Store) StockValue(ctx context.Context, vehicleID int64) (float64, error) {
+// StockValue is what the stock of the given items is worth at the last price
+// paid for each (archived items and items never paid for count nothing): the
+// dashboard's tile, and what Stock lists.
+func (s *Store) StockValue(ctx context.Context, itemIDs []int64) (float64, error) {
 	var value float64
 	err := s.pool.QueryRow(ctx, `
 		SELECT COALESCE(sum(i.quantity * lp.unit_price), 0)::float8 FROM items i
 		JOIN LATERAL (SELECT m.total_price / m.delta AS unit_price FROM stock_movements m
 		              WHERE m.item_id = i.id AND m.kind = 'bought' AND m.total_price > 0 AND m.delta > 0
 		              ORDER BY m.occurred_on DESC, m.id DESC LIMIT 1) lp ON true
-		WHERE i.archived_at IS NULL AND ($1::bigint = 0 OR `+fitsSQL("i.id", "$1")+`)`, vehicleID).Scan(&value)
+		WHERE i.archived_at IS NULL AND i.id = ANY($1)`, itemIDs).Scan(&value)
 	return value, err
 }
 

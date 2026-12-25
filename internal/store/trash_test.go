@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -677,13 +678,25 @@ func TestUndoBoughtListedAgainWithoutAmount(t *testing.T) {
 }
 
 // An entry bought in part, removed, then brought back by undoing the
-// purchase has a version none of its open forms has.
+// purchase has a version none of its open forms has, however many it went
+// through in between.
 func TestUndoBoughtNeverReusesAVersion(t *testing.T) {
+	for _, between := range []int{0, 1, 3} {
+		t.Run(fmt.Sprint(between), func(t *testing.T) { undoBoughtNeverReusesAVersion(t, between) })
+	}
+}
+
+func undoBoughtNeverReusesAVersion(t *testing.T, between int) {
 	s, ctx := newStore(t)
 	pads := mustItem(t, s, stock.ItemInput{Name: "Pads", Unit: stock.UnitPiece})
 	entry, _ := s.AddShopping(ctx, stock.ShoppingInput{ItemID: &pads, Quantity: ptr(10.0)})
 	_, bought, _ := s.MarkBought(ctx, entry, cur(t, s, store.WhatShopping, entry), &stock.MovementInput{Delta: 4})
-	open := cur(t, s, store.WhatShopping, entry) // a Bought page for the 6 left
+	for range between { // one more bought each time
+		if _, _, err := s.MarkBought(ctx, entry, cur(t, s, store.WhatShopping, entry), &stock.MovementInput{Delta: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	open := cur(t, s, store.WhatShopping, entry) // a Bought page for the rest
 	if _, err := s.DeleteShopping(ctx, entry, open); err != nil {
 		t.Fatal(err)
 	}

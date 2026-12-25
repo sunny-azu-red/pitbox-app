@@ -32,7 +32,7 @@ func countTile(href, icon, label string, n int, state string) tile {
 	return tile{Href: href, Icon: icon, Label: label, Value: strconv.Itoa(n), State: state}
 }
 
-// noting returns t with a note of how many (n) are what ("overdue"), when
+// noting returns t with a note of how many (n) are what ("over"), when
 // some are.
 func (t tile) noting(n int, what, state string) tile {
 	if n > 0 {

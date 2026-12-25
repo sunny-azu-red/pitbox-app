@@ -25,13 +25,17 @@
     var d = e.detail || {};
     toast(d.message, d.kind);
   });
-  document.addEventListener("htmx:response:error", function () {
+  // Not for what Stock's heading asks by itself after a quick -/+: that was
+  // saved and said so, and "Try again" would have it pressed twice.
+  function heading(e) { return e.target.id === "stock-worth"; }
+  document.addEventListener("htmx:response:error", function (e) {
+    if (heading(e)) return;
     toast("Pitbox hit an error. Try again.", "error");
   });
   // htmx:error is any failed request (no answer, or a timeout), and also a
   // bug in a swap: only a request's says the server can't be reached.
   document.addEventListener("htmx:error", function (e) {
-    if (!e.detail || !e.detail.ctx || e.detail.ctx.response) return;
+    if (!e.detail || !e.detail.ctx || e.detail.ctx.response || heading(e)) return;
     toast("Can't reach the server.", "error");
   });
 
@@ -2219,7 +2223,9 @@
     document.addEventListener("contextmenu", function (e) {
       if (e.pointerType === "touch" && hintOf(e.target, true)) e.preventDefault();
     });
-    document.addEventListener("htmx:before:swap", hideHint);
+    // The heading's own swap comes a moment later, with the pointer on its
+    // way to another hint.
+    document.addEventListener("htmx:before:swap", function (e) { if (!heading(e)) hideHint(); });
   }
 
   // ---- What scrolls sideways (.scroll-x, app.css) ----------------------------

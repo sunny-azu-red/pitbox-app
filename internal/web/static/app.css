@@ -596,6 +596,7 @@
     & .tile-notes { display: grid; justify-items: end; margin-top: -1px; font-size: .8rem; font-weight: 600; letter-spacing: 0; --lh: 1.1; color: var(--muted); }
     & .tile-notes .warn { color: var(--warn); }
     & .tile-notes .danger { color: var(--danger); }
+    & .tile-notes [class]::before { content: "" / ", "; } /* read out, "9, 2 over" */
     /* Of the tile, so six digits and a currency fit it in any window; more
        letters (--n, and --c of the currency, three fifths as large) make it
        smaller. */
