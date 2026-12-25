@@ -1250,9 +1250,8 @@ func TestKitHalfwayWebFlow(t *testing.T) {
 	kitSays(t, a.get(kitPath), "| Halfway 1 year 2 000 km 10 Jun 2026 12 000 km —")
 }
 
-// Stock's heading says what the list under it holds, as a vehicle's page
-// does, and the count says "match" only when more than the vehicles narrows
-// it.
+// Stock's heading says what the list under it holds, and the count says
+// "match" only when more than the vehicles narrows it.
 func TestStockHeading(t *testing.T) {
 	a := newApp(t)
 	k390, k1290 := a.seed()

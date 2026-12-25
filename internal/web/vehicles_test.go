@@ -481,6 +481,15 @@ func TestVehicleLinksToItsLists(t *testing.T) {
 	expect(t, a.get("/stock?v="+id), http.StatusOK, "· 5 items</span>")
 	expect(t, a.get("/services?v="+id), http.StatusOK, `<span class="meta">1 service</span>`)
 
+	// Worked on, its stock comes with what is General: two more, one low.
+	for name, atLeast := range map[string]string{"Brake Cleaner": "3", "Copper Grease": ""} {
+		expect(t, a.post("/items", url.Values{"name": {name}, "unit": {"piece"}, "quantity": {"1"}, "min_quantity": {atLeast}}), http.StatusSeeOther)
+	}
+	if got, want := listLinks(t, a.getWorking(page, id))[1], "Stock 7 items · 2 low /stock?v="+id; got != want {
+		t.Errorf("worked on: %q, want %q", got, want)
+	}
+	expect(t, a.getWorking("/stock?general=1&v="+id, id), http.StatusOK, "· 7 items</span>")
+
 	valves := mustID(t, late)
 	k, err := a.store.GetKit(t.Context(), valves)
 	if err != nil {

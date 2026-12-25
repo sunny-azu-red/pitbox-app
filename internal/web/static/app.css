@@ -2031,7 +2031,7 @@
     &.bought { width: 20px; height: 20px; & svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; } }
   }
 
-  /* A kit's History graph (the "history-card" partial), whose parts an
+  /* A kit's or a vehicle's History graph ("history-graph"), whose parts an
      item's Prices card uses too (.prices). app.js (layGraph)
      sets where each mark is and how wide the graph is; its height and
      everything else are here. Marks are laid out once shown (.laid). */

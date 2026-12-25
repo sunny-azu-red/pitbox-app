@@ -11,9 +11,8 @@ import (
 
 // Services by visit, over HTTP: a vehicle's services on one day at one
 // workshop are one row that opens to them, in the order they were logged,
-// on the vehicle's page and Services (both cards), with your own work a
-// visit of its own and a visit of one service its plain row. Pages and the
-// vehicle page's limit count visits.
+// in both of Services' cards, with your own work a visit of its own and a
+// visit of one service its plain row. Pages count visits.
 func TestServiceVisits(t *testing.T) {
 	a := newApp(t) // 29 Oct 2026
 	k390, _ := a.seed()

@@ -2925,8 +2925,7 @@ test("a vehicle's page links to its lists", async ({ page }, info) => {
 // it takes parts and labour from the
 // previous owner's invoice like the user's own (the parts bought first, on
 // the invoice's day). It is listed in a Previous owners card under Service
-// history on the vehicle's page and its services, with its own labour
-// total, and not on the services page for every vehicle. KTM 1290 is first registered two years before it was
+// history on the vehicle's services, with its own labour total, and not on the services page for every vehicle. KTM 1290 is first registered two years before it was
 // bought here, so the book has room (the later tests measure its pages with
 // it).
 test("a service from before the purchase is logged from the service book", async ({ page }) => {

@@ -396,6 +396,14 @@ Now @755 31200 | 19400 km & 2 years since you bought it
 		t.Errorf("archived:\n%s", got)
 	}
 
+	// Bought today, with its book typed in: now's card still says something.
+	for odo, want := range map[int]string{11800: "Bought today", 11805: "5 km since you bought it"} {
+		n := Vehicle{DistanceUnit: UnitKm, PurchasedOn: today, OdometerAtPurchase: 11800, Odometer: odo}
+		if got := VehicleHistory(n, services[3:], today).text(); !strings.HasSuffix(got, " | "+want+"\n") {
+			t.Errorf("bought today at %d:\n%swant %s", odo, got, want)
+		}
+	}
+
 	// Bought this month, or not ridden: no pace yet.
 	for _, n := range []Vehicle{
 		{DistanceUnit: UnitKm, PurchasedOn: date(2026, 12, 10), Odometer: 900},

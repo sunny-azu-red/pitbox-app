@@ -657,7 +657,8 @@ func (s *Server) renderVehicle(w http.ResponseWriter, r *http.Request, status in
 	if err != nil {
 		return err
 	}
-	items, err := s.store.ListItems(ctx, store.ItemFilter{VehicleIDs: []int64{id}})
+	// As its Stock link opens it: with the General items while worked on.
+	items, err := s.store.ListItems(ctx, store.ItemFilter{VehicleIDs: []int64{id}, General: workingOn(r, vehicles) == id})
 	if err != nil {
 		return err
 	}

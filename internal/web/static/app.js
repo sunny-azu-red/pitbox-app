@@ -2,7 +2,7 @@
 // Chrome; see AGENTS.md): repeating form rows, unit pickers and stock
 // badges, suggestion dropdowns, photo shrinking, barcode scanning,
 // clipboard, toasts, tabs, the Appearance panel without a reload, the
-// double-submit guard, keyboard shortcuts, a kit's History graph (where its
+// double-submit guard, keyboard shortcuts, the History graphs (where their
 // marks and line go) and the vehicle cards' glow under the cursor. Dialogs,
 // popovers, the "?" hints and the kit form's choice of what comes between
 // full services and Break-in at need none of it. JavaScript is assumed
@@ -2215,7 +2215,7 @@
     Array.prototype.forEach.call(box.children, function (c) { edges.observe(c); });
   });
 
-  // ---- A kit's History graph (the history-card partial) --------------------
+  // ---- History graphs, a kit's and a vehicle's (history-graph) -------------
   // The marks come from the server in order of day, each with its day, its
   // reading's height (0 to 1) and its radius; here they get their place for
   // the width there is, and the line behind them. The days are spaced as
@@ -2526,7 +2526,7 @@
   }
 
   // ---- Cards with a graph -------------------------------------------------
-  // A kit's History and an item's Prices: lay(card, toNow, paper) puts it in
+  // A kit's or a vehicle's History, an item's Prices: lay(card, toNow, paper) puts it in
   // place in the view the card is in, box is what holds that view, and
   // cookie keeps the other view than the usual timeline (theme.go).
   var GRAPHS = [

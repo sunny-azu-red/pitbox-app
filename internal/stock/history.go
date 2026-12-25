@@ -44,7 +44,7 @@ type HistoryMark struct {
 	Odometer  int
 	Height    float64      // its reading's place between the first tick (0) and the last (1)
 	Book      bool         // a previous owner's service
-	Jobs      []HistoryJob // on a vehicle's history, a day's services when there are several
+	Jobs      []HistoryJob // on a vehicle's history, the day's services
 	Label     string       // "Halfway", "Bought", "Now", "Full overdue"
 	Under     []string
 	Lines     []HistoryLine // what the graph doesn't say of it already
@@ -140,13 +140,11 @@ func VehicleHistory(v Vehicle, services []ServiceRecord, today time.Time) *Histo
 	}
 	h.place(marks, v.PurchasedOn, v.OdometerAtPurchase, v.Odometer, today, v.ArchivedAt)
 	bought, now := h.Marks[h.bought()], &h.Marks[len(h.Marks)-1]
-	if now.Day > bought.Day {
-		since := "since you bought it"
-		if h.ended {
-			since = "after you bought it"
-		}
-		now.Lines = []HistoryLine{h.since(bought, *now, since, "")}
+	since, same := "since you bought it", "Bought today"
+	if h.ended {
+		since, same = "after you bought it", "The day you bought it"
 	}
+	now.Lines = []HistoryLine{h.since(bought, *now, since, same)}
 	h.scale()
 	return h
 }

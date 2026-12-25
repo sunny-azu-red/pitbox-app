@@ -445,8 +445,7 @@ func TestServiceBookStartsEmpty(t *testing.T) {
 }
 
 // The previous owners' card on the services page has pages of its own
-// (book_page), each pager keeping the other's page; the vehicle page shows
-// the newest of the book and links to all of it when there are more.
+// (book_page), each pager keeping the other's page.
 func TestServiceBookPaging(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
 	rec := a.post("/garage", url.Values{"name": {"Car"}, "kind": {"car"}, "color": {"#e8a33d"}, "odometer": {"112300"},

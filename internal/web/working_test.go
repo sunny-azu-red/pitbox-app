@@ -319,7 +319,7 @@ func TestWorkingOnPages(t *testing.T) {
 	})
 	t.Run("exports follow their address only", func(t *testing.T) {
 		// No bar on an export: a bookmarked one keeps showing what it
-		// asks for, and a vehicle page's Copy as text that vehicle's.
+		// asks for, all of the stock or one vehicle's.
 		expect(t, a.getWorking("/stock/export.txt", w), http.StatusOK, "Silkolene", "Hiflofiltro")
 		rec := a.getWorking("/stock/export.txt?v="+itoa(k1290), w)
 		expect(t, rec, http.StatusOK, "Hiflofiltro")
