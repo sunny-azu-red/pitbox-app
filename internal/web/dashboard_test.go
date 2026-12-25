@@ -3,8 +3,11 @@ package web
 import (
 	"cmp"
 	"context"
+	"html"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -16,7 +19,7 @@ import (
 func TestDashboardSpentThisYear(t *testing.T) {
 	a := newApp(t) // the app's day is 29 Oct 2026
 	ctx := context.Background()
-	k390, _ := a.seed()
+	k390, k1290 := a.seed()
 	oil := itemID(t, a.store, "Silkolene")
 	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
 	for _, c := range []struct {
@@ -31,14 +34,44 @@ func TestDashboardSpentThisYear(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// This year's purchase, not last year's, nor the labour (that is on
-	// the Services page); the tile opens this year's purchases.
+	oring := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
+	if err := a.store.AddMovement(ctx, stock.MovementInput{ItemID: itemID(t, a.store, "Oil Filter O-Ring"), Kind: stock.MoveBought, Delta: 1, TotalPrice: ptr(3.0), OccurredOn: &oring}); err != nil {
+		t.Fatal(err)
+	}
+
+	// This year's purchases and labour, not last year's; the tile opens the
+	// Garage's Spending of the year, whose total it is.
+	spent := func(rec *httptest.ResponseRecorder) (href, amount string) {
+		m := regexp.MustCompile(`<a class="card tile" href="([^"]*)"><span class="label">[^\n]*?</svg> Spent in 2026</span><span class="value money">([^<]*)</span>`).FindStringSubmatch(rec.Body.String())
+		if m == nil {
+			t.Fatal("no Spent in 2026 tile")
+		}
+		return html.UnescapeString(m[1]), m[2]
+	}
+	opens := func(href string) string {
+		path, _, _ := strings.Cut(href, "#") // a browser keeps that part to itself
+		return spendingCard(a.get(path))
+	}
 	rec := a.get("/")
-	expect(t, rec, http.StatusOK, `<a class="card tile" href="/activity?kind=bought&amp;year=2026">`, "Spent in 2026", "20.00 EUR")
-	expectNot(t, rec, "50.00 EUR", "27.00 EUR", "12 months")
-	purchases := a.get("/activity?kind=bought&year=2026")
-	expect(t, purchases, http.StatusOK, "1 Jan 2026")
-	expectNot(t, purchases, "31 Dec 2025")
+	if href, amount := spent(rec); href != "/garage?year=2026#spending" || amount != "53.00 EUR" {
+		t.Errorf("tile: %s, %s", href, amount)
+	} else if got := opens(href); !strings.HasSuffix(got, "Total 23.00 30.00 53.00") {
+		t.Errorf("it opens: %s", got)
+	}
+	// A vehicle's: its own cost, without what is shared, on its page.
+	for _, get := range []func() *httptest.ResponseRecorder{
+		func() *httptest.ResponseRecorder { return a.get("/?v=" + itoa(k390)) },
+		func() *httptest.ResponseRecorder { return a.getWorking("/?v="+itoa(k390), itoa(k390)) },
+	} {
+		if href, amount := spent(get()); href != vehiclePath(k390)+"#spending" || amount != "50.00 EUR" {
+			t.Errorf("KTM 390's tile: %s, %s", href, amount)
+		} else if got := opens(href); !strings.Contains(got, "2026 20.00 30.00 50.00") {
+			t.Errorf("it opens: %s", got)
+		}
+	}
+	if href, amount := spent(a.get("/?v=" + itoa(k1290))); href != vehiclePath(k1290)+"#spending" || amount != "0.00 EUR" {
+		t.Errorf("KTM 1290's tile: %s, %s", href, amount)
+	}
 
 	// The stock value opens what is in stock.
 	expect(t, rec, http.StatusOK, `<a class="card tile" href="/stock?instock=1">`)

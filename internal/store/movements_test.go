@@ -42,12 +42,12 @@ func TestMovements(t *testing.T) {
 	if p := lastPaid(t, s, id); p == nil || p.Total/p.Amount != 0.015 {
 		t.Errorf("last purchase = %+v", p)
 	}
-	st, err := s.GetVehicleStats(ctx, time.Now(), 0)
+	value, err := s.StockValue(ctx, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.StockValue != 49.5 || st.SpentThisYear != 60 {
-		t.Errorf("stats = %+v", st)
+	if spent := spentThisYear(t, s, time.Now()); value != 49.5 || spent != 60 {
+		t.Errorf("value %v, spent %v; want 49.5 and 60", value, spent)
 	}
 	all, _ := s.ListMovements(ctx, store.MovementFilter{Limit: 2})
 	if len(all) != 2 || all[0].ItemName != "Oil" {
@@ -163,42 +163,6 @@ func TestLastPurchases(t *testing.T) {
 	}
 }
 
-func TestSpentThisYear(t *testing.T) {
-	s, ctx := newStore(t)
-	oil := mustItem(t, s, stock.ItemInput{Name: "Oil", Unit: stock.UnitML})
-	bike := mustVehicle(t, s, "KTM 390")
-	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
-	today := day(2030, 3, 10)
-	for _, c := range []struct {
-		on    time.Time
-		price float64
-	}{
-		{day(2029, 12, 31), 1},   // last year
-		{day(2030, 1, 1), 10},    // the year's first day counts
-		{today, 100},             // today counts
-		{day(2030, 3, 11), 1000}, // tomorrow doesn't yet
-	} {
-		if err := s.AddMovement(ctx, stock.MovementInput{ItemID: oil, Kind: stock.MoveBought, Delta: 1, TotalPrice: ptr(c.price), OccurredOn: &c.on}); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := s.CreateService(ctx, stock.ServiceInput{Odometer: ptr(0), VehicleID: bike, Title: "Labour", PerformedOn: c.on, LaborCost: ptr(c.price * 2)}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// No price is no spending.
-	if err := s.AddMovement(ctx, stock.MovementInput{ItemID: oil, Kind: stock.MoveBought, Delta: 1, OccurredOn: &today}); err != nil {
-		t.Fatal(err)
-	}
-	// Purchases only: the labour is the Services page's.
-	if st, err := s.GetVehicleStats(ctx, today, 0); err != nil || st.SpentThisYear != 110 {
-		t.Errorf("spent in 2030 up to %s = %v, %v; want 110, without the labour", today.Format("2006-01-02"), st.SpentThisYear, err)
-	}
-	// On 1 January only that day counts.
-	if st, _ := s.GetVehicleStats(ctx, day(2030, 1, 1), 0); st.SpentThisYear != 10 {
-		t.Errorf("spent on 1 January = %v, want 10", st.SpentThisYear)
-	}
-}
-
 func TestMovementsOfAYear(t *testing.T) {
 	s, ctx := newStore(t)
 	if years, err := s.MovementYears(ctx, store.MovementFilter{}); err != nil || len(years) != 0 {
@@ -263,8 +227,9 @@ func TestUpdateAndDeleteMovements(t *testing.T) {
 	if p := lastPaid(t, s, oil); p == nil || p.Total != 67 || p.Amount != 1000 {
 		t.Errorf("last purchase = %+v, want 1000 for 67", p)
 	}
-	if st, _ := s.GetVehicleStats(ctx, time.Now(), 0); math.Abs(st.StockValue-100.5) > 0.001 || math.Abs(st.SpentThisYear-67) > 0.001 {
-		t.Errorf("stats = %+v, want value 100.5 and spent 67", st)
+	value, _ := s.StockValue(ctx, 0)
+	if spent := spentThisYear(t, s, time.Now()); math.Abs(value-100.5) > 0.001 || spent != 67 {
+		t.Errorf("value %v, spent %v; want 100.5 and 67", value, spent)
 	}
 
 	// The amount moves the stock by the difference.
@@ -423,18 +388,13 @@ func TestMovementsOfAVehicle(t *testing.T) {
 	if years, _ := s.MovementYears(ctx, store.MovementFilter{VehicleID: b}); !slices.Equal(years, []int{2030, 2029, 2028}) {
 		t.Errorf("B's years = %v", years)
 	}
-	today := time.Date(2030, 12, 31, 0, 0, 0, 0, time.UTC)
-	for _, c := range []struct {
-		v            int64
-		value, spent float64
-	}{
-		{0, 10 + 20 + 30 + 80, 10 + 40}, // the shared part: 3 of 4 left at 10 each
-		{a, 10 + 30 + 80, 10 + 40},
-		{b, 20 + 30 + 80, 40},
+	for v, want := range map[int64]float64{
+		0: 10 + 20 + 30 + 80, // the shared part: 3 of 4 left at 10 each
+		a: 10 + 30 + 80,
+		b: 20 + 30 + 80,
 	} {
-		st, err := s.GetVehicleStats(ctx, today, c.v)
-		if err != nil || math.Abs(st.StockValue-c.value) > 0.001 || math.Abs(st.SpentThisYear-c.spent) > 0.001 {
-			t.Errorf("stats of vehicle %d = %+v, %v; want value %v, spent %v", c.v, st, err, c.value, c.spent)
+		if got, err := s.StockValue(ctx, v); err != nil || math.Abs(got-want) > 0.001 {
+			t.Errorf("stock value of vehicle %d = %v, %v; want %v", v, got, err, want)
 		}
 	}
 }

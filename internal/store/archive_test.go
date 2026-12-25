@@ -138,7 +138,8 @@ func TestArchiveInsteadOfDelete(t *testing.T) {
 	if _, err := s.AddShopping(ctx, stock.ShoppingInput{ItemID: &filter}); err != nil {
 		t.Fatal(err)
 	}
-	before, _ := s.GetVehicleStats(ctx, time.Now(), 0)
+	before, _ := s.StockValue(ctx, 0)
+	paid, _ := s.Spent(ctx, time.Now())
 
 	u, err := s.ItemUsage(ctx, filter)
 	if err != nil || u != (stock.ItemUsage{Purchases: 1, Services: 1, Kits: 1}) {
@@ -173,9 +174,12 @@ func TestArchiveInsteadOfDelete(t *testing.T) {
 	if kit, _ := s.GetKit(ctx, kitID); len(kit.Lines) != 1 || !kit.Lines[0].Archived {
 		t.Errorf("kit lines = %+v", kit.Lines)
 	}
-	after, _ := s.GetVehicleStats(ctx, time.Now(), 0)
-	if after.SpentThisYear != before.SpentThisYear || after.StockValue != 0 || before.StockValue != 40 {
-		t.Errorf("stats before %+v, after %+v: spending kept, archived stock not valued", before, after)
+	after, _ := s.StockValue(ctx, 0)
+	if after != 0 || before != 40 {
+		t.Errorf("stock value before %v, after %v: archived stock isn't valued", before, after)
+	}
+	if still, _ := s.Spent(ctx, time.Now()); len(paid) != 1 || !slices.Equal(still, paid) {
+		t.Errorf("spent before %+v, after %+v: want it kept", paid, still)
 	}
 
 	if err := s.RestoreItem(ctx, filter, cur(t, s, store.WhatItem, filter)); err != nil {
@@ -232,9 +236,6 @@ func TestArchiveVehicleInsteadOfDelete(t *testing.T) {
 	}
 	if kits, _ := s.ListKits(ctx, store.KitFilter{VehicleID: old}); len(kits) != 1 {
 		t.Errorf("the vehicle's own kits = %+v", kits)
-	}
-	if st, _ := s.GetVehicleStats(ctx, time.Now(), 0); st.SpentThisYear != 0 {
-		t.Errorf("labour isn't spending on items: %+v", st)
 	}
 	if err := s.RestoreVehicle(ctx, old, cur(t, s, store.WhatVehicle, old)); err != nil {
 		t.Fatal(err)

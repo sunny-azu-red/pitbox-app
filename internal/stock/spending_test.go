@@ -44,6 +44,15 @@ func TestSpending(t *testing.T) {
 	if got := SpendingYears(spent); !slices.Equal(got, []int{2025, 2024}) {
 		t.Errorf("years = %v", got)
 	}
+	for _, c := range []struct {
+		year    int
+		vehicle int64
+		want    float64
+	}{{2025, 0, 215.30}, {2025, falcon, 150.30}, {2025, lark, 60}, {2024, 0, 10.10}, {2023, 0, 0}} {
+		if got := SpentIn(spent, c.year, c.vehicle); got != c.want {
+			t.Errorf("spent in %d on %d = %v, want %v", c.year, c.vehicle, got, c.want)
+		}
+	}
 	// Cents add up as written, not as floats do.
 	var many []Spend
 	for range 1000 {

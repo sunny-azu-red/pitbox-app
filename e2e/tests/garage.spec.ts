@@ -4938,6 +4938,16 @@ test("the Garage's spending goes by the year picked, at the same place", async (
   await expect(card).toBeInViewport();
   await expect(total).toHaveText(/\d\.\d\d$/);
   expect([...(await offGrid(page)), ...(await misaligned(page))]).toEqual([]);
+  // The dashboard's tile is that total, and opens it here.
+  const spent = await total.innerText();
+  await page.goto("/");
+  const tile = page.locator("a.tile").filter({ hasText: `Spent in ${thisYear}` });
+  await expect(tile.locator(".value")).toHaveText(`${spent} EUR`);
+  await tile.click();
+  await expect(page).toHaveURL(new RegExp(`/garage\\?year=${thisYear}#spending$`));
+  await expect(card).toBeInViewport();
+  await page.goBack();
+  await page.goBack();
   // Back: every year again, the picker too.
   await page.goBack();
   await expect(year).toHaveValue("");

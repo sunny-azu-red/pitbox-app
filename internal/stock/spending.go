@@ -101,3 +101,15 @@ func SpendingYears(spent []Spend) []int {
 	slices.Reverse(years)
 	return years
 }
+
+// SpentIn is what was spent in the year on the vehicle, or on all of them
+// and what they share (vehicleID 0): the total its Spending says.
+func SpentIn(spent []Spend, year int, vehicleID int64) float64 {
+	var s Spending
+	for _, sp := range spent {
+		if sp.Day.Year() == year && (vehicleID == 0 || sp.VehicleID == vehicleID) {
+			s.add(sp, 0, 0)
+		}
+	}
+	return s.Total()
+}

@@ -175,7 +175,7 @@ func TestWorkingOnPages(t *testing.T) {
 		// Pads, oil, ring, M3.0 and the General lube fit the KTM 390.
 		expect(t, rec, http.StatusOK, "<h1>Dashboard</h1>",
 			`href="/stock?general=1&amp;v=`+w+`"><span class="label">`, `<span class="value">5</span>`,
-			`href="/stock?general=1&amp;low=1&amp;v=`+w+`"`, `href="/activity?general=1&amp;kind=bought&amp;v=`+w+`&amp;year=2026"`,
+			`href="/stock?general=1&amp;low=1&amp;v=`+w+`"`, `href="/garage/`+w+`#spending"`,
 			`href="/services/new?vehicle=`+w+`"`)
 		expectNot(t, rec, "Big service")
 	})

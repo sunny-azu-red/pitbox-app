@@ -444,40 +444,19 @@ func (s *Store) DeleteMovement(ctx context.Context, id int64, version int) (dele
 	return m.Movement, trashID, err
 }
 
-// Stats are the money figures shown on the dashboard.
-type Stats struct {
-	// StockValue is the value of current stock at the last price paid for
-	// each item (archived items and items never paid for are not counted).
-	StockValue float64
-	// SpentThisYear is what was paid for items (priced purchases) from
-	// 1 January of the app's year up to today. Labour is on the Services
-	// page; a total of both is an idea in docs/roadmap.md.
-	SpentThisYear float64
-}
-
-// GetVehicleStats computes the dashboard money figures, with this year
-// counted from 1 January up to today (a purchase dated tomorrow is not
-// counted yet), of what fits the vehicle: items that fit it or no vehicle
-// (General), the stock the dashboard's tiles open while working on it (0
-// for every item). Bought is never a service's change.
-func (s *Store) GetVehicleStats(ctx context.Context, today time.Time, vehicleID int64) (Stats, error) {
-	var st Stats
-	day := stock.DateOnly(today)
-	yearStart := time.Date(day.Year(), time.January, 1, 0, 0, 0, 0, time.UTC)
-	fitsItem := "($3::bigint = 0 OR " + fitsSQL("i.id", "$3") + ")"
-	fitsMove := "($3::bigint = 0 OR " + fitsSQL("m.item_id", "$3") + ")"
+// StockValue is the value of current stock at the last price paid for each
+// item (archived items and items never paid for are not counted), of what
+// fits the vehicle: items that fit it or no vehicle (General), the stock the
+// dashboard's tiles open while working on it (0 for every item).
+func (s *Store) StockValue(ctx context.Context, vehicleID int64) (float64, error) {
+	var value float64
 	err := s.pool.QueryRow(ctx, `
-		SELECT
-		  COALESCE((SELECT sum(i.quantity * lp.unit_price) FROM items i
-		            JOIN LATERAL (SELECT m.total_price / m.delta AS unit_price FROM stock_movements m
-		                          WHERE m.item_id = i.id AND m.kind = 'bought' AND m.total_price > 0 AND m.delta > 0
-		                          ORDER BY m.occurred_on DESC, m.id DESC LIMIT 1) lp ON true
-		            WHERE i.archived_at IS NULL AND `+fitsItem+`), 0)::float8,
-		  COALESCE((SELECT sum(m.total_price) FROM stock_movements m
-		            WHERE m.kind = 'bought' AND m.occurred_on >= $1::date AND m.occurred_on <= $2::date AND `+fitsMove+`), 0)::float8`,
-		yearStart, day, vehicleID).
-		Scan(&st.StockValue, &st.SpentThisYear)
-	return st, err
+		SELECT COALESCE(sum(i.quantity * lp.unit_price), 0)::float8 FROM items i
+		JOIN LATERAL (SELECT m.total_price / m.delta AS unit_price FROM stock_movements m
+		              WHERE m.item_id = i.id AND m.kind = 'bought' AND m.total_price > 0 AND m.delta > 0
+		              ORDER BY m.occurred_on DESC, m.id DESC LIMIT 1) lp ON true
+		WHERE i.archived_at IS NULL AND ($1::bigint = 0 OR `+fitsSQL("i.id", "$1")+`)`, vehicleID).Scan(&value)
+	return value, err
 }
 
 // MovementYears returns the years from the newest stock change back to

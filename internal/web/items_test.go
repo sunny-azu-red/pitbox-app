@@ -302,9 +302,7 @@ func TestNewItemBoughtJustNow(t *testing.T) {
 	page := a.get(rec.Header().Get("Location"))
 	expect(t, page, http.StatusOK, "<dt>Last price</dt><dd>67.00 <span class=\"nowrap\">EUR / L</span></dd>", "moto24", "promo pack")
 	// The app clock, which the purchase is dated by: not the real one.
-	if st, _ := a.store.GetVehicleStats(context.Background(), time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC), 0); st.StockValue != 67 || st.SpentThisYear != 67 {
-		t.Errorf("stats = %+v, want 67 value and spending", st)
-	}
+	expect(t, a.get("/"), http.StatusOK, `Stock value</span><span class="value money">67.00 EUR</span>`, `Spent in 2026</span><span class="value money">67.00 EUR</span>`)
 
 	// A price needs an amount, and a purchase can't be in the future.
 	bad := url.Values{"name": {"Coolant"}, "unit": {"ml"}, "total_price": {"20"}}

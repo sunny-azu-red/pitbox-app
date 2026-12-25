@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"testing"
@@ -9,6 +10,16 @@ import (
 	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 	"github.com/sunny-azu-red/pitbox-app/internal/store"
 )
+
+// spentThisYear is the dashboard's figure on today, for every vehicle.
+func spentThisYear(t *testing.T, s *store.Store, today time.Time) float64 {
+	t.Helper()
+	spent, err := s.Spent(context.Background(), today)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stock.SpentIn(spent, today.Year(), 0)
+}
 
 func TestSpent(t *testing.T) {
 	s, ctx := newStore(t)

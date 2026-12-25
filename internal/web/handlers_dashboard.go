@@ -27,8 +27,9 @@ type dashboardPage struct {
 	// Vehicles is empty too.
 	NoVehicles    bool
 	Recent        []stock.Movement
-	Stats         store.Stats
-	ShoppingCount int // entries on the vehicle's part of the shopping list
+	StockValue    float64
+	Spent         float64 // this year, items and labour: on the vehicle alone, or on all and what is shared
+	ShoppingCount int     // entries on the vehicle's part of the shopping list
 	// VehicleID is the vehicle the dashboard is about (0 for all), and
 	// VehicleName its name; Working the vehicle being worked on.
 	VehicleID   int64
@@ -68,6 +69,15 @@ func (p dashboardPage) Link(path, extra string) template.URL {
 	return template.URL(joinQuery(path, q.Encode())) //nolint:gosec // our own paths, and a query url.Values encoded
 }
 
+// SpentLink is where Spent is broken down: the vehicle's Spending, or the
+// Garage's of that year.
+func (p dashboardPage) SpentLink(year int) string {
+	if p.VehicleID != 0 {
+		return vehiclePath(p.VehicleID) + "#spending"
+	}
+	return "/garage?year=" + strconv.Itoa(year) + "#spending"
+}
+
 func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	vehicles, err := s.store.ListVehicles(ctx)
@@ -105,7 +115,11 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	stats, err := s.store.GetVehicleStats(ctx, s.now(), vid)
+	value, err := s.store.StockValue(ctx, vid)
+	if err != nil {
+		return err
+	}
+	spent, err := s.store.Spent(ctx, s.now())
 	if err != nil {
 		return err
 	}
@@ -116,7 +130,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 
 	p := dashboardPage{
 		Vehicles: activeVehicles(vehicles), NoVehicles: len(vehicles) == 0, VehicleMap: vehicleMap(vehicles),
-		Recent: recent, Stats: stats, VehicleID: vid, Working: working,
+		Recent: recent, StockValue: value, Spent: stock.SpentIn(spent, s.today().Year(), vid), VehicleID: vid, Working: working,
 	}
 	// The vehicle's part of the shopping list, as its tile opens it.
 	part, _ := stock.ShoppingFor(shopping, vid)
