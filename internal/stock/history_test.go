@@ -346,3 +346,69 @@ func TestHistorySameDay(t *testing.T) {
 		t.Errorf("a day's services and the date passed on it: %s", got)
 	}
 }
+
+// A vehicle's own history: every service it had, a mark a day at the day's
+// highest reading, from its first (a previous owner's too) to now or the day
+// it was archived.
+func TestVehicleHistory(t *testing.T) {
+	today := date(2026, 12, 25)
+	v := Vehicle{DistanceUnit: UnitKm, PurchasedOn: date(2024, 12, 25), OdometerAtPurchase: 11800, Odometer: 31200}
+	job := func(id int64, title string, on time.Time, odo int) ServiceRecord {
+		return ServiceRecord{ID: id, Title: title, PerformedOn: on, Odometer: odo, VehiclePurchasedOn: v.PurchasedOn}
+	}
+	if h := VehicleHistory(v, nil, today); h != nil {
+		t.Errorf("without a service: %v, want none", h.text())
+	}
+	// Newest first, as the store lists them.
+	services := []ServiceRecord{
+		job(5, "Wash", date(2026, 12, 26), 31200), // tomorrow, as a form allows: now is drawn no earlier
+		job(3, "Coolant", date(2025, 6, 1), 19750),
+		job(2, "Oil Service", date(2025, 6, 1), 19800),
+		job(4, "Dealer check", date(2024, 12, 1), 10900),
+	}
+	h := VehicleHistory(v, services, today)
+	if got, want := h.text(), `Dealer check @0 10900
+Bought @24 11800
+2 services @182 19800
+Wash @755 31200
+Now @755 31200 | 19400 km & 2 years since you bought it
+`; got != want {
+		t.Errorf("got:\n%swant:\n%s", got, want)
+	}
+	if m := h.Marks[2]; m.ServiceID != 0 || m.Book || !slices.Equal(m.Jobs, []HistoryJob{{2, "Oil Service"}, {3, "Coolant"}}) {
+		t.Errorf("a day of two services: %+v", m)
+	}
+	if m := h.Marks[0]; m.ServiceID != 4 || !m.Book {
+		t.Errorf("a previous owner's: %+v", m)
+	}
+	if got := h.Yearly(); got != "9\u202f700 km" {
+		t.Errorf("a year: %q", got)
+	}
+	if services[0].ID != 5 {
+		t.Error("the caller's services were put in another order")
+	}
+
+	// Archived, it ends that day.
+	archived := date(2025, 12, 25)
+	v.ArchivedAt = &archived
+	h = VehicleHistory(v, services[1:], today)
+	if got := h.text(); !strings.HasSuffix(got, "Archived @389 31200 | 19400 km & 1 year after you bought it\n") {
+		t.Errorf("archived:\n%s", got)
+	}
+
+	// Bought this month, or not ridden: no pace yet.
+	for _, n := range []Vehicle{
+		{DistanceUnit: UnitKm, PurchasedOn: date(2026, 12, 10), Odometer: 900},
+		{DistanceUnit: UnitKm, PurchasedOn: date(2024, 12, 10), Odometer: 5, OdometerAtPurchase: 5},
+	} {
+		if got := VehicleHistory(n, services[:1], today).Yearly(); got != "" {
+			t.Errorf("a year: %q, want none", got)
+		}
+	}
+	for ridden, want := range map[int]string{7: "7 mi", 640: "640 mi", 12340: "12\u202f000 mi"} {
+		n := Vehicle{DistanceUnit: UnitMi, PurchasedOn: date(2025, 12, 25), Odometer: ridden}
+		if got := VehicleHistory(n, services[:1], today).Yearly(); got != want {
+			t.Errorf("%d mi in a year: %q, want %q", ridden, got, want)
+		}
+	}
+}

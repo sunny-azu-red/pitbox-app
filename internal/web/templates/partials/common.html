@@ -219,35 +219,43 @@
 </div>
 <div class="card">
   <div class="graph-legend"><span>{{template "bought-mark"}} Bought</span>{{range $h.Tiers}}<span>{{template "tier-mark" (dict "Tier" .)}} {{.Label}}</span>{{end}}</div>
-  <div class="graph">
-    <div class="graph-scroll scroll-x" role="group" aria-label="Services by date">
-      <div class="graph-axis" aria-hidden="true">{{range $h.Ticks}}<span data-height="{{.Height}}">{{.Label}}</span>{{end}}</div>
-      <div class="graph-plot" data-from="{{(index $h.Marks 0).On.Format "2006-01-02"}}">
-        <svg class="graph-lines" aria-hidden="true"></svg>
-        {{range $h.Marks}}{{$id := hintID}}{{$mark := dict "M" . "ID" $id "Icon" $v.Kind.Icon}}
-        {{if .ServiceID}}<a class="graph-mark service{{if .Book}} book{{end}}" href="/services/{{.ServiceID}}" data-day="{{.Day}}" data-height="{{.Height}}" data-radius="{{if eq .Tier "break_in"}}9{{else}}8{{end}}" interestfor="{{$id}}" aria-describedby="{{$id}}-text">{{template "graph-mark" $mark}}</a>
-        {{else}}<button class="graph-mark {{.Kind}}" type="button" data-day="{{.Day}}" data-height="{{.Height}}" data-radius="{{if eq .Kind "now"}}12{{else if eq .Kind "bought"}}10{{else if eq .Tier "break_in"}}9{{else}}8{{end}}" popovertarget="{{$id}}" popovertargetaction="show" interestfor="{{$id}}" aria-describedby="{{$id}}-text">{{template "graph-mark" $mark}}</button>
-        {{end}}{{template "graph-card" $mark}}
-        {{end}}
-      </div>
-    </div>
-  </div>
+  {{template "history-graph" (dict "H" $h "Vehicle" $v)}}
 </div>
 </section>
 {{end}}
 
+{{/* The graph itself: dict "H" *stock.History "Vehicle" stock.Vehicle, and
+     "Dots" true where its services are plain dots, as an item's purchases
+     are (a vehicle's page, whose services are of many kits). A day of
+     several is one dot, whose card has a link to each. */}}
+{{define "history-graph"}}{{$h := .H}}{{$v := .Vehicle}}{{$dots := .Dots}}<div class="graph">
+  <div class="graph-scroll scroll-x" role="group" aria-label="Services by date">
+    <div class="graph-axis" aria-hidden="true">{{range $h.Ticks}}<span data-height="{{.Height}}">{{.Label}}</span>{{end}}</div>
+    <div class="graph-plot" data-from="{{(index $h.Marks 0).On.Format "2006-01-02"}}">
+      <svg class="graph-lines" aria-hidden="true"></svg>
+      {{range $h.Marks}}{{$id := hintID}}{{$mark := dict "M" . "ID" $id "Icon" (or (and $v.Archived "archive") $v.Kind.Icon) "Dots" $dots}}
+      {{if .ServiceID}}<a class="graph-mark service{{if $dots}} service-dot{{end}}{{if .Book}} book{{end}}" href="/services/{{.ServiceID}}" data-day="{{.Day}}" data-height="{{.Height}}" data-radius="{{if eq .Tier "break_in"}}9{{else}}8{{end}}" interestfor="{{$id}}" aria-describedby="{{$id}}-text">{{template "graph-mark" $mark}}</a>
+      {{else}}<button class="graph-mark {{.Kind}}{{if and $dots (eq .Kind "service")}} service-dot{{end}}{{if .Book}} book{{end}}" type="button" data-day="{{.Day}}" data-height="{{.Height}}" data-radius="{{if eq .Kind "now"}}12{{else if eq .Kind "bought"}}10{{else if eq .Tier "break_in"}}9{{else}}8{{end}}" popovertarget="{{$id}}" popovertargetaction="show" interestfor="{{$id}}" aria-describedby="{{$id}}-text">{{template "graph-mark" $mark}}</button>
+      {{end}}{{template "graph-card" $mark}}
+      {{end}}
+    </div>
+  </div>
+</div>{{end}}
+
 {{/* A mark of the graph and its label, and its card: dict "M"
-     stock.HistoryMark "ID" its popover's id "Icon" the vehicle's kind icon. */}}
-{{define "graph-mark"}}{{$m := .M}}<span class="graph-dot" data-anchor="--{{.ID}}">{{if eq $m.Kind "bought"}}{{template "bought-mark"}}{{else if eq $m.Kind "now"}}<span class="own-mark">{{icon .Icon}}</span>{{else}}{{template "tier-mark" (dict "Tier" $m.Tier "Due" (eq $m.Kind "due"))}}{{end}}</span><span class="graph-label"><b>{{$m.Label}}</b>{{range $m.Under}} <span>{{.}}</span>{{end}}</span>{{if eq $m.Kind "now"}}<span class="graph-name" aria-hidden="true">{{$m.Label}} {{index $m.Under 1}}</span>{{else if eq $m.Kind "due"}}<span class="graph-name" aria-hidden="true">{{$m.Label}}</span>{{end}}{{end}}
+     stock.HistoryMark "ID" its popover's id "Icon" now's: the vehicle's kind,
+     or the archive box; "Dots" (history-graph). */}}
+{{define "graph-mark"}}{{$m := .M}}<span class="graph-dot" data-anchor="--{{.ID}}">{{if eq $m.Kind "bought"}}{{template "bought-mark"}}{{else if eq $m.Kind "now"}}<span class="own-mark">{{icon .Icon}}</span>{{else if not .Dots}}{{template "tier-mark" (dict "Tier" $m.Tier "Due" (eq $m.Kind "due"))}}{{end}}</span><span class="graph-label"><b>{{$m.Label}}</b>{{range $m.Under}} <span>{{.}}</span>{{end}}</span>{{if eq $m.Kind "now"}}<span class="graph-name" aria-hidden="true">{{$m.Label}} {{index $m.Under 1}}</span>{{else if eq $m.Kind "due"}}<span class="graph-name" aria-hidden="true">{{$m.Label}}</span>{{end}}{{end}}
 {{define "graph-card"}}{{$m := .M}}<span class="float" id="{{.ID}}" popover="hint"><span class="float-box graph-card" data-anchor="--{{.ID}}">
           <span class="graph-card-text">
-            <b class="beside{{if or $m.ServiceID (eq $m.Kind "bought")}} unnamed{{end}}">{{$m.Label}}</b><span class="beside{{if not (and (eq $m.Kind "now") (eq $m.Label "Now"))}} unnamed{{end}}">{{join $m.Under " · "}}</span>
+            <b class="beside{{if or (eq $m.Kind "service") (eq $m.Kind "bought")}} unnamed{{end}}">{{$m.Label}}</b><span class="beside{{if not (and (eq $m.Kind "now") (eq $m.Label "Now"))}} unnamed{{end}}">{{join $m.Under " · "}}</span>
             {{/* What the mark's own name doesn't say already: its description. */}}<span class="graph-card-lines" id="{{.ID}}-text">
             {{range $m.Lines}}<span>{{with .Figure}}<b>{{.}}</b> {{end}}{{with .And}}and <b>{{.}}</b> {{end}}{{.Rest}}</span> {{end}}
             {{if $m.Book}}<span>By a previous owner</span>{{end}}
             </span>
           </span>
-          {{if $m.ServiceID}}<a class="graph-open" href="/services/{{$m.ServiceID}}" tabindex="-1">Open service {{icon "chevron-right"}}</a>{{end}}
+          {{if $m.ServiceID}}<a class="graph-open" href="/services/{{$m.ServiceID}}" tabindex="-1">Open service {{icon "chevron-right"}}</a>
+          {{else}}{{range $m.Jobs}}<a class="graph-open" href="/services/{{.ServiceID}}">{{.Title}} {{icon "chevron-right"}}</a>{{end}}{{end}}
         </span></span>{{end}}
 
 {{/* What a list of a kit's parts lacks, onto the shopping list: dict "KitID"

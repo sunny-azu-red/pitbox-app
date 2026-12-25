@@ -4888,6 +4888,44 @@ test("a list's rows fit their card, light under the pointer and open from anywhe
   await expect(page).toHaveURL(vehicle);
 });
 
+// A vehicle's page draws its odometer over time as an item's prices are: a
+// dot a day on one line, none touching, whose card opens the service or, on a
+// day of several, lists them.
+test("a vehicle's history is a dot for each day it was serviced", async ({ page }, info) => {
+  await page.goto("/garage");
+  await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 1290") }) }).click();
+  const vehicle = page.url(), card = page.locator(".history.laid");
+  await expect(card.getByRole("heading", { name: "History" })).toBeVisible();
+  const look = await card.evaluate((c) => {
+    const dots = [...c.querySelectorAll<HTMLElement>(".graph-dot")].map((d) => { const r = d.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, r: r.width / 2 }; });
+    const line = getComputedStyle(c.querySelector(".graph-lines path:not(.grid)")!);
+    return { apart: dots.slice(1).map((d, i) => Math.hypot(d.x - dots[i].x, d.y - dots[i].y) - d.r - dots[i].r), service: 2 * dots.at(-2)!.r, line: line.strokeWidth, paths: c.querySelectorAll(".graph-lines path:not(.grid)").length };
+  });
+  expect(Math.min(...look.apart)).toBeGreaterThanOrEqual(2);
+  expect([look.service, look.line]).toEqual([12, "4px"]);
+  await expect(card.locator(".graph-mark.now .graph-name")).toHaveText(/^Now [\d\u202f]+ km$/);
+
+  // Today's services, logged by the tests before this one.
+  const day = card.locator("button.service-dot").last(), jobs = day.locator("+ .float");
+  if (phone(info)) await day.tap(); else await day.hover();
+  await expect(jobs).toBeVisible();
+  await expect(jobs.getByRole("link")).toHaveText([/^Coolant change/, /^Valve clearance check/, /^Shim replacement/, /^Chain clean/]);
+  const box = (await jobs.locator(".graph-card").boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  const chain = jobs.getByRole("link", { name: "Chain clean" });
+  if (phone(info)) await chain.tap(); else await chain.click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Chain clean");
+
+  // The keyboard gets there too: from the dot, its card's links are next.
+  await page.goto(vehicle);
+  await day.focus();
+  await expect(jobs).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(jobs.getByRole("link").first()).toBeFocused();
+  expect([...(await offGrid(page)), ...(await misaligned(page))]).toEqual([]);
+});
+
 test("htmx's answers: a toast, never an error page, the focus kept and Back", async ({ page }) => {
   await stockAs(page, "List");
   const oil = () => row(page, "15W50 PRO 4 XP");

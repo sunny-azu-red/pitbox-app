@@ -228,6 +228,9 @@ func TestKitPageSaysWhatIsNext(t *testing.T) {
 	if g := graphWords(page); !strings.Contains(g, "Archived 23 Dec 2026 21 775 km") || strings.Contains(g, "Now") {
 		t.Errorf("archived vehicle's graph: %s", g)
 	}
+	// Its last mark is the archive box, not the bike it no longer is.
+	expect(t, page, http.StatusOK, `<span class="own-mark"><svg class="icon" aria-hidden="true"><use href="#i-archive">`)
+	expectNot(t, page, `<span class="own-mark"><svg class="icon" aria-hidden="true"><use href="#i-bike">`)
 	if got, want := kitRow(t, a.get("/services?v="+itoa(mustID(t, bike))), kit), "[Archived] Oil Service Last done 14 May 2026"; got != want {
 		t.Errorf("archived vehicle's row %q, want %q", got, want)
 	}

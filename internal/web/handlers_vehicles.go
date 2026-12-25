@@ -512,6 +512,7 @@ type vehiclePage struct {
 	Vehicle stock.Vehicle
 	Next    *kitView // the kit whose service is next, for the top card
 	Links   []listLink
+	History *stock.History // its odometer over time, nil without a service
 	// What refers to the vehicle: with any, it is archived, not deleted.
 	ServiceCount, KitCount int
 	Refused                *string // a reading just refused, as typed: the dial's box still holds it
@@ -656,6 +657,10 @@ func (s *Server) renderVehicle(w http.ResponseWriter, r *http.Request, status in
 		return err
 	}
 	toBuy, _ := stock.ShoppingFor(shopping, id)
+	services, err := s.store.ListServices(ctx, store.ServiceFilter{VehicleID: id})
+	if err != nil {
+		return err
+	}
 	serviceCount, kitCount, err := s.store.VehicleUsage(ctx, id)
 	if err != nil {
 		return err
@@ -663,6 +668,7 @@ func (s *Server) renderVehicle(w http.ResponseWriter, r *http.Request, status in
 	views := s.kitViews(kits, vehicles)
 	p := vehiclePage{
 		Vehicle: v, Next: nextKit(views, id), Links: vehicleLinks(v, serviceCount, views, items, len(toBuy)),
+		History:      stock.VehicleHistory(v, services, s.now()),
 		ServiceCount: serviceCount, KitCount: kitCount, Refused: refused,
 	}
 	s.render(w, r, status, "vehicle_show", View{Title: v.Name, Nav: "garage", Path: vehiclePath(id), Flash: flash, Data: p})

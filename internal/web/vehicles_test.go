@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sunny-azu-red/pitbox-app/internal/stock"
 	"github.com/sunny-azu-red/pitbox-app/internal/store"
@@ -493,6 +494,50 @@ func TestVehicleLinksToItsLists(t *testing.T) {
 	check("archived", "Services 1 service · 3 kits /services?v="+id, "Stock 5 items /stock?v="+id)
 	expect(t, a.postV(page+"/restore", nil), http.StatusSeeOther)
 	check("restored", "Services 1 service · 2 kits · 1 archived · 1 due soon /services?v="+id, "Stock 5 items · 1 low /stock?v="+id, "Shopping 1 to buy /shopping?v="+id)
+}
+
+// A vehicle's page draws its odometer over time, from the first service: a
+// dot a day, whose card opens the service, or lists them when the day had
+// several.
+func TestVehicleHistoryGraph(t *testing.T) {
+	a := newAppAt(t, func() time.Time { return time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC) })
+	rec := a.post("/garage", url.Values{"name": {"Siskin"}, "kind": {"motorcycle"}, "color": {"#3a6d8f"}, "odometer": {"21000"},
+		"purchased_on": {"2024-12-23"}, "odometer_at_purchase": {"9000"}, "first_registered_on": {"2022-03-01"}})
+	expect(t, rec, http.StatusSeeOther)
+	bike := rec.Header().Get("Location")
+	expectNot(t, a.get(bike), "History</h2>", "graph-plot")
+	log := func(title, on, odo string) string {
+		t.Helper()
+		rec := a.post("/services", url.Values{"vehicle_id": {itoa(mustID(t, bike))}, "title": {title}, "performed_on": {on}, "odometer": {odo}})
+		expect(t, rec, http.StatusSeeOther)
+		return rec.Header().Get("Location")
+	}
+	book, oil, wash := log("Book stamp", "2023-05-02", "4000"), log("Oil", "2025-06-01", "12000"), log("Coolant", "2025-06-01", "12000")
+	page := a.get(bike)
+	expect(t, page, http.StatusOK, "<span class=\"meta\">about 6\u202f000 km a year</span>", `class="graph-mark service service-dot book" href="`+book+`"`,
+		`<a class="graph-open" href="`+oil+`">Oil <svg`, `<a class="graph-open" href="`+wash+`">Coolant <svg`)
+	const want = "Book stamp 2 May 2023 4 000 km By a previous owner Open service Bought 23 Dec 2024 9 000 km 2 services 1 Jun 2025 12 000 km Oil Coolant " +
+		"Now 23 Dec 2026 21 000 km Now 21 000 km 12 000 km and 2 years since you bought it"
+	if got := vehicleGraph(page); got != want {
+		t.Errorf("graph:\n got %s\nwant %s", got, want)
+	}
+
+	// Deleted and back with Undo, its dot goes and comes.
+	gone := a.postV(book+"/delete", nil)
+	expect(t, gone, http.StatusSeeOther)
+	if got := vehicleGraph(a.get(bike)); strings.Contains(got, "Book stamp") || !strings.HasPrefix(got, "Bought 23 Dec 2024") {
+		t.Errorf("without the book's service: %s", got)
+	}
+	expect(t, a.post("/trash/"+itoa(flashOf(t, gone).Undo)+"/restore", nil), http.StatusSeeOther)
+	if got := vehicleGraph(a.get(bike)); got != want {
+		t.Errorf("after Undo: %s", got)
+	}
+}
+
+// vehicleGraph is a vehicle's History graph in words, each mark's name once.
+func vehicleGraph(rec *httptest.ResponseRecorder) string {
+	marks := part(rec, `<div class="graph-plot"`, "</section>")
+	return wordsOf(regexp.MustCompile(`<b class="beside[^<]*</b><span class="beside[^<]*</span>`).ReplaceAllString(marks, ""))
 }
 
 // A deleted kit or service leads back to the vehicle's list it was on.

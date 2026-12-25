@@ -1,6 +1,7 @@
 package stock
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"time"
@@ -9,7 +10,8 @@ import (
 // History is what a kit page's graph draws: the kit's services, the day the
 // vehicle was bought, now and the next service due, each at its day and
 // reading. Display only: where the next one is drawn is an estimate that no
-// schedule reads.
+// schedule reads. A vehicle's page draws one of all its services
+// (VehicleHistory).
 type History struct {
 	Marks []HistoryMark // by day, oldest first
 	Ticks []HistoryTick // the readings beside the distance graph, lowest first
@@ -40,11 +42,18 @@ type HistoryMark struct {
 	On        time.Time // zero for the next service, whose place is no day to name
 	Day       float64   // days since the first mark
 	Odometer  int
-	Height    float64 // its reading's place between the first tick (0) and the last (1)
-	Book      bool    // a previous owner's service
-	Label     string  // "Halfway", "Bought", "Now", "Full overdue"
+	Height    float64      // its reading's place between the first tick (0) and the last (1)
+	Book      bool         // a previous owner's service
+	Jobs      []HistoryJob // on a vehicle's history, a day's services when there are several
+	Label     string       // "Halfway", "Bought", "Now", "Full overdue"
 	Under     []string
 	Lines     []HistoryLine // what the graph doesn't say of it already
+}
+
+// HistoryJob is one of the services of a day.
+type HistoryJob struct {
+	ServiceID int64
+	Title     string
 }
 
 // HistoryLine is a line of a mark's card: its figures in bold, then the
@@ -93,8 +102,77 @@ func (k Kit) History(services []ServiceRecord, due Due, next KitTier, currentOdo
 		}
 		return int(a.ServiceID - b.ServiceID)
 	})
+	h.place(marks, k.VehiclePurchasedOn, k.VehicleOdometerAtPurchase, currentOdo, today, archived)
+	h.lines(k)
+	if due.Lead() != nil {
+		h.State = due.State
+		h.due(due, next)
+	}
+	h.scale()
+	return h
+}
+
+// VehicleHistory is a vehicle's odometer over time: the day it was bought,
+// each day with services at its highest reading, and now, or the day it was
+// archived. Only readings with a date can be drawn: one typed in the dial
+// replaces the last. Nil without a service: it would be a line from the
+// purchase to now.
+func VehicleHistory(v Vehicle, services []ServiceRecord, today time.Time) *History {
+	if len(services) == 0 {
+		return nil
+	}
+	h := &History{Unit: v.DistanceUnit, State: DueNone, ended: v.Archived()}
+	services = slices.Clone(services)
+	slices.SortFunc(services, func(a, b ServiceRecord) int {
+		return cmp.Or(DateOnly(a.PerformedOn).Compare(DateOnly(b.PerformedOn)), cmp.Compare(a.ID, b.ID))
+	})
+	var marks []HistoryMark
+	for _, s := range services {
+		if n := len(marks) - 1; n >= 0 && marks[n].On.Equal(DateOnly(s.PerformedOn)) {
+			m := &marks[n]
+			m.Jobs = append(m.Jobs, HistoryJob{s.ID, s.Title})
+			m.ServiceID, m.Label = 0, plural(len(m.Jobs), "service")
+			m.Odometer = max(m.Odometer, s.Odometer)
+			continue
+		}
+		marks = append(marks, HistoryMark{Kind: MarkService, ServiceID: s.ID, On: DateOnly(s.PerformedOn), Odometer: s.Odometer,
+			Book: s.BeforePurchase(), Label: s.Title, Jobs: []HistoryJob{{s.ID, s.Title}}})
+	}
+	h.place(marks, v.PurchasedOn, v.OdometerAtPurchase, v.Odometer, today, v.ArchivedAt)
+	bought, now := h.Marks[h.bought()], &h.Marks[len(h.Marks)-1]
+	if now.Day > bought.Day {
+		since := "since you bought it"
+		if h.ended {
+			since = "after you bought it"
+		}
+		now.Lines = []HistoryLine{h.since(bought, *now, since, "")}
+	}
+	h.scale()
+	return h
+}
+
+// Yearly is how far the vehicle was ridden a year since it was bought, to
+// two figures ("9 000 km"), empty before it was kept PaceDays or ridden.
+func (h *History) Yearly() string {
+	bought, now := h.Marks[h.bought()], h.Marks[len(h.Marks)-1]
+	days, ridden := now.Day-bought.Day, now.Odometer-bought.Odometer
+	if days < PaceDays || ridden <= 0 {
+		return ""
+	}
+	year := float64(ridden) / days * 365.25
+	step := math.Pow(10, max(0, math.Floor(math.Log10(year))-1))
+	n := int(math.Round(year/step) * step)
+	if n == 0 {
+		return ""
+	}
+	return FormatDistance(n, h.Unit)
+}
+
+// place puts the services (marks, by day), the purchase and now, or the day
+// the vehicle was archived, in order, each at its day.
+func (h *History) place(marks []HistoryMark, purchased time.Time, odoAtPurchase, currentOdo int, today time.Time, archived *time.Time) {
 	// Bought comes before the services of its own day, which are the user's.
-	bought := HistoryMark{Kind: MarkBought, On: DateOnly(k.VehiclePurchasedOn), Odometer: k.VehicleOdometerAtPurchase, Label: "Bought"}
+	bought := HistoryMark{Kind: MarkBought, On: DateOnly(purchased), Odometer: odoAtPurchase, Label: "Bought"}
 	at := slices.IndexFunc(marks, func(m HistoryMark) bool { return !m.On.Before(bought.On) })
 	if at < 0 {
 		at = len(marks)
@@ -113,13 +191,6 @@ func (k Kit) History(services []ServiceRecord, due Due, next KitTier, currentOdo
 		marks[i].Under = []string{FormatDate(marks[i].On), FormatDistance(marks[i].Odometer, h.Unit)}
 	}
 	h.Marks = marks
-	h.lines(k)
-	if due.Lead() != nil {
-		h.State = due.State
-		h.due(due, next)
-	}
-	h.scale()
-	return h
 }
 
 // Events counts what has happened on the graph: the purchase and the
