@@ -373,6 +373,16 @@ type ItemUsage struct {
 	Kits      int // kits that list it
 }
 
+// VehicleUsage counts what keeps a vehicle from being deleted.
+type VehicleUsage struct {
+	Services  int
+	Kits      int
+	PaidItems int // items tagged with it that were paid for: what they cost is in its spending
+}
+
+// InUse reports whether the vehicle has any of it.
+func (u VehicleUsage) InUse() bool { return u.Services+u.Kits+u.PaidItems > 0 }
+
 // InUse reports whether anything refers to the item.
 func (u ItemUsage) InUse() bool { return u.Purchases+u.Services+u.Kits > 0 }
 

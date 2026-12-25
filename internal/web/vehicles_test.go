@@ -424,6 +424,71 @@ func TestVehicleNamesWhatItKeeps(t *testing.T) {
 	}
 }
 
+// A vehicle whose items were paid for is archived, not deleted, though it has
+// no services or kits: without its tag, what they cost would count for
+// another vehicle or for Shared & General. What was free, or never bought,
+// keeps none.
+func TestVehicleWithPaidItemsIsArchived(t *testing.T) {
+	a := newApp(t)
+	made := a.post("/garage", url.Values{"name": {"Lark"}})
+	expect(t, made, http.StatusSeeOther)
+	lark, id := made.Header().Get("Location"), itoa(mustID(t, made.Header().Get("Location")))
+	expect(t, a.post("/items", url.Values{"name": {"Rear Tyre"}, "unit": {"piece"}, "quantity": {"1"}, "vehicle": {id}}), http.StatusSeeOther)
+	tyre := itemPath(itemID(t, a.store, "Rear Tyre"))
+	buy := func(price string) {
+		t.Helper()
+		expect(t, a.post(tyre+"/movements", url.Values{"kind": {"bought"}, "amount": {"1"}, "total_price": {price}, "occurred_on": {"2026-10-20"}}), http.StatusSeeOther)
+	}
+	buy("0")
+	rec := a.get(lark)
+	expect(t, rec, http.StatusOK, `action="`+lark+`/delete"`, "Its item stays in stock; you can undo it")
+	expectNot(t, rec, `action="`+lark+`/archive"`)
+
+	buy("164")
+	rec = a.get(lark)
+	expect(t, rec, http.StatusOK, `action="`+lark+`/archive"`,
+		"It has 1 item you paid for, so it is archived, not deleted: it leaves the vehicle lists and reminders, keeps its spending, and you can restore it")
+	expectNot(t, rec, `action="`+lark+`/delete"`)
+	// Deleted from a page opened before the purchase.
+	open := url.Values{"version": {itoa(int64(cur(t, a.store, store.WhatVehicle, mustID(t, lark))))}}
+	if f := flashOf(t, a.post(lark+"/delete", open)); f.Kind != "error" || f.Message != "Lark has items you paid for. Archive it instead." {
+		t.Errorf("delete: flash %+v", f)
+	}
+	const spent = "Vehicle Items Labour Total Lark%s 164.00 — 164.00 Total 164.00 — 164.00"
+	if got, want := spendingCard(a.get("/garage")), strings.Replace(spent, "%s", "", 1); got != want {
+		t.Errorf("spending: %s, want %s", got, want)
+	}
+	if f := flashOf(t, a.postV(lark+"/archive", nil)); f.Message != "Archived Lark. Its spending stays; restore it any time." {
+		t.Errorf("message = %q", f.Message)
+	}
+	if got, want := spendingCard(a.get("/garage")), strings.Replace(spent, "%s", " , archived", 1); got != want {
+		t.Errorf("spending once archived: %s, want %s", got, want)
+	}
+	expect(t, a.postV(lark+"/restore", nil), http.StatusSeeOther)
+
+	// Shared with another vehicle and archived, it still keeps both: what it
+	// cost would move to the one left.
+	made = a.post("/garage", url.Values{"name": {"Kite"}})
+	expect(t, made, http.StatusSeeOther)
+	kite := made.Header().Get("Location")
+	edit := func(vehicles ...string) {
+		t.Helper()
+		v := itoa(int64(cur(t, a.store, store.WhatItem, mustID(t, tyre))))
+		expect(t, a.post(tyre, url.Values{"version": {v}, "name": {"Rear Tyre"}, "unit": {"piece"}, "quantity": {"3"}, "quantity_was": {"3"}, "vehicle": vehicles}), http.StatusSeeOther)
+	}
+	edit(id, itoa(mustID(t, kite)))
+	expect(t, a.postV(tyre+"/archive", nil), http.StatusSeeOther)
+	for _, v := range []string{lark, kite} {
+		expect(t, a.get(v), http.StatusOK, `action="`+v+`/archive"`, "It has 1 item you paid for")
+	}
+
+	// Untagged, it is only a name again.
+	edit()
+	if f := flashOf(t, a.postV(lark+"/delete", nil)); f.Message != "Deleted Lark" {
+		t.Errorf("message = %q", f.Message)
+	}
+}
+
 // listLinks reads the links to a vehicle's lists on its page, each as its
 // name, what it counts and its address.
 func listLinks(t *testing.T, rec *httptest.ResponseRecorder) []string {

@@ -222,8 +222,8 @@ func TestArchiveVehicleInsteadOfDelete(t *testing.T) {
 	if _, err := s.DeleteVehicle(ctx, old, cur(t, s, store.WhatVehicle, old)); !errors.As(err, &conflict) {
 		t.Fatalf("delete with history: want ConflictError, got %v", err)
 	}
-	if svc, kits, _ := s.VehicleUsage(ctx, old); svc != 1 || kits != 1 {
-		t.Errorf("usage = %d services, %d kits", svc, kits)
+	if u, _ := s.VehicleUsage(ctx, old); u != (stock.VehicleUsage{Services: 1, Kits: 1}) {
+		t.Errorf("usage = %+v", u)
 	}
 	if err := s.ArchiveVehicle(ctx, old, cur(t, s, store.WhatVehicle, old)); err != nil {
 		t.Fatal(err)

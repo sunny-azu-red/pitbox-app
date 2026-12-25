@@ -356,24 +356,30 @@ func checkServiceOdometer(ctx context.Context, tx pgx.Tx, in stock.ServiceInput,
 	return nil
 }
 
-// VehicleUsage counts what refers to a vehicle: a vehicle with services
-// or kits is archived instead of deleted.
-func (s *Store) VehicleUsage(ctx context.Context, id int64) (services, kits int, err error) {
+// VehicleUsage counts what a vehicle keeps: one with any of it is archived
+// instead of deleted.
+func (s *Store) VehicleUsage(ctx context.Context, id int64) (stock.VehicleUsage, error) {
 	return vehicleUsage(ctx, s.pool, id)
 }
 
-func vehicleUsage(ctx context.Context, q queryRower, id int64) (services, kits int, err error) {
-	err = q.QueryRow(ctx, `
+func vehicleUsage(ctx context.Context, q queryRower, id int64) (stock.VehicleUsage, error) {
+	var u stock.VehicleUsage
+	err := q.QueryRow(ctx, `
 		SELECT (SELECT count(*) FROM service_records WHERE vehicle_id = $1),
-		       (SELECT count(*) FROM service_kits WHERE vehicle_id = $1)`, id).Scan(&services, &kits)
-	return services, kits, err
+		       (SELECT count(*) FROM service_kits WHERE vehicle_id = $1),
+		       (SELECT count(*) FROM item_vehicles iv WHERE iv.vehicle_id = $1 AND EXISTS (
+		           SELECT 1 FROM stock_movements m
+		           WHERE m.item_id = iv.item_id AND m.kind = 'bought' AND m.total_price > 0))`, id).
+		Scan(&u.Services, &u.Kits, &u.PaidItems)
+	return u, err
 }
 
-// DeleteVehicle removes a vehicle that has no services or kits; its items
-// stay but lose this tag. A vehicle with history fails with a
+// DeleteVehicle removes a vehicle that has no services, no kits and no
+// items paid for; its items stay but lose this tag. Another fails with a
 // *ConflictError and should be archived instead, which keeps its services,
-// kits and labour costs. A vehicle changed since version fails with a
-// *StaleError.
+// kits, labour costs and tags: without the tag, what was paid for an item
+// would count for another vehicle, or for Shared & General (Spent). A
+// vehicle changed since version fails with a *StaleError.
 func (s *Store) DeleteVehicle(ctx context.Context, id int64, version int) (trashID int64, err error) {
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
 		// The vehicle before the tags the delete cascades to, as saving an
@@ -384,12 +390,15 @@ func (s *Store) DeleteVehicle(ctx context.Context, id int64, version int) (trash
 		if err := lockedVersion(ctx, tx, err, have, version, WhatVehicle, id); err != nil {
 			return err
 		}
-		services, kits, err := vehicleUsage(ctx, tx, id)
+		u, err := vehicleUsage(ctx, tx, id)
 		if err != nil {
 			return err
 		}
-		if services+kits > 0 {
+		switch {
+		case u.Services+u.Kits > 0:
 			return &ConflictError{Field: "form", Message: name + " has services or kits. Archive it instead."}
+		case u.PaidItems > 0:
+			return &ConflictError{Field: "form", Message: name + " has items you paid for. Archive it instead."}
 		}
 		p, err := snapshot(ctx, tx, id, [2]string{"vehicles", "id"}, [2]string{"item_vehicles", "vehicle_id"})
 		if err != nil {

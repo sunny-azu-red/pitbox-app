@@ -375,7 +375,7 @@ func (s *Server) vehicleDelete(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// vehicleArchive hides a vehicle that has services or kits.
+// vehicleArchive hides a vehicle that has services, kits or items paid for.
 func (s *Server) vehicleArchive(w http.ResponseWriter, r *http.Request) error {
 	id, err := pathID(r, "id")
 	if err != nil {
@@ -401,13 +401,14 @@ func (s *Server) vehicleArchive(w http.ResponseWriter, r *http.Request) error {
 	} else if err != nil {
 		return err
 	}
-	services, kits, err := s.store.VehicleUsage(r.Context(), id)
+	usage, err := s.store.VehicleUsage(r.Context(), id)
 	if err != nil {
 		return err
 	}
 	msg := "Archived " + v.Name + ". "
-	if n := services + kits; n > 0 {
-		msg += "Its " + vehicleRecords(services, kits) + " " + pluralWord(n, "stays", "stay") + "; restore it any time."
+	if usage.InUse() {
+		of, n := vehicleRecords(usage)
+		msg += "Its " + of + " " + pluralWord(n, "stays", "stay") + "; restore it any time."
 	} else { // the last one was deleted since the page was opened
 		msg += "Restore it any time."
 	}
@@ -416,16 +417,20 @@ func (s *Server) vehicleArchive(w http.ResponseWriter, r *http.Request) error {
 }
 
 // vehicleRecords names what a vehicle that is archived keeps: "service",
-// "kits", "services and kit".
-func vehicleRecords(services, kits int) string {
-	var of []string
-	if services > 0 {
-		of = append(of, pluralOnly(services, "service"))
+// "kits", "services and kit", or its spending when that is all it has; n is
+// how many, for "stays" or "stay".
+func vehicleRecords(u stock.VehicleUsage) (of string, n int) {
+	if n = u.Services + u.Kits; n == 0 {
+		return "spending", 1
 	}
-	if kits > 0 {
-		of = append(of, pluralOnly(kits, "kit"))
+	var has []string
+	if u.Services > 0 {
+		has = append(has, pluralOnly(u.Services, "service"))
 	}
-	return andList(of)
+	if u.Kits > 0 {
+		has = append(has, pluralOnly(u.Kits, "kit"))
+	}
+	return andList(has), n
 }
 
 func (s *Server) vehicleRestore(w http.ResponseWriter, r *http.Request) error {
@@ -522,11 +527,10 @@ type vehiclePage struct {
 	Vehicle stock.Vehicle
 	Next    *kitView // the kit whose service is next, for the top card
 	Links   []listLink
-	History *stock.History // its odometer over time, nil without a service
-	Spent   *spendingTable // by year, nil before anything was
-	// What refers to the vehicle: with any, it is archived, not deleted.
-	ServiceCount, KitCount int
-	Refused                *string // a reading just refused, as typed: the dial's box still holds it
+	History *stock.History     // its odometer over time, nil without a service
+	Spent   *spendingTable     // by year, nil before anything was
+	Usage   stock.VehicleUsage // with any, it is archived, not deleted
+	Refused *string            // a reading just refused, as typed: the dial's box still holds it
 }
 
 // heroLines is how many lines of notes stand beside the top card's dial,
@@ -548,15 +552,20 @@ func (p vehiclePage) LongNotes() bool {
 // ArchiveNote says why the vehicle is archived rather than deleted, naming
 // only what there is.
 func (p vehiclePage) ArchiveNote() string {
+	u := p.Usage
 	var has []string
-	if p.ServiceCount > 0 {
-		has = append(has, plural(p.ServiceCount, "service"))
+	if u.Services > 0 {
+		has = append(has, plural(u.Services, "service"))
 	}
-	if p.KitCount > 0 {
-		has = append(has, plural(p.KitCount, "kit"))
+	if u.Kits > 0 {
+		has = append(has, plural(u.Kits, "kit"))
 	}
+	if len(has) == 0 {
+		has = append(has, plural(u.PaidItems, "item")+" you paid for")
+	}
+	of, _ := vehicleRecords(u)
 	return "It has " + andList(has) + ", so it is archived, not deleted: it leaves the vehicle lists and reminders, keeps its " +
-		vehicleRecords(p.ServiceCount, p.KitCount) + ", and you can restore it"
+		of + ", and you can restore it"
 }
 
 // listLink leads from a vehicle's page to one of its lists, which it counts:
@@ -673,7 +682,7 @@ func (s *Server) renderVehicle(w http.ResponseWriter, r *http.Request, status in
 	if err != nil {
 		return err
 	}
-	serviceCount, kitCount, err := s.store.VehicleUsage(ctx, id)
+	usage, err := s.store.VehicleUsage(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -683,10 +692,10 @@ func (s *Server) renderVehicle(w http.ResponseWriter, r *http.Request, status in
 	}
 	views := s.kitViews(kits, vehicles)
 	p := vehiclePage{
-		Vehicle: v, Next: nextKit(views, id), Links: vehicleLinks(v, serviceCount, views, items, len(toBuy)),
-		History:      stock.VehicleHistory(v, services, s.now()),
-		Spent:        yearSpending(stock.SpendingByYear(spent, id)),
-		ServiceCount: serviceCount, KitCount: kitCount, Refused: refused,
+		Vehicle: v, Next: nextKit(views, id), Links: vehicleLinks(v, usage.Services, views, items, len(toBuy)),
+		History: stock.VehicleHistory(v, services, s.now()),
+		Spent:   yearSpending(stock.SpendingByYear(spent, id)),
+		Usage:   usage, Refused: refused,
 	}
 	s.render(w, r, status, "vehicle_show", View{Title: v.Name, Nav: "garage", Path: vehiclePath(id), Flash: flash, Data: p})
 	return nil
