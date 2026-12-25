@@ -8,7 +8,7 @@ import (
 )
 
 // TestCSSSpellings keeps one way to write each thing in app.css
-// (docs/conventions.md, Web): each retired form says what to write instead.
+// (docs/design.md, §2 and §17): each retired form says what to write instead.
 func TestCSSSpellings(t *testing.T) {
 	retired := []struct{ re, use string }{
 		// The same colour, but read as a mix of two.

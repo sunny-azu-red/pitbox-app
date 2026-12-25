@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the kit schedule scans (tools/kitscan) behind docs/kit-schedules.md
-# and the kit schedule matrix (docs/development.md, Kit schedule scans).
+# and the kit schedule matrix (docs/kit-matrix/README.md, Kit schedule scans).
 # Everything goes to .kitscan/ (gitignored): <name>.json, its log, and
 # <name>.json.progress, one line written over every 30 seconds:
 #   "14:02:31 insp: 120000 of 696204 done (17.2%), 38m0s elapsed, about 3h2m0s left"
@@ -13,7 +13,8 @@
 #
 # Modes: diff, difflist, scan, insp, sims, samples, icases, rules, merge, same. Flags: -years N,
 # -no-books, -books-only; SCAN_SHAPE, SCAN_VEH, SCAN_INSP, SCAN_MONTHS,
-# SCAN_RATES, SCAN_BELOW and SCAN_OLD filter the scenarios (docs/development.md). Each long mode uses every core: run one at a time,
+# SCAN_RATES, SCAN_BELOW and SCAN_OLD filter the scenarios
+# (docs/kit-matrix/README.md). Each long mode uses every core: run one at a time,
 # in the background (`nohup scripts/kitscan.sh run insp -mode insp -no-books &`),
 # and check on it with `scripts/kitscan.sh status`.
 #

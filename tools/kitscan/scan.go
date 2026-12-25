@@ -64,8 +64,8 @@ func regOf(v veh) time.Time {
 
 // countedRules are the rules that count how evenly the services fall
 // (docs/kit-schedules.md, The dealer principle): a break of one confined
-// to rare combinations is written down in Decisions and kept. Every other
-// rule must hold.
+// to rare combinations is written down in docs/kit-decisions.md and kept.
+// Every other rule must hold.
 var countedRules = map[string]bool{"I4": true, "I8": true, "I9": true, "I11": true, "R10": true, "H8": true}
 
 // ruleText is every rule the scans check, with what it says (-mode rules).

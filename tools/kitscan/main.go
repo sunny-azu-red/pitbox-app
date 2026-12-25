@@ -1,7 +1,7 @@
 // Command kitscan is the kit schedule matrix's scan: every kit shape the
 // kit form accepts × vehicles × riders (× service books), followed every
 // day, checked against the rules of docs/kit-schedules.md. Run it with
-// scripts/kitscan.sh (docs/development.md, Kit schedule scans), which
+// scripts/kitscan.sh (docs/kit-matrix/README.md, Kit schedule scans), which
 // builds it, writes to .kitscan/ and shows each run's progress.
 package main
 

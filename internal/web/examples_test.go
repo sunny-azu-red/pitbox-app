@@ -12,7 +12,7 @@ import (
 )
 
 // An example goes in the box as its placeholder, never in a "?" or a
-// section's note (AGENTS.md, Hints), except where no placeholder would show.
+// section's note (docs/design.md, Forms), except where no placeholder would show.
 func TestExamplesAreInTheBoxes(t *testing.T) {
 	example := regexp.MustCompile(`(?i)\be\.g\.|\bsuch as\b|\bfor example\b|, say\b`)
 	note := regexp.MustCompile(`(?s)\{\{template "tip" .*?\}\}|<p class="hint">.*?</p>`)

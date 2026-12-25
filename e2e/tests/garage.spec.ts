@@ -2685,7 +2685,7 @@ test("Stock's Grouped or List stays as chosen, Back too", async ({ baseURL }) =>
   }
 });
 
-// Boxes that don't start and end on whole CSS pixels (docs/conventions.md):
+// Boxes that don't start and end on whole CSS pixels (docs/design.md):
 // the browser snaps text to whole pixels but not icons or borders, so text
 // on a fraction moves against its icon from row to row, and a border on one
 // is drawn blurred across two. Icons, images and inline text are skipped,
