@@ -38,7 +38,7 @@
 {{with $d.Spent}}
 <section id="spending" aria-labelledby="spending-h">
   <div class="results-head">
-    <h2 id="spending-h">{{icon "receipt-text"}} <span>Spending <span class="muted small">· {{$.Currency}}</span></span></h2>
+    <h2 id="spending-h">{{icon "receipt-text"}} <span>Spending <span class="muted small">· {{with .Year}}<span class="in-print">{{.}} · </span>{{end}}{{$.Currency}}</span></span></h2>
     <form class="sort-by" method="get" action="/garage#spending">
       <label class="sort-label" for="year">Year</label>
       <select class="input" id="year" name="year" data-submit-on-change>

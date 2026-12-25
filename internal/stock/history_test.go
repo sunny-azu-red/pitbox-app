@@ -420,3 +420,15 @@ Now @755 31200 | 19400 km & 2 years since you bought it
 		}
 	}
 }
+
+// The readings beside a graph are few, however far a vehicle has gone.
+func TestTicksOfAnyReading(t *testing.T) {
+	bought := date(2024, 12, 25)
+	for _, odo := range []int{1000, 40000, 999999, 2600000, 5100000, MaxOdometer} {
+		v := Vehicle{DistanceUnit: UnitKm, PurchasedOn: bought, Odometer: odo}
+		h := VehicleHistory(v, []ServiceRecord{{ID: 1, Title: "Oil", PerformedOn: date(2025, 6, 1), Odometer: odo / 2, VehiclePurchasedOn: bought}}, date(2026, 12, 25))
+		if n := len(h.Ticks); n < 2 || n > 7 {
+			t.Errorf("to %d: %d readings beside the graph", odo, n)
+		}
+	}
+}

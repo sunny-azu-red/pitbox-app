@@ -2612,12 +2612,14 @@
 @layer utilities {
   .mt { margin-top: var(--gap); }
   .mb { margin-bottom: var(--gap); }
+  .in-print { display: none; } /* what the page shows in a control, which paper leaves out */
 }
 
 /* ======================================================================
    print: the records, without what you click, in the light colours
    ====================================================================== */
 @media print {
+  @layer utilities { .in-print { display: inline; } }
   @layer pages {
     :root, :root[data-theme] { color-scheme: light; }
     .sidebar, .tabbar, .working-on, .page-head .actions, .filters, .item-actions, .results-head .segmented, .card-actions, .flash, .toasts, .reset-link, .sort-reset, .appearance, .float { display: none; }

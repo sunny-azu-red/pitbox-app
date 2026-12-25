@@ -1523,6 +1523,102 @@ test("a and l open Add item and Log service from any page", async ({ page }) => 
   await page.keyboard.press("l");
   await expect(page).toHaveURL(/\/items\/new$/);
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("al");
+  // So does "/", which leaves too where the page has no search.
+  let said = "";
+  page.once("dialog", (d) => { said = d.message(); void d.dismiss(); });
+  await page.keyboard.press("/");
+  await expect.poll(() => said).toContain("Leave this page?");
+  await expect(page).toHaveURL(/\/items\/new$/);
+});
+
+test("what Back puts back in a form is unsaved again, unless it was saved", async ({ page }) => {
+  // Chrome loads the page again here: Playwright turns its page cache off.
+  const name = page.getByLabel("Name", { exact: true });
+  let said = "";
+  page.on("dialog", (d) => { said = d.message(); void d.accept(); });
+  await page.goto("/items/new");
+  await name.fill("Cable ties");
+  await page.goto("/services");
+  await page.goBack();
+  await expect(name).toHaveValue("Cable ties");
+  await page.locator("main h1").click();
+  await page.keyboard.press("l");
+  await expect(page).toHaveURL(/\/services\/new$/);
+  expect(said).toContain("Leave this page?");
+
+  // Refused, it is still unsaved; saved, it isn't.
+  const save = page.getByRole("button", { name: "Save item", exact: true });
+  await page.goto("/items/new");
+  await name.fill("Cable ties (refused)");
+  await page.getByLabel("In stock", { exact: true }).fill("lots");
+  for (const refused of [true, false]) {
+    if (!refused) await page.getByLabel("In stock", { exact: true }).fill("3");
+    await save.click();
+    if (refused) await expect(page.locator(".has-error").first()).toBeVisible();
+    else await expect(page).toHaveURL(/\/items\/\d+$/);
+    await page.goBack();
+    await expect(name).toHaveValue("Cable ties (refused)");
+    said = "";
+    await page.locator("main h1").click();
+    await page.keyboard.press(",");
+    await expect(page).toHaveURL(/\/settings$/);
+    expect(said !== "", refused ? "refused" : "saved").toBe(refused);
+    await page.goBack();
+  }
+
+  // Untouched, a form asks nothing, its units and rows filled in by the page.
+  said = "";
+  await page.goto("/services");
+  await page.goBack();
+  await page.keyboard.press("Escape");
+  await page.locator("main h1").click();
+  await page.keyboard.press(",");
+  await expect(page).toHaveURL(/\/settings$/);
+  expect(said).toBe("");
+
+  // Settings count what differs, as when it was picked.
+  await page.locator("select[name=number_format]").selectOption({ index: 1 });
+  const note = page.locator("[data-changed-note]");
+  await expect(note).toHaveText("1 setting differs from its default");
+  await page.goto("/services");
+  await page.goBack();
+  await expect(note).toHaveText("1 setting differs from its default");
+  await page.goto("/settings");
+  await expect(note).toHaveText("Every setting is at its default");
+});
+
+test("a new form keeps the focus on its first field when the script comes late", async ({ page }) => {
+  await page.goto("/garage"); // for a known vehicle, the first field is Workshop
+  const id = (await page.locator("a.vehicle-card").first().getAttribute("href"))!.split("/").pop();
+  await page.route(/\/static\/app\.js/, async (route) => {
+    await new Promise((r) => setTimeout(r, 600)); // painted, the field focused
+    await route.continue();
+  });
+  await page.goto(`/services/new?vehicle=${id}`, { waitUntil: "commit" });
+  const first = page.locator("#workshop");
+  await expect(first).toBeFocused();
+  await page.keyboard.type("Mo");
+  await expect(page.locator(".combo #workshop")).toBeFocused();
+  await page.keyboard.type("to");
+  await expect(first).toHaveValue("Moto");
+});
+
+test("a button whose page never answers works again after a while", async ({ page, context }) => {
+  await page.goto("/garage");
+  const bike = await page.locator("a.vehicle-card").first().getAttribute("href");
+  let posts = 0;
+  await context.route("**/working-on", (route) => { posts++; return route.fulfill({ status: 204 }); }); // the page stays
+  await page.clock.install();
+  await page.goto(bike!);
+  const send = () => page.locator(".work-on-offer button").first().evaluate((b: HTMLButtonElement) => b.click());
+  await send();
+  await expect.poll(() => posts).toBe(1);
+  await send();
+  await page.clock.runFor(1000);
+  expect(posts).toBe(1);
+  await page.clock.runFor(15_000);
+  await send();
+  await expect.poll(() => posts).toBe(2);
 });
 
 // Opens the Appearance panel (from the sidebar; on a phone, the More sheet)
@@ -5738,7 +5834,14 @@ test("a long name or link never runs out of its row, and a tile shows its focus"
   expect(await page.locator("table.changes, table.changes thead").evaluateAll((all) => all.map((t) => getComputedStyle(t).display))).toEqual(["table", "table-header-group"]);
   // And no row is cut between two sheets.
   expect(await page.locator("table.changes tbody tr").first().evaluate((row) => getComputedStyle(row).breakInside)).toBe("avoid");
+  // The Garage's Spending says its year, which its picker shows on screen.
+  await page.goto("/garage");
+  const spending = page.locator("#spending-h");
+  const year = await page.locator("#year option").nth(1).getAttribute("value");
+  await page.goto(`/garage?year=${year}`);
+  await expect(spending.getByText(year!)).toBeVisible();
   await page.emulateMedia({ media: "screen" });
+  await expect(spending.getByText(year!)).toBeHidden();
   // A card that is a link has the buttons' ring from the keyboard.
   if (phone(testInfo)) return;
   await page.goto("/");

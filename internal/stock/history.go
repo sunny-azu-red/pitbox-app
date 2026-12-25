@@ -439,8 +439,9 @@ func (h *History) pace() float64 {
 }
 
 // tickSteps are the steps between the readings beside the distance graph:
-// the smallest that divides what the marks span into five or fewer.
-var tickSteps = []int{500, 1000, 2000, 2500, 5000, 10000, 20000, 25000, 50000, 100000, 200000, 250000, 500000}
+// the smallest that divides what the marks span into five or fewer,
+// up to MaxOdometer.
+var tickSteps = []int{500, 1000, 2000, 2500, 5000, 10000, 20000, 25000, 50000, 100000, 200000, 250000, 500000, 1000000, 2000000, 2500000}
 
 // scale sets the readings beside the graph and each mark's height.
 func (h *History) scale() {

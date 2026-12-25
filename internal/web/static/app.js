@@ -64,7 +64,10 @@
   // A form with a one-time key (form_key) says "Saving…" on its button. Still
   // on the page after 15 s (a slow or lost connection), it unlocks and says
   // "Still saving… try again": the server saves a key at most once, so a
-  // retry of a save that went through only leads to what it saved.
+  // retry of a save that went through only leads to what it saved. One
+  // without (Archive, the dial) unlocks then too, its button as it was: it
+  // carries a version or says how it is to be, so a repeat changes nothing.
+  // A photo stays locked: sending one can rightly take longer.
   var retryAfter = 15000;
   var pending = []; // [form, button, timer, original button HTML]
   function submitButton(form, submitter) {
@@ -96,14 +99,16 @@
       return;
     }
     form.dataset.submitting = "1";
-    if (!form.querySelector('input[name="form_key"]')) return;
-    var btn = submitButton(form, e.submitter);
+    // For retyped, on Back: saved when the cookie says another save than now.
+    if (form === typedIn) history.replaceState(Object.assign({}, history.state, { sent: savedNow() }), "");
+    var btn = form.querySelector('input[name="form_key"]') && submitButton(form, e.submitter);
     var original = btn ? btn.innerHTML : "";
     pending.forEach(function (p) {
       if (p[0] === form && p[1] === btn) original = p[3]; // a retry: keep the first label
     });
     settle(form);
     if (btn) label(btn, "Saving…");
+    else if (form.enctype === "multipart/form-data") return;
     var timer = setTimeout(function () {
       delete form.dataset.submitting;
       if (btn) label(btn, "Still saving… try again");
@@ -112,6 +117,7 @@
   });
   // Coming back with the back button restores the page as it was left.
   window.addEventListener("pageshow", function () {
+    retyped();
     document.querySelectorAll("select[data-submit-on-change]").forEach(function (s) { s.form.reset(); });
     document.querySelectorAll("form[data-submitting]").forEach(function (f) {
       delete f.dataset.submitting;
@@ -133,14 +139,22 @@
     typedIn = !dirty || typedIn === form ? form : null;
     dirty = true;
   }
-  // Whether something was saved since the page was rendered (saved.go).
-  function savedSince() {
-    var s = document.cookie.match(/(?:^|;\s*)saved="?([0-9a-z]+)"?(?:;|$)/);
-    return (s ? s[1] : "") !== (document.documentElement.getAttribute("data-saved") || "");
+  // What the page holds was refused, or typed after it was sent (retyped).
+  function notSent() {
+    if (history.state && "sent" in history.state) history.replaceState(Object.assign({}, history.state, { sent: undefined }), "");
   }
+  // The latest save (saved.go), and whether it is newer than the page.
+  function savedNow() {
+    var s = document.cookie.match(/(?:^|;\s*)saved="?([0-9a-z]+)"?(?:;|$)/);
+    return s ? s[1] : "";
+  }
+  function savedSince() { return savedNow() !== (document.documentElement.getAttribute("data-saved") || ""); }
   document.addEventListener("input", function (e) {
     // The Appearance panel saves as it goes: trying a colour isn't typing.
-    if (e.target.form && e.target.form.method === "post" && !e.target.closest(".appearance")) typed(e.target.form);
+    if (e.target.form && e.target.form.method === "post" && !e.target.closest(".appearance")) {
+      typed(e.target.form);
+      notSent();
+    }
     if (e.target.matches("input[data-part-qty]")) updateStockBadges(e.target);
   });
   // The vehicle page's reading is changed in its dial (the "dial" partial):
@@ -544,9 +558,8 @@
       note.hidden = !unit || unit === note.getAttribute("data-copied-unit");
     });
   }
-  // restored: Back reloaded the page (when it isn't in the browser's page
-  // cache), and the browser put back something else in the fields than the
-  // server sent, with no change event.
+  // restored: the browser put back something else in the fields than the
+  // server sent (retyped).
   function restored(form, fields) {
     return Array.prototype.some.call(form.querySelectorAll(fields), function (el) {
       return el.checked !== el.defaultChecked || el.value !== el.defaultValue;
@@ -1344,10 +1357,17 @@
     if (wrap) {
       wrap.classList.add("combo");
     } else {
+      // Moved, the field loses the focus (a page painted before this ran
+      // has given it to its first field, maybe typed in already).
+      var had = document.activeElement === input, from = input.selectionStart, to = input.selectionEnd;
       wrap = document.createElement("div");
       wrap.className = "combo";
       input.parentNode.insertBefore(wrap, input);
       wrap.appendChild(input);
+      if (had) {
+        input.focus({ preventScroll: true });
+        input.setSelectionRange(from, to);
+      }
     }
     var anchor = wrap.matches(".item-box") ? wrap : input;
     var toggle = document.createElement("button");
@@ -1964,11 +1984,12 @@
     if (t.isContentEditable || t.closest("input, textarea, select")) return;
     if (e.key === "/") {
       e.preventDefault();
-      if (!focusSearch()) window.location.href = "/stock#search";
-    } else if (e.key === "a" || e.key === "l" || e.key === ",") {
-      if (dirty && !window.confirm("Leave this page? What you typed isn't saved yet.")) return;
-      window.location.href = { a: "/items/new", l: "/services/new", ",": "/settings" }[e.key];
+      if (focusSearch()) return;
+    } else if (e.key !== "a" && e.key !== "l" && e.key !== ",") {
+      return;
     }
+    if (dirty && !window.confirm("Leave this page? What you typed isn't saved yet.")) return;
+    window.location.href = { "/": "/stock#search", a: "/items/new", l: "/services/new", ",": "/settings" }[e.key];
   });
   function focusSearch() {
     var s = document.querySelector("[data-search]");
@@ -2736,14 +2757,34 @@
     root.querySelectorAll("form").forEach(syncBook);
     root.querySelectorAll('input[list]:not([type="color"])').forEach(enhanceCombo);
     root.querySelectorAll("input[data-item-pick]").forEach(followItem);
-    root.querySelectorAll("form").forEach(function (f) {
+    watchHeads(root);
+  }
+  // Back to a page Chrome no longer kept loads it again and puts what was
+  // typed back in its fields, with no event, after init and before pageshow:
+  // the rest of the form follows, and it is unsaved as before, unless the
+  // page was left by saving it.
+  var sent = new Map(); // what each form held as the page came
+  function holds(form) {
+    return JSON.stringify(Array.prototype.map.call(form.querySelectorAll("input:not([type=hidden], [type=file]), select, textarea"),
+      function (el) { return [el.value, el.checked]; }));
+  }
+  function retyped() {
+    var saved = history.state && typeof history.state.sent === "string" && history.state.sent !== savedNow();
+    sent.forEach(function (was, f) {
+      if (holds(f) === was) return;
       if (restored(f, 'input[type="radio"][name="vehicle_id"]')) vehiclePicked(f);
       else if (restored(f, "#interval_distance, #interval_months")) syncSteps(f);
+      if (f.matches(".settings-form")) markSettings(f);
+      if (!saved) typed(f);
     });
-    watchHeads(root);
+    sent.clear();
+    if (!saved) notSent();
   }
   document.addEventListener("DOMContentLoaded", function () {
     init(document);
+    document.querySelectorAll('form[method="post"]').forEach(function (f) {
+      if (!f.closest(".appearance")) sent.set(f, holds(f));
+    });
     // After a form error, start at the first field to fix rather than the
     // autofocused one: once init has moved the fields with suggestions into
     // their boxes, which takes the focus from them. In a part's row that is

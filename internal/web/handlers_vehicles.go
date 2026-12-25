@@ -169,11 +169,13 @@ func (s *Server) renderVehicleForm(w http.ResponseWriter, r *http.Request, statu
 	if err != nil {
 		return err
 	}
-	title := "Add vehicle"
+	title, path := "Add vehicle", ""
 	if !isNew {
-		title = "Edit " + f.Stored
+		// Sent back, it is at the vehicle's own address, whose page offers to
+		// work on it: not from a form.
+		title, path = "Edit "+f.Stored, vehiclePath(f.ID)+"/edit"
 	}
-	s.render(w, r, status, "vehicle_form", View{Title: title, Nav: "garage", Data: vehicleFormPage{
+	s.render(w, r, status, "vehicle_form", View{Title: title, Path: path, Nav: "garage", Data: vehicleFormPage{
 		Form: f, IsNew: isNew, Kinds: stock.VehicleKinds, Units: stock.DistanceUnits, Palette: palette,
 		Makes: makes, Models: models,
 	}})

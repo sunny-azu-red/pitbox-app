@@ -813,6 +813,11 @@ func TestWorkingOnOffer(t *testing.T) {
 	for _, path := range []string{own + "/edit", "/stock", "/garage", "/"} {
 		expectNot(t, a.get(path), "working-off")
 	}
+	// Nor on its edit form sent back, which is at the page's address: a click
+	// there would lose what was typed.
+	rec = a.postV(own, url.Values{"name": {""}, "kind": {"motorcycle"}, "color": {"#e8a33d"}})
+	expect(t, rec, http.StatusUnprocessableEntity)
+	expectNot(t, rec, "working-off")
 	// Not for an archived vehicle, which can't be worked on.
 	if err := a.store.ArchiveVehicle(context.Background(), k1290, cur(t, a.store, store.WhatVehicle, k1290)); err != nil {
 		t.Fatal(err)
