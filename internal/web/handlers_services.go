@@ -669,7 +669,7 @@ func (s *Server) serviceDelete(w http.ResponseWriter, r *http.Request) error {
 	if len(rec.Parts) > 0 {
 		msg += " and put its parts back in stock"
 	}
-	s.redirectUndo(w, r, vehiclePath(rec.VehicleID), msg, trashID)
+	s.redirectUndo(w, r, servicesOf(rec.VehicleID), msg, trashID)
 	return nil
 }
 

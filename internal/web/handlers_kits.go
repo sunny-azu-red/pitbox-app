@@ -561,7 +561,7 @@ func (s *Server) kitNew(w http.ResponseWriter, r *http.Request) error {
 		}
 		// Another vehicle's kit is out of view while one is worked on, as
 		// its own page is.
-		if done, err := s.elsewhere(w, r, k.VehicleID, vehiclePath); done || err != nil {
+		if done, err := s.elsewhere(w, r, k.VehicleID, toServices); done || err != nil {
 			return err
 		}
 		f = duplicateKitForm(k, f.VehicleID)
@@ -656,8 +656,8 @@ func (s *Server) kitEdit(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	// Kits are on their vehicle's page.
-	if done, err := s.elsewhere(w, r, k.VehicleID, vehiclePath); done || err != nil {
+	// Kits are on Services.
+	if done, err := s.elsewhere(w, r, k.VehicleID, toServices); done || err != nil {
 		return err
 	}
 	return s.renderKitForm(w, r, http.StatusOK, kitFormFrom(k), false)
@@ -727,7 +727,7 @@ func (s *Server) kitDelete(w http.ResponseWriter, r *http.Request) error {
 	} else if err != nil {
 		return err
 	}
-	s.redirectUndo(w, r, vehiclePath(k.VehicleID), "Deleted "+k.Name, trashID)
+	s.redirectUndo(w, r, servicesOf(k.VehicleID), "Deleted "+k.Name, trashID)
 	return nil
 }
 
@@ -848,7 +848,7 @@ func (s *Server) kitShow(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if done, err := s.elsewhere(w, r, k.VehicleID, vehiclePath); done || err != nil {
+	if done, err := s.elsewhere(w, r, k.VehicleID, toServices); done || err != nil {
 		return err
 	}
 	v, err := s.store.GetVehicle(ctx, k.VehicleID)

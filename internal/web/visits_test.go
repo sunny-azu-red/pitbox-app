@@ -91,18 +91,15 @@ func TestServiceVisits(t *testing.T) {
 		order(t, body, ">Brake fluid change<", "KTM 390")
 	})
 
-	t.Run("pages and the vehicle page count visits", func(t *testing.T) {
-		useSettings(t, func(s *stock.Settings) { s.ServicesPageSize, s.VehicleServices = 2, 2 })
+	t.Run("pages count visits", func(t *testing.T) {
+		useSettings(t, func(s *stock.Settings) { s.ServicesPageSize = 2 })
 		page1 := a.get("/services?v=" + id).Body.String()
 		order(t, page1, ">Chain clean and lube<", visit, ">Coolant change<", "Older")
 		absent(t, page1, ">Tyres<")
 		page2 := a.get("/services?v=" + id + "&page=2").Body.String()
 		order(t, page2, ">Tyres<")
 		absent(t, page2, ">Coolant change<", ">Chain clean and lube<")
-		vehicle := a.get(vPath).Body.String()
-		order(t, vehicle, "All services", ">Chain clean and lube<", visit, ">Coolant change<")
-		absent(t, vehicle, ">Tyres<")
-		expect(t, a.get("/settings"), http.StatusOK, "Visits per page", "Visits per vehicle")
+		expect(t, a.get("/settings"), http.StatusOK, "Visits per page")
 	})
 }
 

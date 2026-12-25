@@ -792,35 +792,33 @@ func TestItemFormTakesTheSpellingInUse(t *testing.T) {
 // pressing one replaced what was on the clipboard with nothing.
 func TestNothingToExportIsFaded(t *testing.T) {
 	a := newApp(t)
-	k390, _ := a.seed()
+	a.seed()
 	const copyOff = `<button class="btn btn-sm" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg> Copy as text</button>`
 	const csvOff = `<button class="btn btn-sm" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg> CSV</button>`
 	for _, rec := range []*httptest.ResponseRecorder{a.get("/stock?q=zzz"), a.getList("/stock?q=zzz")} {
 		expect(t, rec, http.StatusOK, copyOff, csvOff)
 		expectNot(t, rec, "/stock/export")
 	}
-	for _, path := range []string{"/stock", vehiclePath(k390)} {
-		rec := a.get(path)
-		expect(t, rec, http.StatusOK, "data-copy-url=")
-		expectNot(t, rec, copyOff, csvOff)
-	}
-	// A vehicle without any: said as Stock does while working on it.
+	rec := a.get("/stock")
+	expect(t, rec, http.StatusOK, "data-copy-url=")
+	expectNot(t, rec, copyOff, csvOff)
+	// A vehicle without any.
 	empty, err := a.store.CreateVehicle(context.Background(), anchored(stock.VehicleInput{Name: "Moped", Kind: stock.KindMotorcycle, Color: "#336699"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := a.get(vehiclePath(empty))
-	expect(t, rec, http.StatusOK, copyOff, "Nothing in stock for Moped", "Add the parts and fluids you keep for it.", "Stock list")
+	rec = a.get("/stock?v=" + itoa(empty))
+	expect(t, rec, http.StatusOK, copyOff, "Nothing in stock for Moped", "Add the parts and fluids you keep for it.")
 	expectNot(t, rec, "/stock/export")
 	if err := a.store.ArchiveVehicle(context.Background(), empty, cur(t, a.store, store.WhatVehicle, empty)); err != nil {
 		t.Fatal(err)
 	}
-	rec = a.get(vehiclePath(empty))
+	rec = a.get("/stock?v=" + itoa(empty))
 	expect(t, rec, http.StatusOK, "Nothing in stock for Moped")
 	expectNot(t, rec, "Add the parts and fluids you keep for it.")
 }
 
-// A vehicle, or General, without any stock says so on Stock too: choosing it
+// A vehicle, or General, without any stock says so on Stock: choosing it
 // isn't a search that found nothing. A search in it is.
 func TestEmptyVehicleOnStock(t *testing.T) {
 	a := newApp(t)
@@ -831,7 +829,7 @@ func TestEmptyVehicleOnStock(t *testing.T) {
 	}
 	v := itoa(id)
 	const none, add = "<h3>Nothing in stock for Moped</h3>", "Add the parts and fluids you keep for it."
-	for _, path := range []string{vehiclePath(id), "/stock?v=" + v, "/stock?v=" + v + "&general=1"} {
+	for _, path := range []string{"/stock?v=" + v, "/stock?v=" + v + "&general=1"} {
 		for _, rec := range []*httptest.ResponseRecorder{a.get(path), a.getList(path)} {
 			expect(t, rec, http.StatusOK, none, add, `href="/items/new?vehicle=`+v+`"`)
 			expectNot(t, rec, "Nothing matches")

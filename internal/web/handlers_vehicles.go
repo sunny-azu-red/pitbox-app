@@ -509,20 +509,11 @@ func (s *Server) vehicleOdometer(w http.ResponseWriter, r *http.Request) error {
 }
 
 type vehiclePage struct {
-	Vehicle    stock.Vehicle
-	Kits       []kitView
-	Next       *kitView // the kit whose service is next, for the top card
-	Sections   []stock.Section
-	VehicleMap map[int64]stock.Vehicle
-	Visits     []stock.Visit // its own services by visit, newest first (as many visits as the setting shows)
-	Book       []stock.Visit // the previous owners' (the service book), as many
-	BookMore   bool          // the book has more than Book shows
-	ItemCount  int
-	StockQuery string
+	Vehicle stock.Vehicle
+	Next    *kitView // the kit whose service is next, for the top card
+	Links   []listLink
 	// What refers to the vehicle: with any, it is archived, not deleted.
 	ServiceCount, KitCount int
-	Labor                  float64 // labour cost of all its own services
-	BookLabor              float64 // and of all the book's
 	Refused                *string // a reading just refused, as typed: the dial's box still holds it
 }
 
@@ -556,13 +547,77 @@ func (p vehiclePage) ArchiveNote() string {
 		vehicleRecords(p.ServiceCount, p.KitCount) + ", and you can restore it"
 }
 
-// BookCount is how many services the previous owners' card lists.
-func (p vehiclePage) BookCount() int {
-	n := 0
-	for _, v := range p.Book {
-		n += len(v.Services)
+// listLink leads from a vehicle's page to one of its lists, which it counts:
+// "8 services · 11 kits · 1 due soon".
+type listLink struct {
+	Href, Icon, Name string
+	Counts           string
+	Alerts           []listAlert // what of it needs doing
+}
+
+// listAlert is a count in the colour of its state: "1 overdue".
+type listAlert struct {
+	State stock.DueState
+	Text  string
+}
+
+// vehicleLinks are the lists of a vehicle, each on its own page: its page
+// shows none of them. An archived one's have no reminders, and it has
+// nothing to buy. kits are all of its kits, items its active ones and
+// shopping its part of the list.
+func vehicleLinks(v stock.Vehicle, services int, kits []kitView, items []stock.Item, shopping int) []listLink {
+	href := func(path string) string { return path + "?v=" + strconv.FormatInt(v.ID, 10) }
+	yet := " yet"
+	if v.Archived() {
+		yet = ""
 	}
-	return n
+
+	work := listLink{Href: href("/services"), Icon: "wrench", Name: "Services", Counts: "None" + yet}
+	if services > 0 {
+		work.Counts = plural(services, "service")
+	}
+	if n := kitCount(kits, v.Archived()); n != "" {
+		work.Counts += " · " + n
+	}
+	overdue, soon := 0, 0
+	for _, k := range kits {
+		switch {
+		case !k.Reminds():
+		case k.Due.State == stock.DueOverdue:
+			overdue++
+		case k.Due.State == stock.DueSoon:
+			soon++
+		}
+	}
+	if overdue > 0 {
+		work.Alerts = append(work.Alerts, listAlert{stock.DueOverdue, strconv.Itoa(overdue) + " overdue"})
+	}
+	if soon > 0 {
+		work.Alerts = append(work.Alerts, listAlert{stock.DueSoon, strconv.Itoa(soon) + " due soon"})
+	}
+
+	parts := listLink{Href: href("/stock"), Icon: "package", Name: "Stock", Counts: "No items" + yet}
+	if len(items) > 0 {
+		parts.Counts = plural(len(items), "item")
+	}
+	if v.Archived() {
+		return []listLink{work, parts}
+	}
+	low := 0
+	for _, it := range items {
+		if it.IsLow() {
+			low++
+		}
+	}
+	if low > 0 {
+		parts.Alerts = append(parts.Alerts, listAlert{stock.DueSoon, strconv.Itoa(low) + " low"})
+	}
+
+	buy := listLink{Href: href("/shopping"), Icon: "shopping-cart", Name: "Shopping", Counts: "Nothing to buy"}
+	if shopping > 0 {
+		buy.Counts = strconv.Itoa(shopping) + " to buy"
+	}
+	return []listLink{work, parts, buy}
 }
 
 func (s *Server) vehicleShow(w http.ResponseWriter, r *http.Request) error {
@@ -596,41 +651,19 @@ func (s *Server) renderVehicle(w http.ResponseWriter, r *http.Request, status in
 	if err != nil {
 		return err
 	}
-	rows := stock.Current().VehicleServices
-	own := store.ServiceFilter{VehicleID: id, Side: store.OwnSide}
-	book := store.ServiceFilter{VehicleID: id, Side: store.BookSide}
-	own.Limit, book.Limit = rows, rows+1 // one more: whether the book card links to all
-	visits, err := s.store.ListVisits(ctx, own)
+	shopping, err := s.store.ListShopping(ctx)
 	if err != nil {
 		return err
 	}
-	bookVisits, err := s.store.ListVisits(ctx, book)
-	if err != nil {
-		return err
-	}
-	bookMore := len(bookVisits) > rows
-	if bookMore {
-		bookVisits = bookVisits[:rows]
-	}
+	toBuy, _ := stock.ShoppingFor(shopping, id)
 	serviceCount, kitCount, err := s.store.VehicleUsage(ctx, id)
 	if err != nil {
 		return err
 	}
-	labor, err := s.store.LaborTotal(ctx, own)
-	if err != nil {
-		return err
-	}
-	bookLabor, err := s.store.LaborTotal(ctx, book)
-	if err != nil {
-		return err
-	}
-	views := scopeKits(s.kitViews(kits, vehicles), id)
+	views := s.kitViews(kits, vehicles)
 	p := vehiclePage{
-		ServiceCount: serviceCount, KitCount: kitCount, Labor: labor, BookLabor: bookLabor,
-		Book: bookVisits, BookMore: bookMore,
-		Vehicle: v, Kits: views, Next: nextKit(views, id), Sections: stock.GroupByVehicles(items, vehicles),
-		VehicleMap: vehicleMap(vehicles), Visits: visits, ItemCount: len(items),
-		StockQuery: "v=" + strconv.FormatInt(id, 10), Refused: refused,
+		Vehicle: v, Next: nextKit(views, id), Links: vehicleLinks(v, serviceCount, views, items, len(toBuy)),
+		ServiceCount: serviceCount, KitCount: kitCount, Refused: refused,
 	}
 	s.render(w, r, status, "vehicle_show", View{Title: v.Name, Nav: "garage", Path: vehiclePath(id), Flash: flash, Data: p})
 	return nil

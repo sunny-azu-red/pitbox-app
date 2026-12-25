@@ -173,7 +173,10 @@ func (s *Server) elsewhere(w http.ResponseWriter, r *http.Request, vehicleID int
 	return true, nil
 }
 
-// toServices is where another vehicle's service goes: the list, which is
+// servicesOf is a vehicle's services and kits: where deleting one leads.
+func servicesOf(id int64) string { return "/services?v=" + strconv.FormatInt(id, 10) }
+
+// toServices is where another vehicle's service or kit goes: the list, which is
 // the vehicle worked on's.
 func toServices(int64) string { return "/services" }
 

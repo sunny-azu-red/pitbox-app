@@ -192,7 +192,7 @@ func TestKitPageSaysWhatIsNext(t *testing.T) {
 	page = a.get(kit)
 	kitSays(t, page, "[Overdue] Halfway overdue by 1 875 km", "[Overdue] 19 900 km 1 875 km overdue", "[61% of the time used] 61% 14 May 2027 5 months to go")
 	expect(t, page, http.StatusOK, `data-state="overdue"`, `class="ring ring-lg overdue"`, `class="ring-over"`, `href="#i-exclamation"`, `<tr class="next overdue">`)
-	for _, list := range []string{"/", "/services", bike, "/items/" + filter} {
+	for _, list := range []string{"/", "/services", "/services?v=" + itoa(mustID(t, bike)), "/items/" + filter} {
 		if got, want := kitRow(t, a.get(list), kit), "[Overdue] Oil Service Halfway overdue by 1 875 km was due at 19 900 km · 1 part missing"; got != want {
 			t.Errorf("%s: row %q, want %q", list, got, want)
 		}
@@ -228,7 +228,7 @@ func TestKitPageSaysWhatIsNext(t *testing.T) {
 	if g := graphWords(page); !strings.Contains(g, "Archived 23 Dec 2026 21 775 km") || strings.Contains(g, "Now") {
 		t.Errorf("archived vehicle's graph: %s", g)
 	}
-	if got, want := kitRow(t, a.get(bike), kit), "[Archived] Oil Service Last done 14 May 2026"; got != want {
+	if got, want := kitRow(t, a.get("/services?v="+itoa(mustID(t, bike))), kit), "[Archived] Oil Service Last done 14 May 2026"; got != want {
 		t.Errorf("archived vehicle's row %q, want %q", got, want)
 	}
 }
@@ -321,12 +321,13 @@ func TestKitOrderIsByState(t *testing.T) {
 	kitSays(t, a.get(soon), "] 80% Due in 400 km")
 	kitSays(t, a.get(late), "[Overdue] Overdue by 100 km")
 	order("/services", late, soon, onTrack)
-	order(bike, late, soon, onTrack)
+	order("/services?v="+itoa(mustID(t, bike)), late, soon, onTrack)
 	order("/", late, soon)
 	expect(t, a.get("/garage"), http.StatusOK, `Overdue</span><span class="what">Valve Check</span>`)
 	expect(t, a.postV(late+"/archive", nil), http.StatusSeeOther)
 	expect(t, a.get("/garage"), http.StatusOK, `Due soon</span><span class="what">Chain Kit</span>`)
-	order(bike+"?archived=1", soon, onTrack, late)
+	order("/services?v="+itoa(mustID(t, bike)), soon, onTrack)
+	order("/services?archived=1&v="+itoa(mustID(t, bike)), late)
 
 	// On an item's page an archived vehicle's kit, however late, comes after
 	// those still in use.
@@ -507,7 +508,7 @@ func TestKitDueSoonLeads(t *testing.T) {
 	if g := graphWords(page); !strings.Contains(g, "Full due 10 000 km Full due 400 km to go or by 28 Jan 2027, 36 days to go") {
 		t.Errorf("graph: %s", g)
 	}
-	for _, list := range []string{"/", "/services", bike} {
+	for _, list := range []string{"/", "/services", "/services?v=" + itoa(mustID(t, bike))} {
 		if got, want := kitRow(t, a.get(list), kit), "[80% of the interval used] 80% Chain Kit Due in 400 km 10 000 km or 28 Jan 2027"; !strings.HasPrefix(strings.Replace(got, " Dipper", "", 1), want) {
 			t.Errorf("%s: row %q, want %q", list, got, want)
 		}
@@ -660,11 +661,11 @@ func TestKitCount(t *testing.T) {
 		expect(t, rec, http.StatusSeeOther)
 		kits = append(kits, rec.Header().Get("Location"))
 	}
-	meta := func(want string) string { return `Service kits</h2><span class="meta">` + want + `</span>` }
 	pages := func(want string) {
 		t.Helper()
-		for _, page := range []string{vehiclePath(k390), itemPath(oil)} {
-			expect(t, a.get(page), http.StatusOK, meta(want))
+		expect(t, a.get(itemPath(oil)), http.StatusOK, `Service kits</h2><span class="meta">`+want+`</span>`)
+		if got := listLinks(t, a.get(vehiclePath(k390)))[0]; !strings.HasPrefix(got, "Services None yet · "+want) {
+			t.Errorf("the vehicle's page counts %q, want %s", got, want)
 		}
 	}
 	pages("3 kits")
@@ -682,7 +683,9 @@ func TestKitCount(t *testing.T) {
 	if err := a.store.ArchiveVehicle(t.Context(), k390, cur(t, a.store, store.WhatVehicle, k390)); err != nil {
 		t.Fatal(err)
 	}
-	expect(t, a.get(vehiclePath(k390)), http.StatusOK, meta("3 kits"))
+	if got, want := listLinks(t, a.get(vehiclePath(k390)))[0], "Services None · 3 kits /services?v="+itoa(k390); got != want {
+		t.Errorf("the archived vehicle's page counts %q, want %q", got, want)
+	}
 	expect(t, a.get("/garage?archived=1"), http.StatusOK, "<strong>3</strong> kits")
 }
 

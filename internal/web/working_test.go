@@ -216,8 +216,8 @@ func TestWorkingOnPages(t *testing.T) {
 	t.Run("links to another vehicle's list are hidden", func(t *testing.T) {
 		// They would show the worked-on vehicle's list instead. (Another
 		// vehicle's page is out of view meanwhile; its own links to them.)
-		expect(t, a.getWorking("/garage/"+w, w), http.StatusOK, "Stock list <svg", `href="/services?v=`+w+`"`)
-		expect(t, a.get("/garage/"+itoa(k1290)), http.StatusOK, "Stock list <svg")
+		expect(t, a.getWorking("/garage/"+w, w), http.StatusOK, `href="/stock?v=`+w+`"`, `href="/services?v=`+w+`"`)
+		expect(t, a.get("/garage/"+itoa(k1290)), http.StatusOK, `href="/stock?v=`+itoa(k1290)+`"`)
 		// The dashboard leaves out its Garage card (and its Stock link).
 		dash := a.getWorking("/?v="+w, w)
 		expect(t, dash, http.StatusOK)
@@ -262,9 +262,9 @@ func TestWorkingOnPages(t *testing.T) {
 			"/garage/new":                          own,
 			"/garage/" + k:                         own,
 			"/garage/" + k + "/edit":               own,
-			"/kits/" + itoa(farKit):                own,
-			"/kits/" + itoa(farKit) + "/edit":      own,
-			"/kits/" + itoa(farKit) + "?sort=name": own,
+			"/kits/" + itoa(farKit):                "/services",
+			"/kits/" + itoa(farKit) + "/edit":      "/services",
+			"/kits/" + itoa(farKit) + "?sort=name": "/services",
 			"/services/" + farService:              "/services",
 			"/services/" + farService + "/edit":    "/services",
 		} {
@@ -278,7 +278,7 @@ func TestWorkingOnPages(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/kits/"+itoa(farKit)+"?sort=name", nil)
 		req.Header.Set("HX-Request", "true")
 		req.AddCookie(&http.Cookie{Name: workingCookie, Value: w})
-		if rec := a.do(req); rec.Header().Get("HX-Redirect") != own {
+		if rec := a.do(req); rec.Header().Get("HX-Redirect") != "/services" {
 			t.Errorf("htmx: HX-Redirect %q", rec.Header().Get("HX-Redirect"))
 		}
 		// Links to them are names: the shared ring's kits and history.

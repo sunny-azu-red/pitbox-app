@@ -34,7 +34,7 @@
       {{if or (not $v.Archived) (ne $w.State "none")}}<div class="hero-facts">
         {{if not $v.Archived}}<div>
           {{with $d.Next}}<strong><a href="/kits/{{.Kit.ID}}">{{.Kit.Name}}</a></strong><span class="hero-state {{.Due.State}}">{{.Sentence}}</span>
-          {{else}}<strong>No service planned</strong><span class="hero-state">Add a kit with an interval</span>{{end}}
+          {{else}}<strong>No service planned</strong><span class="hero-state"><a href="/kits/new?vehicle={{$v.ID}}">Add a kit with an interval</a></span>{{end}}
         </div>{{end}}
         {{/* While lost it would still run: "Lost", so its date doesn't read
              as covered (the badge and the Warranty lost card say what). An
@@ -61,59 +61,34 @@
 {{end}}
 {{define "content"}}{{$d := .Data}}{{$v := $d.Vehicle}}
 {{template "vehicle-top" .}}
-<div class="split">
-  <div class="stack">
-    <section class="card">
-      <div class="card-head"><h2>{{icon "list-checks"}} Service kits</h2>{{with kitCount $d.Kits $v.Archived}}<span class="meta">{{.}}</span>{{end}}</div>
-      {{if $d.Kits}}{{range $d.Kits}}{{if not .Kit.Archived}}{{template "kit-row" .}}{{end}}{{end}}{{range $d.Kits}}{{if .Kit.Archived}}{{template "kit-row" .}}{{end}}{{end}}
-      {{else}}{{template "empty-kits" (dict "Archived" $v.Archived "Href" (print "/kits/new?vehicle=" $v.ID))}}{{end}}
-      {{if and $d.Kits (not $v.Archived)}}<div class="card-foot card-actions"><a class="btn btn-sm" href="/kits/new?vehicle={{$v.ID}}">{{icon "plus"}} Add kit</a></div>{{end}}
-    </section>
+{{/* Every service the warranty asked for that was missed, the first to
+     lose it first: worked out from the history, so logging a missed
+     service with its real date and reading, or correcting a wrong one,
+     takes it off. It names the limit, never the grace (the latest it
+     could be done, the day it was lost): the limit is what to aim at.
+     It names only the limits missed (stock.WarrantyMiss), which have
+     passed: "Was due by". */}}
+{{with ($v.Warranty $.Today).Misses}}
+<section class="card card-danger" id="warranty-lost" aria-labelledby="warranty-lost-h">
+  <div class="card-head"><h2 id="warranty-lost-h">{{icon "shield-x"}} Warranty lost</h2></div>
+  <ul class="list">
+  {{range .}}
+    <li><span class="grow">
+      <a class="title" href="/kits/{{.KitID}}">{{.Kit}}{{if .Kinds}} · {{if eq .Tier "break_in"}}break-in{{else}}full service{{end}}{{end}}</a>
+      <span class="meta">Was due by {{template "miss-limit" (dict "Odo" .DueOdometer "Date" .DueDate "Unit" $v.DistanceUnit)}}</span>
+      <span class="meta">{{with .Done}}Done at <a href="/services/{{.ID}}">{{distance .Odometer $v.DistanceUnit}} on {{date .PerformedOn}}</a>{{else}}Not logged{{end}}</span>
+    </span></li>
+  {{end}}
+  </ul>
+  <div class="card-foot"><p class="hint">Log a missed service with its real date and reading, or correct a wrong one, and it comes off this list.</p></div>
+</section>
+{{end}}
 
-    <div class="results-head">
-      <h2>{{icon "package"}} <span>Stock for {{$v.Name}} <span class="muted small">· {{plural $d.ItemCount "item"}}</span></span></h2>
-      <div class="flex">
-        {{if $d.Sections}}<a class="btn btn-sm" href="{{withQuery "/stock/export.txt" $d.StockQuery}}" data-copy-url="{{withQuery "/stock/export.txt" $d.StockQuery}}">{{icon "copy"}} Copy as text</a>
-        {{else}}<button class="btn btn-sm" type="button" disabled>{{icon "copy"}} Copy as text</button>{{end}}
-        <a class="btn btn-sm" href="{{withQuery "/stock" $d.StockQuery}}">Stock list {{icon "chevron-right"}}</a>
-      </div>
-    </div>
-    {{if $d.Sections}}
-      {{range $d.Sections}}{{template "stock-section" (dict "Section" . "Vehicles" $d.VehicleMap "Here" $v.ID "Sub" true)}}{{end}}
-    {{else}}
-      <div class="card">{{template "empty-vehicle" $v}}</div>
-    {{end}}
-  </div>
 
-  <div class="stack">
-    {{/* Every service the warranty asked for that was missed, the first to
-         lose it first: worked out from the history, so logging a missed
-         service with its real date and reading, or correcting a wrong one,
-         takes it off. It names the limit, never the grace (the latest it
-         could be done, the day it was lost): the limit is what to aim at.
-         It names only the limits missed (stock.WarrantyMiss), which have
-         passed: "Was due by". */}}
-    {{with ($v.Warranty $.Today).Misses}}
-    <section class="card card-danger" id="warranty-lost" aria-labelledby="warranty-lost-h">
-      <div class="card-head"><h2 id="warranty-lost-h">{{icon "shield-x"}} Warranty lost</h2></div>
-      <ul class="list">
-      {{range .}}
-        <li><span class="grow">
-          <a class="title" href="/kits/{{.KitID}}">{{.Kit}}{{if .Kinds}} · {{if eq .Tier "break_in"}}break-in{{else}}full service{{end}}{{end}}</a>
-          <span class="meta">Was due by {{template "miss-limit" (dict "Odo" .DueOdometer "Date" .DueDate "Unit" $v.DistanceUnit)}}</span>
-          <span class="meta">{{with .Done}}Done at <a href="/services/{{.ID}}">{{distance .Odometer $v.DistanceUnit}} on {{date .PerformedOn}}</a>{{else}}Not logged{{end}}</span>
-        </span></li>
-      {{end}}
-      </ul>
-      <div class="card-foot"><p class="hint">Log a missed service with its real date and reading, or correct a wrong one, and it comes off this list.</p></div>
-    </section>
-    {{end}}
-
-    {{$all := withQuery "/services" (print "v=" $v.ID)}}
-    {{template "services-card" (dict "Visits" $d.Visits "Here" $v.ID "More" $all "Labor" $d.Labor
-      "EmptyBox" (dict "Sub" true "Icon" "wrench" "Title" (or (and $d.Book "No services logged since you bought it") (and $v.Archived "No services logged") "No services logged yet") "Text" (or (and $v.Archived "Restore this vehicle to log services.") "Log a service to keep the history and take the parts from stock.")))}}
-    {{if $d.Book}}{{template "services-card" (dict "Book" true "Visits" $d.Book "Here" $v.ID "More" (and $d.BookMore $all) "Meta" (plural $d.BookCount "service") "Labor" $d.BookLabor)}}{{end}}
-  </div>
-</div>
+{{/* Its lists, each on its own page, with how much is in it. */}}
+<nav class="card list-links" aria-label="{{$v.Name}}'s lists">
+  {{range $d.Links}}<a href="{{.Href}}">{{icon .Icon}}<span class="grow"><span class="title">{{.Name}}</span><span class="meta">{{.Counts}}{{range .Alerts}} · <span class="{{.State}}">{{.Text}}</span>{{end}}</span></span>{{icon "chevron-right" "go"}}</a>
+  {{end}}
+</nav>
 {{template "unit-config"}}
 {{end}}

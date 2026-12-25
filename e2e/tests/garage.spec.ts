@@ -502,7 +502,8 @@ test("fix a wrong price in the history", async ({ page }) => {
 test("plan an oil service, shop for what is missing and log it", async ({ page }, testInfo) => {
   await page.goto("/garage");
   await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 390") }) }).click();
-  await page.getByRole("link", { name: "Add kit" }).click();
+  // Without one there is no next service, and the way to it is there.
+  await page.locator(".vehicle-top").getByRole("link", { name: "Add a kit with an interval" }).click();
 
   await field(page, "Name").fill("Oil Service");
   await page.getByRole("textbox", { name: "Distance (km)", exact: true }).fill("7500");
@@ -2760,7 +2761,7 @@ async function misaligned(page: Page) {
 
 // KTM 390 was bought on 1 Mar 2024 and its oil service first logged long
 // after that year: ticked Required by the warranty, the warranty is lost.
-// The vehicle page says what in a red card over the history, naming the
+// The vehicle page says what in a red card under its top card, naming the
 // limit (was due by 1 Mar 2025), never the grace, and its top card's Warranty
 // ends says lost. It stays lost, so the page-wide tests below measure the card
 // too.
@@ -2769,6 +2770,7 @@ test("a missed service the warranty asks for shows in a red card", async ({ page
   await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 390") }) }).click();
   const vehicle = page.url();
   await expect(page.locator("#warranty-lost")).toHaveCount(0);
+  await page.locator(".list-links").getByRole("link", { name: "Services" }).click();
   await page.locator("a.kit-row").filter({ hasText: "Oil Service" }).click();
   await (await headAction(page, "link", "Edit", true)).click();
   await page.getByLabel("Required by the warranty").check();
@@ -2786,9 +2788,8 @@ test("a missed service the warranty asks for shows in a red card", async ({ page
   await expect(card.locator("li")).toContainText("Was due by 1 Mar 2025");
   await expect(card.locator("li")).not.toContainText("at the latest");
   await expect(card.locator("li")).not.toContainText("1 Apr 2025");
-  // First in its column, before the history.
-  const order = await page.locator(".stack:has(> #warranty-lost) > *").evaluateAll((els) => els.map((e) => e.id || e.querySelector("h2")?.textContent?.trim()));
-  expect(order).toEqual(["warranty-lost", "Service history"]);
+  // Right under the top card, over the vehicle's lists.
+  await expect(page.locator(".vehicle-top + #warranty-lost + .list-links")).toHaveCount(1);
   // The top card's Warranty ends says lost, in red.
   const ends = page.locator(".vehicle-top .hero-facts > div").filter({ hasText: /Warranty ends / });
   await expect(ends.locator(".hero-state.overdue")).toHaveText("Lost");
@@ -2815,11 +2816,15 @@ test("a vehicle's page starts with its reading in a dial", async ({ page }, info
     };
   });
   expect(got).toEqual({ size: phone ? [112, 112] : [160, 160], off: [true, 0], beside: true, inside: true });
-  // Its next service is the first of its kits, and opens it.
+  // Its next service is the first of its kits on Services, and opens it.
+  const vehicle = page.url();
+  await page.goto("/services?v=" + vehicle.split("/").pop());
   const next = page.locator("a.kit-row").first();
-  await expect(top.locator(".hero-facts a")).toHaveText((await next.locator(".title").textContent())!);
-  await expect(top.locator(".hero-facts a")).toHaveAttribute("href", (await next.getAttribute("href"))!);
-  await expect(top.locator(".dial-used")).toHaveAccessibleName((await next.locator(".ring").getAttribute("aria-label"))!);
+  const [title, href, used] = [await next.locator(".title").textContent(), await next.getAttribute("href"), await next.locator(".ring").getAttribute("aria-label")];
+  await page.goto(vehicle);
+  await expect(top.locator(".hero-facts a")).toHaveText(title!);
+  await expect(top.locator(".hero-facts a")).toHaveAttribute("href", href!);
+  await expect(top.locator(".dial-used")).toHaveAccessibleName(used!);
 
   const dial = top.locator(".dial-open"), box = top.locator('input[name="odometer"]'), was = await box.inputValue();
   const pencil = dial.locator(".icon").first(), middle = (l: Locator) => l.evaluate((e) => {
@@ -2886,6 +2891,33 @@ test("a vehicle's page starts with its reading in a dial", async ({ page }, info
   await box.fill(was);
   await box.press("Enter");
   await expect.poll(reading).toBe(was); // saved: the box alone would say it before that
+});
+
+// A vehicle's page links to its lists instead of repeating them: three side
+// by side behind hairlines, or on a phone a row each, each wholly a link that
+// says how much is in it.
+test("a vehicle's page links to its lists", async ({ page }, info) => {
+  await page.goto("/garage");
+  await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 390") }) }).click();
+  const vehicle = page.url(), id = vehicle.split("/").pop();
+  const links = page.locator(".list-links > a");
+  await expect(links.locator(".title")).toHaveText(["Services", "Stock", "Shopping"]);
+  const boxes = await links.evaluateAll((as) => as.map((a) => { const r = a.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }));
+  if (phone(info)) {
+    expect(new Set(boxes.map((b) => b.x)).size).toBe(1);
+    expect(boxes[1].y).toBe(boxes[0].y + boxes[0].h);
+  } else {
+    expect(new Set(boxes.map((b) => b.y)).size).toBe(1);
+    expect(Math.max(...boxes.map((b) => b.w)) - Math.min(...boxes.map((b) => b.w))).toBeLessThanOrEqual(1);
+  }
+  await expect(page.locator(".kit-row, .item-row, li.service")).toHaveCount(0);
+  for (const [name, path, rows] of [["Services", "services", ""], ["Stock", "stock", ".item-row"], ["Shopping", "shopping", ""]]) {
+    const link = links.filter({ hasText: name }), counted = parseInt((await link.locator(".meta").textContent())!);
+    await link.locator(".go").click();
+    await expect(page).toHaveURL(new RegExp(`/${path}\\?v=${id}$`));
+    if (rows) await expect(page.locator(rows)).toHaveCount(counted);
+    await page.goto(vehicle);
+  }
 });
 
 // A service dated before the vehicle was bought is from the service book:
@@ -2990,24 +3022,22 @@ test("a service from before the purchase is logged from the service book", async
   await page.goto(oRing);
   await expect(page.locator("#item-qty")).toHaveText("6 pcs");
 
-  for (const where of [vehicle, `/services?v=${vehicle.split("/").pop()}`]) {
-    await page.goto(where);
-    const history = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "Service history" }) });
-    const book = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "Previous owners" }) });
-    await expect(book).toHaveCount(1);
-    await expect(book.locator(".card-head use")).toHaveAttribute("href", "#i-book-open");
-    await expect(book.getByText("Service book stamp")).toBeVisible();
-    await expect(history.getByText("Service book stamp")).toHaveCount(0);
-    // Its labour is the card's total, not Service history's.
-    await expect(book.locator(".card-foot .total")).toHaveText(/Labour in total\s*95\.00 EUR/);
-    await expect(history.getByText("95.00 EUR")).toHaveCount(0);
-    // Right under Service history, in its column.
-    const [h, b] = [await history.boundingBox(), await book.boundingBox()];
-    expect(b!.x).toBe(h!.x);
-    expect(b!.width).toBe(h!.width);
-    expect(b!.y).toBeGreaterThan(h!.y + h!.height);
-    expect([...(await offGrid(page)), ...(await misaligned(page))]).toEqual([]);
-  }
+  await page.goto(`/services?v=${vehicle.split("/").pop()}`);
+  const history = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "Service history" }) });
+  const book = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "Previous owners" }) });
+  await expect(book).toHaveCount(1);
+  await expect(book.locator(".card-head use")).toHaveAttribute("href", "#i-book-open");
+  await expect(book.getByText("Service book stamp")).toBeVisible();
+  await expect(history.getByText("Service book stamp")).toHaveCount(0);
+  // Its labour is the card's total, not Service history's.
+  await expect(book.locator(".card-foot .total")).toHaveText(/Labour in total\s*95\.00 EUR/);
+  await expect(history.getByText("95.00 EUR")).toHaveCount(0);
+  // Right under Service history, in its column.
+  const [h, b] = [await history.boundingBox(), await book.boundingBox()];
+  expect(b!.x).toBe(h!.x);
+  expect(b!.width).toBe(h!.width);
+  expect(b!.y).toBeGreaterThan(h!.y + h!.height);
+  expect([...(await offGrid(page)), ...(await misaligned(page))]).toEqual([]);
   await page.goto("/services");
   await expect(page.getByRole("heading", { name: "Previous owners" })).toHaveCount(0);
   await expect(page.getByText("Service book stamp")).toHaveCount(0);
@@ -4430,7 +4460,7 @@ test("a vehicle's long unbroken name wraps on its page and on Stock", async ({ p
   const own = page.url();
   for (const path of [own, "/stock?v=" + own.match(/garage\/(\d+)/)![1]]) {
     await page.goto(path);
-    await expect(page.locator(".empty h3", { hasText: "Nothing in stock for" })).toBeVisible();
+    if (path !== own) await expect(page.locator(".empty h3", { hasText: "Nothing in stock for" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), path).toBeLessThanOrEqual(0);
   }
   await page.goto(own); // the tests after this one start without it
@@ -4690,7 +4720,7 @@ test("a visit's services are one row that opens to them", async ({ page }) => {
   await page.goto("/garage");
   await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 1290") }) }).click();
   const k1290 = page.url().split("/").pop();
-  for (const where of [page.url(), `/services?v=${k1290}`, "/services"]) {
+  for (const where of [`/services?v=${k1290}`, "/services"]) {
     await page.goto(where);
     const history = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "Service history" }) });
     const visit = history.locator("li.visit").filter({ hasText: "Coolant change, Valve clearance check" });
@@ -4732,7 +4762,7 @@ test("a visit's services are one row that opens to them", async ({ page }) => {
 
 test("a list's rows fit their card, light under the pointer and open from anywhere on them", async ({ page }) => {
   // A third service today at Moto24 joins the visit the test before made,
-  // and its long title makes the visit's wider than the vehicle page's
+  // and its long title makes the visit's wider than a phone's
   // column (its rows ran off the card: the list's column grew to it).
   // One without a workshop (your own work) is a visit of its own: a
   // single service's row.
@@ -4750,9 +4780,9 @@ test("a list's rows fit their card, light under the pointer and open from anywhe
   }
   await page.goto("/garage");
   await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 1290") }) }).click();
-  const vehicle = page.url();
+  const vehicle = page.url(), one = "/services?v=" + vehicle.split("/").pop();
   const history = page.locator("section.card").filter({ has: page.getByRole("heading", { name: "Service history" }) });
-  for (const where of [vehicle, "/services"]) {
+  for (const where of [one, "/services"]) {
     await page.goto(where);
     // Every row ends inside the card: the visit's title ends in …, its
     // meta wraps and its count shows.
@@ -4773,13 +4803,13 @@ test("a list's rows fit their card, light under the pointer and open from anywhe
     const inset = await visit.locator("summary").evaluate((s) => parseFloat(getComputedStyle(s).paddingRight));
     expect(Math.abs(go.x + go.width - (card.x + card.width - inset))).toBeLessThanOrEqual(0.5);
     for (const row of [visit, history.locator("li.service").first()]) {
-      if (where === vehicle) { await expect(row.locator(".chip")).toHaveCount(0); continue; }
+      if (where === one) { await expect(row.locator(".chip")).toHaveCount(0); continue; }
       const title = (await row.locator(".title-row .title").boundingBox())!, chip = (await row.locator(".title-row .chip").boundingBox())!;
       expect(Math.round(chip.x - title.x - title.width)).toBe(8);
       expect(Math.abs(chip.y + chip.height / 2 - title.y - title.height / 2)).toBeLessThanOrEqual(1);
       expect(chip.x + chip.width).toBeLessThanOrEqual(card.x + card.width - inset + 0.5);
     }
-    if (where === vehicle || phone(test.info())) { // a narrow column
+    if (phone(test.info())) { // a narrow column
       expect(await visit.locator("summary .title").evaluate((t) => t.scrollWidth > t.clientWidth)).toBe(true);
     }
     expect([...(await offGrid(page)), ...(await misaligned(page))]).toEqual([]);
@@ -4801,7 +4831,7 @@ test("a list's rows fit their card, light under the pointer and open from anywhe
   const background = (l: Locator) => l.evaluate((e) => getComputedStyle(e).backgroundColor);
   // A single service: the row lights, its title turns purple with the
   // pointer away from it, and a click there opens the service.
-  await page.goto(vehicle);
+  await page.goto(one);
   const single = history.locator(".list > li.service").filter({ hasText: "Chain clean" });
   const title = single.locator("a.title");
   const href = await title.getAttribute("href");
@@ -4813,7 +4843,7 @@ test("a list's rows fit their card, light under the pointer and open from anywhe
   await expect(page).toHaveURL(new RegExp(`${href}$`));
 
   // A visit: its summary lights (as before) and its title turns purple.
-  await page.goto(vehicle);
+  await page.goto(one);
   const visit = history.locator("li.visit").first();
   await visit.locator("summary .meta").hover();
   await expect.poll(() => color(visit.locator("summary .title"))).toBe(accent);

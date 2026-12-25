@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -380,7 +382,7 @@ func TestVehicleNamesWhatItKeeps(t *testing.T) {
 	expect(t, made, http.StatusSeeOther)
 	kit := made.Header().Get("Location")
 	expect(t, a.get(page), http.StatusOK, "It has 1 kit, so it is archived, not deleted: it leaves the vehicle lists and reminders, keeps its kit, and you can restore it",
-		`Service kits</h2><span class="meta">1 kit</span>`)
+		`<span class="meta">None yet · 1 kit</span>`)
 	if f := flashOf(t, a.postV(page+"/archive", nil)); f.Message != "Archived KTM 390. Its kit stays; restore it any time." {
 		t.Errorf("message = %q", f.Message)
 	}
@@ -388,7 +390,8 @@ func TestVehicleNamesWhatItKeeps(t *testing.T) {
 	expect(t, a.get(kit), http.StatusOK, "Never done")
 	expectNot(t, a.get(kit), "Not done yet")
 	// Nothing more will come, so nothing is "yet".
-	expect(t, a.get(page), http.StatusOK, "<h3>No services logged</h3>")
+	expect(t, a.get(page), http.StatusOK, `<span class="meta">None · 1 kit</span>`)
+	expect(t, a.get("/services?v="+itoa(k390)), http.StatusOK, "<h3>No services logged for KTM 390</h3>")
 	expect(t, a.get(kit), http.StatusOK, "<h3>No services logged with this kit</h3></div>", "<h3>No parts</h3></div>")
 	expect(t, a.get("/activity?v="+itoa(k390)+"&kind=used"), http.StatusOK, "Nothing matches")
 
@@ -413,10 +416,99 @@ func TestVehicleNamesWhatItKeeps(t *testing.T) {
 	expect(t, made, http.StatusSeeOther)
 	empty := made.Header().Get("Location")
 	rec := a.get(empty)
-	expect(t, rec, http.StatusOK, "You can undo it", "<h3>No kits yet</h3>", "<h3>No services logged yet</h3>")
+	expect(t, rec, http.StatusOK, "You can undo it", `<span class="meta">None yet</span>`, `<span class="meta">No items yet</span>`)
 	expectNot(t, rec, "stay in stock", `<span class="meta">0`)
 	if f := flashOf(t, a.postV(empty+"/delete", nil)); f.Message != "Deleted Plover" {
 		t.Errorf("message = %q", f.Message)
+	}
+}
+
+// listLinks reads the links to a vehicle's lists on its page, each as its
+// name, what it counts and its address.
+func listLinks(t *testing.T, rec *httptest.ResponseRecorder) []string {
+	t.Helper()
+	_, nav, ok := strings.Cut(rec.Body.String(), `<nav class="card list-links"`)
+	nav, _, end := strings.Cut(nav, "</nav>")
+	if !ok || !end {
+		t.Fatalf("no links to the vehicle's lists\n%s", truncate(rec.Body.String()))
+	}
+	var out []string
+	for _, a := range strings.Split(nav, "<a ")[1:] {
+		href, rest, _ := strings.Cut(strings.TrimPrefix(a, `href="`), `"`)
+		_, rest, _ = strings.Cut(rest, ">")
+		text := strings.ReplaceAll(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(strings.ReplaceAll(rest, `</span><span class="meta">`, " "), ""), "\u202f", " ")
+		out = append(out, strings.Join(strings.Fields(text), " ")+" "+href)
+	}
+	return out
+}
+
+// A vehicle's page doesn't repeat its lists: it links to them, each with
+// how much is in it and what of it needs doing. An archived one has no
+// reminders and nothing to buy.
+func TestVehicleLinksToItsLists(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	page, id := vehiclePath(k390), itoa(k390)
+	check := func(what string, want ...string) {
+		t.Helper()
+		if got := listLinks(t, a.get(page)); !slices.Equal(got, want) {
+			t.Errorf("%s:\n got %q\nwant %q", what, got, want)
+		}
+	}
+	check("new", "Services None yet /services?v="+id, "Stock 4 items /stock?v="+id, "Shopping Nothing to buy /shopping?v="+id)
+	expectNot(t, a.get(page), "Silkolene", "Service history", "Copy as text")
+	// Without a kit there is no next service, and the way to one is here.
+	expect(t, a.get(page), http.StatusOK, `<a href="/kits/new?vehicle=`+id+`">Add a kit with an interval</a>`)
+
+	kit := func(name, distance string) string {
+		t.Helper()
+		rec := a.post("/kits", url.Values{"vehicle_id": {id}, "name": {name}, "interval_distance": {distance}})
+		expect(t, rec, http.StatusSeeOther)
+		return rec.Header().Get("Location")
+	}
+	late := kit("Valve Check", "9000")
+	kit("Chain Kit", "20000")
+	kit("Oil Service", "30000")
+	expect(t, a.post("/services", url.Values{"vehicle_id": {id}, "title": {"Wash"}, "performed_on": {"2026-10-29"}, "odometer": {"10000"}}), http.StatusSeeOther)
+	expect(t, a.post(page+"/odometer", url.Values{"odometer": {"19500"}}), http.StatusSeeOther)
+	expect(t, a.post("/shopping", url.Values{"item": {"Shop rags"}}), http.StatusSeeOther)
+	expect(t, a.post("/items", url.Values{"name": {"Chain Lube"}, "unit": {"piece"}, "quantity": {"1"}, "min_quantity": {"2"}, "vehicle": {id}}), http.StatusSeeOther)
+	check("in use", "Services 1 service · 3 kits · 1 overdue · 1 due soon /services?v="+id, "Stock 5 items · 1 low /stock?v="+id, "Shopping 1 to buy /shopping?v="+id)
+	expect(t, a.get(page), http.StatusOK, `<span class="overdue">1 overdue</span>`, `<span class="soon">1 due soon</span>`, `<span class="soon">1 low</span>`)
+
+	// Each says what the page it opens shows.
+	expect(t, a.get("/stock?v="+id), http.StatusOK, "· 5 items</span>")
+	expect(t, a.get("/services?v="+id), http.StatusOK, `<span class="meta">1 service</span>`)
+
+	valves := mustID(t, late)
+	k, err := a.store.GetKit(t.Context(), valves)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.store.ArchiveKit(t.Context(), valves, k.Version); err != nil {
+		t.Fatal(err)
+	}
+	check("a kit archived", "Services 1 service · 2 kits · 1 archived · 1 due soon /services?v="+id, "Stock 5 items · 1 low /stock?v="+id, "Shopping 1 to buy /shopping?v="+id)
+	expect(t, a.postV(page+"/archive", nil), http.StatusSeeOther)
+	check("archived", "Services 1 service · 3 kits /services?v="+id, "Stock 5 items /stock?v="+id)
+	expect(t, a.postV(page+"/restore", nil), http.StatusSeeOther)
+	check("restored", "Services 1 service · 2 kits · 1 archived · 1 due soon /services?v="+id, "Stock 5 items · 1 low /stock?v="+id, "Shopping 1 to buy /shopping?v="+id)
+}
+
+// A deleted kit or service leads back to the vehicle's list it was on.
+func TestDeletedLeadsToItsList(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	for path, form := range map[string]url.Values{
+		"/kits":     {"name": {"Chain"}},
+		"/services": {"title": {"Wash"}, "performed_on": {"2026-10-20"}, "odometer": {"10000"}},
+	} {
+		form.Set("vehicle_id", itoa(k390))
+		made := a.post(path, form)
+		expect(t, made, http.StatusSeeOther)
+		gone := a.postV(made.Header().Get("Location")+"/delete", nil)
+		expectRedirect(t, gone, "/services?v="+itoa(k390))
+		expect(t, a.post("/trash/"+itoa(flashOf(t, gone).Undo)+"/restore", nil), http.StatusSeeOther)
 	}
 }
 

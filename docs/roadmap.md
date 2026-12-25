@@ -4,7 +4,7 @@ Ideas to come back to, with why they were left for later. Nothing here is decide
 
 ## Spending: items, labour and the total
 
-**Now:** the dashboard's "Spent in YEAR" tile counts only what was paid for items (priced purchases, `store.GetVehicleStats`) and opens that year's purchases in Activity, so the tile and its list add up. Labour shows only in the "Labour in total" footers: Service history's, the user's own services, and Previous owners', the service book's (the Services page and each vehicle's page).
+**Now:** the dashboard's "Spent in YEAR" tile counts only what was paid for items (priced purchases, `store.GetVehicleStats`) and opens that year's purchases in Activity, so the tile and its list add up. Labour shows only in the "Labour in total" footers: Service history's, the user's own services, and Previous owners', the service book's (the Services page).
 
 **Planned:** one place that shows what the vehicles cost, all together:
 

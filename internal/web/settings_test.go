@@ -351,8 +351,8 @@ func TestMonthsUpTo(t *testing.T) {
 		saveSettings(t, a, func(s *stock.Settings) { s.MonthsUpTo = tt.upTo })
 		kitSays(t, a.get(oil), "| Full 3 years 20 000 km", "| Halfway (next) "+tt.half+" 10 000 km", tt.half+" to go")
 		kitSays(t, a.get(belt), "| Full 3 years", "| Inspection (next) 1 between fulls "+tt.half)
-		if row := kitRow(t, a.get("/garage/"+k390), fluid); !strings.Contains(row, "Due in "+tt.half) {
-			t.Errorf("up to %d: the vehicle's row %q, want in %s", tt.upTo, row, tt.half)
+		if row := kitRow(t, a.get("/services?v="+k390), fluid); !strings.Contains(row, "Due in "+tt.half) {
+			t.Errorf("up to %d: the kit's row %q, want in %s", tt.upTo, row, tt.half)
 		}
 		expect(t, a.get(belt+"/edit"), http.StatusOK, `data-months-up-to="`+itoa(int64(tt.upTo))+`"`, `<span class="step-time">`+tt.half+`</span>`,
 			`name="interval_months" value="36"`)

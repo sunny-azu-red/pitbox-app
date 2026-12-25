@@ -39,7 +39,6 @@ type Settings struct {
 
 	ItemHistory      int // stock changes on an item's page
 	ServicesPageSize int // visits on one page of the log
-	VehicleServices  int // visits on a vehicle's page
 	ActivityPageSize int // stock changes on one Activity page
 
 	// SKUSearchURL is the search link of a part number: the number goes in
@@ -145,7 +144,7 @@ func DefaultSettings() Settings {
 		NumberFormat: NumberSpaceDot,
 		DateFormat:   "2 Jan 2006",
 		DaysAgo:      30, MonthsUpTo: 23, DashboardRecent: 8,
-		ItemHistory: 100, ServicesPageSize: 100, VehicleServices: 10, ActivityPageSize: 200,
+		ItemHistory: 100, ServicesPageSize: 100, ActivityPageSize: 200,
 		SKUSearchURL: DefaultSKUSearchURL,
 		ExpiringDays: 60,
 		Categories: []string{"Oil & Fluids", "Filters", "Brakes", "Gaskets & O-Rings", "Chain & Sprockets",
@@ -286,7 +285,6 @@ func (in *SettingsInput) Validate() Errors {
 	between("dashboard_recent", in.DashboardRecent, 1, 50)
 	between("item_history", in.ItemHistory, 10, 1000)
 	between("services_page_size", in.ServicesPageSize, 10, 1000)
-	between("vehicle_services", in.VehicleServices, 1, 100)
 	between("activity_page_size", in.ActivityPageSize, 10, 1000)
 	if msg := CheckSearchURL(in.SKUSearchURL); msg != "" {
 		errs.Add("sku_search_url", msg)

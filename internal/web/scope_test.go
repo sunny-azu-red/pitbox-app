@@ -73,8 +73,8 @@ func TestVehicleScopeSaysTheVehicleOnce(t *testing.T) {
 
 	t.Run("vehicle page", func(t *testing.T) {
 		rec := a.get("/garage/" + itoa(k390))
-		expect(t, rec, http.StatusOK, "Brake service", "Chain clean", "Only this vehicle", "Shared with", s1290)
-		expectNot(t, rec, s390, "Only <span")
+		expect(t, rec, http.StatusOK, "<h1>KTM 390</h1>")
+		expectNot(t, rec, s390, s1290)
 	})
 	t.Run("kit page", func(t *testing.T) {
 		rec := a.get("/kits/" + itoa(kit))

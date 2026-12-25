@@ -379,7 +379,7 @@ func TestPagesRenderWithData(t *testing.T) {
 	expect(t, a.get("/stock"), http.StatusOK, "Rear Brake Pads", "Shared", `href="/stock/export.txt" data-copy-url="/stock/export.txt"`)
 	expect(t, a.getList("/stock?sort=quantity"), http.StatusOK, "Hiflofiltro")
 	expect(t, a.get("/garage"), http.StatusOK, "KTM 1290")
-	expect(t, a.get("/garage/"+itoa(k390)), http.StatusOK, "Service kits", "Silkolene")
+	expect(t, a.get("/garage/"+itoa(k390)), http.StatusOK, `href="/stock?v=`+itoa(k390)+`"`)
 	expect(t, a.get("/garage/"+itoa(k390)+"/edit"), http.StatusOK, `value="KTM 390"`)
 	expect(t, a.get("/items/"+itoa(oil)), http.StatusOK, "525 ml", "Starting stock")
 	expect(t, a.get("/items/"+itoa(oil)+"/edit"), http.StatusOK, `value="525"`)
@@ -1282,26 +1282,19 @@ func TestStockHeading(t *testing.T) {
 		if !strings.HasPrefix(got, want) || strings.Contains(got, "match") != strings.Contains(query, "q=") {
 			t.Errorf("%q: %q, want %q", query, got, want)
 		}
-		// Its sections are under it, as on a vehicle's page.
+		// Its sections are under it.
 		if body := rec.Body.String(); strings.Contains(body, `<div class="section-head">`) && !strings.Contains(body, "<h3 id=") {
 			t.Errorf("%q: the sections' headings aren't under it", query)
 		}
 	}
-	// The vehicle's page says the same of the same items.
-	vehicle := heading.FindStringSubmatch(a.get(vehiclePath(k390)).Body.String())
-	page := heading.FindStringSubmatch(a.get("/stock?v=" + one).Body.String())
-	if vehicle == nil || page == nil || vehicle[1]+vehicle[2] != page[1]+page[2] {
-		t.Errorf("the vehicle's page %q, Stock %q", vehicle, page)
-	}
 }
 
-// Without a kit, the dashboard, Services and a vehicle's page say so in the
-// same words.
+// Without a kit, the dashboard and Services say so in the same words.
 func TestNoKitsYetIsSaidOneWay(t *testing.T) {
 	a := newApp(t)
 	k390, _ := a.seed()
 	const what = "A kit lists the parts of a recurring job (oil service, brake pads…). It shows what you have and what is missing, and can remind you when the job is due."
-	for _, page := range []string{"/", "/services", vehiclePath(k390)} {
+	for _, page := range []string{"/", "/services", "/services?v=" + itoa(k390)} {
 		expect(t, a.get(page), http.StatusOK, "No kits yet", what)
 	}
 }

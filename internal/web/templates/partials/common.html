@@ -92,8 +92,7 @@
      before it, plain, another ("AltHref" "AltAction" "AltIcon"). */}}
 {{define "empty"}}<div class="empty">{{icon .Icon}}{{if .Sub}}<h3>{{.Title}}</h3>{{else}}<h2>{{.Title}}</h2>{{end}}{{with .Text}}<p>{{.}}</p>{{end}}{{if or .Href .AltHref}}<div class="empty-actions">{{with .AltHref}}<a class="btn" href="{{.}}">{{icon $.AltIcon}} {{$.AltAction}}</a>{{end}}{{with .Href}}<a class="btn btn-primary" href="{{.}}">{{icon (or $.ActionIcon "plus")}} {{$.Action}}</a>{{end}}</div>{{end}}</div>{{end}}
 
-{{/* A vehicle (.) with nothing in stock, on its page and on Stock alike. An
-     archived one takes no new items. */}}
+{{/* A vehicle (.) with nothing in stock, on Stock. An archived one takes no new items. */}}
 {{define "empty-vehicle"}}{{template "empty" (dict "Sub" true "Icon" "package" "Title" (print "Nothing in stock for " .Name) "Text" (or (and (not .Archived) "Add the parts and fluids you keep for it.") "") "Href" (or (and (not .Archived) (print "/items/new?vehicle=" .ID)) "") "Action" "Add item")}}{{end}}
 
 {{/* A form that needs a vehicle, with none to pick: dict "OnlyArchived" (there
@@ -373,9 +372,8 @@
 {{end}}
 
 {{/* A group of item rows: dict "Section" Section "Vehicles" map, "Sub"
-     true under the page's own heading for the stock (a vehicle's page), and
-     "Here" the one vehicle the page is about (a vehicle's page, the stock
-     filtered to it). Each heading says which vehicles the items fit: Only
+     true under the page's own heading for the stock, and "Here" the one
+     vehicle the stock is filtered to. Each heading says which vehicles the items fit: Only
      one, Shared by several, General for none. The page names Here once at
      the top, so its headings leave out its chip ("Only this vehicle",
      "Shared with" the others). */}}
@@ -565,14 +563,13 @@
      bought), which a page shows only when there are any, under the
      other. Both look and work alike. dict "Book" bool, "Visits" []Visit
      (visit-list) or "Services" []ServiceRecord (service-list), "Here"
-     (service-list), "More" an address for "All services" in the head,
-     else "Meta" (e.g. how many), "EmptyBox" a dict for the "empty"
+     (service-list), "Meta" (e.g. how many), "EmptyBox" a dict for the "empty"
      partial, for no services, "Prev" and "Next" the
      pager's addresses, "Labor" float64: the labour of all of them, not
      just those listed. */}}
 {{define "services-card"}}
 <section class="card">
-  <div class="card-head"><h2>{{if .Book}}{{icon "book-open"}} Previous owners{{else}}{{icon "wrench"}} Service history{{end}}</h2>{{with .More}}<a class="more" href="{{.}}">All services {{icon "chevron-right"}}</a>{{else}}{{with .Meta}}<span class="meta">{{.}}</span>{{end}}{{end}}</div>
+  <div class="card-head"><h2>{{if .Book}}{{icon "book-open"}} Previous owners{{else}}{{icon "wrench"}} Service history{{end}}</h2>{{with .Meta}}<span class="meta">{{.}}</span>{{end}}</div>
   {{if .Visits}}{{template "visit-list" (dict "Visits" .Visits "Here" .Here)}}
   {{else if .Services}}{{template "service-list" (dict "Services" .Services "Here" .Here)}}
   {{else}}{{template "empty" .EmptyBox}}{{end}}

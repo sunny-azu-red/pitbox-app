@@ -187,10 +187,10 @@ func TestServicesShowLabour(t *testing.T) {
 	services := a.get("/services")
 	expect(t, services, http.StatusOK, "350.00 EUR labour", total)
 	expectNot(t, services, "labour in total")
-	vehicle := a.get("/garage/" + itoa(k390))
-	expect(t, vehicle, http.StatusOK, "350.00 EUR labour",
+	one := a.get("/services?v=" + itoa(k390))
+	expect(t, one, http.StatusOK, "350.00 EUR labour",
 		`<div class="card-foot"><span class="total"><span>Labour in total</span><strong>350.00 EUR</strong></span></div>`)
-	expectNot(t, vehicle, "EUR labour</span><span>·")
+	expectNot(t, one, "EUR labour</span><span>·")
 }
 
 func TestServicesNoLabourNoFooter(t *testing.T) {
@@ -199,8 +199,7 @@ func TestServicesNoLabourNoFooter(t *testing.T) {
 	expect(t, a.post("/services", url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(k390)}, "title": {"Valves"}, "performed_on": {"2026-10-29"}}), http.StatusSeeOther)
 	// Its kits card keeps a footer for Add kit, with no total.
 	expectNot(t, a.get("/services"), `<span class="total">`, "Labour in total")
-	// The vehicle page's Service kits keeps its footer for Add kit.
-	expectNot(t, a.get("/garage/"+itoa(k390)), `<span class="total">`, "Labour in total")
+	expectNot(t, a.get("/services?v="+itoa(k390)), `<span class="total">`, "Labour in total")
 }
 
 func TestServicesPaging(t *testing.T) {
@@ -242,7 +241,7 @@ func TestArchiveKitFlow(t *testing.T) {
 	page = a.get(kit)
 	expect(t, page, http.StatusOK, "Archived", `action="`+kit+`/restore"`)
 	expectNot(t, page, `href="/services/new?kit=`)
-	expect(t, a.get("/garage/"+itoa(k390)), http.StatusOK, "Oil service", "badge badge-muted", `class="kit-row muted"`)
+	expect(t, a.get("/services?archived=1&v="+itoa(k390)), http.StatusOK, "Oil service", "badge badge-muted", `class="kit-row muted"`)
 	expect(t, a.get("/services"), http.StatusOK, "1 archived kit <svg")
 	expect(t, a.get("/services?archived=1"), http.StatusOK, "Oil service", `#i-chevron-left"></use></svg> Active kits`)
 	// Archiving the vehicle hides its kits from the all-vehicles services page,
@@ -1337,7 +1336,7 @@ func TestKitDuplicate(t *testing.T) {
 	// While a vehicle is worked on, the copy is for it, and another
 	// vehicle's kit is out of view, as its page is.
 	expect(t, a.getWorking(dup, itoa(k390)), http.StatusOK, `name="vehicle_id" value="`+itoa(k390)+`"`)
-	expectRedirect(t, a.getWorking(dup, itoa(k1290)), "/garage/"+itoa(k1290))
+	expectRedirect(t, a.getWorking(dup, itoa(k1290)), "/services")
 }
 
 // TestServicesAddKitInCard: the Service kits card has its own Add kit, in its
