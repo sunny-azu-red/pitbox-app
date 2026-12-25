@@ -6759,13 +6759,29 @@ test("a kit's notes are beside what is next, or under it, and the app has one re
     return [
       colour('<p class="field-error" data-red>x</p>'), colour('<span class="badge badge-danger" data-red>x</span>'),
       colour('<p class="kit-next overdue" data-red>x</p>'), colour('<p class="kit-hero-next overdue" data-red>x</p>'),
-      colour('<span class="kit-missing" data-red>x</span>'), colour('<span class="kit-state missing" data-red>x</span>'),
+      colour('<span class="kit-missing pressing" data-red>x</span>'), colour('<span class="kit-state missing" data-red>x</span>'),
       colour('<span class="ring overdue"><svg class="icon" data-red></svg></span>'), colour('<div class="kit-limit"><span class="overdue" data-red>x</span></div>'),
       colour('<svg class="graph-lines"><path class="overdue" data-red /></svg>', "stroke"),
       colour('<section class="vehicle-top"><span class="hero-state overdue" data-red>x</span></section>'), colour('<div class="dial"><b class="dial-used overdue" data-red>x</b></div>'),
     ];
   });
   expect(new Set(reds).size, reds.join(" ")).toBe(1);
+  // In a list, a kit's line is amber once due soon; on track it is as quiet
+  // as what it is missing, under a name in full.
+  const [name, soon, amber, ...quiet] = await page.evaluate(() => {
+    const row = document.createElement("div");
+    row.className = "kit-row";
+    row.innerHTML = '<span class="title">x</span><span class="kit-next soon">x</span><span class="badge badge-warn">x</span>' +
+      '<span class="kit-next ok">x</span><span class="meta"><span class="kit-missing">x</span></span><span class="muted">x</span>';
+    document.querySelector("main")!.append(row);
+    const got = [...row.querySelectorAll("span:not(.meta)")].map((e) => getComputedStyle(e).color);
+    row.remove();
+    return [...got, getComputedStyle(document.body).color];
+  });
+  expect(soon).toBe(amber);
+  expect(name).toBe(quiet.pop());
+  expect(new Set(quiet).size, quiet.join(" ")).toBe(1);
+  expect(quiet[0]).not.toBe(name);
 
   await page.goto(kit);
   await (await headAction(page, "button", "Delete")).click();

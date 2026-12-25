@@ -113,8 +113,17 @@ func TestGarageSpending(t *testing.T) {
 	buy("Rear Brake Pads", "2025-05-01", "28.50")
 	buy("Oil Filter O-Ring", "2025-05-01", "3")
 	expect(t, a.post("/services", url.Values{"vehicle_id": {itoa(k1290)}, "title": {"Valves"}, "performed_on": {"2025-06-01"}, "odometer": {"10000"}, "labor_cost": {"210"}}), http.StatusSeeOther)
+	expect(t, a.postV(vehiclePath(k1290), url.Values{"name": {"KTM 1290"}, "kind": {"motorcycle"}, "color": {"#2563eb"}}), http.StatusSeeOther)
 	expect(t, a.postV(vehiclePath(k1290)+"/archive", nil), http.StatusSeeOther)
 
+	colour := func(id int64) string {
+		t.Helper()
+		v, err := a.store.GetVehicle(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.Color
+	}
 	for path, want := range map[string]string{
 		"/garage":            "Vehicle Items Labour Total KTM 390 58.50 — 58.50 KTM 1290 , archived — 210.00 210.00 Shared & General 3.00 — 3.00 Total 61.50 210.00 271.50",
 		"/garage?year=2026":  "Vehicle Items Labour Total KTM 390 30.00 — 30.00 Total 30.00 — 30.00",
@@ -129,6 +138,15 @@ func TestGarageSpending(t *testing.T) {
 		}
 	}
 	expect(t, a.get("/garage?year=2025"), http.StatusOK, `<option value="2026">2026</option>`, `<option value="2025" selected>2025</option>`, `<a href="`+vehiclePath(k390)+`">KTM 390</a>`)
+	// Each has its colour, also archived, and what is shared none; over them,
+	// how much of the total each took. Alone it is all of it: no strip.
+	page := a.get("/garage?year=2025")
+	expect(t, page, http.StatusOK, `<span class="spender" style="--chip:`+colour(k390)+`"><span class="dot">`, `<span class="spender" style="--chip:`+colour(k1290)+`"><span class="dot">`,
+		`<span class="spender"><span class="dot"></span><span>Shared &amp; General</span>`,
+		`<div class="spending-strip" aria-hidden="true"><i style="--chip:`+colour(k390)+`;flex-grow:11.8"></i><i style="--chip:`+colour(k1290)+`;flex-grow:86.96"></i><i style="flex-grow:1.24"></i></div>`)
+	expect(t, a.get("/garage?year=2026"), http.StatusOK, `class="spender"`)
+	expectNot(t, a.get("/garage?year=2026"), "spending-strip")
+	expectNot(t, a.get(vehiclePath(k390)), "spending-strip", `class="spender"`)
 	// A year without any still says so, with its place in the picker.
 	expect(t, a.get("/garage?year=2024"), http.StatusOK, "Nothing spent in 2024", `<option value="2024" selected>2024</option>`)
 	expectNot(t, a.get("/garage?archived=1"), "Spending")

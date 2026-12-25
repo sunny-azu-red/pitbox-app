@@ -85,7 +85,7 @@
     </div>
     <div class="kit-parts">
       {{if $v.NextInsp}}<span class="kit-state">{{icon "package"}} No parts needed</span>
-      {{else if $v.Readiness.ShortLines}}<span class="kit-state missing">{{icon "package"}} {{plural $v.Readiness.ShortLines "part"}} missing</span>{{template "kit-shortfall" (dict "KitID" $k.ID "Halfway" (or (and $v.NextHalfway "1") "0") "Of" "the next service's parts" "Lines" .NextLines "Listed" .Listed)}}
+      {{else if $v.Readiness.ShortLines}}<span class="kit-state{{if $v.Pressing}} missing{{end}}">{{icon "package"}} {{plural $v.Readiness.ShortLines "part"}} missing</span>{{template "kit-shortfall" (dict "KitID" $k.ID "Halfway" (or (and $v.NextHalfway "1") "0") "Of" "the next service's parts" "Lines" .NextLines "Listed" .Listed)}}
       {{else if $v.Readiness.Ready}}<span class="kit-state ready">{{icon "package"}} Parts ready</span>
       {{else}}<span class="kit-state">{{icon "package"}} {{if .NextLines}}Only archived parts{{else}}No parts yet{{end}}</span>{{end}}
     </div>

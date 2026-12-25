@@ -181,12 +181,12 @@
       {{if not .HideVehicle}}{{template "chip" $k.VehicleChip}}{{end}}
       {{if $k.Archived}}{{template "archived-badge" $k.ArchivedAt}}{{end}}
     </span>
-    {{if .Reminds}}<span class="kit-next{{if eq .Due.State "overdue"}} overdue{{end}}">{{.Sentence}}</span>{{end}}
+    {{if .Reminds}}<span class="kit-next {{.Due.State}}">{{.Sentence}}</span>{{end}}
     <span class="meta">{{if .Reminds}}{{.Due.Targets}}{{else}}{{with $k.LastDone}}Last done {{date .PerformedOn}}{{else}}{{$.NotDone}}{{end}}{{end}}
-      {{- if not (or $k.Archived .VehicleArchived)}}{{with .Readiness.ShortLines}} · <span class="kit-missing">{{plural . "part"}} missing</span>{{end}}{{end}}</span>
+      {{- if not (or $k.Archived .VehicleArchived)}}{{with .Readiness.ShortLines}} · <span class="kit-missing{{if $.Pressing}} pressing{{end}}">{{plural . "part"}} missing</span>{{end}}{{end}}</span>
   </span>
 {{end}}
-{{define "kit-row"}}<a class="kit-row{{if .Kit.Archived}} muted{{end}}" href="/kits/{{.Kit.ID}}">{{template "kit-line" .}}{{icon "chevron-right" "go"}}</a>{{end}}
+{{define "kit-row"}}<a class="kit-row{{if or .Kit.Archived .VehicleArchived}} muted{{end}}" href="/kits/{{.Kit.ID}}">{{template "kit-line" .}}{{icon "chevron-right" "go"}}</a>{{end}}
 
 {{/* A service's mark on the kit page, a shape and a colour for each kind:
      dict "Tier" stock.KitTier, and "Due" true for the one to come (a dashed
@@ -594,13 +594,17 @@
 {{end}}
 
 {{/* What was spent, by year or by vehicle, and in total: spendingTable. The
-     card's heading says the currency. */}}
+     card's heading says the currency. By vehicle, each has the dot it has in
+     the sidebar (grey for Shared & General, no vehicle's), and over the table
+     a strip in those colours is who took how much of the total: nothing to
+     tell apart with one row, and what the figures say, so not read out. */}}
 {{define "spending-table"}}
+{{if and .ByVehicle (gt (len .Rows) 1)}}<div class="spending-strip" aria-hidden="true">{{range .Rows}}<i style="{{with .Color}}{{chipStyle .}};{{end}}flex-grow:{{$.Share .}}"></i>{{end}}</div>{{end}}
 <div class="scroll-x">
 <table class="table spending">
   <thead><tr><th>{{.Head}}</th><th class="num">Items</th><th class="num">Labour</th><th class="num">Total</th></tr></thead>
   <tbody>
-  {{range .Rows}}<tr><td>{{if .Href}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{if .Archived}}<span class="muted">, archived</span>{{end}}</td>{{template "spending-amounts" .SpendRow}}</tr>
+  {{range .Rows}}<tr><td>{{if $.ByVehicle}}<span class="spender"{{with .Color}} style="{{chipStyle .}}"{{end}}><span class="dot"></span><span>{{template "spending-name" .}}</span></span>{{else}}{{template "spending-name" .}}{{end}}</td>{{template "spending-amounts" .SpendRow}}</tr>
   {{end}}
   </tbody>
   <tfoot><tr><td>Total</td>{{template "spending-amounts" .SpendRow}}</tr></tfoot>
@@ -608,6 +612,7 @@
 </div>
 {{template "spending-book" .Book}}
 {{end}}
+{{define "spending-name"}}{{if .Href}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{if .Archived}}<span class="muted">, archived</span>{{end}}{{end}}
 {{define "spending-book"}}{{if .}}<div class="card-foot"><span class="total"><span>Previous owners, not counted</span><span>{{figure .}}</span></span></div>{{end}}{{end}}
 {{define "spending-amounts"}}<td class="num">{{with .Items}}{{figure .}}{{else}}—{{end}}</td><td class="num">{{with .Labour}}{{figure .}}{{else}}—{{end}}</td><td class="num">{{figure .Total}}</td>{{end}}
 

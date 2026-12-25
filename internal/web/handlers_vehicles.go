@@ -694,6 +694,12 @@ func (v kitView) Reminds() bool {
 	return !v.Kit.Archived() && !v.VehicleArchived && v.Due.State != stock.DueNone
 }
 
+// Pressing reports whether that service is due soon or overdue: only then
+// are the parts it is missing red.
+func (v kitView) Pressing() bool {
+	return v.Reminds() && (v.Due.State == stock.DueSoon || v.Due.State == stock.DueOverdue)
+}
+
 // nextKit is the vehicle's kit whose service comes next, the most urgent of
 // those reminded of (views is in kitViews' order), nil without one.
 func nextKit(views []kitView, vehicleID int64) *kitView {

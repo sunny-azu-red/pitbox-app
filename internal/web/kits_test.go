@@ -192,6 +192,8 @@ func TestKitPageSaysWhatIsNext(t *testing.T) {
 	expect(t, a.post(bike+"/odometer", url.Values{"odometer": {"21775"}}), http.StatusSeeOther)
 	page = a.get(kit)
 	kitSays(t, page, "[Overdue] Halfway overdue by 1 875 km", "[Overdue] 19 900 km 1 875 km overdue", "[61% of the time used] 61% 14 May 2027 5 months to go")
+	expect(t, a.get("/services"), http.StatusOK, `<span class="kit-missing pressing">1 part missing</span>`)
+	expect(t, page, http.StatusOK, `<span class="kit-state missing">`)
 	expect(t, page, http.StatusOK, `data-state="overdue"`, `class="ring ring-lg overdue"`, `class="ring-over"`, `href="#i-exclamation"`, `<tr class="next overdue">`)
 	for _, list := range []string{"/", "/services", "/services?v=" + itoa(mustID(t, bike)), "/items/" + filter} {
 		if got, want := kitRow(t, a.get(list), kit), "[Overdue] Oil Service Halfway overdue by 1 875 km was due at 19 900 km · 1 part missing"; got != want {
@@ -407,6 +409,11 @@ func TestKitPageMarksAndColours(t *testing.T) {
 	for _, archived := range []string{oil, "/garage/" + bike} {
 		expect(t, a.postV(archived+"/archive", nil), http.StatusSeeOther)
 		notesIn(`<table class="schedule">`)
+		// Its vehicle archived, a kit's name is grey in a list, as an archived
+		// kit's is.
+		if archived != oil {
+			expect(t, a.get("/services?v="+bike), http.StatusOK, `<a class="kit-row muted" href="`+oil+`">`)
+		}
 		expect(t, a.postV(archived+"/restore", nil), http.StatusSeeOther)
 	}
 	legend := wordsOf(part(page, `<div class="graph-legend">`, "</div>"))
@@ -424,10 +431,11 @@ func TestKitPageMarksAndColours(t *testing.T) {
 	}
 	expect(t, a.get("/services"), http.StatusOK, `<span class="kit-next overdue">Inspection overdue`)
 
-	// Missing parts are red; an archived one isn't counted, nor said short.
+	// Missing parts are red only once the service is due soon; an archived
+	// one isn't counted, nor said short.
 	spring := kitWith(url.Values{"name": {"Spring Service"}, "interval_months": {"24"}, "line_item": {itoa(mustID(t, filter)), itoa(mustID(t, plug))}, "line_qty": {"1", "2"}})
-	expect(t, a.get(spring), http.StatusOK, `<span class="kit-state missing">`, `<use href="#i-calendar"></use></svg><span><strong>20 May 2027`)
-	expect(t, a.get("/services"), http.StatusOK, ` · <span class="kit-missing">2 parts missing</span>`)
+	expect(t, a.get(spring), http.StatusOK, `<span class="kit-state"><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg> 2 parts missing</span>`, `<use href="#i-calendar"></use></svg><span><strong>20 May 2027`)
+	expect(t, a.get("/services"), http.StatusOK, `<span class="kit-next ok">Due in `, ` · <span class="kit-missing">2 parts missing</span>`)
 	expect(t, a.postV(filter+"/archive", nil), http.StatusSeeOther)
 	page = a.get(spring)
 	kitSays(t, page, "1 part missing")
@@ -523,13 +531,23 @@ func TestKitDueSoonLeads(t *testing.T) {
 	// are told apart by their icons.
 	rec = a.post("/items", url.Values{"name": {"Chain Lube"}, "unit": {"piece"}, "quantity": {"1"}})
 	expect(t, rec, http.StatusSeeOther)
+	lube := rec.Header().Get("Location")
 	for path, icon := range map[string]string{
-		rec.Header().Get("Location"): `<use href="#i-activity"></use></svg> Activity</h2>`,
-		"/activity":                  `href="/activity" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-activity">`, "/": `<use href="#i-activity"></use></svg> Recent activity`, kit: `<use href="#i-history"></use></svg> <span>History`} {
+		lube:        `<use href="#i-activity"></use></svg> Activity</h2>`,
+		"/activity": `href="/activity" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-activity">`, "/": `<use href="#i-activity"></use></svg> Recent activity`, kit: `<use href="#i-history"></use></svg> <span>History`} {
 		if body := a.get(path).Body.String(); !strings.Contains(strings.Join(strings.Fields(body), " "), icon) {
 			t.Errorf("%s: no %s", path, icon)
 		}
 	}
+
+	// Due soon, what it is missing is red already, in a list and on its page.
+	rec = a.post("/kits", url.Values{"vehicle_id": {itoa(mustID(t, bike))}, "name": {"Lube Kit"}, "interval_distance": {"2000"}, "line_item": {itoa(mustID(t, lube))}, "line_qty": {"2"}})
+	expect(t, rec, http.StatusSeeOther)
+	short := rec.Header().Get("Location")
+	expect(t, a.post("/services", url.Values{"vehicle_id": {itoa(mustID(t, bike))}, "kit_id": {itoa(mustID(t, short))}, "kit_tier": {"full"}, "title": {"Lube Kit"},
+		"performed_on": {"2026-01-28"}, "odometer": {"8000"}}), http.StatusSeeOther)
+	expect(t, a.get("/services"), http.StatusOK, `<span class="kit-next soon">Due in 400`, `<span class="kit-missing pressing">1 part missing</span>`)
+	expect(t, a.get(short), http.StatusOK, `<span class="kit-state missing">`)
 }
 
 // A used vehicle's graph starts with its service book, said to be a previous

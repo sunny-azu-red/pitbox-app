@@ -1775,6 +1775,13 @@
     & tfoot td { color: var(--muted); &:last-child { color: var(--text); font-weight: 650; } }
   }
   table.table.spending tbody td:first-child { min-width: 80px; font-weight: 600; & .muted { font-weight: 500; } }
+  /* By vehicle: its dot, and over the table each one's share of the total in
+     the same colours, softer, as a bar is more of them than a dot. */
+  .spender { display: flex; align-items: center; gap: 8px; }
+  .spending-strip {
+    display: flex; gap: 2px; height: 8px; margin: 14px var(--inset) 6px; border-radius: 4px; overflow: hidden;
+    & i { flex: 0 1 0; min-width: 2px; background: color-mix(in oklab, var(--chip-ink, var(--muted)) 65%, var(--surface)); }
+  }
   /* Stock changes and an item's SKUs: grids, as a table's own columns can't
      do this: an item's name and a type (a service's title, a supplier) on
      one line up to a width, wrapping before the table would scroll, a note
@@ -1948,15 +1955,17 @@
     &:hover { background: color-mix(in oklab, var(--surface-2) 50%, var(--surface)); }
     &:focus-visible { outline-offset: -2px; }
     & .grow { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
-    & .title { font-weight: 600; color: var(--muted); overflow-wrap: anywhere; }
+    & .title { font-weight: 600; overflow-wrap: anywhere; } /* grey only in a .muted row, archived */
     &:is(a):hover .title { color: var(--accent-strong); }
     & .title-row { gap: 4px 8px; & + .meta { margin-top: 0; } }
     & .meta { color: var(--muted); font-size: .75rem; }
     & > .go { width: 16px; height: 16px; flex: none; color: var(--muted); }
     &:is(a):hover > .go { color: var(--accent-strong); }
   }
-  .kit-next.overdue { color: var(--danger); }
-  .kit-missing { color: var(--danger); white-space: nowrap; }
+  /* When it is due, and what is missing for it, speak up only once it is due
+     soon: on track the circle says enough. */
+  .kit-next { color: var(--muted); &.soon { color: var(--warn); } &.overdue { color: var(--danger); } }
+  .kit-missing { white-space: nowrap; &.pressing { color: var(--danger); } }
 
   /* The top of a kit's page: its circle, its sentence, and its two limits. */
   .kit-top { margin-bottom: var(--gap); }
@@ -2654,7 +2663,7 @@
     /* A graph, all of it: app.js lays it out --print-w wide, which
        is scaled to the paper. Colours that say something are kept. */
     .graph { width: calc(var(--print-w, 640) * 1px); zoom: calc(100cqw / (var(--print-w, 640) * 1px)); }
-    .own-mark, .graph-name, .graph-dot, .price-track > i, .chip .dot, .meter { print-color-adjust: exact; } /* a name's clear edge isn't darkened for paper */
+    .own-mark, .graph-name, .graph-dot, .price-track > i, .chip .dot, .spender .dot, .spending-strip, .meter { print-color-adjust: exact; } /* a name's clear edge isn't darkened for paper */
     /* A visit prints open, so a printout lists every service with its own
        parts and labour, as it did before visits. */
     .list > li.visit > details {

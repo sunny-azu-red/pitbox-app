@@ -1,6 +1,7 @@
 package web
 
 import (
+	"math"
 	"slices"
 	"strconv"
 
@@ -10,6 +11,7 @@ import (
 // spendingTable is a Spending card's table: the "spending-table" partial.
 type spendingTable struct {
 	Head           string // what its rows are: Year or Vehicle
+	ByVehicle      bool   // they are vehicles, each in its colour
 	Rows           []spendingRow
 	stock.SpendRow         // the total
 	Book           float64 // the previous owners', outside it
@@ -18,8 +20,15 @@ type spendingTable struct {
 // spendingRow is a year, or a vehicle, which its name opens.
 type spendingRow struct {
 	Name, Href string
+	Color      string // the vehicle's, "" for Shared & General
 	Archived   bool
 	stock.SpendRow
+}
+
+// Share is how much of the total the row is, in percent: its part of the
+// strip over the table.
+func (t spendingTable) Share(r spendingRow) float64 {
+	return math.Round(r.Total()/t.Total()*10000) / 100
 }
 
 // yearSpending is the table of a vehicle's years, without rows when nothing
@@ -63,11 +72,11 @@ func vehicleSpending(spent []stock.Spend, year int, vehicles []stock.Vehicle) *g
 		}
 	}
 	sp := stock.SpendingByVehicle(spent, g.Year, ids)
-	g.Table = spendingTable{Head: "Vehicle", SpendRow: sp.SpendRow, Book: sp.Book}
+	g.Table = spendingTable{Head: "Vehicle", ByVehicle: true, SpendRow: sp.SpendRow, Book: sp.Book}
 	for _, r := range sp.Rows {
 		row := spendingRow{Name: "Shared & General", SpendRow: r}
 		if v, ok := byID[r.VehicleID]; ok {
-			row.Name, row.Href, row.Archived = v.Name, vehiclePath(v.ID), v.Archived()
+			row.Name, row.Href, row.Color, row.Archived = v.Name, vehiclePath(v.ID), v.Color, v.Archived()
 		}
 		g.Table.Rows = append(g.Table.Rows, row)
 	}
