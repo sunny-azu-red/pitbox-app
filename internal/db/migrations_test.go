@@ -822,89 +822,76 @@ func TestQuickNotesMigration(t *testing.T) {
 	}
 }
 
-// 00015 takes the dashboard's eight stock changes to six and keeps any
-// other number.
-func TestDashboardRowsMigration(t *testing.T) {
-	pool, provider := migrationDB(t)
-	ctx := context.Background()
-	for _, c := range []struct{ had, up, down, bumps int }{{8, 6, 8, 2}, {12, 12, 12, 0}, {5, 5, 5, 0}} {
-		if _, err := provider.UpTo(ctx, 14); err != nil {
-			t.Fatal(err)
-		}
-		row := func() (n, version int) {
-			t.Helper()
-			if err := pool.QueryRow(ctx, `SELECT dashboard_recent, version FROM settings`).Scan(&n, &version); err != nil {
-				t.Fatal(err)
-			}
-			return n, version
-		}
-		if _, err := pool.Exec(ctx, `UPDATE settings SET dashboard_recent = $1`, c.had); err != nil {
-			t.Fatal(err)
-		}
-		_, before := row()
-		if _, err := provider.UpTo(ctx, 15); err != nil {
-			t.Fatal(err)
-		}
-		if n, _ := row(); n != c.up {
-			t.Errorf("%d went to %d, want %d", c.had, n, c.up)
-		}
-		if _, err := provider.DownTo(ctx, 14); err != nil {
-			t.Fatal(err)
-		}
-		if n, v := row(); n != c.down || v != before+c.bumps {
-			t.Errorf("%d went back to %d at version %d, want %d at %d", c.had, n, v, c.down, before+c.bumps)
-		}
-	}
-}
-
-// 00014 takes a page size that was the old default to the new one and keeps
-// any other, under the item page's new name.
+// 00013 takes a number of rows that was the old default to the new one and
+// keeps any other, under the dashboard's and the item page's new names.
 func TestRowsPerPageMigration(t *testing.T) {
 	pool, provider := migrationDB(t)
 	ctx := context.Background()
-	if _, err := provider.UpTo(ctx, 13); err != nil {
+	if _, err := provider.UpTo(ctx, 12); err != nil {
 		t.Fatal(err)
 	}
-	sizes := func(item string) (got [4]int) {
+	rows := func(dashboard, item string) (got [5]int) {
 		t.Helper()
-		if err := pool.QueryRow(ctx, `SELECT `+item+`, services_page_size, activity_page_size, version FROM settings`).Scan(&got[0], &got[1], &got[2], &got[3]); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT `+dashboard+`, `+item+`, services_page_size, activity_page_size, version FROM settings`).Scan(&got[0], &got[1], &got[2], &got[3], &got[4]); err != nil {
 			t.Fatal(err)
 		}
 		return got
 	}
+	before := func() [5]int { return rows("dashboard_recent", "item_history") }
+	after := func() [5]int { return rows("dashboard_rows", "item_page_size") }
 	up := func() {
 		t.Helper()
-		if _, err := provider.UpTo(ctx, 14); err != nil {
+		if _, err := provider.UpTo(ctx, 13); err != nil {
 			t.Fatal(err)
 		}
 	}
 	down := func() {
 		t.Helper()
-		if _, err := provider.DownTo(ctx, 13); err != nil {
+		if _, err := provider.DownTo(ctx, 12); err != nil {
 			t.Fatal(err)
 		}
 	}
-	v := sizes("item_history")[3]
+	// The table's columns, their order and defaults, and its constraints.
+	shape := func() (s string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT (SELECT string_agg(column_name || ' ' || COALESCE(column_default, ''), ', ' ORDER BY ordinal_position)
+				FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'settings')
+			|| (SELECT string_agg(conname || ' ' || pg_get_constraintdef(oid), ', ' ORDER BY conname) FROM pg_constraint WHERE conrelid = 'settings'::regclass)`).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	v, was := before()[4], shape()
 	up()
-	if got, want := sizes("item_page_size"), [4]int{25, 25, 50, v + 1}; got != want {
+	if got, want := after(), [5]int{6, 25, 25, 50, v + 1}; got != want {
 		t.Errorf("the defaults: %v, want %v", got, want)
 	}
 	var old int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_constraint WHERE conrelid = 'settings'::regclass AND conname LIKE '%item_history%'`).Scan(&old); err != nil || old != 0 {
-		t.Errorf("%d constraints keep the old name, %v", old, err)
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_constraint WHERE conrelid = 'settings'::regclass
+		AND conname ~ 'item_history|dashboard_recent|vehicle_services'`).Scan(&old); err != nil || old != 0 {
+		t.Errorf("%d constraints keep an old name, %v", old, err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE settings SET item_page_size = 9`); err == nil {
-		t.Error("a page of 9 was taken")
+	for _, refused := range []string{"item_page_size = 9", "dashboard_rows = 0", "dashboard_rows = 51"} {
+		if _, err := pool.Exec(ctx, `UPDATE settings SET `+refused); err == nil {
+			t.Errorf("%s was taken", refused)
+		}
 	}
 	down()
-	if got, want := sizes("item_history"), [4]int{100, 100, 200, v + 2}; got != want {
+	if got, want := before(), [5]int{8, 100, 100, 200, v + 2}; got != want {
 		t.Errorf("back: %v, want %v", got, want)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE settings SET item_history = 40, services_page_size = 200, activity_page_size = 100`); err != nil {
+	if got := shape(); got != was {
+		t.Errorf("the table went back to\n%s\nwant\n%s", got, was)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE settings SET dashboard_recent = 12, item_history = 40, services_page_size = 200, activity_page_size = 100`); err != nil {
 		t.Fatal(err)
 	}
 	up()
-	if got, want := sizes("item_page_size"), [4]int{40, 200, 100, v + 3}; got != want {
+	if got, want := after(), [5]int{12, 40, 200, 100, v + 3}; got != want {
 		t.Errorf("the user's own: %v, want %v", got, want)
+	}
+	down()
+	if got, want := before(), [5]int{12, 40, 200, 100, v + 4}; got != want {
+		t.Errorf("the user's own, back: %v, want %v", got, want)
 	}
 }

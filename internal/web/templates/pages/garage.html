@@ -39,16 +39,17 @@
 <section id="spending" aria-labelledby="spending-h">
   <div class="results-head">
     <h2 id="spending-h">{{icon "receipt-text"}} <span>Spending <span class="muted small">· {{with .Year}}<span class="in-print">{{.}} · </span>{{end}}{{$.Currency}}</span></span></h2>
-    <form class="sort-by" method="get" action="/garage#spending">
+    {{if .Years}}<form class="sort-by" method="get" action="/garage#spending">
       <label class="sort-label" for="year">Year</label>
       <select class="input" id="year" name="year" data-submit-on-change>
         <option value="">All years</option>
         {{$year := .Year}}{{range .Years}}<option value="{{.}}"{{if eq . $year}} selected{{end}}>{{.}}</option>{{end}}
       </select>
-    </form>
+    </form>{{end}}
   </div>
   <div class="card">
-    {{if .Table.Rows}}{{template "spending-table" .Table}}{{else}}{{template "empty" (dict "Sub" true "Icon" "receipt-text" "Title" (print "Nothing spent in " .Year))}}{{template "spending-book" .Table.Book}}{{end}}
+    {{if .Table.Rows}}{{template "spending-table" .Table}}{{else}}{{if .Years}}{{template "empty" (dict "Sub" true "Icon" "receipt-text" "Title" (print "Nothing spent in " .Year))}}
+    {{- else}}{{template "empty" (dict "Sub" true "Icon" "receipt-text" "Title" "Nothing spent yet" "Text" "What you buy and the labour of services show up here, by vehicle.")}}{{end}}{{template "spending-book" .Table.Book}}{{end}}
   </div>
 </section>
 {{end}}

@@ -42,15 +42,9 @@ type dashboardPage struct {
 	TitleName string
 }
 
-// upcomingRows is how many kits Upcoming service shows when fewer need doing:
-// how tall the card is, not a threshold, as what needs doing always shows.
-const upcomingRows = 6
-
-// cardRows is how many items the dashboard's Low stock and Expiring cards
-// show: how tall they are, as upcomingRows. Their tile and link count all.
-const cardRows = 6
-
-// LowShown are the items of the Low stock card: those with none left first.
+// LowShown are the items of the Low stock card, as many as Settings says
+// (DashboardRows; its tile and its link count all): those with none left
+// first.
 func (p dashboardPage) LowShown() []stock.Item {
 	items := slices.Clone(p.LowItems)
 	slices.SortStableFunc(items, func(a, b stock.Item) int {
@@ -62,20 +56,20 @@ func (p dashboardPage) LowShown() []stock.Item {
 		}
 		return 1
 	})
-	return items[:min(len(items), cardRows)]
+	return items[:min(len(items), stock.Current().DashboardRows)]
 }
 
 // ExpiringShown are the items of the Expiring card: the first to expire.
 func (p dashboardPage) ExpiringShown() []stock.Item {
-	return p.Expiring[:min(len(p.Expiring), cardRows)]
+	return p.Expiring[:min(len(p.Expiring), stock.Current().DashboardRows)]
 }
 
 // upcomingShown are the kits of Upcoming service: all that are overdue or
-// due soon, then what comes next up to upcomingRows. kits are the most
-// pressing first (kitViews).
+// due soon, however many, then what comes next up to DashboardRows. kits are
+// the most pressing first (kitViews).
 func upcomingShown(kits []kitView) []kitView {
 	n := 0
-	for n < len(kits) && (n < upcomingRows || kits[n].Due.State == stock.DueOverdue || kits[n].Due.State == stock.DueSoon) {
+	for n < len(kits) && (n < stock.Current().DashboardRows || kits[n].Due.State == stock.DueOverdue || kits[n].Due.State == stock.DueSoon) {
 		n++
 	}
 	return kits[:n]
@@ -136,7 +130,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	recent, err := s.store.ListMovements(ctx, store.MovementFilter{Limit: stock.Current().DashboardRecent, VehicleID: vid, General: vid != 0})
+	recent, err := s.store.ListMovements(ctx, store.MovementFilter{Limit: stock.Current().DashboardRows, VehicleID: vid, General: vid != 0})
 	if err != nil {
 		return err
 	}

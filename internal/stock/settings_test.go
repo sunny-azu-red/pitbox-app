@@ -181,7 +181,7 @@ func TestSettingsValidate(t *testing.T) {
 		{"months up to 240", func(s *Settings) { s.MonthsUpTo = 240 }, ""},
 		{"months up to 241", func(s *Settings) { s.MonthsUpTo = 241 }, "months_up_to"},
 		{"days ago -1", func(s *Settings) { s.DaysAgo = -1 }, "days_ago"},
-		{"no recent changes", func(s *Settings) { s.DashboardRecent = 0 }, "dashboard_recent"},
+		{"no rows on the dashboard", func(s *Settings) { s.DashboardRows = 0 }, "dashboard_rows"},
 		{"a page of 5", func(s *Settings) { s.ActivityPageSize = 5 }, "activity_page_size"},
 		{"a page of 5 000", func(s *Settings) { s.ServicesPageSize = 5000 }, "services_page_size"},
 		{"an item's page of 1 000", func(s *Settings) { s.ItemPageSize = 1000 }, ""},

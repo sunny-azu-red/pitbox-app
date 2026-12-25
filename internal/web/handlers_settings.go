@@ -68,8 +68,8 @@ type settingSection struct {
 
 var settingSections = []settingSection{
 	{Names: []string{"currency", "number_format", "date_format", "days_ago", "months_up_to"}},
-	{Title: "Rows per page", Note: "How many rows a list shows at once, newest first. A row is a stock change, or on Services a visit.",
-		Names: []string{"dashboard_recent", "item_page_size", "services_page_size", "activity_page_size"}},
+	{Title: "Rows per page", Note: "How many rows a list shows at once, before its link or its pages lead to the rest.",
+		Names: []string{"dashboard_rows", "item_page_size", "services_page_size", "activity_page_size"}},
 	{Title: "Stock", Note: "Part number links, best-before warnings and the categories the item form offers.",
 		Names: []string{"sku_search_url", "sku_search_prefix", "expiring_days", "categories"}},
 	{Title: "Quick + and −", Note: "How much a stock row's + and − add or take, by what the item is counted in. Items in US units have steps of their own.",
@@ -220,9 +220,9 @@ var settingDefs = []settingDef{
 		"span-2", func(s *stock.Settings) *int { return &s.MonthsUpTo }).bare(),
 	// Rows per page: the label is the page, or the one list of it that the
 	// number is about.
-	numberSetting("dashboard_recent", "Activity on the dash", "",
-		"The stock changes under Recent activity, from 1 to 50. All activity leads to the rest.",
-		"", func(s *stock.Settings) *int { return &s.DashboardRecent }),
+	numberSetting("dashboard_rows", "Dashboard cards", "",
+		"The rows in Upcoming service, Recent activity, Low stock and Expiring, from 1 to 50. Upcoming service shows more when it has to: a kit that is overdue or due soon is never left out.",
+		"", func(s *stock.Settings) *int { return &s.DashboardRows }),
 	numberSetting("item_page_size", "Activity on an item", "",
 		"The stock changes under Activity on the item's own page, from 10 to 1 000.",
 		"", func(s *stock.Settings) *int { return &s.ItemPageSize }),

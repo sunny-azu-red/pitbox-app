@@ -84,20 +84,19 @@
 </section>
 {{end}}
 {{template "tiles" $d.Tiles}}
-{{$both := and $d.History $d.Spent}}
-{{if $both}}<div class="split">{{end}}
+{{if $d.History}}<div class="split">{{end}}
 {{with $d.History}}
 <section class="card history ride" data-view="distance" data-state="none" style="{{chipStyle $v.Color}}" aria-labelledby="history-h">
   <div class="card-head"><h2 id="history-h">{{icon "history"}} History</h2>{{with .Yearly}}<span class="meta">about {{.}} a year</span>{{end}}</div>
   {{template "history-graph" (dict "H" . "Vehicle" $v "Dots" true)}}
 </section>
 {{end}}
-{{with $d.Spent}}
+{{/* There before anything was spent too: the dashboard's Spent opens it. */}}
 <section class="card" id="spending" aria-labelledby="spending-h">
   <div class="card-head"><h2 id="spending-h">{{icon "receipt-text"}} Spending</h2><span class="meta">{{$.Currency}}</span></div>
-  {{template "spending-table" .}}
+  {{if $d.Spent.Rows}}{{template "spending-table" $d.Spent}}
+  {{- else}}{{template "empty" (dict "Sub" true "Icon" "receipt-text" "Title" (or (and $v.Archived "Nothing spent") "Nothing spent yet") "Text" (or (and (not $v.Archived) "What you buy for it alone and the labour of its services show up here, by year.") ""))}}{{template "spending-book" $d.Spent.Book}}{{end}}
 </section>
-{{end}}
-{{if $both}}</div>{{end}}
+{{if $d.History}}</div>{{end}}
 {{template "unit-config"}}
 {{end}}

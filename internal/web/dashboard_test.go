@@ -73,6 +73,7 @@ func TestDashboardSpentThisYear(t *testing.T) {
 	if href, amount := spent(a.get("/?v=" + itoa(k1290))); href != vehiclePath(k1290)+"#spending" || amount != "0.00" {
 		t.Errorf("KTM 1290's tile: %s, %s", href, amount)
 	}
+	expect(t, a.get(vehiclePath(k1290)), http.StatusOK, `id="spending"`, "Nothing spent yet")
 
 	// The stock value opens what is in stock.
 	expect(t, rec, http.StatusOK, `<a class="card tile" href="/stock?instock=1">`)
@@ -81,7 +82,7 @@ func TestDashboardSpentThisYear(t *testing.T) {
 // Recent activity says where a change came from: the shop, or the service
 // that took the part, which has no price of its own.
 func TestDashboardRecentActivity(t *testing.T) {
-	useSettings(t, func(s *stock.Settings) { s.DashboardRecent = 10 })
+	useSettings(t, func(s *stock.Settings) { s.DashboardRows = 10 })
 	a := newApp(t)
 	k390, _ := a.seed()
 	oil := itemID(t, a.store, "Silkolene")
@@ -92,7 +93,7 @@ func TestDashboardRecentActivity(t *testing.T) {
 }
 
 // Upcoming service shows every kit that is overdue or due soon, however
-// many, then what comes next up to six.
+// many, then what comes next up to the number of rows.
 func TestUpcomingShown(t *testing.T) {
 	kits := func(overdue, soon, ok int) (out []kitView) {
 		for state, n := range map[stock.DueState]int{stock.DueOverdue: overdue, stock.DueSoon: soon, stock.DueOK: ok} {
@@ -120,6 +121,40 @@ func TestUpcomingShown(t *testing.T) {
 	}
 }
 
+// Settings' Dashboard cards is how many rows each card shows; only Upcoming
+// service has more, while more is overdue or due soon.
+func TestDashboardRows(t *testing.T) {
+	rows := func(n int) { useSettings(t, func(s *stock.Settings) { s.DashboardRows = n }) }
+	a := newApp(t)
+	k390, _ := a.seed()
+	for i := range 9 {
+		expect(t, a.post("/items", url.Values{"name": {"Part " + itoa(int64(i))}, "unit": {"piece"}, "quantity": {"1"}, "min_quantity": {"2"}, "expires_on": {"2026-11-05"}}), http.StatusSeeOther)
+		expect(t, a.post("/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"Job " + itoa(int64(i))}, "interval_distance": {"1000"}}), http.StatusSeeOther)
+	}
+	shown := func(heading, row string) int {
+		t.Helper()
+		_, card, ok := strings.Cut(a.get("/").Body.String(), "</svg> "+heading+"</h2>")
+		if !ok {
+			t.Fatalf("no %s card", heading)
+		}
+		card, _, _ = strings.Cut(card, "</section>")
+		return strings.Count(card, row)
+	}
+	for _, want := range []int{8, 3} { // more and fewer than the default
+		rows(want)
+		for heading, row := range map[string]string{"Low stock": "<li>", "Expiring": "<li>", "Recent activity": "<li>", "Upcoming service": `class="kit-row`} {
+			if n := shown(heading, row); n != want {
+				t.Errorf("%s shows %d rows, want %d", heading, n, want)
+			}
+		}
+		expect(t, a.get("/"), http.StatusOK, "All 9 expiring")
+	}
+	expect(t, a.post(vehiclePath(k390)+"/odometer", url.Values{"odometer": {"50000"}}), http.StatusSeeOther)
+	if n := shown("Upcoming service", `class="kit-row`); n != 9 {
+		t.Errorf("%d of 9 overdue kits show", n)
+	}
+}
+
 // The Expiring card starts with the first to expire.
 func TestDashboardExpiringOrder(t *testing.T) {
 	a := newApp(t)
@@ -142,7 +177,7 @@ func TestDashboardExpiringOrder(t *testing.T) {
 	}
 }
 
-// The Low stock and Expiring cards show six, those with none left and those
+// The Low stock and Expiring cards show six by default, those with none left and those
 // that expire first; the link and the tile count all of them, the tile also
 // how many are out or expired already.
 func TestDashboardCardsShowSix(t *testing.T) {

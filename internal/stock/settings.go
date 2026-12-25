@@ -32,8 +32,9 @@ type Settings struct {
 	// ("18 months"), a longer one in years ("2.5 years"); whole years
 	// always do (FormatMonths).
 	MonthsUpTo int
-	// DashboardRecent is how many stock changes the dashboard shows.
-	DashboardRecent int
+	// DashboardRows is how many rows each of the dashboard's cards shows;
+	// Upcoming service has more while more is overdue or due soon.
+	DashboardRows int
 
 	ItemPageSize     int // stock changes on one page of an item's
 	ServicesPageSize int // visits on one Services page
@@ -141,7 +142,7 @@ func DefaultSettings() Settings {
 		Currency:     "EUR",
 		NumberFormat: NumberSpaceDot,
 		DateFormat:   "2 Jan 2006",
-		DaysAgo:      30, MonthsUpTo: 23, DashboardRecent: 6,
+		DaysAgo:      30, MonthsUpTo: 23, DashboardRows: 6,
 		ItemPageSize: 25, ServicesPageSize: 25, ActivityPageSize: 50,
 		SKUSearchURL: DefaultSKUSearchURL,
 		ExpiringDays: 60,
@@ -280,7 +281,7 @@ func (in *SettingsInput) Validate() Errors {
 	}
 	between("days_ago", in.DaysAgo, 0, 365)
 	between("months_up_to", in.MonthsUpTo, 11, 240) // from 11: no "0.5 years"; 20 years is a kit's longest
-	between("dashboard_recent", in.DashboardRecent, 1, 50)
+	between("dashboard_rows", in.DashboardRows, 1, 50)
 	between("item_page_size", in.ItemPageSize, 10, 1000)
 	between("services_page_size", in.ServicesPageSize, 10, 1000)
 	between("activity_page_size", in.ActivityPageSize, 10, 1000)

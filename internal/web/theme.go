@@ -176,7 +176,7 @@ type AccentPreset struct {
 // row: Violet (the default) first, then the rest mixed, so that the ones a
 // narrow row keeps (app.js hides the end ones) still differ. Only the app's
 // own colours constrain them: a preset in full colour keeps 30° from the
-// status colours (red 20-22°, amber 60-75°, green 155°) and the info badge
+// status colours (red 18°, amber 63-70°, green 160°) and the info badge
 // (235°), a muted one 15°; Graphite has none. Vehicle colours are the
 // user's own and may land anywhere. TestAccentPresets checks.
 func accentPresets() []AccentPreset {
@@ -185,7 +185,7 @@ func accentPresets() []AccentPreset {
 		{"Teal", Accent{Hue: 195, Intensity: 80}},
 		{"Orchid", Accent{Hue: 318, Intensity: 80}},
 		{"Cobalt", Accent{Hue: 265, Intensity: 85}},
-		{"Rose", Accent{Hue: 350, Intensity: 70}},
+		{"Rose", Accent{Hue: 348, Intensity: 70}},
 		{"Graphite", Accent{Hue: 295, Intensity: 0}},
 		{"Moss", Accent{Hue: 122, Intensity: 65}},
 		{"Mauve", Accent{Hue: 338, Intensity: 45}},

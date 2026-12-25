@@ -287,12 +287,12 @@ func TestSettingsFormKeys(t *testing.T) {
 	// A failed save keeps its key; fixed, the same key saves.
 	key = formKey(t, a, "/settings", "/settings")
 	bad := settingsForm(stock.DefaultSettings())
-	bad.Set("dashboard_recent", "0")
+	bad.Set("dashboard_rows", "0")
 	rec := a.post("/settings", with(bad, key, itoa(int64(v+1))))
 	expect(t, rec, http.StatusUnprocessableEntity, "Enter a number from 1 to 50", key)
-	bad.Set("dashboard_recent", "12")
+	bad.Set("dashboard_rows", "12")
 	expect(t, a.post("/settings", with(bad, key, itoa(int64(v+1)))), http.StatusSeeOther)
-	if got := stock.Current(); got.DashboardRecent != 12 || got.Version != v+2 {
+	if got := stock.Current(); got.DashboardRows != 12 || got.Version != v+2 {
 		t.Errorf("in use: %+v", got)
 	}
 }

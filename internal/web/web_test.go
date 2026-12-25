@@ -556,7 +556,21 @@ func TestAccent(t *testing.T) {
 // and the info badge (app.css). A muted preset may come nearer; Graphite has
 // no colour at all. The first preset is the default, and names don't repeat.
 func TestAccentPresets(t *testing.T) {
-	taken := []float64{20, 22, 60, 75, 155, 235}
+	css, err := staticFS.ReadFile("static/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var taken []float64 // the hues app.css has, light and dark
+	for _, name := range []string{"ok", "warn", "danger", "info"} {
+		m := regexp.MustCompile(`--` + name + `:\s+light-dark\(oklch\(\S+ \S+ (\d+)\),\s+oklch\(\S+ \S+ (\d+)\)\);`).FindSubmatch(css)
+		if m == nil {
+			t.Fatalf("no --%s in app.css", name)
+		}
+		for _, hue := range m[1:] {
+			h, _ := strconv.ParseFloat(string(hue), 64)
+			taken = append(taken, h)
+		}
+	}
 	apart := func(a, b float64) float64 { d := math.Mod(math.Abs(a-b), 360); return math.Min(d, 360-d) }
 	names := map[string]bool{}
 	for _, p := range accentPresets() {

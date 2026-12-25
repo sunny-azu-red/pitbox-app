@@ -14,7 +14,7 @@ func spendingCard(rec *httptest.ResponseRecorder) string {
 	return wordsOf(part(rec, `<table class="table spending">`, "</section>"))
 }
 
-// What a vehicle cost, on its page: from the first thing paid for, through
+// What a vehicle cost, on its page: before anything was paid for, through
 // a delete, its Undo and a new tag.
 func TestVehicleSpending(t *testing.T) {
 	a := newAppAt(t, func() time.Time { return time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC) })
@@ -42,11 +42,27 @@ func TestVehicleSpending(t *testing.T) {
 		}
 	}
 
-	// Nothing of its own, no card: neither shared things nor what a
-	// previous owner paid.
+	// Nothing of its own: neither shared things nor what a previous owner
+	// paid. The card says so, as the dashboard's Spent opens it.
+	nothing := func(want string) {
+		t.Helper()
+		rec := a.get(bike)
+		expectNot(t, rec, `<table class="table spending">`)
+		if got := wordsOf(part(rec, `<section class="card" id="spending"`, "</section>")); !strings.HasSuffix(got, want) {
+			t.Errorf("nothing spent: %s, want it to end in %s", got, want)
+		}
+	}
+	const yet = "Spending EUR Nothing spent yet What you buy for it alone and the labour of its services show up here, by year."
 	item("Rags", "4", "2026-01-05")
+	nothing(yet)
 	log("2023-05-02", "4000", "95")
-	expectNot(t, a.get(bike), "Spending</h2>", `class="split"`)
+	nothing(yet + " Previous owners, not counted 95.00")
+	if page := a.get(bike).Body.String(); strings.Count(page, `class="split"`) != 1 {
+		t.Error("Spending doesn't stand beside History")
+	}
+	expect(t, a.postV(bike+"/archive", nil), http.StatusSeeOther)
+	nothing("Spending EUR Nothing spent Previous owners, not counted 95.00")
+	expect(t, a.postV(bike+"/restore", nil), http.StatusSeeOther)
 
 	item("Chain", "1200.50", "2025-02-01", id)
 	filter := item("Oil Filter", "9.13", "2026-02-01", id)
@@ -77,9 +93,18 @@ func TestVehicleSpending(t *testing.T) {
 // in all years or in the one picked.
 func TestGarageSpending(t *testing.T) {
 	a := newApp(t) // the app's day is 29 Oct 2026
-	expectNot(t, a.get("/garage"), "Spending")
+	nothing := func() {
+		t.Helper()
+		for _, path := range []string{"/garage", "/garage?year=2026"} { // the dashboard's Spent opens the second
+			rec := a.get(path)
+			expect(t, rec, http.StatusOK, `id="spending"`, "Nothing spent yet")
+			expectNot(t, rec, `name="year"`, `<table class="table spending">`)
+		}
+		expectNot(t, a.get("/garage?archived=1"), "Spending")
+	}
+	nothing()
 	k390, k1290 := a.seed()
-	expectNot(t, a.get("/garage"), "Spending")
+	nothing()
 	buy := func(item, on, price string) {
 		t.Helper()
 		expect(t, a.post(itemPath(itemID(t, a.store, item))+"/movements", url.Values{"kind": {"bought"}, "amount": {"1"}, "total_price": {price}, "occurred_on": {on}}), http.StatusSeeOther)

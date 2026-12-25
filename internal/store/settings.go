@@ -16,7 +16,7 @@ const WhatSettings = "settings"
 // scanSettings reads them (TestSettingsComplete compares them with the
 // table).
 var SettingsColumns = []string{
-	"currency", "number_format", "date_format", "days_ago", "months_up_to", "dashboard_recent",
+	"currency", "number_format", "date_format", "days_ago", "months_up_to", "dashboard_rows",
 	"item_page_size", "services_page_size", "activity_page_size",
 	"sku_search_url", "sku_search_prefix", "expiring_days", "categories",
 	"quick_step_piece", "quick_step_ml", "quick_step_g", "quick_step_fl_oz", "quick_step_oz",
@@ -24,7 +24,7 @@ var SettingsColumns = []string{
 	"warranty_soon_km", "warranty_soon_mi", "warranty_soon_days", "warranty_grace_percent", "warranty_grace_cap_days",
 }
 
-const settingsSelect = `version, currency, number_format, date_format, days_ago, months_up_to, dashboard_recent,
+const settingsSelect = `version, currency, number_format, date_format, days_ago, months_up_to, dashboard_rows,
 	item_page_size, services_page_size, activity_page_size,
 	sku_search_url, sku_search_prefix, expiring_days, categories,
 	quick_step_piece, quick_step_ml, quick_step_g, quick_step_fl_oz, quick_step_oz,
@@ -33,7 +33,7 @@ const settingsSelect = `version, currency, number_format, date_format, days_ago,
 
 func scanSettings(row pgx.Row) (stock.Settings, error) {
 	var s stock.Settings
-	err := row.Scan(&s.Version, &s.Currency, &s.NumberFormat, &s.DateFormat, &s.DaysAgo, &s.MonthsUpTo, &s.DashboardRecent,
+	err := row.Scan(&s.Version, &s.Currency, &s.NumberFormat, &s.DateFormat, &s.DaysAgo, &s.MonthsUpTo, &s.DashboardRows,
 		&s.ItemPageSize, &s.ServicesPageSize, &s.ActivityPageSize,
 		&s.SKUSearchURL, &s.SKUSearchPrefix, &s.ExpiringDays, &s.Categories,
 		&s.StepPiece, &s.StepML, &s.StepGram, &s.StepFlOz, &s.StepOz,
@@ -76,7 +76,7 @@ func writeSettings(ctx context.Context, tx pgx.Tx, set stock.Settings) (stock.Se
 	// The page shows every setting: a save moves the version on.
 	return scanSettings(tx.QueryRow(ctx, `
 		UPDATE settings SET version = version + 1,
-		       currency = $1, number_format = $2, date_format = $3, days_ago = $4, months_up_to = $5, dashboard_recent = $6,
+		       currency = $1, number_format = $2, date_format = $3, days_ago = $4, months_up_to = $5, dashboard_rows = $6,
 		       item_page_size = $7, services_page_size = $8, activity_page_size = $9,
 		       sku_search_url = $10, sku_search_prefix = $11, expiring_days = $12, categories = $13,
 		       quick_step_piece = $14, quick_step_ml = $15, quick_step_g = $16, quick_step_fl_oz = $17, quick_step_oz = $18,
@@ -86,7 +86,7 @@ func writeSettings(ctx context.Context, tx pgx.Tx, set stock.Settings) (stock.Se
 		       updated_at = now()
 		 WHERE id = 1
 		 RETURNING `+settingsSelect,
-		set.Currency, set.NumberFormat, set.DateFormat, set.DaysAgo, set.MonthsUpTo, set.DashboardRecent,
+		set.Currency, set.NumberFormat, set.DateFormat, set.DaysAgo, set.MonthsUpTo, set.DashboardRows,
 		set.ItemPageSize, set.ServicesPageSize, set.ActivityPageSize,
 		set.SKUSearchURL, set.SKUSearchPrefix, set.ExpiringDays, nonNil(set.Categories),
 		set.StepPiece, set.StepML, set.StepGram, set.StepFlOz, set.StepOz,

@@ -528,7 +528,7 @@ type vehiclePage struct {
 	Next    *kitView           // the kit whose service is next, for the top card
 	Tiles   []tile             // its lists, each on its own page
 	History *stock.History     // its odometer over time, nil without a service
-	Spent   *spendingTable     // by year, nil before anything was
+	Spent   spendingTable      // by year
 	Usage   stock.VehicleUsage // with any, it is archived, not deleted
 	Refused *string            // a reading just refused, as typed: the dial's box still holds it
 }
