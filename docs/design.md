@@ -1,6 +1,6 @@
 # Design & UI Conventions
 
-This is the spec for how Pitbox looks and behaves on screen: tokens, components, link styles, layout and alignment. `internal/web/static/app.css` follows it; change this document first, then the CSS. The platform rules (current Chrome, native HTML first, the Modern Web Guidance skill) are in [AGENTS.md](../AGENTS.md#browser-support-and-the-web-platform).
+This is the spec for how Pitbox looks and behaves on screen: tokens, components, link styles, layout and alignment. `internal/web/static/app.css` follows it; change this document first, then the CSS. The platform rules (current Chrome, native HTML first, the Modern Web Guidance skill) are in [internal/web/AGENTS.md](../internal/web/AGENTS.md#the-web-platform).
 
 ---
 
@@ -200,7 +200,7 @@ One scale: the same space wherever the same kind of space is. The values are tok
 
 ### Forms
 
-Every form is laid out the same way. AGENTS.md sums these rules up; this is the full version.
+Every form is laid out the same way. [internal/web/AGENTS.md](../internal/web/AGENTS.md#rules) sums these rules up; this is the full version.
 
 * **A page that is a form** (`form.card.page-form`: item, vehicle, kit, service, Settings) is a run of `.form-section`s. The **first has no heading**: the page's `<h1>` (Add item, Edit KTM 390, Log service) names it. **Every later section has an `<h2>`**, a short noun in sentence case (Vehicles, Stock, Purchase, SKUs, Details, Odometer, Warranty, Interval, Parts, Between full services, Parts used), never a question.
 * **Spaced by what you see: 10px or 17px.** A line of text keeps about 5px above its capitals and under its letters, so a CSS gap looks 5px larger next to text, 10px between two lines. Measured from a box's edge or a line's capitals and baseline, a form has two gaps: **10px** from a thing to what belongs to it (a label to its box, a box to its error, the rows' heading to the rows, an error over the rows), **17px** to the next thing (a section's heading to what follows it, a section's note to its fields, a field to the field under it, also under its error). In CSS: a label 5px over its box and an error 5px under it (`.field`'s gap); a heading 8px over the text under it; a note 7px over text (labels, the rows' heading, an error) and 12px over a box (chips, a toggle, part rows on two lines); a field with an error pulls the next row 5px up (and a row with one the next row); the rows' heading 5px over them. Boxes keep the scale between them (8px inside a row, 12px between rows and fields). Never give a form's heading or note a margin of its own (no `mb`); a new kind of block under a heading or note gets its rule in `.form-section`.
@@ -471,7 +471,7 @@ What an item cost each time it was bought (the "prices-card" partial in `item_sh
 
 ## 12. Working on a vehicle (`web/working.go`)
 
-You pick the vehicle you work on, and the dashboard, Stock, Services, Activity and Shopping are about it, the way parts shops let you pick your vehicle once and show what fits it. It is a cookie (`working_on`, like the theme and the accent), so it belongs to the device: the phone in the garage works on the bike on the stand while the desktop sees every vehicle. The hard rule is in AGENTS.md; this is how it looks.
+You pick the vehicle you work on, and the dashboard, Stock, Services, Activity and Shopping are about it, the way parts shops let you pick your vehicle once and show what fits it. It is a cookie (`working_on`, like the theme and the accent), so it belongs to the device: the phone in the garage works on the bike on the stand while the desktop sees every vehicle. The hard rule is in [internal/web/AGENTS.md](../internal/web/AGENTS.md#rules); this is how it looks.
 
 * **While the bar shows, a list page shows its vehicle.** Dashboard, Stock, Services, Activity and Shopping always show the vehicle worked on (Stock and Activity with General). An address that asks for anything else (no vehicle, `v=all`, another vehicle, General only, the vehicle without General, a vehicle that doesn't exist, an old bookmark) gets a 303 to the same address for the vehicle (`/stock?general=1&v=ID`, `/services?v=ID`, `/activity?general=1&v=ID`, `/?v=ID`), keeping its search, filters and sort (not its page number), so the address always says what the page shows. Titles are plain ("Stock"): the bar names the vehicle. Only an item's activity (`/activity?item=`) is a record and keeps its address. Activity counts a vehicle's own services' parts, not the parts another vehicle's service took from a shared or General item (its subtitle says so); its vehicle and General chips, shown when no vehicle is worked on, work like the stock's. Without a vehicle worked on, a vehicle id that doesn't exist counts as none chosen.
 * **The bar** (`working-on` partial) is the first thing in `<main>` on every page, washed in the vehicle's colour: its kind icon in its colour, **Working on KTM 390** (plain text: the nav's Vehicle opens its page), its warranty in the warranty badge's words, muted ("· Warranty ended", `.working-meta`; nothing without one), and **All vehicles**, an × that stops (a `.close-btn`: round, no fill, the × in the vehicle's colour, on a see-through disc of it when hovered: closing deletes nothing, so no red; its name a hint and the screen reader's label). Switching is the sidebar's Work on list, so a vehicle is chosen in one place (the bar's place on a vehicle's own page aside, below). On a phone the bar runs edge to edge at the top and stays in view as the page scrolls. Nothing narrows a page without the bar saying so.
@@ -520,7 +520,7 @@ Where focus is always shows, the way browsers decide it (`:focus-visible`). A ne
 
 ## 16. Whole Pixels & Alignment Rules
 
-Every box starts and ends on a whole CSS pixel (why: AGENTS.md). In `app.css`:
+Every box starts and ends on a whole CSS pixel (why: [internal/web/AGENTS.md](../internal/web/AGENTS.md#rules)). In `app.css`:
 
 * Line heights through `--lh` (each element's line is `--lh` times its own font size, rounded to an even number of pixels), never `line-height`.
 * Lengths in `px`; only font sizes in `rem` (§3). No lengths in inline styles.
