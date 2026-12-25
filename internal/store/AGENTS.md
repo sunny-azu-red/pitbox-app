@@ -1,6 +1,6 @@
 # internal/store/AGENTS.md
 
-Rules for `internal/store`, where all SQL lives. They add to the [root AGENTS.md](../../AGENTS.md), which always applies (versions, form keys, trash, archiving, dates and the rest).
+Rules for `internal/store`, where all SQL lives. They add to the [root AGENTS.md](../../AGENTS.md), which always applies (versions, form keys, trash, archiving, dates and the rest). How a transaction, a query with optional parts and a version check are written, and what a migration that adds a constraint does first, is in [docs/conventions.md](../../docs/conventions.md#database).
 
 ## Rules
 
@@ -12,11 +12,12 @@ Rules for `internal/store`, where all SQL lives. They add to the [root AGENTS.md
   1. trash rows, in id order (`RestoreTrash` locks its entry first; `PurgeTrash` and `EmptyTrash` lock all theirs before deleting);
   2. an item save's barcodes: advisory locks (`lockBarcodes`) in key order, right after the form key and before any row, so two saves of one new barcode take turns and the second is refused;
   3. a service row;
-  4. its vehicle (`lockVehicle`), and a vehicle before the tags of the items that fit it (`replaceSKUsAndTags`, `DeleteVehicle`);
+  4. its vehicle (`lockVehicle`);
   5. the kit: `FOR SHARE` when a service uses it (`checkServiceKit`); a kit's save locks its vehicle (which never changes) first, then the kit, then its line items `FOR SHARE` in id order (`shareItems`);
   6. a shopping list entry, before its item;
   7. the items, in id order;
-  8. an item's stock changes after it (`lockMovement` reads the item id unlocked, locks the item, then the stock change, and checks the id again), as deleting an item locks it before cascading to them; an item before its photo.
+  8. a vehicle before the tags of the items that fit it (`replaceSKUsAndTags`, `DeleteVehicle`): an item save, which has its item by then, takes its vehicles `FOR KEY SHARE`, in id order, which `lockVehicle` doesn't conflict with;
+  9. an item's stock changes after it (`lockMovement` reads the item id unlocked, locks the item, then the stock change, and checks the id again), as deleting an item locks it before cascading to them; an item before its photo.
 - **Lock with the right strength.** Items (and vehicles) `FOR NO KEY UPDATE` to change them, or `FOR SHARE` to only check them (`AddShopping`): inserting a kit line or a stock change holds a key-share lock on the item, which `FOR UPDATE` would conflict with, so of the items' locks only `DeleteItem` takes that. An insert holds only `KEY SHARE` on the rows its foreign keys point to, which an `UPDATE` that leaves keys alone doesn't wait for: when the insert depends on a check that must stay true until commit (the kit isn't archived, the item's unit is the one the kit line's amount was read in), lock the row `FOR SHARE` before checking.
 - **A lookup that finds no row locks nothing,** so another transaction can insert it meanwhile. Look again after the lock that keeps new rows out (`ArchiveItem`, `LinkShopping`), with `NOWAIT`, since that row (the entry) now comes after the item, while `MarkBought` locks the entry, then the item. When it is held, `ArchiveItem` rolls back to a savepoint (which lets go of the item) and starts over taking the entry first; `LinkShopping` says "try again".
 - **A foreign-key error from a row deleted meanwhile becomes a `ConflictError`,** not a 500.

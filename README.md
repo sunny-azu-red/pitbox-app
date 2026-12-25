@@ -20,7 +20,7 @@ It is built for one household on a home network: no login, one binary, one Postg
 - **Reminders and service history:** what is overdue or due soon; logging a service takes its parts from stock. A used vehicle's service book can be logged too.
 - **Warranty:** when it ends, and whether a missed service lost it.
 - **Shopping list** that suggests what is low and what kits are missing, and turns what you bought into stock.
-- **Work on one vehicle:** pick the bike on the stand and every page is about it, on that device.
+- **Work on one vehicle:** pick the bike on the stand and the dashboard, stock, services, activity and shopping list are about it, on that device.
 - **Spending** by vehicle and by year, items and labour, and what the stock is worth.
 - **Hard to break:** every delete has an Undo and goes to a trash, what has history is archived instead, a form is never saved twice, and two tabs can't overwrite each other.
 - **Suggestions as you type,** each name kept in one spelling.
