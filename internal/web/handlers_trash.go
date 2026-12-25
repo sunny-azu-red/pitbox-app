@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/sunny-azu-red/pitbox-app/internal/stock"
@@ -44,8 +45,11 @@ func (s *Server) trashThumb(w http.ResponseWriter, r *http.Request) error {
 // the vehicle's part of the list).
 func (s *Server) restoredTo(r *http.Request, res store.Restored) (string, error) {
 	working, err := s.working(r)
-	if err != nil || working == 0 {
-		return restoredPath(res), err
+	if err != nil {
+		return "", err
+	}
+	if working == 0 {
+		return s.restoredToPart(r, res)
 	}
 	var vehicleID int64
 	switch res.Kind {
@@ -81,6 +85,25 @@ func (s *Server) restoredTo(r *http.Request, res store.Restored) (string, error)
 		return "/trash", nil
 	}
 	return restoredPath(res), nil
+}
+
+// restoredToPart is restoredPath, or for a shopping list entry the vehicle's
+// part of the list it was undone on, when it is on that part.
+func (s *Server) restoredToPart(r *http.Request, res store.Restored) (string, error) {
+	path := restoredPath(res)
+	from, err := url.Parse(s.back(r, path))
+	if err != nil || path != "/shopping" || from.Path != path {
+		return path, nil //nolint:nilerr // an address that can't be read is no part of the list
+	}
+	v := vehicleParam(from.Query())
+	if v == 0 {
+		return path, nil
+	}
+	e, err := s.store.GetShopping(r.Context(), res.ID)
+	if err != nil || !e.For(v) {
+		return path, err
+	}
+	return from.String(), nil
 }
 
 // restoredPath is the page that shows what a restore brought back.

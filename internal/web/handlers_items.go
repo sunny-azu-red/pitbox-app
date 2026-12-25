@@ -342,11 +342,16 @@ func (s *Server) itemNew(w http.ResponseWriter, r *http.Request) error {
 	if id := parseOptID(q.Get("shopping")); id != nil {
 		// Something new bought from the shopping list.
 		e, err := s.store.GetShopping(r.Context(), *id)
+		if errors.Is(err, store.ErrNotFound) { // Back, once it was ticked off
+			s.shoppingGone(w, r, "")
+			return nil
+		}
 		if err != nil {
 			return err
 		}
-		if e.ItemID != nil {
-			return store.ErrNotFound
+		if e.ItemID != nil { // linked to an item since
+			s.redirect(w, r, boughtPath(r, e.ID), "")
+			return nil
 		}
 		f.ShoppingID, f.ShoppingV, f.Name, f.Notes, f.Unit = e.ID, vehicleParam(q), e.FreeText, e.Note, string(e.ItemUnit)
 		// The form carries the entry's version: saving ticks it off.
@@ -456,7 +461,7 @@ func (s *Server) itemCreate(w http.ResponseWriter, r *http.Request) error {
 			}
 			s.redirect(w, r, itemPath(id), "Added "+displayInput(in))
 			return nil
-		} else if f.Stale = staleForm(err, "/items/new?shopping="+strconv.FormatInt(f.ShoppingID, 10)); f.Stale == nil && !formConflict(f.Errors, err) {
+		} else if f.Stale = staleForm(err, itemFromListPath(f.ShoppingID, f.ShoppingV)); f.Stale == nil && !formConflict(f.Errors, err) {
 			// An entry changed meanwhile (put back from the trash) gets the
 			// banner, keeping what was typed.
 			return err

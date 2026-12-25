@@ -45,12 +45,12 @@ func TestBuySomethingNewFromShoppingList(t *testing.T) {
 	rec = a.post("/items", form)
 	expect(t, rec, http.StatusUnprocessableEntity, "The shopping list entry is gone")
 	expectNot(t, rec, `name="shopping_id"`)
-	expect(t, a.get("/items/new?shopping="+entry), http.StatusNotFound)
+	expectRedirect(t, a.get("/items/new?shopping="+entry), "/shopping")
 
 	// An entry for an existing item keeps the purchase form.
 	pads := itemID(t, a.store, "Rear Brake")
 	linked, _ := a.store.AddShopping(ctx, stock.ShoppingInput{ItemID: &pads})
-	expect(t, a.get("/items/new?shopping="+itoa(linked)), http.StatusNotFound)
+	expectRedirect(t, a.get("/items/new?shopping="+itoa(linked)), "/shopping/"+itoa(linked)+"/bought")
 	expect(t, a.get("/shopping/"+itoa(linked)+"/bought"), http.StatusOK, `name="amount"`, `name="total_price"`)
 
 	// Or just tick a free-text entry off.
@@ -460,4 +460,59 @@ func TestRaisingAnEntrySaysSo(t *testing.T) {
 	}
 	expectNot(t, a.get("/shopping"), `</span>KTM 390</a>`)
 	expect(t, a.get("/shopping?v="+itoa(k390)), http.StatusOK, `<a class="chip chip-toggle active" href="/shopping" aria-current="page"`, `</span>KTM 390</a>`)
+}
+
+// Back brings the Bought page of an entry that is gone by then: the list
+// says so, not a 404.
+func TestBoughtPageOfAGoneEntry(t *testing.T) {
+	a := newApp(t)
+	k390, _ := a.seed()
+	v := itoa(k390)
+	expect(t, a.post("/shopping", url.Values{"item": {"Rags"}}), http.StatusSeeOther)
+	list, err := a.store.ListShopping(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := itoa(list[0].ID)
+	expect(t, a.postV("/shopping/"+id+"/bought", nil), http.StatusSeeOther)
+	for _, path := range []string{"/shopping/" + id + "/bought", "/items/new?shopping=" + id} {
+		rec := a.get(path)
+		expectRedirect(t, rec, "/shopping")
+		if f := flashOf(t, rec); f.Message != "That entry is no longer on the shopping list" {
+			t.Errorf("%s: %+v", path, f)
+		}
+		expectRedirect(t, a.get(path+map[bool]string{true: "&", false: "?"}[strings.Contains(path, "?")]+"v="+v), "/shopping?v="+v)
+	}
+	// One linked to an item since has a Bought page of its own.
+	pads := itemID(t, a.store, "Rear Brake")
+	linked, err := a.store.AddShopping(t.Context(), stock.ShoppingInput{ItemID: &pads})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectRedirect(t, a.get("/items/new?shopping="+itoa(linked)+"&v="+v), "/shopping/"+itoa(linked)+"/bought?v="+v)
+}
+
+// What is done on a vehicle's part of the list comes back to it: Undo, and
+// the Reload of an item's form.
+func TestShoppingPartIsKept(t *testing.T) {
+	a := newApp(t)
+	k390, k1290 := a.seed()
+	part := "/shopping?v=" + itoa(k390)
+	pads := itemID(t, a.store, "Rear Brake")
+	id, err := a.store.AddShopping(t.Context(), stock.ShoppingInput{ItemID: &pads})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for from, want := range map[string]string{part: part, "/shopping": "/shopping", "/trash": "/shopping", "/shopping?v=" + itoa(k1290): "/shopping"} {
+		gone := a.postV("/shopping/"+itoa(id)+"/delete", url.Values{"v": {itoa(k390)}})
+		expectRedirect(t, gone, part)
+		expectRedirect(t, a.post("/trash/"+itoa(flashOf(t, gone).Undo)+"/restore", nil, "Referer", "http://example.com"+from), want)
+	}
+
+	free, err := a.store.AddShopping(t.Context(), stock.ShoppingInput{FreeText: "Rags"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := a.post("/items", url.Values{"shopping_id": {itoa(free)}, "v": {itoa(k390)}, "version": {"99"}, "name": {"Rags"}, "unit": {"piece"}, "quantity": {"1"}})
+	expect(t, rec, http.StatusUnprocessableEntity, `href="/items/new?shopping=`+itoa(free)+`&amp;v=`+itoa(k390))
 }

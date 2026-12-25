@@ -922,9 +922,7 @@ func undoBought(ctx context.Context, tx pgx.Tx, p trashPayload) (int64, error) {
 	}
 	// The entry before the item, like MarkBought, so the two can't deadlock.
 	var current int64
-	var listed *float64
-	err = tx.QueryRow(ctx, `SELECT id, quantity FROM shopping_entries WHERE id = $1 OR item_id = $2 FOR UPDATE`, entryID, itemID).
-		Scan(&current, &listed)
+	err = tx.QueryRow(ctx, `SELECT id FROM shopping_entries WHERE id = $1 OR item_id = $2 FOR UPDATE`, entryID, itemID).Scan(&current)
 	onList := err == nil
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return 0, err
@@ -970,6 +968,22 @@ func undoBought(ctx context.Context, tx pgx.Tx, p trashPayload) (int64, error) {
 			itemID, expires.Was, expires.Set, movementID); err != nil {
 			return 0, err
 		}
+		// A purchase after it that replaced this date goes back past it, to
+		// the one before: this one's was never there.
+		was, err := json.Marshal(expires.Was)
+		if err != nil {
+			return 0, err
+		}
+		set, err := json.Marshal(expires.Set)
+		if err != nil {
+			return 0, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE trash SET payload = jsonb_set(payload, '{expires,was}', $2::jsonb)
+			WHERE kind = '`+TrashBought+`' AND payload #>> '{shopping_entries,0,item_id}' = $1::text
+				AND payload #> '{expires,was}' = $3::jsonb AND (payload ->> 'movement_id')::bigint > $4`,
+			strconv.FormatInt(itemID, 10), string(was), string(set), movementID); err != nil {
+			return 0, err
+		}
 	}
 	// What the purchase covered of what the entry asked for, whatever became
 	// of the purchase since; nil when it asked for no amount.
@@ -991,9 +1005,10 @@ func undoBought(ctx context.Context, tx pgx.Tx, p trashPayload) (int64, error) {
 	}
 	if onList {
 		// Still listed (bought in part, or listed again): it needs what the
-		// purchase covered once more. It asks for more again: a new version.
-		if listed != nil && covered != nil {
-			if _, err := tx.Exec(ctx, `UPDATE shopping_entries SET quantity = LEAST(quantity + $2, $3), version = version + 1 WHERE id = $1`,
+		// purchase covered once more (listed again without an amount, just
+		// that). It asks for more again: a new version.
+		if covered != nil {
+			if _, err := tx.Exec(ctx, `UPDATE shopping_entries SET quantity = LEAST(COALESCE(quantity, 0) + $2, $3), version = version + 1 WHERE id = $1`,
 				current, *covered, stock.MaxQuantity); err != nil {
 				return 0, err
 			}
@@ -1018,6 +1033,16 @@ func undoBought(ctx context.Context, tx pgx.Tx, p trashPayload) (int64, error) {
 	if covered != nil {
 		e["quantity"] = json.Number(strconv.FormatFloat(*covered, 'f', -1, 64))
 	}
+	// Bought in part, the entry went on with later versions, which its other
+	// snapshots have (the rest removed, or bought too): it comes back newer
+	// than all of them, or a form opened on the rest could save over it.
+	var last int64
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(max((e ->> 'version')::bigint), 0) FROM trash, jsonb_array_elements(payload -> 'shopping_entries') e
+		WHERE kind IN ('`+TrashBought+`', '`+TrashShopping+`') AND e ->> 'id' = $1::text`, strconv.FormatInt(entryID, 10)).Scan(&last); err != nil {
+		return 0, err
+	}
+	// One more than its own: what a purchase leaves of it is a new version.
+	e["version"] = json.Number(strconv.FormatInt(max(last, e.int64("version")+1), 10))
 	return entryID, restoreRows(ctx, tx, "shopping_entries", encodeRows([]snapshotRow{e}))
 }
 

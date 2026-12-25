@@ -157,6 +157,14 @@ func listVehicle(r *http.Request) int64 {
 	return vehicleParam(url.Values{"v": {r.FormValue("v")}})
 }
 
+// itemFromListPath is the new item form for something bought from the list,
+// or from the vehicle's part of it.
+func itemFromListPath(entryID, vehicleID int64) string {
+	q := url.Values{"shopping": {strconv.FormatInt(entryID, 10)}}
+	setVehicleParam(q, vehicleID)
+	return joinQuery("/items/new", q.Encode())
+}
+
 // boughtPath is an entry's Bought page, for the list the request came from.
 func boughtPath(r *http.Request, id int64) string {
 	q := url.Values{}
@@ -533,6 +541,10 @@ func (s *Server) shoppingBoughtForm(w http.ResponseWriter, r *http.Request) erro
 		return err
 	}
 	e, err := s.store.GetShopping(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) { // Back, once it was ticked off
+		s.shoppingGone(w, r, "")
+		return nil
+	}
 	if err != nil {
 		return err
 	}

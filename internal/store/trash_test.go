@@ -629,6 +629,71 @@ func TestTrashUndoesTwoPartialBoughts(t *testing.T) {
 	assertLedger(t, s)
 }
 
+// Undone oldest first, the best-before date goes back to the one before both
+// too: the second purchase only knew the first one's.
+func TestTrashUndoesTwoBestBeforeDates(t *testing.T) {
+	s, ctx := newStore(t)
+	kept := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	for _, before := range []*time.Time{nil, &kept} {
+		glue := mustItem(t, s, stock.ItemInput{Name: "Glue", Unit: stock.UnitPiece, Quantity: 1, ExpiresOn: before})
+		entry, _ := s.AddShopping(ctx, stock.ShoppingInput{ItemID: &glue, Quantity: ptr(10.0)})
+		buy := func(n float64, on time.Time) int64 {
+			_, id, err := s.MarkBought(ctx, entry, cur(t, s, store.WhatShopping, entry), &stock.MovementInput{Delta: n, ExpiresOn: &on})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return id
+		}
+		first, second := buy(4, kept.AddDate(0, 2, 0)), buy(3, kept.AddDate(1, 0, 0))
+		mustRestore(t, s, first)
+		if it := mustGet(t, s, glue); it.ExpiresOn == nil || !it.ExpiresOn.Equal(kept.AddDate(1, 0, 0)) {
+			t.Errorf("after undoing the first: %v, want the second's", it.ExpiresOn)
+		}
+		mustRestore(t, s, second)
+		if it := mustGet(t, s, glue); (it.ExpiresOn == nil) != (before == nil) || before != nil && !it.ExpiresOn.Equal(*before) {
+			t.Errorf("after undoing both: %v, want %v", it.ExpiresOn, before)
+		}
+		if _, err := s.DeleteShopping(ctx, entry, cur(t, s, store.WhatShopping, entry)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Listed again without an amount, an entry asks for what the undone
+// purchase covered.
+func TestUndoBoughtListedAgainWithoutAmount(t *testing.T) {
+	s, ctx := newStore(t)
+	pads := mustItem(t, s, stock.ItemInput{Name: "Pads", Unit: stock.UnitPiece})
+	entry, _ := s.AddShopping(ctx, stock.ShoppingInput{ItemID: &pads, Quantity: ptr(5.0)})
+	_, bought, _ := s.MarkBought(ctx, entry, cur(t, s, store.WhatShopping, entry), &stock.MovementInput{Delta: 5})
+	if _, err := s.AddShopping(ctx, stock.ShoppingInput{ItemID: &pads}); err != nil {
+		t.Fatal(err)
+	}
+	was := mustShoppingEntry(t, s).Version
+	mustRestore(t, s, bought)
+	if e := mustShoppingEntry(t, s); e.Quantity == nil || *e.Quantity != 5 || e.Version <= was {
+		t.Errorf("entry = %+v, want 5 and a new version", e)
+	}
+}
+
+// An entry bought in part, removed, then brought back by undoing the
+// purchase has a version none of its open forms has.
+func TestUndoBoughtNeverReusesAVersion(t *testing.T) {
+	s, ctx := newStore(t)
+	pads := mustItem(t, s, stock.ItemInput{Name: "Pads", Unit: stock.UnitPiece})
+	entry, _ := s.AddShopping(ctx, stock.ShoppingInput{ItemID: &pads, Quantity: ptr(10.0)})
+	_, bought, _ := s.MarkBought(ctx, entry, cur(t, s, store.WhatShopping, entry), &stock.MovementInput{Delta: 4})
+	open := cur(t, s, store.WhatShopping, entry) // a Bought page for the 6 left
+	if _, err := s.DeleteShopping(ctx, entry, open); err != nil {
+		t.Fatal(err)
+	}
+	mustRestore(t, s, bought)
+	var stale *store.StaleError
+	if _, _, err := s.MarkBought(ctx, entry, open, &stock.MovementInput{Delta: 6}); !errors.As(err, &stale) {
+		t.Errorf("the old form saved: %v", err)
+	}
+}
+
 func TestTrashSnapshotsSurviveNewColumns(t *testing.T) {
 	pool := testdb.New(t)
 	s, ctx := store.New(pool), context.Background()
