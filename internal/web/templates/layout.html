@@ -38,8 +38,8 @@
       {{template "nav-link" (dict "Href" "/stock" "Icon" "package" "Label" "Stock" "Active" (eq .Nav "stock") "Tab" true "Key" "/")}}
       {{template "nav-link" (dict "Href" "/services" "Icon" "wrench" "Label" "Services" "Active" (eq .Nav "services") "Tab" true)}}
       {{template "nav-link" (dict "Href" "/shopping" "Icon" "shopping-cart" "Label" "Shopping" "Active" (eq .Nav "shopping") "Count" .ShoppingCount "Tab" true)}}
-      {{/* While a vehicle is worked on, its page: the list stays one link
-           away, on that page (working.go). */}}
+      {{/* While a vehicle is worked on, its page: the Garage is
+           out of view until you stop, with the bar's × (working.go). */}}
       {{with .WorkingOn}}<a class="nav-vehicle" href="/garage/{{.ID}}" {{if eq $.Nav "garage"}}aria-current="page" {{end}}style="{{chipStyle .Color}}">{{icon .Kind.Icon}}Vehicle</a>
       {{else}}{{template "nav-link" (dict "Href" "/garage" "Icon" "warehouse" "Label" "Garage" "Active" (eq .Nav "garage"))}}{{end}}
       {{template "nav-link" (dict "Href" "/activity" "Icon" "activity" "Label" "Activity" "Active" (eq .Nav "activity"))}}
