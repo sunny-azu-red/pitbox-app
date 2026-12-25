@@ -1723,7 +1723,7 @@
   @keyframes fade-end { from { --fade-end: 36px; } }
   /* On a narrow card Activity keeps its columns and scrolls, rather than
      squeezing names to a word a line. */
-  @container (width < 660px) { .scroll-x > table.table:not(.kit-lines) { min-width: 640px; } }
+  @container (width < 660px) { .scroll-x > table.table:not(.kit-lines, .spending) { min-width: 640px; } }
   /* Separate: collapsed, a cell owns half of each border, and rows end on
      half pixels. 20px between columns, the card's inset at its edges, and
      what a wide card has to spare is shared out between all of them, never
@@ -1748,7 +1748,10 @@
     & .small { font-size: inherit; } /* a phone's step down too */
     & a:not([class]) { font-weight: 600; &:hover { color: var(--accent-strong); } }
     & .qty-col { width: 104px; }
+    /* A sum, as a card foot's: a muted line, the amount it is about bold. */
+    & tfoot td { color: var(--muted); &:last-child { color: var(--text); font-weight: 650; } }
   }
+  table.table.spending tbody td:first-child { min-width: 80px; font-weight: 600; overflow-wrap: anywhere; & .muted { font-weight: 500; } }
   /* Stock changes and an item's SKUs: grids, as a table's own columns can't
      do this: an item's name and a type (a service's title, a supplier) on
      one line up to a width, wrapping before the table would scroll, a note

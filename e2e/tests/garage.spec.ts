@@ -6227,8 +6227,10 @@ test("a table's columns stand 20px apart, a wide card's spare width shared betwe
   await page.goto("/stock");
   const item = (await page.locator('a[href^="/items/"]:not([href="/items/new"])').first().getAttribute("href"))!;
   const withCode = (await page.locator("li, tr, article").filter({ has: page.locator(".sku-link") }).locator('a[href^="/items/"]').first().getAttribute("href"))!;
+  await page.goto("/garage");
+  const bike = (await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 390") }) }).getAttribute("href"))!;
   let checked = 0;
-  for (const url of [kit, service, item, withCode, "/activity"]) {
+  for (const url of [kit, service, item, withCode, "/activity", bike]) {
     await page.goto(url);
     const got = await page.locator(".card table.table").evaluateAll((all) => all.map((t) => {
       const table = t as HTMLTableElement, heads = [...table.tHead!.rows[0].cells];
@@ -6254,7 +6256,13 @@ test("a table's columns stand 20px apart, a wide card's spare width shared betwe
       if (!t.name.includes("kit-lines")) expect(t.widest, `${url}: ${t.name}: one column took it`).toBeLessThanOrEqual(110);
     }
   }
-  expect(checked).toBeGreaterThanOrEqual(5);
+  expect(checked).toBeGreaterThanOrEqual(6);
+  // A vehicle's Spending stands beside its History, or under it on a phone,
+  // and never needs to scroll.
+  await page.goto(bike);
+  const [history, spending] = [(await page.locator(".split > .history").boundingBox())!, (await page.locator(".split > #spending").boundingBox())!];
+  expect(phone(testInfo) ? [spending.x, spending.y] : [spending.y, spending.x]).toEqual(phone(testInfo) ? [history.x, history.y + history.height + 12] : [history.y, history.x + history.width + 12]);
+  expect(await page.locator(".scroll-x:has(> .spending)").evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
   // No table is in smaller text than the one beside it, however narrow its
   // card, nor a note than its row: an item's Activity and SKUs.
   await page.goto("/stock");

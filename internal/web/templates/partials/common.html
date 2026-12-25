@@ -590,6 +590,23 @@
 </section>
 {{end}}
 
+{{/* What was spent, by year or by vehicle, and in total: spendingTable. The
+     card's heading says the currency. */}}
+{{define "spending-table"}}
+<div class="scroll-x">
+<table class="table spending">
+  <thead><tr><th>{{.Head}}</th><th class="num">Items</th><th class="num">Labour</th><th class="num">Total</th></tr></thead>
+  <tbody>
+  {{range .Rows}}<tr><td>{{if .Href}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{if .Archived}}<span class="muted">, archived</span>{{end}}</td>{{template "spending-amounts" .SpendRow}}</tr>
+  {{end}}
+  </tbody>
+  <tfoot><tr><td>Total</td>{{template "spending-amounts" .SpendRow}}</tr></tfoot>
+</table>
+</div>
+{{with .Book}}<div class="card-foot"><span class="total"><span>Previous owners, not counted</span><span>{{figure .}}</span></span></div>{{end}}
+{{end}}
+{{define "spending-amounts"}}<td class="num">{{with .Items}}{{figure .}}{{else}}—{{end}}</td><td class="num">{{with .Labour}}{{figure .}}{{else}}—{{end}}</td><td class="num">{{figure .Total}}</td>{{end}}
+
 {{/* A card footer's labour total, all of the services and not just those listed: float64 */}}
 {{define "labour-total"}}<span class="total"><span>Labour in total</span><strong>{{money .}}</strong></span>{{end}}
 

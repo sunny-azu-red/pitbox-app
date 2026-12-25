@@ -90,11 +90,20 @@
   {{range $d.Links}}<a href="{{.Href}}">{{icon .Icon}}<span class="grow"><span class="title">{{.Name}}</span><span class="meta">{{.Counts}}{{range .Alerts}} · <span class="{{.State}}">{{.Text}}</span>{{end}}</span></span>{{icon "chevron-right" "go"}}</a>
   {{end}}
 </nav>
+{{$both := and $d.History $d.Spent}}
+{{if $both}}<div class="split">{{end}}
 {{with $d.History}}
 <section class="card history ride" data-view="distance" data-state="none" style="{{chipStyle $v.Color}}" aria-labelledby="history-h">
   <div class="card-head"><h2 id="history-h">{{icon "history"}} History</h2>{{with .Yearly}}<span class="meta">about {{.}} a year</span>{{end}}</div>
   {{template "history-graph" (dict "H" . "Vehicle" $v "Dots" true)}}
 </section>
 {{end}}
+{{with $d.Spent}}
+<section class="card" id="spending" aria-labelledby="spending-h">
+  <div class="card-head"><h2 id="spending-h">{{icon "receipt-text"}} Spending</h2><span class="meta">{{$.Currency}}</span></div>
+  {{template "spending-table" .}}
+</section>
+{{end}}
+{{if $both}}</div>{{end}}
 {{template "unit-config"}}
 {{end}}
