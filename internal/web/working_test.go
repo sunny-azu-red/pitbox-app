@@ -821,3 +821,25 @@ func TestWorkingOnOffer(t *testing.T) {
 	// With one active vehicle left there is nothing to choose.
 	expectNot(t, a.get(own), "working-off")
 }
+
+// A refused reading's page is the vehicle's still, at another address: it
+// offers to work on it, and Work on comes back to its page.
+func TestWorkOnFromARefusedReading(t *testing.T) {
+	a := newApp(t)
+	k390, k1290 := a.seed()
+	refused := vehiclePath(k390) + "/odometer"
+	expect(t, a.post(refused, url.Values{"odometer": {"lots"}}), http.StatusUnprocessableEntity, `class="work-on-offer"`, "Work on KTM 390</span>")
+	rec := a.get(refused)
+	expect(t, rec, http.StatusSeeOther)
+	if to := rec.Header().Get("Location"); to != vehiclePath(k390) {
+		t.Errorf("opened again, it leads to %q", to)
+	}
+	for _, id := range []int64{k390, k1290} {
+		r := httptest.NewRequest(http.MethodPost, "/working-on", strings.NewReader(url.Values{"vehicle": {itoa(id)}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Referer", "http://"+r.Host+refused)
+		if to := a.do(r).Header().Get("Location"); to != vehiclePath(id) {
+			t.Errorf("Work on %d leads to %q", id, to)
+		}
+	}
+}

@@ -443,10 +443,7 @@ func TestVehiclePurchaseBaselineEnforcedAcrossServicesAndOdometer(t *testing.T) 
 
 	// SetOdometer below odometer_at_purchase is refused.
 	rec := a.post(vPath+"/odometer", url.Values{"odometer": {"800"}})
-	expect(t, rec, http.StatusSeeOther)
-	if f := flashOf(t, rec); f.Kind != "error" || !strings.Contains(f.Message, "than at purchase") {
-		t.Fatalf("SetOdometer below odometer_at_purchase: flash = %+v", f)
-	}
+	expect(t, rec, http.StatusUnprocessableEntity, `class="flash flash-error"`, "than at purchase", `name="odometer" value="800"`)
 
 	// A service before purchased_on is from the service book: never before
 	// the first registration (here the purchase day). One after it, below

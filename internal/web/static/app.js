@@ -143,6 +143,42 @@
     if (e.target.form && e.target.form.method === "post" && !e.target.closest(".appearance")) typed(e.target.form);
     if (e.target.matches("input[data-part-qty]")) updateStockBadges(e.target);
   });
+  // The vehicle page's reading is changed in its dial (the "dial" partial):
+  // a click turns the number into its box, Esc puts it back, and so does
+  // leaving the box as it was. One typed in stays open when it is left.
+  function editDial(dial, on) {
+    var form = dial.querySelector(".dial-form"), box = form.elements.odometer;
+    box.value = box.getAttribute("data-last");
+    box.removeAttribute("aria-invalid"); // the reading refused is gone
+    box.parentElement.classList.remove("has-error");
+    form.hidden = !on;
+    dial.querySelector(".dial-open").hidden = on;
+    if (!on && typedIn === form) dirty = false; // what was typed is gone
+    if (on) box.select();
+  }
+  document.addEventListener("click", function (e) {
+    var open = e.target.closest(".dial-open");
+    if (open) editDial(open.closest(".dial"), true);
+    // A double click on the dial isn't one on the tick that came under it.
+    else if (e.detail > 1 && e.target.closest(".dial-save")) e.preventDefault();
+  });
+  // Nor does its second press leave the box, nor one beside it. The tick's
+  // own does: leaving the box is what writes "+350" out.
+  document.addEventListener("mousedown", function (e) {
+    if (e.target.closest(".dial-form") && !e.target.closest(e.detail > 1 ? "input" : "input, button")) e.preventDefault();
+  });
+  document.addEventListener("keydown", function (e) {
+    var form = e.key === "Escape" && e.target.closest(".dial-form");
+    if (!form) return;
+    editDial(form.closest(".dial"), false);
+    form.closest(".dial").querySelector(".dial-open").focus();
+  });
+  document.addEventListener("focusout", function (e) {
+    var form = e.target.closest(".dial-form");
+    // Not when the window is what was left, nor for the form's own tick.
+    if (!form || form.hidden || !document.hasFocus() || form.contains(e.relatedTarget) || form.dataset.submitting) return;
+    if (form.elements.odometer.value.trim() === form.elements.odometer.getAttribute("data-last")) editDial(form.closest(".dial"), false);
+  });
   // A form sent back with errors still holds what was typed, unsaved.
   document.querySelectorAll('form[method="post"]').forEach(function (f) {
     if (f.querySelector(".has-error, .error-summary")) typed(f);

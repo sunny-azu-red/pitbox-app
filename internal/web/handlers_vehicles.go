@@ -443,6 +443,17 @@ func (s *Server) vehicleRestore(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// vehicleOdometerPage leads to the vehicle's page from the address a refused
+// reading leaves: opened again, or on Work on, which goes back to it.
+func (s *Server) vehicleOdometerPage(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	http.Redirect(w, r, vehiclePath(id), http.StatusSeeOther)
+	return nil
+}
+
 func (s *Server) vehicleOdometer(w http.ResponseWriter, r *http.Request) error {
 	id, err := pathID(r, "id")
 	if err != nil {
@@ -459,11 +470,23 @@ func (s *Server) vehicleOdometer(w http.ResponseWriter, r *http.Request) error {
 	} else if err != nil {
 		return err
 	}
-	odo, err := parseOptReading(formText(r, "odometer"), v.DistanceUnit)
+	typed := formText(r, "odometer")
+	// Refused, the page comes back with the box as typed.
+	refuse := func(msg string) error {
+		v, err := s.store.GetVehicle(r.Context(), id)
+		if err != nil {
+			return err
+		}
+		if v.Archived() { // meanwhile, in another tab: no box to come back to
+			s.setFlash(w, "error", msg)
+			s.redirect(w, r, back, "")
+			return nil
+		}
+		return s.renderVehicle(w, r, http.StatusUnprocessableEntity, v, &Flash{Kind: "error", Message: msg}, &typed)
+	}
+	odo, err := parseOptReading(typed, v.DistanceUnit)
 	if err != nil || odo == nil || *odo < 0 || *odo > stock.MaxOdometer {
-		s.setFlash(w, "error", "Enter the odometer reading in "+string(v.DistanceUnit))
-		s.redirect(w, r, back, "")
-		return nil
+		return refuse("Enter the odometer reading in " + string(v.DistanceUnit))
 	}
 	if *odo == v.Odometer {
 		s.redirectInfo(w, r, back, v.Name+"'s odometer already reads "+stock.FormatDistance(*odo, v.DistanceUnit))
@@ -471,9 +494,7 @@ func (s *Server) vehicleOdometer(w http.ResponseWriter, r *http.Request) error {
 	}
 	var conflict *store.ConflictError
 	if err := s.gone(r, s.store.SetOdometer(r.Context(), id, *odo), store.WhatVehicle, id); errors.As(err, &conflict) {
-		s.setFlash(w, "error", conflict.Message)
-		s.redirect(w, r, back, "")
-		return nil
+		return refuse(conflict.Message)
 	} else if s.staleButton(w, r, err, back, "/vehicles") {
 		return nil
 	} else if err != nil {
@@ -498,6 +519,7 @@ type vehiclePage struct {
 	ServiceCount, KitCount int
 	Labor                  float64 // labour cost of all its own services
 	BookLabor              float64 // and of all the book's
+	Refused                *string // a reading just refused, as typed: the dial's box still holds it
 }
 
 // heroLines is how many lines of notes stand beside the top card's dial,
@@ -544,14 +566,20 @@ func (s *Server) vehicleShow(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	ctx := r.Context()
-	v, err := s.store.GetVehicle(ctx, id)
+	v, err := s.store.GetVehicle(r.Context(), id)
 	if err != nil {
 		return err
 	}
 	if done, err := s.elsewhere(w, r, v.ID, vehiclePath); done || err != nil {
 		return err
 	}
+	return s.renderVehicle(w, r, http.StatusOK, v, nil, nil)
+}
+
+// renderVehicle writes a vehicle's page: with a reading refused, the message
+// that says why and what was typed.
+func (s *Server) renderVehicle(w http.ResponseWriter, r *http.Request, status int, v stock.Vehicle, flash *Flash, refused *string) error {
+	ctx, id := r.Context(), v.ID
 	vehicles, err := s.store.ListVehicles(ctx)
 	if err != nil {
 		return err
@@ -598,9 +626,9 @@ func (s *Server) vehicleShow(w http.ResponseWriter, r *http.Request) error {
 		Book: bookVisits, BookMore: bookMore,
 		Vehicle: v, Kits: views, Next: nextKit(views, id), Sections: stock.GroupByVehicles(items, vehicles),
 		VehicleMap: vehicleMap(vehicles), Visits: visits, ItemCount: len(items),
-		StockQuery: "v=" + strconv.FormatInt(id, 10),
+		StockQuery: "v=" + strconv.FormatInt(id, 10), Refused: refused,
 	}
-	s.render(w, r, http.StatusOK, "vehicle_show", View{Title: v.Name, Nav: "vehicles", Data: p})
+	s.render(w, r, status, "vehicle_show", View{Title: v.Name, Nav: "vehicles", Path: vehiclePath(id), Flash: flash, Data: p})
 	return nil
 }
 

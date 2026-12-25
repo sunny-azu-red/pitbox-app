@@ -15,7 +15,7 @@
 <a class="btn btn-primary" href="/items/new?vehicle={{$v.ID}}">{{icon "plus"}} Add item</a>
 {{end}}
 {{if $v.Archived}}
-<form class="inline-form" method="post" action="/vehicles/{{$v.ID}}/restore"><input type="hidden" name="version" value="{{$v.Version}}"><button class="btn btn-primary" type="submit">{{icon "archive-restore"}} Restore</button></form>
+<form class="inline-form" method="post" action="/vehicles/{{$v.ID}}/restore"><input type="hidden" name="version" value="{{$v.Version}}">{{$h := about "To update its odometer, log services, or add items and kits"}}<button class="btn btn-primary" type="submit" {{$h.Attrs}}>{{icon "archive-restore"}} Restore</button>{{template "hint" $h}}</form>
 {{else if or $d.ServiceCount $d.KitCount}}
 <form class="inline-form" method="post" action="/vehicles/{{$v.ID}}/archive" data-more="1"><input type="hidden" name="version" value="{{$v.Version}}">{{$h := about (print $d.ArchiveNote)}}<button class="btn" type="submit" {{$h.Attrs}}>{{icon "archive"}} Archive</button>{{template "hint" $h}}</form>
 {{else}}
@@ -30,7 +30,7 @@
 <section class="card vehicle-top" aria-label="{{$v.Name}} at a glance">
   <div class="hero-top">
     <div class="hero-main">
-      {{template "dial" (dict "Ring" (nextRing $d.Next) "Vehicle" $v)}}
+      {{template "dial" (dict "Ring" (nextRing $d.Next) "Vehicle" $v "Refused" $d.Refused)}}
       {{if or (not $v.Archived) (ne $w.State "none")}}<div class="hero-facts">
         {{if not $v.Archived}}<div>
           {{with $d.Next}}<strong><a href="/kits/{{.Kit.ID}}">{{.Kit.Name}}</a></strong><span class="hero-state {{.Due.State}}">{{.Sentence}}</span>
@@ -86,24 +86,6 @@
   </div>
 
   <div class="stack">
-    <section class="card">
-      <div class="card-head"><h2>{{icon "gauge"}} Odometer</h2></div>
-      {{/* Under a box goes only its error: the card's note comes first, as
-           a section's note does, over what it is about. */}}
-      <div class="card-body">
-      {{if $v.Archived}}
-      <p class="hint">Restore this vehicle to update its odometer, log services, or add items and kits.</p>
-      <p class="mt">{{distance $v.Odometer $v.DistanceUnit}}</p>
-      {{else}}
-      <p class="hint" id="odometer-note">Used for distance-based service reminders. Logging a service also updates it.</p>
-      <form method="post" action="/vehicles/{{$v.ID}}/odometer" class="qty-input mt">
-        <input class="input" name="odometer" value="{{$v.Odometer}}" inputmode="numeric" data-distance="{{$v.DistanceUnit}}" data-last="{{$v.Odometer}}" placeholder="e.g. {{perUnit 12500 7800 $v.DistanceUnit}}" aria-label="Odometer in {{$v.DistanceUnit}}" aria-describedby="odometer-note">
-        <button class="btn" type="submit">Save odometer</button>
-      </form>
-      {{end}}
-      </div>
-    </section>
-
     {{/* Every service the warranty asked for that was missed, the first to
          lose it first: worked out from the history, so logging a missed
          service with its real date and reading, or correcting a wrong one,

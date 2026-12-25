@@ -2346,7 +2346,29 @@
     /* Proportional digits: a 1 among even ones leaves a hole at this size. */
     & .dial-reading { display: grid; justify-items: center; margin: 0; font-variant-numeric: proportional-nums; }
     & strong { font-size: 1.75rem; font-weight: 650; letter-spacing: -.03em; --lh: 1.1; }
-    & .dial-reading > span { color: var(--muted); font-weight: 600; }
+    /* Whole and even, so the pencil after it stands on a whole pixel. */
+    & .dial-unit { position: relative; width: calc-size(max-content, round(up, size, 2px)); text-align: center; color: var(--muted); font-weight: 600; }
+    /* The reading's button is the whole dial, and looks like nothing but the
+       dial: the pencil shows only under the pointer or the keyboard's focus,
+       beside the unit without moving it. */
+    & .dial-open, & .dial-form { position: absolute; inset: 0; display: grid; place-content: center; }
+    & .dial-open { padding: 0; border: 0; border-radius: 50%; corner-shape: round; background: none; color: inherit; cursor: pointer; }
+    & .dial-unit > .icon { position: absolute; left: calc(100% + 4px); top: calc(50% - 6px); width: 12px; height: 12px; color: var(--accent-strong); opacity: 0; transition: opacity .12s; }
+    & .dial-open:is(:hover, :focus-visible) .dial-unit > .icon { opacity: 1; }
+    /* Its box: the number where it stood, a line under it for its border
+       and ring (red when refused), and the tick in the circle's opening. */
+    & input {
+      width: 106px; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; text-align: center;
+      font-size: 1.75rem; font-weight: 650; letter-spacing: -.03em; --lh: 1.1;
+      box-shadow: 0 1px 0 var(--field-border);
+      &:focus { outline: 2px solid transparent; box-shadow: 0 2px 0 var(--accent); }
+    }
+    & .has-error input { box-shadow: 0 1px 0 var(--danger); &:focus { box-shadow: 0 2px 0 var(--danger); } }
+    & .dial-save {
+      position: absolute; inset: auto 0 -6px; justify-self: center; display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
+      border: 0; border-radius: 50%; corner-shape: round; background: var(--accent); color: var(--on-accent); cursor: pointer;
+      & .icon { width: 18px; height: 18px; }
+    }
     & .dial-used {
       position: absolute; inset: auto 0 2px; display: grid; justify-items: center; font-weight: 650; color: var(--ok);
       &.soon { color: var(--warn); }
@@ -2356,8 +2378,9 @@
     @container main (width < 560px) {
       width: 112px; height: 112px;
       & circle { stroke-width: 8; }
-      & strong { font-size: 1.19rem; --lh: 1.2; }
-      & .dial-reading > span { font-size: .75rem; --lh: 1.35; }
+      & strong, & input { font-size: 1.19rem; --lh: 1.2; }
+      & input { width: 72px; }
+      & .dial-unit { font-size: .75rem; --lh: 1.35; }
       & .dial-used { bottom: 0; font-size: .75rem; & .icon { width: 18px; height: 18px; } }
     }
   }
@@ -2562,7 +2585,7 @@
     .sidebar, .tabbar, .working-on, .page-head .actions, .filters, .item-actions, .results-head .segmented, .card-actions, .flash, .toasts, .reset-link, .sort-reset, .appearance, .float { display: none; }
     /* No buttons, filters, tabs or forms, nor a card that is only a form.
        A form's own page is printed as it is, and a vehicle's reading. */
-    .btn, .icon-btn, .tabs, .pager, .filters-row, .chips[aria-label="Filter by vehicle"], form:not(.page-form, .qty-input), .card:has(> form.card-body):not(:has(.tabs)) { display: none; }
+    .btn, .icon-btn, .tabs, .pager, .filters-row, .chips[aria-label="Filter by vehicle"], form:not(.page-form, .dial-form), .dial-save, .card:has(> form.card-body):not(:has(.tabs)) { display: none; }
     .float { transition: none; } /* gone at once, not after its fade */
     .shell { display: block; }
     .card { break-inside: avoid; box-shadow: none; border: 1px solid var(--border); }

@@ -606,7 +606,7 @@ func TestHostileInput(t *testing.T) {
 		{"forged kind", item + "/movements", url.Values{"kind": {"starting"}, "amount": {"1"}}, 422},
 		{"huge item quantity", "/items", url.Values{"name": {"X"}, "unit": {"piece"}, "quantity": {"1"}, "min_quantity": {"9999999999"}}, 422},
 		{"huge odometer", "/vehicles", url.Values{"name": {"Big"}, "odometer": {"9999999999"}}, 422},
-		{"huge odometer update", "/vehicles/" + itoa(k390) + "/odometer", url.Values{"odometer": {"9999999999"}}, 303},
+		{"huge odometer update", "/vehicles/" + itoa(k390) + "/odometer", url.Values{"odometer": {"9999999999"}}, 422},
 		{"huge interval", "/kits", url.Values{"vehicle_id": {itoa(k390)}, "name": {"K"}, "interval_distance": {"99999999999"}}, 422},
 		{"huge labour", "/services", url.Values{"odometer": {"10000"}, "vehicle_id": {itoa(k390)}, "title": {"S"}, "performed_on": {"2026-10-01"}, "labor_cost": {"1e15"}}, 422},
 		{"NaN suggestion", "/shopping/suggestions", url.Values{"item_id": {itoa(pads)}, "qty": {"NaN"}}, 303},
@@ -944,9 +944,10 @@ func TestAccessibilityDetails(t *testing.T) {
 	// An error is announced at once; one that nothing was done (blue, with
 	// its own icon) waits its turn, as a success does.
 	k390Page := vehiclePath(k390)
+	expect(t, a.post(k390Page+"/odometer", nil), http.StatusUnprocessableEntity,
+		`class="flash flash-error" role="alert"><svg class="icon" aria-hidden="true"><use href="#i-triangle-alert"></use></svg><span>Enter the odometer`)
 	for path, want := range map[string]string{
-		k390Page + "/odometer": `class="flash flash-error" role="alert"><svg class="icon" aria-hidden="true"><use href="#i-triangle-alert"></use></svg><span>Enter the odometer`,
-		"/trash/999/restore":   `class="flash flash-info" role="status"><svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg><span>That was restored or permanently deleted already</span>`,
+		"/trash/999/restore": `class="flash flash-info" role="status"><svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg><span>That was restored or permanently deleted already</span>`,
 	} {
 		page := httptest.NewRequest(http.MethodGet, "/trash", nil)
 		for _, c := range a.post(path, nil).Result().Cookies() {

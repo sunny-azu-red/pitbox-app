@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"embed"
 	"encoding/base64"
@@ -34,7 +35,7 @@ var staticFS embed.FS
 type View struct {
 	Title    string
 	Nav      string
-	Path     string // the request's path
+	Path     string // the page's path: the request's, unless set (a form sent back)
 	Flash    *Flash
 	Notes    []Flash // more of them, the page's own
 	Currency string
@@ -315,7 +316,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 	v.Today = s.now()
 	v.Theme = themeFrom(r)
 	v.Accent = accentFrom(r)
-	v.Path = r.URL.Path
+	v.Path = cmp.Or(v.Path, r.URL.Path)
 	v.Saved = savedCookieValue(r)
 	if v.Flash == nil {
 		v.Flash = s.popFlash(w, r)

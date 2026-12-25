@@ -108,7 +108,7 @@ func TestTripsAreThePages(t *testing.T) {
 	for _, trip := range []string{"+350", "-50"} {
 		rec := a.post("/services", url.Values{"vehicle_id": {vID}, "title": {"Chain clean"}, "performed_on": {"2026-10-20"}, "odometer": {trip}})
 		expect(t, rec, http.StatusUnprocessableEntity, "Type the whole reading instead of")
-		expect(t, a.post("/vehicles/"+vID+"/odometer", url.Values{"odometer": {trip}}), http.StatusSeeOther)
+		expect(t, a.post("/vehicles/"+vID+"/odometer", url.Values{"odometer": {trip}}), http.StatusUnprocessableEntity, "Enter the odometer reading in km")
 	}
 	if v, err := a.store.GetVehicle(context.Background(), k390); err != nil || v.Odometer != 10000 {
 		t.Errorf("odometer %d, %v; want it unchanged", v.Odometer, err)

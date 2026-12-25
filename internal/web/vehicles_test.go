@@ -40,9 +40,9 @@ func TestArchiveVehicleFlow(t *testing.T) {
 
 	expect(t, a.postV(path+"/archive", nil), http.StatusSeeOther)
 	page = a.get(path)
-	expect(t, page, http.StatusOK, "Archived", `action="`+path+`/restore"`, "Restore this vehicle to update its odometer, log services, or add items and kits.")
-	// Nothing new for it: no service, kit or item buttons, no odometer form.
-	expectNot(t, page, `href="/services/new?vehicle=`, `href="/kits/new?vehicle=`, `href="/items/new?vehicle=`, `action="`+path+`/odometer"`)
+	expect(t, page, http.StatusOK, "Archived", `action="`+path+`/restore"`, "To update its odometer, log services, or add items and kits")
+	// Nothing new for it: no service, kit or item buttons, and its reading only a picture.
+	expectNot(t, page, `href="/services/new?vehicle=`, `href="/kits/new?vehicle=`, `href="/items/new?vehicle=`, `action="`+path+`/odometer"`, "dial-open")
 	expectNot(t, a.get("/vehicles"), `href="`+path+`"`)
 	expect(t, a.get("/vehicles"), http.StatusOK, "1 archived vehicle")
 	expect(t, a.get("/vehicles?archived=1"), http.StatusOK, `href="`+path+`"`, "Active vehicles", `<span class="badge badge-muted" data-hint="Archived `, `<svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> <span class="badge-word">Archived</span></span>`)
@@ -54,22 +54,24 @@ func TestArchiveVehicleFlow(t *testing.T) {
 	expect(t, a.get("/items/"+itoa(pads)+"/edit"), http.StatusOK, `name="vehicle" value="`+itoa(k390)+`" checked`)
 
 	// Its odometer stays, from a page open since before too.
-	odometer := func(reading, want string) {
+	stays := func() {
 		t.Helper()
-		rec := a.post(path+"/odometer", url.Values{"odometer": {reading}})
-		expect(t, rec, http.StatusSeeOther)
-		if f := flashOf(t, rec); f.Kind != "error" || !strings.Contains(f.Message, want) {
-			t.Errorf("flash = %+v, want %q", f, want)
-		}
 		if v, err := a.store.GetVehicle(t.Context(), k390); err != nil || v.Odometer != 12000 {
 			t.Errorf("odometer = %d, %v; want 12000", v.Odometer, err)
 		}
 	}
-	odometer("13000", "KTM 390 is archived; restore it first.")
+	rec := a.post(path+"/odometer", url.Values{"odometer": {"13000"}})
+	expect(t, rec, http.StatusSeeOther)
+	if f := flashOf(t, rec); f.Kind != "error" || !strings.Contains(f.Message, "KTM 390 is archived; restore it first.") {
+		t.Errorf("flash = %+v", f)
+	}
+	stays()
 	expect(t, a.postV(path+"/restore", nil), http.StatusSeeOther)
 	expect(t, a.get("/vehicles"), http.StatusOK, `href="`+path+`"`)
 	// The odometer can't go below the service's reading.
-	odometer("11000", "12\u202f000 km")
+	expect(t, a.post(path+"/odometer", url.Values{"odometer": {"11000"}}), http.StatusUnprocessableEntity,
+		`class="flash flash-error"`, "12\u202f000 km", `name="odometer" value="11000"`)
+	stays()
 }
 
 // A reading sent from the page of a vehicle deleted meanwhile says so, as
@@ -256,7 +258,7 @@ func TestDistanceUnit(t *testing.T) {
 	expect(t, rec, http.StatusSeeOther)
 	vPath := rec.Header().Get("Location")
 	vID := itoa(mustID(t, vPath))
-	expect(t, a.get(vPath), http.StatusOK, `aria-label="Odometer in mi"`, "<strong>12\u202f000</strong> <span>mi</span>", `placeholder="e.g. 7800"`)
+	expect(t, a.get(vPath), http.StatusOK, `aria-label="Odometer in mi"`, "<strong>12\u202f000</strong> <span class=\"dial-unit\">mi<svg", `data-distance="mi" data-last="12000"`)
 	// Its edit form's examples are in mi too, with km's for a switch.
 	expect(t, a.get(vPath+"/edit"), http.StatusOK, `placeholder="e.g. 1460" data-example-km="e.g. 2350" data-example-mi="e.g. 1460"`)
 	list := a.get("/vehicles")
@@ -400,10 +402,16 @@ func TestVehicleNamesWhatItKeeps(t *testing.T) {
 	}
 }
 
-// heroWords is what the vehicle page's top card says, a mark's label in
+// heroWords is what the vehicle page's top card says (but the box the
+// reading is changed in, put away until then), a mark's label in
 // brackets.
 func heroWords(rec *httptest.ResponseRecorder) string {
-	return wordsOf(part(rec, `<section class="card vehicle-top"`, "</section>"))
+	card := part(rec, `<section class="card vehicle-top"`, "</section>")
+	if before, form, ok := strings.Cut(card, `<form class="dial-form"`); ok {
+		_, after, _ := strings.Cut(form, "</form>")
+		card = before + after
+	}
+	return wordsOf(card)
 }
 
 // heroSays checks what the top card says.
@@ -419,8 +427,8 @@ func heroSays(t *testing.T, rec *httptest.ResponseRecorder, want ...string) {
 
 // The top card says the reading, what is next and the warranty, the notes
 // and what is looked up, from no kits to one overdue, archived and restored
-// (warranty_test.go has the warranty's states); and the reading saved in the
-// Odometer card is the one in the dial.
+// (warranty_test.go has the warranty's states); and the reading is changed in
+// the dial, which keeps what was typed when it is refused.
 func TestVehicleTopCard(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
 	rec := a.post("/vehicles", url.Values{"name": {"Falcon"}, "kind": {"motorcycle"}, "make": {"KTM"}, "model": {"390 Adventure"}, "color": {"#2563eb"},
@@ -433,8 +441,10 @@ func TestVehicleTopCard(t *testing.T) {
 	// No kits and no warranty: a grey dial, no percentage, no warranty line.
 	page := a.get(path)
 	heroSays(t, page, "Odometer 5 000 km No service planned Add a kit with an interval Rear axle: 98 Nm VIN VBKTEST0000012345 Plate XX 12 ABC Purchased 1 Jun 2026 · new")
-	expect(t, page, http.StatusOK, `<h2><svg class="icon" aria-hidden="true"><use href="#i-gauge"></use></svg> Odometer</h2>`)
-	expectNot(t, page, "dial-used", "ring-fill", "<dt>Make</dt>", "<dt>Distance unit</dt>")
+	// The reading is changed in the dial, its box put away until then.
+	expect(t, page, http.StatusOK, `<button class="dial-open" type="button" aria-description="Change the reading"><span`,
+		`action="`+path+`/odometer" autocomplete="off" hidden>`, `name="odometer" value="5000"`)
+	expectNot(t, page, "dial-used", "ring-fill", "<dt>Make</dt>", "<dt>Distance unit</dt>", "Odometer</h2>")
 	// A kit without an interval plans nothing either.
 	expect(t, a.post("/kits", url.Values{"vehicle_id": {id}, "name": {"Winter storage"}}), http.StatusSeeOther)
 	heroSays(t, a.get(path), "No service planned")
@@ -449,14 +459,18 @@ func TestVehicleTopCard(t *testing.T) {
 	expect(t, page, http.StatusOK, `<strong><a href="`+oil+`">Oil Service</a></strong><span class="hero-state ok">`,
 		`role="img" aria-label="50% of the interval used">50%</b>`, `stroke-dasharray="37.5 200"`)
 
-	// Saved in the Odometer card, the reading moves the dial; a refused one
-	// changes nothing.
+	// Saved, the reading moves the dial; a refused one changes nothing, and
+	// the page comes back with its box as typed.
 	expect(t, a.post(path+"/odometer", url.Values{"odometer": {"9.8k"}}), http.StatusSeeOther)
 	page = a.get(path)
 	heroSays(t, page, "Odometer 9 800 km [98% of the interval used] 98% Oil Service Due in 200 km")
 	expect(t, page, http.StatusOK, `class="ring-fill soon"`, `<b class="dial-used soon"`, `class="hero-state soon"`)
-	if f := flashOf(t, a.post(path+"/odometer", url.Values{"odometer": {"lots"}})); f.Kind != "error" {
-		t.Errorf("a refused reading's flash = %+v", f)
+	for _, typed := range []string{"lots", ""} {
+		page = a.post(path+"/odometer", url.Values{"odometer": {typed}})
+		expect(t, page, http.StatusUnprocessableEntity, `class="flash flash-error"`, "Enter the odometer reading in km",
+			`aria-description="Change the reading" hidden>`, `action="`+path+`/odometer" autocomplete="off">`,
+			`name="odometer" value="`+typed+`"`, `data-last="9800"`, `aria-invalid="true"`)
+		heroSays(t, page, "Odometer 9 800 km")
 	}
 	heroSays(t, a.get(path), "Odometer 9 800 km")
 	expect(t, a.post(path+"/odometer", url.Values{"odometer": {"10310"}}), http.StatusSeeOther)

@@ -102,6 +102,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /vehicles/{id}/delete", h(s.vehicleDelete))
 	mux.HandleFunc("POST /vehicles/{id}/archive", h(s.vehicleArchive))
 	mux.HandleFunc("POST /vehicles/{id}/restore", h(s.vehicleRestore))
+	mux.HandleFunc("GET /vehicles/{id}/odometer", h(s.vehicleOdometerPage))
 	mux.HandleFunc("POST /vehicles/{id}/odometer", h(s.vehicleOdometer))
 
 	mux.HandleFunc("GET /kits/new", h(s.kitNew))

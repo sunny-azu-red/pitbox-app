@@ -2760,7 +2760,7 @@ async function misaligned(page: Page) {
 
 // KTM 390 was bought on 1 Mar 2024 and its oil service first logged long
 // after that year: ticked Required by the warranty, the warranty is lost.
-// The vehicle page says what in a red card under the odometer, naming the
+// The vehicle page says what in a red card over the history, naming the
 // limit (was due by 1 Mar 2025), never the grace, and its top card's Warranty
 // ends says lost. It stays lost, so the page-wide tests below measure the card
 // too.
@@ -2786,9 +2786,9 @@ test("a missed service the warranty asks for shows in a red card", async ({ page
   await expect(card.locator("li")).toContainText("Was due by 1 Mar 2025");
   await expect(card.locator("li")).not.toContainText("at the latest");
   await expect(card.locator("li")).not.toContainText("1 Apr 2025");
-  // Under the odometer, before the history.
+  // First in its column, before the history.
   const order = await page.locator(".stack:has(> #warranty-lost) > *").evaluateAll((els) => els.map((e) => e.id || e.querySelector("h2")?.textContent?.trim()));
-  expect(order).toEqual(["Odometer", "warranty-lost", "Service history"]);
+  expect(order).toEqual(["warranty-lost", "Service history"]);
   // The top card's Warranty ends says lost, in red.
   const ends = page.locator(".vehicle-top .hero-facts > div").filter({ hasText: /Warranty ends / });
   await expect(ends.locator(".hero-state.overdue")).toHaveText("Lost");
@@ -2796,8 +2796,9 @@ test("a missed service the warranty asks for shows in a red card", async ({ page
 
 // The top of a vehicle's page: the reading in a dial of how much of the next
 // service's interval is used, 160px, or 112px beside its text on a phone. The
-// reading stands in its middle, and what is saved in the Odometer card shows
-// in it. (The page-wide tests below measure the card's edges and text.)
+// reading stands in its middle, and is changed there: a click turns it into
+// its box, in place, and the pencil that says so shows only under the
+// pointer. (The page-wide tests below measure the card's edges and text.)
 test("a vehicle's page starts with its reading in a dial", async ({ page }, info) => {
   await page.goto("/vehicles");
   await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 390") }) }).click();
@@ -2820,11 +2821,68 @@ test("a vehicle's page starts with its reading in a dial", async ({ page }, info
   await expect(top.locator(".hero-facts a")).toHaveAttribute("href", (await next.getAttribute("href"))!);
   await expect(top.locator(".dial-used")).toHaveAccessibleName((await next.locator(".ring").getAttribute("aria-label"))!);
 
-  const box = page.locator('input[name="odometer"]'), was = await box.inputValue();
-  await box.fill(String(Number(was) + 7));
-  await box.press("Enter");
+  const dial = top.locator(".dial-open"), box = top.locator('input[name="odometer"]'), was = await box.inputValue();
+  const pencil = dial.locator(".icon").first(), middle = (l: Locator) => l.evaluate((e) => {
+    const r = e.getBoundingClientRect();
+    return [r.left + r.right, r.top + r.bottom].map((n) => Math.round(n));
+  });
+  await page.mouse.move(0, 0);
+  await expect(pencil).toHaveCSS("opacity", "0");
+  if (!phone) {
+    await dial.hover();
+    await expect(pencil).toHaveCSS("opacity", "1");
+    await expect(dial).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  }
+  // The number and its unit stay where they stood.
+  const stood = [await middle(dial.locator("strong")), await middle(dial.locator(".dial-unit"))];
+  await dial.click();
+  await expect(box).toBeFocused();
+  await expect(dial).toBeHidden();
+  expect([await middle(box), await middle(top.locator(".dial-form .dial-unit"))]).toEqual(stood);
+  // Esc puts it back, typed in or not, and the focus with it; leaving it as
+  // it was too, but not with something typed.
+  await box.fill("1");
+  await box.press("Escape");
+  await expect(dial).toBeFocused();
+  await expect(box).toHaveValue(was);
+  await dial.press("Enter");
+  await expect(box).toBeFocused();
+  const aside = page.locator(".vehicle-top .hero-foot dt").first();
+  await aside.click();
+  await expect(dial).toBeVisible();
+  await dial.click();
+  await box.fill("+7");
+  await top.locator(".dial-form .dial-unit").click(); // beside the box
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue("+7");
+  await top.getByRole("button", { name: "Save odometer" }).click(); // written out as it is saved
   const reading = async () => (await top.locator(".dial strong").textContent())!.replace(/\D/g, "");
   await expect.poll(reading).toBe(String(Number(was) + 7));
+  await dial.click();
+  await box.fill(String(Number(was) + 8));
+  await aside.click();
+  await expect(box).toBeVisible();
+  await top.getByRole("button", { name: "Save odometer" }).click();
+  await expect.poll(reading).toBe(String(Number(was) + 8));
+  await expect(box).toBeHidden();
+  // Refused, it is still in its box, to correct.
+  await dial.click();
+  await box.fill("0");
+  await box.press("Enter");
+  await expect(page.locator(".flash-error")).toBeVisible();
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue("0");
+  await expect(box).toHaveAttribute("aria-invalid", "true");
+  // Put back, it is the reading again, with nothing wrong. A double click
+  // opens it as a click does: its second one saves nothing, and leaves it open.
+  await box.press("Escape");
+  const at = (await dial.boundingBox())!;
+  await page.mouse.dblclick(at.x + at.width / 2, at.y + at.height - 12);
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue(String(Number(was) + 8));
+  await expect(box).not.toHaveAttribute("aria-invalid");
+  await expect(top.locator(".has-error")).toHaveCount(0);
+  await expect(page.locator(".flash-error")).toBeVisible(); // the page it was
   await box.fill(was);
   await box.press("Enter");
   await expect.poll(reading).toBe(was); // saved: the box alone would say it before that
@@ -5122,10 +5180,12 @@ test("20k becomes 20000 in every number box, and only there", async ({ page }) =
   const odometer = page.locator('input[name="odometer"]');
   const was = await odometer.inputValue();
   const next = Math.ceil((Number(was) + 1) / 1000);
+  await page.locator(".dial-open").click();
   await odometer.fill(next + "k");
   await odometer.press("Enter");
   await expect(page.locator(".flash-success")).toContainText("odometer to");
   await expect(odometer).toHaveValue(String(next * 1000));
+  await page.locator(".dial-open").click();
   await odometer.fill(was);
   await odometer.press("Enter");
   await expect(odometer).toHaveValue(was);
@@ -5175,7 +5235,7 @@ test("sums, years and units are worked out as a box is left", async ({ page }, t
 });
 
 // "+350" is the last reading and 350 more: typed before or after its
-// vehicle is picked, and in the vehicle page's box, which holds it.
+// vehicle is picked, and in the vehicle page's dial, which holds it.
 test("a trip typed as +350 adds to the last reading", async ({ page }) => {
   await page.goto("/services/new");
   const odometer = page.locator("#odometer");
@@ -5197,10 +5257,12 @@ test("a trip typed as +350 adds to the last reading", async ({ page }) => {
   await page.goto("/vehicles");
   await page.locator("a.vehicle-card").filter({ has: page.locator(".name", { hasText: exact("KTM 390") }) }).click();
   const box = page.locator('input[name="odometer"]');
+  await page.locator(".dial-open").click();
   await box.fill("+350");
   await box.press("Enter");
   await expect(page.locator(".flash-success")).toContainText("odometer to");
   await expect(box).toHaveValue(String(reading + 350));
+  await page.locator(".dial-open").click();
   await box.fill(String(reading));
   await box.press("Enter");
   await expect(box).toHaveValue(String(reading));
@@ -6245,8 +6307,10 @@ test("a printout has no buttons, filters or forms", async ({ page }) => {
   for (const url of ["/", "/stock", "/shopping", "/activity", "/services", "/vehicles", "/trash", kit, service, vehicle, item, prices]) {
     await page.goto(url);
     const got = await page.evaluate(() => {
+      // A graph's marks and a vehicle's dial are buttons that show what they
+      // say: on paper, only that.
       const shown = (sel: string) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).map((e) => e.className + " " + e.textContent!.trim().slice(0, 30));
-      return { controls: shown("main :is(button, .btn, .icon-btn, .tabs, .pager, .chip-toggle, .filters, select, textarea):not(.graph-mark, .graph-mark *)"), empty: [...document.querySelectorAll("main .card")].filter((c) => c.getClientRects().length && !(c as HTMLElement).innerText.trim() && !c.querySelector("img, svg")).length, rows: document.querySelector<HTMLElement>("main")!.innerText.length };
+      return { controls: shown("main :is(button, .btn, .icon-btn, .tabs, .pager, .chip-toggle, .filters, select, textarea):not(.graph-mark, .graph-mark *, .dial-open)"), empty: [...document.querySelectorAll("main .card")].filter((c) => c.getClientRects().length && !(c as HTMLElement).innerText.trim() && !c.querySelector("img, svg")).length, rows: document.querySelector<HTMLElement>("main")!.innerText.length };
     });
     expect({ ...got, rows: got.rows > 20 }, url).toEqual({ controls: [], empty: 0, rows: true });
     // A chip's dot is on the paper, or its place is empty.

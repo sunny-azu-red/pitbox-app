@@ -844,10 +844,11 @@ func TestServiceBeforeItsBreakIn(t *testing.T) {
 }
 
 // The vehicle page lists every service the warranty asked for that was
-// missed, in a red card under the odometer, the first to lose it first: the
-// kit (linked), what was due, and what happened (the overdue service linked).
-// Never the grace: not the latest it could be done, nor when it was lost.
-// The top card's Warranty ends says lost. Backfilling a miss takes it off.
+// missed, in a red card first in the side column, the first to lose it
+// first: the kit (linked), what was due, and what happened (the overdue
+// service linked). Never the grace: not the latest it could be done, nor
+// when it was lost. The top card's Warranty ends says lost. Backfilling a
+// miss takes it off.
 func TestWarrantyLostCard(t *testing.T) {
 	a := warrantyApp(t) // 23 Nov 2026
 	rec := a.post("/vehicles", url.Values{"name": {"Falcon"}, "kind": {"motorcycle"}, "color": {"#d65151"}, "odometer": {"20000"},
